@@ -1,11 +1,15 @@
 package net.seilent.funekit.artist
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.FileNotFoundException
+import java.io.FileOutputStream
 import java.io.IOException
 
 class AutoEqIndexTest {
@@ -13,9 +17,11 @@ class AutoEqIndexTest {
     val tmp = TemporaryFolder()
 
     private val time = FakeTime()
+    private val logs = ArrayList<String>()
+    private val readme get() = Fixtures().get("${AutoEqIndex.BASE}/README.md", emptyMap()).text
 
     private fun index(http: Http, dir: File = tmp.root) =
-        AutoEqIndex(dir, http, TEST_AGENT, clock = { time.now }, sleep = time.sleep, mono = { time.now })
+        AutoEqIndex(dir, http, TEST_AGENT, clock = { time.now }, sleep = time.sleep, mono = { time.now }, log = { logs += it })
 
     @Test
     fun listAndProfile() {
@@ -71,5 +77,36 @@ class AutoEqIndexTest {
     @Test(expected = IOException::class)
     fun noIndexOfflineThrows() {
         index(Http { url, _ -> throw IOException("offline $url") }).list()
+    }
+
+    @Test
+    fun aFetchedIndexThatCannotBeSavedIsListedAndLoggedAndTheOldFileKept() {
+        val f = File(tmp.root, AutoEqIndex.INDEX)
+        val old = "- [Old One](./oratory1990/over-ear/Old%20One)\n"
+        f.writeText(old)
+        f.setLastModified(time.now)
+        time.now += AutoEqIndex.MAX_AGE_MS
+        val t = File(tmp.root, "${AutoEqIndex.INDEX}.tmp").also { it.mkdir() }
+        val why = assertThrows(FileNotFoundException::class.java) { FileOutputStream(t) }
+        assertEquals(6, index(Fixtures()).list().filter("hd 650").size)
+        assertEquals(1, logs.size)
+        assertEquals("autoeq index not saved: write index.md.tmp, $why", logs[0])
+        assertEquals(old, f.readText())
+        t.delete()
+        index(Fixtures()).list()
+        assertEquals(readme, f.readText())
+        assertEquals(1, logs.size)
+    }
+
+    @Test
+    fun anIndexThatCannotRenameIsListedAndLoggedAndLeavesWhatIsThere() {
+        val f = File(tmp.root, AutoEqIndex.INDEX).also { it.mkdir() }
+        assertEquals(6, index(Fixtures()).list().filter("hd 650").size)
+        assertEquals(listOf("autoeq index not saved: rename index.md.tmp"), logs)
+        assertTrue(f.isDirectory)
+        assertFalse(File(tmp.root, "${AutoEqIndex.INDEX}.tmp").exists())
+        f.delete()
+        index(Fixtures()).list()
+        assertEquals(readme, f.readText())
     }
 }

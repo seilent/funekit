@@ -11,6 +11,7 @@ class AutoEqIndex(
     private val clock: () -> Long = { System.currentTimeMillis() },
     sleep: (Long) -> Unit = { Thread.sleep(it) },
     mono: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val log: (String) -> Unit = {},
 ) {
     class Entry(val name: String, val path: String) {
         val source = decode(path.substringBefore('/'))
@@ -31,13 +32,20 @@ class AutoEqIndex(
         list?.let { if (now - loadedAt < MAX_AGE_MS) return it }
         val f = File(dir, INDEX)
         val fresh = f.isFile && now - f.lastModified() in 0 until MAX_AGE_MS
-        val text = if (fresh) f.readText() else try {
-            api.get("$BASE/README.md")?.text?.also { save(f, it) } ?: throw IOException("no index")
+        val fetched = if (fresh) null else try {
+            api.get("$BASE/README.md")?.text ?: throw IOException("no index")
         } catch (e: IOException) {
             if (!f.isFile) throw e
-            f.readText()
+            null
         }
-        return AutoEqList.build(parse(text)).also {
+        if (fetched != null) {
+            try {
+                save(f, fetched)
+            } catch (e: StoreException) {
+                log("autoeq index not saved: ${e.message}${e.cause?.let { ", $it" } ?: ""}")
+            }
+        }
+        return AutoEqList.build(parse(fetched ?: f.readText())).also {
             list = it
             loadedAt = now
         }
@@ -45,12 +53,7 @@ class AutoEqIndex(
 
     private fun save(f: File, text: String) {
         dir.mkdirs()
-        val tmp = File(f.path + ".tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(f)) {
-            f.delete()
-            tmp.renameTo(f)
-        }
+        syncedWrite(f, text, dir, {})
     }
 
     companion object {
