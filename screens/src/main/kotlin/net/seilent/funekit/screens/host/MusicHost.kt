@@ -837,6 +837,10 @@ class MusicHost<S : Any> internal constructor(
         m.poke()
     }
 
+    internal fun settingsHold(m: SettingsModel, row: SettingRow): Boolean = settingsLive(m) && settingsPage(m.id).rows.hold(row)
+
+    private fun settingsLive(m: SettingsModel): Boolean = settingsOf(stack.top) === m && stack.phase == Phase.Rest && stack.overlay == null && !stack.moving && fieldRun?.entry != true
+
     internal fun settingsTap(m: SettingsModel, row: SettingRow): Boolean {
         val rows = settingsPage(m.id).rows
         if (rows.open(row)) return true
@@ -1809,6 +1813,7 @@ class MusicHost<S : Any> internal constructor(
                     live = rest && stack.top == sc, visible = sh.visible, frozen = sh.frozen, snap = stack.snap,
                     onBack = { stack.back(popKind) },
                     onTap = { r -> if (settingsTap(m, r)) m.glow.clear() },
+                    onHold = { r -> settingsHold(m, r).also { if (it) m.glow.clear() } },
                     leavesLit = { stack.moving },
                 )
             }

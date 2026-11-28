@@ -91,6 +91,8 @@ class SettingsHostTest {
         var adjusts: (SettingRow, Int) -> SettingAdjust? = { _, _ -> null }
         var opened: Set<String> = emptySet()
         var onSet: () -> Unit = {}
+        val holds = mutableListOf<String>()
+        var holding = false
 
         override fun open(row: SettingRow): Boolean {
             opens += row.key
@@ -123,6 +125,11 @@ class SettingsHostTest {
         override fun entry(row: SettingRow, side: Int) {
             entries += row.key to side
             onEntry()
+        }
+
+        override fun hold(row: SettingRow): Boolean {
+            holds += row.key
+            return holding
         }
     }
 
@@ -1787,6 +1794,91 @@ class SettingsHostTest {
         assertEquals("the list rises by the full reach", m.pane.reach, m.pane.px)
     }
 
+    private fun rescanRow() = SettingRow(RESCAN, "rescan library", "1293 songs", SettingKind.Action, shows = listOf("scanning"))
+
+    private fun firstRow(m: SettingsModel) = onRow(m, px(Tok.settingsPitch, page.ppu) / 2)
+
+    @Test
+    fun aHeldRowReachesTheRowsHold() {
+        val rows = Rows(pivot(rescanRow())).also { it.holding = true }
+        val app = app(SettingsPage(ID, rows, HeaderLook.Settings), root = true)
+        val (_, m) = open(app)
+        rule.onRoot().performTouchInput { down(firstRow(m)) }
+        frames(HOLD_FRAMES)
+        rule.onRoot().performTouchInput { up() }
+        frames(OPEN_FRAMES)
+        assertEquals("the rows take the hold", listOf(RESCAN), rows.holds)
+        assertTrue("a taken hold taps nothing", rows.actions.isEmpty())
+    }
+
+    private fun heldUntilTheHold(rows: Rows, m: SettingsModel) {
+        rule.onRoot().performTouchInput { down(firstRow(m)) }
+        var n = 0
+        while (rows.holds.isEmpty()) {
+            frames(1)
+            assertTrue("premise: the hold fires", ++n < HOLD_FRAMES)
+        }
+        frames(1)
+    }
+
+    @Test
+    fun aHoldThatActsDropsTheRowGlowAtOnce() {
+        val rows = Rows(pivot(rescanRow())).also { it.holding = true }
+        val app = app(SettingsPage(ID, rows, HeaderLook.Settings), root = true)
+        val (_, m) = open(app)
+        heldUntilTheHold(rows, m)
+        assertNull("the hold that acts drops the glow before the up", m.glow.key)
+        rule.onRoot().performTouchInput { up() }
+        frames(OPEN_FRAMES)
+    }
+
+    @Test
+    fun aHoldTheRowsRefuseKeepsTheGlowToTheUp() {
+        val rows = Rows(pivot(rescanRow()))
+        val app = app(SettingsPage(ID, rows, HeaderLook.Settings), root = true)
+        val (_, m) = open(app)
+        heldUntilTheHold(rows, m)
+        assertEquals("a refused hold keeps the glow to the up", 0, m.glow.key)
+        rule.onRoot().performTouchInput { up() }
+        frames(OPEN_FRAMES)
+    }
+
+    @Test
+    fun aHoldUnderAnOpenSheetReachesNothing() {
+        val rows = Rows(pivot(rescanRow())).also { it.holding = true }
+        val app = app(SettingsPage(ID, rows, HeaderLook.Settings), root = true)
+        val (_, m) = open(app)
+        rule.runOnIdle { app.host.openSheet(SettingSheet(MenuForm.Sheet, OTHER, listOf(OTHER))) { true } }
+        untilOver(app, OverKind.Sheet)
+        assertFalse(rule.runOnIdle { app.host.settingsHold(m, m.rows(m.pivot)[0]) })
+        assertTrue("the hold reaches nothing", rows.holds.isEmpty())
+    }
+
+    @Test
+    fun aHoldDuringAMoveReachesNothing() {
+        val rows = Rows(pivot(rescanRow())).also { it.holding = true }
+        val app = app(SettingsPage(ID, rows, HeaderLook.Settings), SettingsPage(SettingsId(OTHER), Rows(pivot(choice("a"))), HeaderLook.Page), root = true)
+        val (_, m) = open(app)
+        rule.runOnIdle { app.stack.push(TestScreen.Settings(app.stack.entry(), SettingsId(OTHER)), MoveKind.T3) }
+        var n = 0
+        while (rule.runOnIdle { app.stack.phase == Phase.Rest }) {
+            frames(1)
+            assertTrue("premise: the push moves", ++n < OPEN_FRAMES)
+        }
+        assertFalse(rule.runOnIdle { app.host.settingsHold(m, m.rows(m.pivot)[0]) })
+        assertTrue("the hold reaches nothing", rows.holds.isEmpty())
+    }
+
+    @Test
+    fun aTapOnAHoldableRowStillTaps() {
+        val rows = Rows(pivot(rescanRow())).also { it.holding = true }
+        val app = app(SettingsPage(ID, rows, HeaderLook.Settings), root = true)
+        val (_, m) = open(app)
+        press(firstRow(m))
+        assertEquals("the tap acts", listOf(RESCAN), rows.actions)
+        assertTrue("a tap holds nothing", rows.holds.isEmpty())
+    }
+
     companion object {
         private const val W = 720
         private const val H = 1280
@@ -1825,6 +1917,7 @@ class SettingsHostTest {
         private const val HIDE_FRAMES = 2
         private const val HOLD_LEAD = 3
         private const val FADE_SLACK = 4
+        private const val HOLD_FRAMES = 40
         private const val FOLDERS = "libraryFolders"
         private const val RESCAN = "rescan"
         private const val PLAY = "playThrough"

@@ -21,6 +21,8 @@ interface SettingsRows {
     fun hasEntry(row: SettingRow): Boolean = false
 
     fun entry(row: SettingRow, side: Int) {}
+
+    fun hold(row: SettingRow): Boolean = false
 }
 
 class SettingsPage(val id: SettingsId, val rows: SettingsRows, val look: HeaderLook)
