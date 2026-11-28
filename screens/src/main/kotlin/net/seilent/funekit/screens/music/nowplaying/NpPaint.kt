@@ -209,29 +209,29 @@ fun DrawScope.npTop(g: NpLayout, ink: NpInk, variant: Boolean, alpha: Float, rec
     }
 }
 
-fun DrawScope.npArt(g: NpLayout, art: ImageBitmap?, variant: Boolean, alpha: Float, covers: List<NpCover> = emptyList()) {
-    val aa = alpha
-    if (aa <= 0f) return
+fun DrawScope.npArt(g: NpLayout, art: ImageBitmap?, variant: Boolean, alpha: Float, fade: Float, covers: List<NpCover> = emptyList()) {
+    if (alpha <= 0f) return
     val side = g.artSide
     if (variant && art == null) {
-        glyph(Glyphs.bluetooth, Offset((g.artX + side / HALF).toFloat(), (g.artY + side / HALF).toFloat()), g.btGlyph.toFloat(), Ink.white, aa)
+        glyph(Glyphs.bluetooth, Offset((g.artX + side / HALF).toFloat(), (g.artY + side / HALF).toFloat()), g.btGlyph.toFloat(), Ink.white, alpha)
         return
     }
     if (covers.isNotEmpty()) {
         for (c in covers) {
             val img = if (c.shown) art else null
             if (img != null && img.width == side) {
-                drawImage(img, IntOffset.Zero, IntSize(side, side), IntOffset(g.artX + c.dx, g.artY), IntSize(side, side), aa)
+                drawImage(img, IntOffset.Zero, IntSize(side, side), IntOffset(g.artX + c.dx, g.artY), IntSize(side, side), alpha)
             } else {
-                drawRect(Ink.tile, Offset((g.artX + c.dx).toFloat(), g.artY.toFloat()), Size(side.toFloat(), side.toFloat()), aa)
+                drawRect(Ink.tile, Offset((g.artX + c.dx).toFloat(), g.artY.toFloat()), Size(side.toFloat(), side.toFloat()), alpha)
             }
         }
         return
     }
     if (art != null && art.width == side) {
-        drawImage(art, IntOffset.Zero, IntSize(side, side), IntOffset(g.artX, g.artY), IntSize(side, side), aa)
+        if (fade < 1f) drawRect(Ink.tile, Offset(g.artX.toFloat(), g.artY.toFloat()), Size(side.toFloat(), side.toFloat()), alpha)
+        if (fade > 0f) drawImage(art, IntOffset.Zero, IntSize(side, side), IntOffset(g.artX, g.artY), IntSize(side, side), alpha * fade)
     } else {
-        drawRect(Ink.tile, Offset(g.artX.toFloat(), g.artY.toFloat()), Size(side.toFloat(), side.toFloat()), aa)
+        drawRect(Ink.tile, Offset(g.artX.toFloat(), g.artY.toFloat()), Size(side.toFloat(), side.toFloat()), alpha)
     }
 }
 
@@ -353,7 +353,7 @@ fun DrawScope.npParts(
 ) {
     if (NpPart.Back in parts) npBackRing(g, f.back, 1f, rec)
     if (NpPart.Top in parts) npTop(g, ink, variant, 1f, rec)
-    if (NpPart.Art in parts) npArt(g, art, variant, f.art, f.text.covers)
+    if (NpPart.Art in parts) npArt(g, art, variant, 1f, f.art, f.text.covers)
     if (NpPart.Mark in parts) npMark(g, f.mark, 1f, rec)
     if (NpPart.Times in parts) npTimeBand(g, time, f.text.shown.durationMs, accent, 1f, rec)
     if (NpPart.Title in parts) npTitle(g, ink, variant, 1f, rec)

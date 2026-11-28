@@ -516,8 +516,6 @@ class NowPlayingModel {
         bump()
     }
 
-    internal fun artAlpha(k: Float, now: Long): Float = k * artIn(now)
-
     internal fun artIn(now: Long): Float {
         val t = artLate ?: return 1f
         if (t != shown.track || variant) {

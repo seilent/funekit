@@ -3778,8 +3778,8 @@ class HostTest {
             "the resting page starts the late cover's fade (funeOS player/ui/nowplaying.cpp NowPlaying::art_tile :418-427, NowPlaying::art_in :374-389, v0.4.4)",
             app.music.np.artStart >= 0,
         )
-        val mid = rule.runOnIdle { app.music.np.artAlpha(1f, app.music.np.artStart + Tok.motion_t7Fade.toLong() / 2) }
-        assertTrue("the resting draw takes the fade's alpha mid fade, $mid", mid > 0f && mid < 1f)
+        val mid = rule.runOnIdle { app.music.np.artIn(app.music.np.artStart + Tok.motion_t7Fade.toLong() / 2) }
+        assertTrue("the art fade is part way in mid fade, $mid", mid > 0f && mid < 1f)
         frames(ART_FADE_FRAMES)
         assertFalse("the fade ends at rest", app.music.np.artPending)
     }
@@ -3863,9 +3863,7 @@ class HostTest {
         assertEquals("the side paint draws the new cover once it lands", Color.RED, sideCenter(app))
     }
 
-    @Test
-    fun anOpenOverThePreviousTracksCoverFadesTheNewCoverIn() {
-        val r = refs()
+    private fun openOverHeldRead(r: Refs): TestApp {
         val app = rootCoverApp(r.src())
         rule.runOnIdle { app.stack.reset(listOf(hub(app))) }
         frames(OPEN_FRAMES)
@@ -3882,12 +3880,36 @@ class HostTest {
         r.gate.release(r.bArt)
         artSettled(app)
         frames(TICK_FRAMES)
+        return app
+    }
+
+    @Test
+    fun anOpenOverThePreviousTracksCoverFadesTheNewCoverIn() {
+        val app = openOverHeldRead(refs())
         assertTrue(
             "an open over the previous track's cover fades the new one in (funeOS player/ui/app.cpp App::np_slice :32195-32200, player/ui/nowplaying.h NowPlaying::hold_art :307-311, v0.4.4)",
             app.music.np.artStart >= 0,
         )
         frames(ART_FADE_FRAMES)
         assertFalse("the fade ends", app.music.np.artPending)
+    }
+
+    @Test
+    fun aCoverFadingInDrawsOverTheTile() {
+        val app = openOverHeldRead(refs())
+        val k = rule.runOnIdle { app.music.np.artIn(rule.mainClock.currentTime) }
+        assertTrue("premise: the cover fades in, $k", k > 0f && k < 1f)
+        val c = center(shot())
+        val tile = Ink.tile.toArgb()
+        val part = (Color.red(c) - Color.red(tile)).toFloat() / (Color.red(Color.RED) - Color.red(tile))
+        assertTrue("the square is part way from the tile to the cover mid fade, $part", part > PART && part < 1f - PART)
+        assertEquals(
+            "the fading cover draws over the tile, never the ground (funeOS player/ui/nowplaying.cpp NowPlaying::render :1644-1645, v0.4.4)",
+            Color.green(tile) * (1f - part),
+            Color.green(c).toFloat(),
+            CHANNEL,
+        )
+        assertEquals("the tile's grey under the red cover", Color.green(c), Color.blue(c))
     }
 
     @Test
@@ -4092,6 +4114,8 @@ class HostTest {
         private const val COVER = 64
         private const val DURATION = 180_000L
         private const val H_SHORT = 1080
+        private const val PART = 0.05f
+        private const val CHANNEL = 2f
         private const val ART_SONGS = 20
         private const val WAIT_MS = 5_000L
         private const val FRAME_MS = 16
