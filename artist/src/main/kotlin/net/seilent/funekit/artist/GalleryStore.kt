@@ -11,12 +11,7 @@ class GalleryStore(private val dir: File) {
         val f = file(sha)
         if (f.isFile) return sha
         dir.mkdirs()
-        val t = File(dir, "$sha.tmp")
-        t.writeBytes(bytes)
-        if (!t.renameTo(f)) {
-            f.delete()
-            t.renameTo(f)
-        }
+        syncedWrite(f, bytes, dir, {})
         return sha
     }
 

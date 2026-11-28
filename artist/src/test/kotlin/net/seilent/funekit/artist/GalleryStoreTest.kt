@@ -5,11 +5,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.FileNotFoundException
 
 class GalleryStoreTest {
     @get:Rule
@@ -40,6 +42,48 @@ class GalleryStoreTest {
         assertEquals(listOf("$sha.jpg"), dir.list()!!.toList())
         assertNull(g.get(""))
         assertFalse(g.has(ArtCache.sha256(other)))
+    }
+
+    @Test
+    fun aPutIntoAGalleryPathHeldByAFileThrowsAStoreError() {
+        val g = GalleryStore(dir)
+        val sha = ArtCache.sha256(photo)
+        dir.writeText("held")
+        val e = assertThrows(StoreException::class.java) { g.put(photo) }
+        assertEquals("write $sha.jpg.tmp", e.message)
+        assertTrue(e.cause is FileNotFoundException)
+        assertEquals("held", dir.readText())
+        dir.delete()
+        assertEquals(sha, g.put(photo))
+        assertArrayEquals(photo, g.get(sha))
+    }
+
+    @Test
+    fun aPutThatCannotWriteItsTmpThrowsAndStoresNothing() {
+        val g = GalleryStore(dir)
+        val sha = ArtCache.sha256(photo)
+        val t = File(dir, "$sha.jpg.tmp").also { it.mkdirs() }
+        val e = assertThrows(StoreException::class.java) { g.put(photo) }
+        assertEquals("write $sha.jpg.tmp", e.message)
+        assertFalse(g.has(sha))
+        assertEquals(listOf(t.name), dir.list()!!.toList())
+        t.delete()
+        assertEquals(sha, g.put(photo))
+        assertArrayEquals(photo, g.get(sha))
+    }
+
+    @Test
+    fun aPutThatCannotRenameThrowsAndLeavesWhatIsThere() {
+        val g = GalleryStore(dir)
+        val sha = ArtCache.sha256(photo)
+        val f = File(dir, "$sha.jpg").also { it.mkdirs() }
+        val e = assertThrows(StoreException::class.java) { g.put(photo) }
+        assertEquals("rename $sha.jpg.tmp", e.message)
+        assertTrue(f.isDirectory)
+        assertFalse(File(dir, "$sha.jpg.tmp").exists())
+        f.delete()
+        assertEquals(sha, g.put(photo))
+        assertArrayEquals(photo, g.get(sha))
     }
 
     @Test
