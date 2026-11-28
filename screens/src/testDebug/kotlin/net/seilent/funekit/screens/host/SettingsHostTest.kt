@@ -150,12 +150,23 @@ class SettingsHostTest {
         frames(n)
     }
 
+    private fun pressHeld(m: SettingsModel, r: Int, beforeUp: () -> Unit = {}) {
+        rule.onRoot().performTouchInput { down(onRow(m, m.tops(m.pivot)[r] + m.heights(m.pivot)[r] / 2)) }
+        frames(RISE_FRAMES)
+        assertEquals("premise: the down glows the row", r, m.glow.key)
+        assertTrue("premise: the glow has risen", (m.look(m.pivot, r, rule.mainClock.currentTime).glow ?: 0f) > 0f)
+        beforeUp()
+        rule.onRoot().performTouchInput { up() }
+        frames(UP_FRAMES)
+    }
+
     private fun upRight() = press(upRightAt)
 
-    private fun drawn() {
+    private fun shot(): Bitmap {
         val v = rule.activity.findViewById<View>(android.R.id.content)
         val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
         rule.runOnUiThread { v.draw(Canvas(b)) }
+        return b
     }
 
     private fun downRight() = press(Offset(upRightAt.x, px(page.board.overlayMinusY, page.stdPpu).toFloat()))
@@ -627,6 +638,99 @@ class SettingsHostTest {
     }
 
     @Test
+    fun aRowTapThatOpensItsValueSheetLeavesNoGlowUnderTheSheet() {
+        val app = app(SettingsPage(ID, Rows(pivot(choice("a"))), HeaderLook.Settings), root = true)
+        val (_, m) = open(app)
+        assertEquals("premise: the focus is on row 0", 0, m.focusRow(m.pivot))
+        tap(app, m, 0)
+        assertEquals("premise: the value sheet is up", OverKind.Sheet, app.stack.overlay?.kind)
+        val top = px(page.board.page_contentTop, page.ppu) + m.tops(m.pivot)[0] - m.pane.px
+        val h = m.heights(m.pivot)[0]
+        val b = Bitmap.createBitmap(shot(), 0, top, page.widthPx, h)
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        frames(OPEN_FRAMES)
+        assertTrue("premise: the back closes the sheet", closed(app))
+        assertNull("premise: no overlay is left", app.stack.overlay)
+        pressHeld(m, 0)
+        val k = m.glow.key
+        frames(OPEN_FRAMES)
+        assertEquals("premise: the value sheet is up", OverKind.Sheet, app.stack.overlay?.kind)
+        val a = Bitmap.createBitmap(shot(), 0, top, page.widthPx, h)
+        assertTrue("the page under the sheet draws the row as an open with no press", a.sameAs(b))
+        assertNull("the tap drops the glow", k)
+    }
+
+    @Test
+    fun aRowTheAppOpensDropsItsGlowAtTheTap() {
+        val rows = Rows(pivot(choice("a"))).also { it.opened = setOf("a") }
+        val app = app(SettingsPage(ID, rows, HeaderLook.Settings), root = true)
+        val (_, m) = open(app)
+        pressHeld(m, 0)
+        assertEquals("premise: the app opens the row", listOf("a"), rows.opens)
+        assertNull("the tap drops the glow", m.glow.key)
+    }
+
+    @Test
+    fun anActionRowTapDropsItsGlowAtTheTap() {
+        val rows = Rows(listOf(SettingPivot(LIB, library())))
+        val app = app(SettingsPage(ID, rows, HeaderLook.Settings), root = true)
+        val (_, m) = open(app)
+        pressHeld(m, 1)
+        assertEquals("premise: the tap runs the action", listOf(RESCAN), rows.actions)
+        assertNull("the tap drops the glow", m.glow.key)
+    }
+
+    @Test
+    fun aRangeRowTapThatOpensItsAdjustDropsItsGlowAtTheTap() {
+        val app = app(SettingsPage(ID, hudRows(), HeaderLook.Settings), root = true)
+        val (_, m) = open(app)
+        pressHeld(m, 0)
+        val k = m.glow.key
+        frames(OPEN_FRAMES)
+        assertEquals("premise: the adjust is up", OverKind.Adjust, app.stack.overlay?.kind)
+        assertNull("the tap drops the glow", k)
+    }
+
+    @Test
+    fun aTapOnARowThatOpensNothingHoldsItsGlowToTheReturnDelay() {
+        val app = app(SettingsPage(ID, Rows(pivot(SettingRow("a", "a", NEW))), HeaderLook.Settings), root = true)
+        val (_, m) = open(app)
+        pressHeld(m, 0)
+        assertEquals("the up keeps the glow", 0, m.glow.key)
+        assertTrue("at its level", (m.look(m.pivot, 0, rule.mainClock.currentTime).glow ?: 0f) > 0f)
+        assertNull("premise: nothing opens", app.stack.overlay)
+        frames((Tok.motion_touchReturnDelay / FRAME_MS).toInt() + 2)
+        assertNull("the return delay ends the glow", m.glow.key)
+    }
+
+    @Test
+    fun aTapWhoseValueSheetOpenIsRefusedHoldsItsGlow() {
+        val rows = Rows(pivot(choice("a")))
+        val app = app(SettingsPage(ID, rows, HeaderLook.Settings), root = true)
+        val (_, m) = open(app)
+        pressHeld(m, 0) { rule.runOnIdle { app.stack.open(Overlay(OverKind.Sheet)) } }
+        assertEquals("premise: the tap reaches the route", listOf("a"), rows.opens)
+        assertNull("premise: the held open refuses the value sheet, no edit", m.editing)
+        assertEquals("the refused open keeps the glow", 0, m.glow.key)
+        assertTrue("at its level", (m.look(m.pivot, 0, rule.mainClock.currentTime).glow ?: 0f) > 0f)
+        frames(OPEN_FRAMES)
+        assertEquals("premise: the held sheet takes the slot", OverKind.Sheet, app.stack.overlay?.kind)
+        assertNull("and no edit is marked", m.editing)
+    }
+
+    @Test
+    fun aTapOnAnEditableRowWithNoWordsHoldsItsGlowToTheReturnDelay() {
+        val app = app(SettingsPage(ID, Rows(pivot(choice("a").copy(words = emptyList()))), HeaderLook.Settings), root = true)
+        val (_, m) = open(app)
+        pressHeld(m, 0)
+        assertEquals("the up keeps the glow", 0, m.glow.key)
+        assertTrue("at its level", (m.look(m.pivot, 0, rule.mainClock.currentTime).glow ?: 0f) > 0f)
+        assertNull("premise: nothing opens", app.stack.overlay)
+        frames((Tok.motion_touchReturnDelay / FRAME_MS).toInt() + 2)
+        assertNull("the return delay ends the glow", m.glow.key)
+    }
+
+    @Test
     fun aRowThatDoesNotWrapOpensAValueSheetWhoseStepsStopAtTheEnds() {
         val rows = Rows(pivot(choice("a").copy(wrap = false)))
         val app = app(SettingsPage(ID, rows, HeaderLook.Settings))
@@ -962,7 +1066,7 @@ class SettingsHostTest {
         val (_, m) = open(app)
         tap(app, m, 0)
         upRight()
-        drawn()
+        shot()
         rule.onRoot().performTouchInput { down(numberAt) }
         frames(Tok.input_keyHoldMs.toInt() / FRAME_MS + CUT_FRAMES + 1)
         assertNull(app.stack.overlay)
@@ -989,7 +1093,7 @@ class SettingsHostTest {
         val rows = hudRows().also { it.takes = true }
         val (app, _) = hudApp(rows)
         rows.onEntry = { app.host.openSheet(SettingSheet(MenuForm.Dlg, OTHER, listOf(OTHER))) { true } }
-        drawn()
+        shot()
         rule.onRoot().performTouchInput { down(numberAt) }
         frames(Tok.input_keyHoldMs.toInt() / FRAME_MS + OPEN_FRAMES)
         rule.onRoot().performTouchInput { up() }
@@ -1040,7 +1144,7 @@ class SettingsHostTest {
         val rows = hudRows().also { it.takes = true }
         val (app, _) = hudApp(rows)
         upRight()
-        drawn()
+        shot()
         rule.onRoot().performTouchInput { down(numberAt) }
         frames(Tok.input_keyHoldMs.toInt() / FRAME_MS - HOLD_LEAD)
         rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
@@ -1748,6 +1852,8 @@ class SettingsHostTest {
         private const val FLING_MOVES = 4
         private const val NAV = 48
         private const val HELD_AT = 4f
+        private const val RISE_FRAMES = 4
+        private const val UP_FRAMES = 2
         private val ID = SettingsId(SETTINGS)
         private val WORDS = listOf("off", "low", "high")
         private val LATER = listOf("x", "y", "z")

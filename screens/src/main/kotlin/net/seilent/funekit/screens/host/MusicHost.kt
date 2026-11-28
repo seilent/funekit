@@ -817,19 +817,16 @@ class MusicHost<S : Any> internal constructor(
         m.poke()
     }
 
-    internal fun settingsTap(m: SettingsModel, row: SettingRow) {
+    internal fun settingsTap(m: SettingsModel, row: SettingRow): Boolean {
         val rows = settingsPage(m.id).rows
-        if (rows.open(row)) return
+        if (rows.open(row)) return true
         if (row.kind == SettingKind.Action) {
             rows.action(row.key)
-            return
+            return true
         }
-        if (!row.editable) return
-        if (row.kind == SettingKind.Range && row.swatches.isEmpty()) {
-            openAdjust(m, RangeAdjust(row, rows, m, rangeHud, row.level, ::rangeEnd, scope))
-            return
-        }
-        if (row.words.isEmpty()) return
+        if (!row.editable) return false
+        if (row.kind == SettingKind.Range && row.swatches.isEmpty()) return openAdjust(m, RangeAdjust(row, rows, m, rangeHud, row.level, ::rangeEnd, scope))
+        if (row.words.isEmpty()) return false
         val o = openSheet(valueSheet(row)) { i ->
             val n = row.values.size
             val v = row.values.getOrNull(if (row.kind == SettingKind.Steps) n - 1 - i else i) ?: return@openSheet true
@@ -837,9 +834,10 @@ class MusicHost<S : Any> internal constructor(
             val opens = menuOpens
             if (row.kind == SettingKind.Draft) rows.draft(row.key, v) else scope.launch(FailFast, CoroutineStart.UNDISPATCHED) { rows.set(row.key, v) }
             menuOpens == opens
-        } ?: return
+        } ?: return false
         valueOvers.retainAll { v -> menuOvers.any { it === v } }
         valueOvers += o
+        return true
     }
 
     private fun editEnd() {
@@ -1790,7 +1788,7 @@ class MusicHost<S : Any> internal constructor(
                     m, type.drawOf(m), type.chromes.listed(m.id), env.a, env.bands, env.now,
                     live = rest && stack.top == sc, visible = sh.visible, frozen = sh.frozen, snap = stack.snap,
                     onBack = { stack.back(popKind) },
-                    onTap = { r -> settingsTap(m, r) },
+                    onTap = { r -> if (settingsTap(m, r)) m.glow.clear() },
                     leavesLit = { stack.moving },
                 )
             }
