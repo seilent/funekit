@@ -34,6 +34,8 @@ enum class PageKind { Grid, Hub, Plain }
 
 class Turn<P : Any>(val kind: MoveKind, val from: P?, val to: P?, val popping: Boolean, val retarget: Boolean = false, val at: Long = 0L, val row: Int = -1, val album: Long = -1L, val morph: Boolean = true, val keep: P? = null)
 
+private class Removal<P : Any>(val page: P, val still: Boolean, val popKind: (Turn<P>) -> MoveKind, val after: () -> Unit)
+
 class PageStack<P : Any>(
     var forms: MoveForms,
     private val kindOf: (P) -> PageKind,
@@ -102,6 +104,8 @@ class PageStack<P : Any>(
     private var replayDue = false
     private var cutOwed = false
     private var leaveOwed: Pair<(P) -> Boolean, (Turn<P>) -> MoveKind>? = null
+    private val removeOwed = ArrayDeque<Removal<P>>()
+    private val pushOwed = ArrayDeque<Triple<P, MoveKind, () -> Boolean>>()
     fun heldTap(downAt: Long): Boolean = gate?.tapped(downAt) == true
 
     init {
@@ -269,6 +273,31 @@ class PageStack<P : Any>(
         cutSeq = seq++
         for (i in gone) erase(i)
         if (!pops || page == null) return
+        val t = Turn(MoveKind.None, page, under, popping = true)
+        start(Turn(popKind(t), t.from, t.to, popping = true), now, retarget = false)
+    }
+
+    fun remove(page: P, still: Boolean, popKind: (Turn<P>) -> MoveKind, after: () -> Unit = {}) {
+        onMain("PageStack.remove")
+        ask { removeOwed.addLast(Removal(page, still, popKind, after)) }
+    }
+
+    fun pushAtRest(page: P, kind: MoveKind, ok: () -> Boolean = { true }) {
+        onMain("PageStack.pushAtRest")
+        ask { pushOwed.addLast(Triple(page, kind, ok)) }
+    }
+
+    private fun removeNow(page: P, still: Boolean, popKind: (Turn<P>) -> MoveKind, now: Long) {
+        val i = pages.lastIndexOf(page)
+        if (i < 0) return
+        if (i < pages.lastIndex || still || taken) {
+            cutSeq = seq++
+            erase(i)
+            if (i < pages.size) return
+            snapshot(hideFocus, covered)
+            if (!taken) top?.let { dropped(it, now) }
+            return
+        }
         val t = Turn(MoveKind.None, page, under, popping = true)
         start(Turn(popKind(t), t.from, t.to, popping = true), now, retarget = false)
     }
@@ -874,6 +903,15 @@ class PageStack<P : Any>(
         jumpSettled = overlay?.let { it.kind == OverKind.Jump && !it.closing && !it.moving(now) } == true
         val l = leaveOwed
         if (l != null && phase == Phase.Rest && overlay == null && opened == null && pending == 0 && asks.isEmpty() && !replayDue) leaveNow(l.first, l.second, now)
+        while (removeOwed.isNotEmpty() && phase == Phase.Rest && opened == null && pending == 0 && !replayDue) {
+            val r = removeOwed.removeFirst()
+            removeNow(r.page, r.still, r.popKind, now)
+            r.after()
+        }
+        while (pushOwed.isNotEmpty() && phase == Phase.Rest && overlay == null && opened == null && pending == 0 && !replayDue) {
+            val (page, kind, ok) = pushOwed.removeFirst()
+            if (ok()) start(Turn(kind, top, page, popping = false), now, retarget = false)
+        }
     }
 }
 
