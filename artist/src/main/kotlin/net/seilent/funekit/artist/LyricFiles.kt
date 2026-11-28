@@ -5,15 +5,10 @@ import java.io.IOException
 
 internal object LyricFiles {
     fun save(f: File, text: String) {
-        val tmp = File(f.path + ".tmp")
         try {
-            tmp.writeText(text)
-        } catch (e: IOException) {
-            throw LyricsFileException("write ${tmp.name}", e)
-        }
-        if (!tmp.renameTo(f)) {
-            f.delete()
-            if (!tmp.renameTo(f)) throw LyricsFileException("rename ${f.name}")
+            syncedWrite(f, text, f.absoluteFile.parentFile, {})
+        } catch (e: StoreException) {
+            throw LyricsFileException(e.message ?: "", e.cause)
         }
     }
 

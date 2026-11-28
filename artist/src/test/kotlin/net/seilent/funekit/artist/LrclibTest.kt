@@ -10,6 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.FileNotFoundException
 import java.io.IOException
 import kotlin.random.Random
 
@@ -318,6 +319,32 @@ class LrclibTest {
         file(airbag, "miss").writeText("$wall\ncleaned=3")
         file(airbag, "txt").apply { writeText("words") }.setReadable(false)
         assertThrows(LyricsFileException::class.java) { lrclib(Fixtures()).get(airbag) }
+    }
+
+    @Test
+    fun aSyncedSaveThatCannotRenameThrowsAndLeavesWhatIsThere() {
+        val lrc = file(airbag, "lrc").also { it.mkdir() }
+        val e = assertThrows(LyricsFileException::class.java) { lrclib(Fixtures()).get(airbag) }
+        assertEquals("rename ${airbag.key}.lrc.tmp", e.message)
+        assertTrue(lrc.isDirectory)
+        assertFalse(file(airbag, "lrc.tmp").exists())
+        lrc.delete()
+        val got = lrclib(Fixtures()).get(airbag)!!
+        assertTrue(got.synced)
+        assertEquals(got.text, lrc.readText())
+    }
+
+    @Test
+    fun aLyricFileThatCannotBeWrittenStopsTheChainAsAStoreError() {
+        val t = file(airbag, "lrc.tmp").also { it.mkdir() }
+        val chain = LyricChain(LyricSources(), { lrclib(Fixtures()).get(it) })
+        val e = assertThrows(LyricsFileException::class.java) { chain.get(airbag) }
+        assertEquals("write ${airbag.key}.lrc.tmp", e.message)
+        assertTrue(e.cause is FileNotFoundException)
+        t.delete()
+        val found = chain.get(airbag).found!!
+        assertTrue(found.synced)
+        assertEquals(found.text, file(airbag, "lrc").readText())
     }
 
     @Test
