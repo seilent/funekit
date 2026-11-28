@@ -44,6 +44,8 @@ import net.seilent.funekit.api.Repeat
 import net.seilent.funekit.api.Row
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -323,6 +325,53 @@ class NowPlayingDrawTest {
         val x = g.backCx + g.backSize / 2 - 14
         assertTrue(red(shown, x, y) > 0)
         assertEquals(0, red(hidden, x, y))
+    }
+
+    private fun song(id: Long) = Row(id, Kind.Song, "Song $id", "Artist", null, durationMs = 180000, album = "Album")
+
+    private fun phoneTrack(title: String) = PhoneTrack("Radio", title, "Artist", "Album", true, false, 180000, 0L, 0L, 1f, false, PhoneRepeat.Off, 0, 0, null)
+
+    @Test
+    fun aShownTrackWithoutItsSettledArtShowsNone() {
+        val x = ImageBitmap(1, 1)
+        val y = ImageBitmap(1, 1)
+        val own = model()
+        own.art = x
+        own.artFor = 1
+        assertSame("the shown track's settled cover shows", x, own.shownArt)
+        own.changed(NpShown.of(listOf(song(2))), 0)
+        assertSame("premise: the previous track's cover is still held", x, own.art)
+        assertNull("a track change shows no cover until its own settles (funeOS player/ui/nowplaying.cpp NowPlaying::render :1639-1653, v0.4.4)", own.shownArt)
+        own.artFor = 2
+        assertSame("the new track's settled cover shows", x, own.shownArt)
+        own.art = null
+        assertNull("no cover shows none", own.shownArt)
+
+        val m = NowPlayingModel()
+        val a = phoneTrack("A")
+        val b = phoneTrack("B")
+        m.feed(a)
+        m.sync(NpShown.of(a), 0)
+        m.art = x
+        m.artPhone = true
+        m.artFor = NpShown.of(a).track
+        m.feed(b)
+        m.changed(NpShown.of(b), 0)
+        assertSame("the phone art shows between the feed's pass and the art's (funeOS player/ui/nowplaying.cpp NowPlaying::render :1587-1589, v0.4.4)", x, m.shownArt)
+        m.artPhone = false
+        assertNull("the own art held into the variant shows none", m.shownArt)
+
+        m.artPhone = true
+        m.artFor = NpShown.of(b).track
+        m.feed(PlayerState(queueSize = 1, index = 0, track = 3))
+        assertFalse("premise: the own feed", m.variant)
+        assertEquals("premise: the phone's track still shows", NpShown.of(b).track, m.shown.track)
+        assertNull("the phone's art shows none off the variant (funeOS player/ui/nowplaying.cpp NowPlaying::render :1640, v0.4.4)", m.shownArt)
+        m.sync(NpShown.of(listOf(song(3))), 0)
+        m.art = y
+        m.artFor = 3
+        m.artPhone = false
+        assertSame("the own cover shows once it settles", y, m.shownArt)
     }
 
     private companion object {

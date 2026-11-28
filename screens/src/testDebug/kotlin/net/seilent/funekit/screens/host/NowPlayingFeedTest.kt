@@ -2,10 +2,17 @@ package net.seilent.funekit.screens.host
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.view.View
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +40,7 @@ import net.seilent.funekit.api.Player
 import net.seilent.funekit.api.PlayerState
 import net.seilent.funekit.api.Refused
 import net.seilent.funekit.api.Repeat
+import net.seilent.funekit.api.Row
 import net.seilent.funekit.api.Stale
 import net.seilent.funekit.core.Lrc
 import net.seilent.funekit.fake.Fake
@@ -42,6 +50,7 @@ import net.seilent.funekit.kit.Play
 import net.seilent.funekit.kit.Toast
 import net.seilent.funekit.kit.motion.Curves
 import net.seilent.funekit.kit.np.NpLayout
+import net.seilent.funekit.kit.pxSize
 import net.seilent.funekit.scale
 import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.nowplaying.NowPlayingModel
@@ -290,6 +299,95 @@ class NowPlayingFeedTest {
         player { resume() }
         rule.waitUntil(WAIT_MS) { !np.artPhone && np.art != null }
         assertNotSame("the own track's art replaces the phone's", phoneArt, np.art?.asAndroidBitmap())
+    }
+
+    private class Drawn(val track: Long?, val shown: ImageBitmap?, val art: ImageBitmap?)
+
+    private val drawn = mutableListOf<Drawn>()
+    private var root: View? = null
+
+    @Composable
+    private fun Probe(np: NowPlayingModel) {
+        val v = LocalView.current
+        SideEffect { root = v }
+        Canvas(Modifier.pxSize(1, 1)) { drawn += Drawn(np.shown.track, np.shownArt, np.art) }
+    }
+
+    private fun drawNow() = rule.runOnIdle {
+        val v = checkNotNull(root)
+        v.draw(android.graphics.Canvas(Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)))
+    }
+
+    private fun refRows(n: Int): List<Row> = runBlocking {
+        fake.library.view().page(Listing.Songs, 0, ART_SONGS).rows.filter { it.art != null }.distinctBy { it.art }.take(n)
+    }
+
+    private fun colorOf(img: ImageBitmap): Int = IntArray(1).also { img.readPixels(it, img.width / 2, img.height / 2, 1, 1) }[0]
+
+    @Test
+    fun aTrackChangeShowsNoArtUntilItsOwnCoverLands() {
+        val np = NowPlayingModel()
+        val (ra, rb) = refRows(2)
+        val a = checkNotNull(ra.art)
+        val b = checkNotNull(rb.art)
+        val gate = RefGate(mapOf(a to png(Color.BLUE), b to png(Color.RED)))
+        gate.hold(b)
+        val gated = MusicSource(gate.library(fake.library), fake.player, fake.quickplay, fake.favorites, fake.playlists, fake.lyrics)
+        runBlocking { fake.player.play(listOf(ra.id, rb.id), 0, 0) }
+        rule.setContent {
+            NowPlayingFeed(np, NpLayout(s), gated, null, log = {}) { 0L }
+            Probe(np)
+        }
+        rule.waitUntil(WAIT_MS) { np.artFor == ra.id }
+        val first = checkNotNull(np.art)
+        drawNow()
+        player { next() }
+        rule.waitUntil(WAIT_MS) { b in gate.entered }
+        repeat(DRAWS) {
+            rule.waitForIdle()
+            drawNow()
+        }
+        assertFalse("premise: b's read is held", b in gate.ended)
+        val held = rule.runOnIdle { drawn.filter { it.track == rb.id } }
+        assertTrue("premise: b drew while its read was held", held.isNotEmpty())
+        for (d in held) {
+            assertSame("premise: a's cover is held", first, d.art)
+            assertNull("no cover draws under the new track until its own lands (funeOS player/ui/nowplaying.cpp NowPlaying::render :1639-1653, v0.4.4)", d.shown)
+        }
+        gate.release(b)
+        rule.waitUntil(WAIT_MS) { np.artFor == rb.id }
+        drawNow()
+        val last = rule.runOnIdle { drawn.last() }
+        assertEquals(rb.id, last.track)
+        assertSame("the new cover draws once it lands", np.art, last.shown)
+        assertNotSame("b's own cover, not a's", first, last.shown)
+        assertEquals("b's red picture", Color.RED, colorOf(checkNotNull(last.shown)))
+    }
+
+    @Test
+    fun aPhoneTrackChangeDrawsItsArtWithNoGlyph() {
+        val np = NowPlayingModel()
+        val arts = listOf(Color.BLUE, Color.RED).map { c -> Bitmap.createBitmap(PNG_SIDE, PNG_SIDE, Bitmap.Config.ARGB_8888).also { it.eraseColor(c) } }
+        rule.setContent {
+            NowPlayingFeed(np, NpLayout(s), null, phone, log = {}) { 0L }
+            Probe(np)
+        }
+        for ((i, art) in arts.withIndex()) {
+            rule.runOnIdle { phone = PhoneSession(PhoneTrack("Radio", "Song $i", "Artist", "Album", true, false, PHONE_MS, 0L, 0L, 1f, false, PhoneRepeat.Off, 0, 0, art), {}) {} }
+            var n = 0
+            while (rule.runOnIdle { drawn.lastOrNull()?.shown?.asAndroidBitmap() } !== art) {
+                rule.waitForIdle()
+                drawNow()
+                assertTrue("the phone's art draws", ++n < MAX_DRAWS)
+            }
+        }
+        val after = rule.runOnIdle { drawn.drop(drawn.indexOfFirst { it.shown?.asAndroidBitmap() === arts[0] }) }
+        assertTrue("premise: the probe drew both sessions", after.size >= 2)
+        assertTrue(
+            "no draw from the first phone art on shows the Bluetooth glyph (funeOS player/ui/nowplaying.cpp NowPlaying::render :1587-1589, :1626-1627, v0.4.4)",
+            after.none { it.shown == null },
+        )
+        assertSame(arts[1], after.last().shown?.asAndroidBitmap())
     }
 
     private fun settle() {
@@ -707,6 +805,8 @@ class NowPlayingFeedTest {
         const val ART_TRACKS = 3
         const val WAIT_MS = 5_000L
         const val PHONE_MS = 180_000L
+        const val DRAWS = 3
+        const val MAX_DRAWS = 50
         const val PAST = 10_000
         const val A105_W = 720
         const val A105_H = 1280

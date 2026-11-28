@@ -125,7 +125,7 @@ fun NowPlayingLayer(
     LaunchedEffect(m) {
         while (true) {
             withFrameMillis { at ->
-                if (visibleNow) m.bare = if (artNow == null) m.shown.track else null
+                if (visibleNow && (m.art == null || artNow != null)) m.bare = if (artNow == null) m.shown.track else null
                 m.stepTo(at)
                 frame = at
             }

@@ -506,6 +506,7 @@ class NowPlayingModel {
 
     fun animating(now: Long): Boolean = !idleDone(now) || pressing(now) || slideBusy() || lyrics.fading(now) || titleGlow.moving(now) || artFading(now)
 
+    internal val shownArt: ImageBitmap? get() = art?.takeIf { if (variant) artPhone else !artPhone && artFor == shown.track }
     internal val artStart: Long get() = artFrom
     internal val artPending: Boolean get() = artLate != null
 

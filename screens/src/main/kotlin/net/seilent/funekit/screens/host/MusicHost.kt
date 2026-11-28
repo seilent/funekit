@@ -626,7 +626,7 @@ class MusicHost<S : Any> internal constructor(
         toastAtTurn(t, toast)
         npHalfInks.forEach { k -> npAtTurn(t, k, ::isNp) }
         if (listOfNotNull(t.from, t.to).any(::isNp)) npPrimed = np.shown.track
-        if (t.to?.let(::isNp) == true) np.bare = if (np.art == null) np.shown.track else null
+        if (t.to?.let(::isNp) == true) np.bare = if (np.shownArt == null) np.shown.track else null
         pageThumbsAtTurn(t, ::thumbOf)
         if (t.kind == MoveKind.T8) t.to?.let { swapped(it, t.at) }
     }
@@ -647,7 +647,7 @@ class MusicHost<S : Any> internal constructor(
     }
 
     fun side(s: S): PagePaint? {
-        if (entryOf(s)?.page == MusicPage.NowPlaying) return NpPaint(npGeo, np, npHalves.zip(npHalfInks), { np.art }, env.accent, hideFocus = { npHides }, status = { npStatusShown }, accentOff = env.accentOff)
+        if (entryOf(s)?.page == MusicPage.NowPlaying) return NpPaint(npGeo, np, npHalves.zip(npHalfInks), { np.shownArt }, env.accent, hideFocus = { npHides }, status = { npStatusShown }, accentOff = env.accentOff)
         return types.side(modelOf(s))
     }
 
@@ -1891,7 +1891,7 @@ class MusicHost<S : Any> internal constructor(
             if (e.page == MusicPage.NowPlaying) {
                 key(e.entry) {
                     NowPlayingLayer(
-                        np, npGeo, env.covers, np.art, npStatusInk, env.a, env.accent, env.accentOff, env.now,
+                        np, npGeo, env.covers, np.shownArt, npStatusInk, env.a, env.accent, env.accentOff, env.now,
                         live = rest && stack.top == sc, visible = sh.visible, frozen = sh.frozen,
                         hideFocus = stack.hideFocus, snap = stack.snap,
                         onAct = ::npTap,

@@ -13,10 +13,16 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas as ImageCanvas
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -52,6 +58,7 @@ import net.seilent.funekit.api.Row
 import net.seilent.funekit.api.Stale
 import net.seilent.funekit.core.Section
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.MenuForm
 import net.seilent.funekit.kit.Jump
 import net.seilent.funekit.kit.np.NpLayout
@@ -137,6 +144,7 @@ class HostTest {
     private val markAt = NpLayout(np).let { Offset(it.markX + (np.left - page.left).toFloat(), it.markY.toFloat()) }
     private val idleFrames = ((NowPlayingModel.IDLE + NowPlayingModel.IDLE_FADE) / FRAME_MS + 2).toInt()
     private val idleFadeFrames = (NowPlayingModel.IDLE_FADE / FRAME_MS + 2).toInt()
+    private val progressFrames = (NowPlayingModel.TICK / FRAME_MS + 2).toInt()
 
     private class Level(var pct: Int, private val cap: Int?) : VolumeLevel {
         val sets = mutableListOf<Int>()
@@ -2157,24 +2165,26 @@ class HostTest {
         }
         val ts = runBlocking { f.library.view().page(Listing.Songs, 0, ART_SONGS).rows.filter { it.art != null }.map { it.id }.take(2) }
         runBlocking { f.player.play(ts, 0, 0) }
-        val lyrics = object : Lyrics by f.lyrics {
-            override suspend fun lyrics(track: Long): String? = LRC
+        return modeCoverApp(MusicSource(lib, f.player, f.quickplay, f.favorites, f.playlists, timed(f))) to f
+    }
 
-            override suspend fun copy(track: Long): LyricCopy? = LyricCopy(LRC, null)
-        }
-        val src = MusicSource(lib, f.player, f.quickplay, f.favorites, f.playlists, lyrics)
-        return TestApp(page, np, src, Level(START, null)) { rule.mainClock.currentTime }.also {
-            it.lyricsOn = true
-            it.modeAtStart = true
-            it.music.np.workContext = Dispatchers.Unconfined
-            it.backdropFlow.value = NpPicture(ImageBitmap(4, 4))
-            it.compose(rule)
-            rule.waitForIdle()
-            rule.mainClock.autoAdvance = false
-            rule.waitUntil(WAIT_MS) { rule.runOnIdle { it.music.np.lyrics.timed(it.music.np.shown.track, false) } }
-            rule.runOnIdle { it.host.resetNp(listOf(TestScreen.Music(MusicEntry(it.stack.entry(), MusicPage.Hub)))) }
-            frames(OPEN_FRAMES)
-        } to f
+    private fun timed(f: Fake): Lyrics = object : Lyrics by f.lyrics {
+        override suspend fun lyrics(track: Long): String? = LRC
+
+        override suspend fun copy(track: Long): LyricCopy? = LyricCopy(LRC, null)
+    }
+
+    private fun modeCoverApp(src: MusicSource): TestApp = TestApp(page, np, src, Level(START, null)) { rule.mainClock.currentTime }.also {
+        it.lyricsOn = true
+        it.modeAtStart = true
+        it.music.np.workContext = Dispatchers.Unconfined
+        it.backdropFlow.value = NpPicture(ImageBitmap(4, 4))
+        it.compose(rule)
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.waitUntil(WAIT_MS) { rule.runOnIdle { it.music.np.lyrics.timed(it.music.np.shown.track, false) } }
+        rule.runOnIdle { it.host.resetNp(listOf(TestScreen.Music(MusicEntry(it.stack.entry(), MusicPage.Hub)))) }
+        frames(OPEN_FRAMES)
     }
 
     private fun artAfter(app: TestApp, old: ImageBitmap?): ImageBitmap {
@@ -2256,6 +2266,25 @@ class HostTest {
         assertEquals("the fade runs on", 2, ls.size)
         assertTrue("the outgoing cover still shows", ls[0].alpha > 0f)
         assertTrue("the new blur still fades in", ls[1].alpha < 1f)
+    }
+
+    @Test
+    fun aHeldCoverReadKeepsTheShownCoverGroundInLyricsMode() {
+        val r = refs()
+        val app = modeCoverApp(r.src(timed(r.f)))
+        val art = settledCover(app)
+        val first = app.host.npBackdrop.shown
+        skip(r.f, 1)
+        heldRead(r)
+        frames(BLUR_FRAMES)
+        assertSame("the shown cover's ground holds while the new cover reads (funeOS player/ui/app.cpp App::cover_tick :21859, v0.4.4)", first, app.host.npBackdrop.shown)
+        assertNull("the square draws no cover meanwhile", rule.runOnIdle { app.music.np.shownArt })
+        r.gate.release(r.bArt)
+        artAfter(app, art)
+        frames(BLUR_FRAMES)
+        val next = app.host.npBackdrop.shown
+        assertNotSame("the new cover's ground lands", first, next)
+        assertTrue(next!!.whole)
     }
 
     @Test
@@ -3681,13 +3710,49 @@ class HostTest {
             f.player.play(ts, 0, 0)
             if (!playing) f.player.pause()
         }
-        val src = MusicSource(lib, f.player, f.quickplay, f.favorites, f.playlists, f.lyrics)
-        return TestApp(page, np, src, Level(START, null)) { rule.mainClock.currentTime }.also {
-            it.music.np.workContext = Dispatchers.Unconfined
-            it.compose(rule, root = true)
-            rule.waitForIdle()
-            rule.mainClock.autoAdvance = false
+        return rootCoverApp(MusicSource(lib, f.player, f.quickplay, f.favorites, f.playlists, f.lyrics))
+    }
+
+    private fun rootCoverApp(src: MusicSource): TestApp = TestApp(page, np, src, Level(START, null)) { rule.mainClock.currentTime }.also {
+        it.music.np.workContext = Dispatchers.Unconfined
+        it.compose(rule, root = true)
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+    }
+
+    private class Refs(val f: Fake, val gate: RefGate, val a: Row, val b: Row) {
+        val bArt: ArtRef get() = checkNotNull(b.art)
+
+        fun src(lyrics: Lyrics = f.lyrics) = MusicSource(gate.library(f.library), f.player, f.quickplay, f.favorites, f.playlists, lyrics)
+    }
+
+    private fun refs(): Refs {
+        val f = testFake(FakeSet.Demo)
+        val (a, b) = runBlocking { f.library.view().page(Listing.Songs, 0, ART_SONGS).rows.filter { it.art != null }.distinctBy { it.art }.take(2) }
+        val gate = RefGate(mapOf(checkNotNull(a.art) to png(Color.BLUE), checkNotNull(b.art) to png(Color.RED)))
+        gate.hold(checkNotNull(b.art))
+        runBlocking { f.player.play(listOf(a.id, b.id), 0, 0) }
+        return Refs(f, gate, a, b)
+    }
+
+    private fun heldRead(r: Refs) {
+        rule.waitUntil(WAIT_MS) { r.bArt in r.gate.entered }
+        frames(CUT_FRAMES)
+        assertFalse("premise: b's read is held", r.bArt in r.gate.ended)
+    }
+
+    private fun center(b: Bitmap): Int = b.getPixel(artPx.x.toInt(), artPx.y.toInt())
+
+    private fun sideCenter(app: TestApp): Int {
+        val paint = rule.runOnIdle { checkNotNull(app.host.side(checkNotNull(app.stack.top))) }
+        val g = NpLayout(np)
+        val img = ImageBitmap(np.widthPx, np.heightPx)
+        rule.runOnUiThread {
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, ImageCanvas(img), Size(np.widthPx.toFloat(), np.heightPx.toFloat())) {
+                with(paint) { rest(rule.mainClock.currentTime, null, "np") }
+            }
         }
+        return IntArray(1).also { img.readPixels(it, g.artX + g.artSide / 2, g.artY + g.artSide / 2, 1, 1) }[0]
     }
 
     private fun lateCoverAtRest(asleep: Boolean = false): TestApp {
@@ -3751,6 +3816,95 @@ class HostTest {
         assertTrue("premise: the fade starts in the enter", app.music.np.artStart >= 0)
         frames(OPEN_FRAMES + ART_FADE_FRAMES)
         assertFalse("the fade runs on at rest and ends", app.music.np.artPending)
+    }
+
+    @Test
+    fun aScaleChangeAfterAnOpensFadeTakesNoSecondFade() {
+        val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.NowPlaying, false)
+        val gate = ArtGate().apply { hold = CompletableDeferred() }
+        val app = coverApp(gate)
+        rule.runOnIdle { app.host.goNp() }
+        frames(ENTER_FRAMES)
+        rule.runOnIdle { gate.hold?.complete(Unit) }
+        artSettled(app)
+        frames(OPEN_FRAMES + ART_FADE_FRAMES)
+        val start = app.music.np.artStart
+        assertTrue("premise: the open's fade ran and ended", start >= 0 && !app.music.np.artPending)
+        val old = rule.runOnIdle { app.music.np.art }
+        rule.runOnIdle { app.np = shorter }
+        frames(CUT_FRAMES)
+        artAfter(app, old)
+        frames(TICK_FRAMES)
+        assertEquals("a read of the shown track at a new scale takes no second fade (funeOS player/ui/nowplaying.cpp NowPlaying::art_in :374-389, v0.4.4)", start, app.music.np.artStart)
+        assertFalse("no fade waits", app.music.np.artPending)
+    }
+
+    @Test
+    fun aTrackChangeAtRestDrawsTheTileUntilTheNewCoverLands() {
+        val r = refs()
+        val app = rootCoverApp(r.src())
+        rule.runOnIdle { app.host.resetNp(listOf(hub(app))) }
+        frames(OPEN_FRAMES)
+        artSettled(app)
+        frames(ART_FADE_FRAMES)
+        assertEquals("premise: a shows", r.a.id, rule.runOnIdle { app.music.np.shown.track })
+        assertEquals("premise: the resting square draws a's cover", Color.BLUE, center(shot()))
+        assertEquals("premise: the side paint draws a's cover", Color.BLUE, sideCenter(app))
+        skip(r.f, 1)
+        heldRead(r)
+        assertEquals("premise: b shows", r.b.id, rule.runOnIdle { app.music.np.shown.track })
+        val tile = Ink.tile.toArgb()
+        assertEquals("the resting square draws the tile while the new cover reads (funeOS player/ui/nowplaying.cpp NowPlaying::render :1639-1653, v0.4.4)", tile, center(shot()))
+        assertEquals("the side paint draws the tile while the new cover reads", tile, sideCenter(app))
+        r.gate.release(r.bArt)
+        artSettled(app)
+        frames(ART_FADE_FRAMES)
+        assertEquals("the resting square draws the new cover once it lands", Color.RED, center(shot()))
+        assertEquals("the side paint draws the new cover once it lands", Color.RED, sideCenter(app))
+    }
+
+    @Test
+    fun anOpenOverThePreviousTracksCoverFadesTheNewCoverIn() {
+        val r = refs()
+        val app = rootCoverApp(r.src())
+        rule.runOnIdle { app.stack.reset(listOf(hub(app))) }
+        frames(OPEN_FRAMES)
+        artSettled(app)
+        assertEquals("premise: a shows", r.a.id, rule.runOnIdle { app.music.np.shown.track })
+        assertTrue("premise: a's cover landed with now playing hidden and took no fade", app.music.np.artStart < 0)
+        skip(r.f, 1)
+        heldRead(r)
+        rule.runOnIdle { app.host.goNp() }
+        until("premise: now playing rests over b's held read") { !app.stack.moving && app.stack.top?.let(app.host::isNp) == true }
+        frames(progressFrames)
+        assertFalse("premise: b's read is still held", r.bArt in r.gate.ended)
+        assertEquals("the open's mark holds at rest over the previous track's cover", r.b.id, rule.runOnIdle { app.music.np.bare })
+        r.gate.release(r.bArt)
+        artSettled(app)
+        frames(TICK_FRAMES)
+        assertTrue(
+            "an open over the previous track's cover fades the new one in (funeOS player/ui/app.cpp App::np_slice :32195-32200, player/ui/nowplaying.h NowPlaying::hold_art :307-311, v0.4.4)",
+            app.music.np.artStart >= 0,
+        )
+        frames(ART_FADE_FRAMES)
+        assertFalse("the fade ends", app.music.np.artPending)
+    }
+
+    @Test
+    fun aTrackChangeAtRestShowsTheNewCoverWithNoFade() {
+        val r = refs()
+        val app = rootCoverApp(r.src())
+        artSettled(app)
+        rule.runOnIdle { app.host.resetNp(listOf(hub(app))) }
+        frames(OPEN_FRAMES)
+        assertTrue("premise: a's cover in place before the open takes no fade", app.music.np.artStart < 0 && !app.music.np.artPending)
+        skip(r.f, 1)
+        heldRead(r)
+        r.gate.release(r.bArt)
+        artSettled(app)
+        frames(TICK_FRAMES)
+        assertTrue("a cover read after a change at rest draws with no fade (funeOS player/ui/nowplaying.cpp NowPlaying::art_in :374-389, v0.4.4)", app.music.np.artStart < 0)
+        assertFalse("no fade waits", app.music.np.artPending)
     }
 
     private val aboveColumn = NpLayout(np).let { g -> Offset(Tok.canvasW / 2 * g.p + (np.left - page.left), (fxU(LyricTable.of(np).top) - ABOVE_U) * g.p) }
