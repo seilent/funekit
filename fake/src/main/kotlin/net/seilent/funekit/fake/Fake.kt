@@ -55,6 +55,8 @@ class Fake(
 
     fun failNextScan() = library.failNextScan()
 
+    suspend fun ask(): Long = library.ask()
+
     fun notReadNextScan(n: Int) = library.notReadNextScan(n)
 
     fun dropAtRescan(album: Long) = library.dropAtRescan(album)

@@ -42,6 +42,7 @@ internal fun TestScope.fakeSubject(edge: Edge, refs: Boolean = false, lyricsCarr
             detachDac = { f.detachDac() },
             attachDopDac = { f.attachDac(it, true) },
             modes = f.modes,
+            scanCounts = true,
         ),
         eq = f.eq,
         scrobbling = f.scrobbling,

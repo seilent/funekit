@@ -40,6 +40,7 @@ class EngineSubject(
     val detachDac: (suspend () -> Unit)? = null,
     val attachDopDac: (suspend (Dac) -> Unit)? = null,
     val modes: PlayModes? = null,
+    val scanCounts: Boolean = false,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -345,6 +346,18 @@ abstract class ApiContract : SeamContract() {
         s.library.addRoot(gone.uri)
         s.until(s.library.generation) { it > g2 }
         assertEquals(before, s.library.view().allRows(Listing.Songs).map { it.id })
+    }
+
+    @Test
+    fun aRescanRaisesTheAnsweredCount() = runTest {
+        val s = open(Edge.Main)
+        if (!engine(s).scanCounts) return@runTest
+        val idle = s.until(s.library.scan) { !it.running && it.done == it.asked }
+        s.library.rescan()
+        val asked = s.until(s.library.scan) { it.asked == idle.asked + 1 }.asked
+        val done = s.until(s.library.scan) { it.done == asked }
+        assertTrue(done.good)
+        assertFalse(done.running)
     }
 
     @Test

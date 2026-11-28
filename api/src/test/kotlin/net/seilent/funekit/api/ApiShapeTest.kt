@@ -96,7 +96,7 @@ class ApiShapeTest {
             TrackInfo::class.java to listOf("path", "lines"),
             TrackIds::class.java to listOf("artists", "album", "genre", "folders"),
             Root::class.java to listOf("id", "uri", "available"),
-            ScanProgress::class.java to listOf("running", "found", "failed", "notRead"),
+            ScanProgress::class.java to listOf("running", "found", "failed", "notRead", "asked", "done", "good"),
             LibraryState::class.java to listOf("card", "first"),
             Outputs::class.java to listOf("offered", "dac", "held", "asks", "usbWhy", "dop"),
             ScrobbleView::class.java to listOf(

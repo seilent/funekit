@@ -237,6 +237,37 @@ class FakeTest {
     }
 
     @Test
+    fun asksDuringAJobFoldIntoItAndAreAnsweredAtItsEnd() = runTest {
+        val f = fake()
+        val seen = mutableListOf<ScanProgress>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { f.library.scan.toList(seen) }
+        val before = f.library.scan.value
+        val one = f.ask()
+        val two = f.ask()
+        assertEquals("each ask takes the next number", listOf(before.asked + 1, before.asked + 2), listOf(one, two))
+        val running = f.library.scan.first { it.running }
+        assertEquals("a progress carries every ask", two, running.asked)
+        assertEquals("nothing is answered before the job ends", before.done, running.done)
+        val done = f.library.scan.first { !it.running && it.done == two }
+        assertTrue(done.good)
+        testScheduler.advanceUntilIdle()
+        assertEquals("both asks folded into one job", 1, seen.count { !it.running && it.done == two })
+    }
+
+    @Test
+    fun aFailedScanAnswersNotGoodAndTheNextDoneScanGood() = runTest {
+        val f = fake()
+        f.failNextScan()
+        val n = f.ask()
+        val failed = f.library.scan.first { it.done == n }
+        assertTrue("premise: the scan failed", failed.failed)
+        assertFalse(failed.good)
+        val m = f.ask()
+        assertEquals(n + 1, m)
+        assertTrue(f.library.scan.first { it.done == m }.good)
+    }
+
+    @Test
     fun aScopedBusyThrowsOnlyForItsListing() = runTest {
         val f = fake()
         val v = f.library.view()

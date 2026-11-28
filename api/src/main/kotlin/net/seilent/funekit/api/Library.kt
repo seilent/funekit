@@ -62,7 +62,15 @@ data class TrackInfo(val path: String, val lines: List<String>)
 
 data class TrackIds(val artists: List<Long>, val album: Long?, val genre: Long?, val folders: List<Long>)
 
-data class ScanProgress(val running: Boolean, val found: Int, val failed: Boolean, val notRead: Int = 0)
+data class ScanProgress(
+    val running: Boolean,
+    val found: Int,
+    val failed: Boolean,
+    val notRead: Int = 0,
+    val asked: Long = 0,
+    val done: Long = 0,
+    val good: Boolean = true,
+)
 
 class Expired(val generation: Long) : Exception("generation $generation expired")
 

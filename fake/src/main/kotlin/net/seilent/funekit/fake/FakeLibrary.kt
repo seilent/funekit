@@ -77,6 +77,15 @@ class FakeLibrary internal constructor(
 
     @Volatile
     private var notReadNext = 0
+
+    @Volatile
+    private var asked = 0L
+
+    @Volatile
+    private var answered = 0L
+
+    @Volatile
+    private var good = true
     private var notRead = 0
     private val built = AtomicLong()
     private val loads = AtomicLong()
@@ -121,10 +130,14 @@ class FakeLibrary internal constructor(
     }
 
     override suspend fun rescan() {
-        lock.withLock {
-            if (scanJob?.isActive == true) return
-            scanJob = scope.launch { scan() }
-        }
+        ask()
+    }
+
+    internal suspend fun ask(): Long = lock.withLock {
+        asked++
+        progress(_scan.value)
+        if (scanJob?.isActive != true) scanJob = scope.launch { scan() }
+        asked
     }
 
     private suspend fun scan() {
@@ -153,7 +166,12 @@ class FakeLibrary internal constructor(
         }
         if (gone.isNotEmpty()) dropped(gone)
         _state.update { it.copy(first = false) }
-        progress(ScanProgress(false, found ?: total, found == null, notRead))
+        lock.withLock {
+            answered = asked
+            good = found != null
+            scanJob = null
+            progress(ScanProgress(false, found ?: total, found == null, notRead))
+        }
     }
 
     internal fun failNextScan() {
@@ -224,8 +242,9 @@ class FakeLibrary internal constructor(
     private fun rootsOf(list: List<FakeRoot>) = list.map { Root(it.id, it.uri, it.fixture == null || it.fixture !in unavailable) }
 
     private fun progress(p: ScanProgress) {
-        _scan.value = p
-        bus.tryEmit(EngineEvent.Scan(p))
+        val now = p.copy(asked = asked, done = answered, good = good)
+        _scan.value = now
+        bus.tryEmit(EngineEvent.Scan(now))
     }
 
     private fun publish(catalog: Catalog) {
