@@ -83,6 +83,24 @@ class IdleClockTest {
     }
 
     @Test
+    fun shownIsResumedAndLitAndHoldsOverAFocusLoss() {
+        val c = IdleClock(0L)
+        assertFalse("a new clock is not shown", c.shown)
+        c.resumed(true, 1L)
+        assertTrue("a resumed lit clock is shown", c.shown)
+        c.focus(false, 2L)
+        assertTrue("a focus loss is away", c.away)
+        assertTrue("a focus loss keeps it shown", c.shown)
+        c.focus(true, 3L)
+        c.screen(false, 4L)
+        assertFalse("the screen off is not shown", c.shown)
+        c.screen(true, 5L)
+        assertTrue(c.shown)
+        c.resumed(false, 6L)
+        assertFalse("a stop is not shown", c.shown)
+    }
+
+    @Test
     fun aReturnIsSpentUntilTheNextInput() {
         val c = live()
         c.returnedAt(20L)

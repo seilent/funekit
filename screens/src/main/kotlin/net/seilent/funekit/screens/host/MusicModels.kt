@@ -14,6 +14,8 @@ import net.seilent.funekit.screens.music.PageModels
 import net.seilent.funekit.screens.music.PushFrom
 import net.seilent.funekit.screens.music.hub.HubState
 import net.seilent.funekit.screens.music.nowplaying.NowPlayingModel
+import net.seilent.funekit.screens.settings.RescanId
+import net.seilent.funekit.screens.settings.RescanModel
 import net.seilent.funekit.screens.settings.SettingsId
 import net.seilent.funekit.screens.settings.SettingsModel
 
@@ -33,6 +35,7 @@ fun pageModels(make: (Long, PageId) -> PageModel): PageModels = PageModels { e, 
     when (p) {
         is SettingsId -> SettingsModel(e, p)
         is EqId -> EqModel(e, p)
+        is RescanId -> RescanModel(e, p)
         else -> make(e, p)
     }
 }

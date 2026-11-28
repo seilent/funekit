@@ -85,10 +85,14 @@ import net.seilent.funekit.screens.music.queue.QueueLayer
 import net.seilent.funekit.screens.music.queue.QueueModel
 import net.seilent.funekit.screens.music.queue.QueuePaint
 import net.seilent.funekit.screens.music.queue.queueDraw
+import net.seilent.funekit.screens.settings.RescanDraw
+import net.seilent.funekit.screens.settings.RescanModel
+import net.seilent.funekit.screens.settings.RescanPaint
 import net.seilent.funekit.screens.settings.SettingsDraw
 import net.seilent.funekit.screens.settings.SettingsId
 import net.seilent.funekit.screens.settings.SettingsModel
 import net.seilent.funekit.screens.settings.SettingsPaint
+import net.seilent.funekit.screens.settings.rescanDraw
 import net.seilent.funekit.screens.settings.settingsDraw
 
 data class MusicEnv(
@@ -503,6 +507,20 @@ class EqType(types: MusicTypes) : PageType<EqModel, EqDraw>(types) {
     override fun thumb(m: EqModel): PageThumb = PageThumb(m.fade, drawOf(m).thumbAt(m.pivot, m.pane.px) != null, m::poke)
 }
 
+class RescanType(types: MusicTypes) : PageType<RescanModel, RescanDraw>(types) {
+    var chrome: Chrome? by mutableStateOf(null)
+
+    override fun of(pm: PageModel?): RescanModel? = pm as? RescanModel
+
+    override fun chrome(m: RescanModel): Chrome = checkNotNull(chrome) { "a rescan page takes the host's rescan chrome" }
+
+    override fun draw(m: RescanModel): RescanDraw = env.let { rescanDraw(it.page, it.measurer, it.fonts, it.density, it.covers, it.accent) }
+
+    override fun side(m: RescanModel): PagePaint = RescanPaint(drawOf(m), m, chrome(m), types.homeItem(m.id.header), env.bands)
+
+    override fun thumb(m: RescanModel): PageThumb = PageThumb(m.fade, false) {}
+}
+
 class MusicTypes(var env: MusicEnv, var homeItem: (String) -> Int, val chromes: MusicChromes, context: Context) {
     val music: List<MusicPageType<*, *>> = listOf(
         HubType(this, chromes.hub, chromes.search),
@@ -516,7 +534,8 @@ class MusicTypes(var env: MusicEnv, var homeItem: (String) -> Int, val chromes: 
     )
     val settings = SettingsType(this)
     val eq = EqType(this)
-    val all: List<PageType<*, *>> = music + settings + eq
+    val rescan = RescanType(this)
+    val all: List<PageType<*, *>> = music + settings + eq + rescan
 
     fun of(pm: PageModel?): PageType<*, *>? = all.firstOrNull { it.owns(pm) }
 

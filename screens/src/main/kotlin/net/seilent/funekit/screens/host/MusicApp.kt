@@ -13,6 +13,7 @@ import net.seilent.funekit.screens.music.nowplaying.PhoneTrack
 import net.seilent.funekit.screens.music.overlay.SheetDelete
 import net.seilent.funekit.screens.music.overlay.SheetExtra
 import net.seilent.funekit.screens.music.overlay.SheetTarget
+import net.seilent.funekit.screens.settings.RescanScreen
 import net.seilent.funekit.screens.settings.SettingsPage
 import net.seilent.funekit.screens.settings.SettingsScreen
 
@@ -76,6 +77,8 @@ interface MusicApp<S : Any> {
     fun eq(s: S): EqScreen? = null
 
     val eqPages: List<EqPage> get() = emptyList()
+
+    fun rescan(s: S): RescanScreen? = null
 }
 
 interface VolumeLevel {

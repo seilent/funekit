@@ -21,6 +21,8 @@ class IdleClock(now0: Long) {
         private set
     var away by mutableStateOf(true)
         private set
+    var shown by mutableStateOf(false)
+        private set
     internal var spent by mutableStateOf(false)
         private set
     private var finger = false
@@ -76,6 +78,7 @@ class IdleClock(now0: Long) {
 
     private fun turn(on: Boolean, now: Long) {
         away = !live || !focused || !lit
+        shown = live && lit
         if (away) {
             finger = false
             keys.clear()

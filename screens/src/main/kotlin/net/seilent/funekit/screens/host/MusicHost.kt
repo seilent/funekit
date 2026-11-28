@@ -63,6 +63,7 @@ import net.seilent.funekit.api.NoSpace
 import net.seilent.funekit.api.PlayerState
 import net.seilent.funekit.api.Refused
 import net.seilent.funekit.api.Row
+import net.seilent.funekit.api.ScanProgress
 import net.seilent.funekit.api.Stale
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Chrome
@@ -197,7 +198,10 @@ import net.seilent.funekit.screens.settings.AimKind
 import net.seilent.funekit.screens.settings.FieldPress
 import net.seilent.funekit.screens.settings.FieldSheet
 import net.seilent.funekit.screens.settings.HeaderLook
+import net.seilent.funekit.screens.settings.RESCAN_HEADER
 import net.seilent.funekit.screens.settings.RangeAdjust
+import net.seilent.funekit.screens.settings.RescanLayer
+import net.seilent.funekit.screens.settings.RescanModel
 import net.seilent.funekit.screens.settings.RowAdjust
 import net.seilent.funekit.screens.settings.RowPivot
 import net.seilent.funekit.screens.settings.RowsPage
@@ -298,6 +302,8 @@ internal val ENQUEUE: Set<KClass<out Exception>> = setOf(Disconnected::class, Bu
 
 internal val SHEET: Set<KClass<out Exception>> = setOf(Disconnected::class, Busy::class, Refused::class, NoCard::class, NoSpace::class, Stale::class, Expired::class)
 
+private const val SCAN_FAILED = "scan failed"
+
 internal val PICK: Set<KClass<out Exception>> = setOf(Disconnected::class, Busy::class, Stale::class, Expired::class)
 
 internal val DROP: Set<KClass<out Exception>> = setOf(Disconnected::class, Stale::class)
@@ -362,6 +368,7 @@ class MusicHost<S : Any> internal constructor(
         private set
     private var opens = 0
     private var returnAsked = false
+    private var owed by mutableLongStateOf(0L)
     val hud = VolumeHud(env.np.board, env.np.w, env.np.h)
     private val seekHold = SeekHold(scope, hud, { app.log(it) }, { now() }) { d, t, u -> np.keySeek(d, t, u) }
     private var seekLoop: Job? = null
@@ -496,13 +503,15 @@ class MusicHost<S : Any> internal constructor(
 
     private fun entryOf(s: S?): MusicEntry? = s?.let(app::music)
 
-    private fun pageEntry(s: S?): Long? = s?.let { entryOf(it)?.entry ?: app.settings(it)?.entry ?: app.eq(it)?.entry }
+    private fun pageEntry(s: S?): Long? = s?.let { entryOf(it)?.entry ?: app.settings(it)?.entry ?: app.eq(it)?.entry ?: app.rescan(it)?.entry }
 
     private fun modelOf(s: S?): PageModel? = pageEntry(s)?.let { models[it] }
 
     private fun settingsOf(s: S?): SettingsModel? = s?.let(app::settings)?.let { models[it.entry] as? SettingsModel }
 
     private fun eqOf(s: S?): EqModel? = s?.let(app::eq)?.let { models[it.entry] as? EqModel }
+
+    private fun rescanOf(s: S?): RescanModel? = s?.let(app::rescan)?.let { models[it.entry] as? RescanModel }
 
     private fun rowsOf(s: S?): RowsPage<*>? = settingsOf(s) ?: eqOf(s)
 
@@ -553,7 +562,7 @@ class MusicHost<S : Any> internal constructor(
     private fun thumbOf(s: S): PageThumb? = types.thumb(modelOf(s))
 
     private fun pop(t: Turn<S>): MoveKind? {
-        t.from?.let { s -> app.settings(s)?.id?.header ?: app.eq(s)?.id?.header }?.let { h -> return if (t.to != null) MoveKind.T4 else if (app.homeHas(h)) MoveKind.T4h else MoveKind.T4n }
+        t.from?.let { s -> app.settings(s)?.id?.header ?: app.eq(s)?.id?.header ?: app.rescan(s)?.id?.header }?.let { h -> return if (t.to != null) MoveKind.T4 else if (app.homeHas(h)) MoveKind.T4h else MoveKind.T4n }
         return musicPopKind(t, app::music, models, app::homeHas)?.let { if (it == MoveKind.T8) npClose(t) else it }
     }
 
@@ -583,7 +592,7 @@ class MusicHost<S : Any> internal constructor(
     }
 
     private fun enterEq(s: S) {
-        val sc = app.eq(s) ?: return
+        val sc = app.eq(s) ?: return enterRescan(s)
         val page = eqPage(sc.id)
         val was = models[sc.entry]
         val m = models.enter(sc.entry, sc.id)
@@ -594,6 +603,17 @@ class MusicHost<S : Any> internal constructor(
             sc.pivot?.let { m.openAt(it) }
             page.pane.opened()
         }
+    }
+
+    private fun enterRescan(s: S) {
+        val sc = app.rescan(s) ?: return
+        val was = models[sc.entry]
+        val m = models.enter(sc.entry, sc.id)
+        require(m is RescanModel) { "a rescan page takes a rescan model, pageModels builds one" }
+        if (m === was) return
+        m.frame(now(), src?.library?.scan?.value?.found ?: 0)
+        m.pause()
+        owed = sc.ticket
     }
 
     private fun wire(m: EqModel) {
@@ -1112,7 +1132,7 @@ class MusicHost<S : Any> internal constructor(
     private fun returnArmed(c: IdleClock): Boolean {
         val top = stack.top
         return !c.away && !c.held && !c.spent && !stack.backing && hubOf(top)?.search?.open != true && fieldRun == null && !stack.armed && !stack.taken &&
-            npHasTrack(np) && stack.phase == Phase.Rest && stack.overlay == null && top?.let(::isNp) != true
+            npHasTrack(np) && stack.phase == Phase.Rest && stack.overlay == null && top?.let(::isNp) != true && top?.let(app::rescan) == null
     }
 
     private fun returnInputs(c: IdleClock): List<Any?> {
@@ -1812,6 +1832,54 @@ class MusicHost<S : Any> internal constructor(
                 )
             }
         }
+    }
+
+    @Composable
+    fun RescanPages(pages: Map<S, Shown>) {
+        val rest = stack.phase == Phase.Rest
+        val type = types.rescan
+        val shown = idle?.shown != false
+        for ((sc, sh) in pages) {
+            val m = rescanOf(sc) ?: continue
+            val chrome = type.chromeOf(m) ?: continue
+            key(m.entry) {
+                RescanLayer(
+                    m, type.drawOf(m), chrome, env.a, env.bands, env.now,
+                    found = { src?.library?.scan?.value?.found ?: 0 },
+                    live = rest && stack.top == sc, visible = sh.visible, frozen = sh.frozen, shown = shown,
+                    onBack = { stack.back(popKind) },
+                    leavesLit = { stack.moving },
+                )
+            }
+        }
+        val scan = src?.library?.scan
+        LaunchedEffect(this, scan) {
+            val flow = scan ?: return@LaunchedEffect
+            combine(flow, snapshotFlow { rescanInputs() }) { p, _ -> p }.collect { rescanEnd(it) }
+        }
+    }
+
+    private fun rescanInputs(): List<Any?> = listOf(owed, stack.phase, stack.pages.toList(), stack.taken, idle?.shown, stack.pages.map { rescanOf(it)?.drawn })
+
+    private fun rescanStill(): Boolean = stack.taken || idle?.shown == false
+
+    private fun rescanEnd(p: ScanProgress) {
+        val n = owed
+        if (n == 0L || p.done < n || stack.phase != Phase.Rest) return
+        val top = stack.top
+        val pages = stack.pages.filter { app.rescan(it) != null }
+        val m = rescanOf(top)
+        if (m != null && !rescanStill() && !m.drawn) return
+        val failed = { if (!p.good) toast.show(now(), SCAN_FAILED, "") }
+        for ((i, pg) in pages.withIndex()) stack.remove(pg, pg == top && rescanStill(), popKind, if (i == pages.lastIndex) failed else ({}))
+        owed = 0L
+        if (pages.isEmpty()) failed()
+    }
+
+    fun forgetRescan() {
+        owed = 0L
+        val top = stack.top
+        for (pg in stack.pages.filter { app.rescan(it) != null }) stack.remove(pg, pg == top && rescanStill(), popKind)
     }
 
     internal fun eqTap(m: EqModel, line: EqLine) = types.eq.panes.getValue(m.id).tap(m.names[m.pivot], line, actsOf(m))
@@ -2560,6 +2628,8 @@ fun <S : Any> rememberMusicHost(
     }
     types.eq.chromes = eq.mapValues { it.value.second }
     types.eq.panes = eqs.associate { it.id to it.pane }
+    val rescan = rememberChrome(env.page, RESCAN_HEADER, emptyList(), Roles.settingsItem.case, Roles.settingsItem.weight)
+    types.rescan.chrome = remember(rescan) { settingsChrome(rescan, HeaderLook.Page) }
     val navGround = remember(env.bands, env.accent) { NavGround(env.bands, env.accent) }
     remember(np) { np.lyrics.also { it.seed(app.lyricsMode) } }
     val host = remember { MusicHost(music, models, toast, jump, menuHost, movePaint, scope, app, env, src, volume, types, npGeo, npHalves, npHalfInks, navGround, split, view, idle) }

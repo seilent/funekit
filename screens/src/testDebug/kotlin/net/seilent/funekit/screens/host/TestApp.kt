@@ -79,6 +79,8 @@ import net.seilent.funekit.screens.music.overlay.SheetTarget
 import net.seilent.funekit.screens.music.pivotBy
 import net.seilent.funekit.screens.music.pivotPan
 import net.seilent.funekit.screens.music.pivotSwitch
+import net.seilent.funekit.screens.settings.RescanId
+import net.seilent.funekit.screens.settings.RescanScreen
 import net.seilent.funekit.screens.settings.SettingsId
 import net.seilent.funekit.screens.settings.SettingsPage
 import net.seilent.funekit.screens.settings.SettingsScreen
@@ -95,6 +97,8 @@ sealed interface TestScreen {
     data class Settings(override val entry: Long, override val page: SettingsId, val pivot: String? = null) : TestScreen
 
     data class Eq(override val entry: Long, override val page: EqId, val pivot: String? = null) : TestScreen
+
+    data class Rescan(override val entry: Long, val ticket: Long, override val page: RescanId = RescanId()) : TestScreen
 }
 
 class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: VolumeLevel, private val now: () -> Long) : MusicApp<TestScreen> {
@@ -149,6 +153,8 @@ class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: Volu
     override fun eq(s: TestScreen): EqScreen? = (s as? TestScreen.Eq)?.let { EqScreen(it.entry, it.page, it.pivot) }
 
     override val eqPages: List<EqPage> get() = eqList
+
+    override fun rescan(s: TestScreen): RescanScreen? = (s as? TestScreen.Rescan)?.let { RescanScreen(it.entry, it.ticket, it.page) }
 
     override fun homeHas(word: String): Boolean = homeHost?.state?.has(word) ?: (word in homeWords)
 
@@ -290,6 +296,7 @@ class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: Volu
         if (!root) {
             Box(Modifier.pxSize(page.widthPx, page.heightPx).arbiter(a, Swipes(false, false, false, { false }, { _, _ -> }))) {
                 h.MusicPages(emptyMap(), status)
+                h.RescanPages(emptyMap())
                 h.MenuOverlayHost()
                 h.ToastHost(false)
                 h.VolumeHost()
@@ -385,6 +392,7 @@ class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: Volu
             if (hs != null) homeHost?.Layer(hs, h, music, source, page, a)
             h.SettingsPages(pages)
             h.EqPages(pages)
+            h.RescanPages(pages)
             h.MusicPages(pages, status)
             h.MoveCanvas(!rest && turn != null, MoveStatus(statusInk, statusInk, accent, true))
             h.JumpHost({ null }) { _, _ -> }

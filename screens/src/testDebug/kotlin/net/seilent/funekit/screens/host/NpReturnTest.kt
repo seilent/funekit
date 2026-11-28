@@ -209,6 +209,15 @@ class NpReturnTest {
     }
 
     @Test
+    fun aRescanPageOnTopHoldsTheReturn() {
+        launch(pages = { listOf(TestScreen.Settings(app.stack.entry(), ID), TestScreen.Rescan(app.stack.entry(), UNANSWERED)) })
+        val t0 = stamped()
+        idleFor(left(t0) + LATE_MS)
+        assertFalse("the rescan page holds the return", opening() || topIsNp())
+        assertTrue("the rescan page stays on top", rule.runOnIdle { app.stack.top is TestScreen.Rescan })
+    }
+
+    @Test
     fun aQueueOverAKeptNowPlayingPopsToItAndItsBackLandsUnderIt() {
         launch(root = true, pages = { listOf(screen(MusicPage.Hub), screen(MusicPage.NowPlaying), screen(MusicPage.Queue)) })
         val t0 = stamped()
@@ -521,6 +530,7 @@ class NpReturnTest {
         private const val MOVE_LEAD_MS = 50L
         private const val VOLUME_LEAD_MS = 300L
         private const val PAN_MS = 400L
+        private const val UNANSWERED = Long.MAX_VALUE
         private val ID = SettingsId(SETTINGS)
         private val WORDS = listOf("off", "on")
     }
