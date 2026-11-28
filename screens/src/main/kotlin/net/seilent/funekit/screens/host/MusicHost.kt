@@ -2,17 +2,21 @@ package net.seilent.funekit.screens.host
 
 import android.os.Looper
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.View
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -93,6 +97,11 @@ import net.seilent.funekit.kit.pxSize
 import net.seilent.funekit.kit.rememberChrome
 import net.seilent.funekit.kit.StatusInk
 import net.seilent.funekit.kit.rememberStatusInk
+import net.seilent.funekit.kit.saver.SaverLay
+import net.seilent.funekit.kit.saver.SaverScenes
+import net.seilent.funekit.kit.saver.SaverText
+import net.seilent.funekit.kit.saver.SaverTiles
+import net.seilent.funekit.kit.saver.saverLanes
 import net.seilent.funekit.kit.statusRow
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.stack.MovePaint
@@ -194,6 +203,13 @@ import net.seilent.funekit.screens.music.overlay.sheetWords
 import net.seilent.funekit.screens.music.pivotBy
 import net.seilent.funekit.screens.music.queue.QueueModel
 import net.seilent.funekit.screens.music.search.SearchQuery
+import net.seilent.funekit.screens.saver.SaverGate
+import net.seilent.funekit.screens.saver.SaverGround
+import net.seilent.funekit.screens.saver.SaverRun
+import net.seilent.funekit.screens.saver.gateArms
+import net.seilent.funekit.screens.saver.keeps
+import net.seilent.funekit.screens.saver.offRefuses
+import net.seilent.funekit.screens.saver.saverDue
 import net.seilent.funekit.screens.settings.AimKind
 import net.seilent.funekit.screens.settings.FieldPress
 import net.seilent.funekit.screens.settings.FieldSheet
@@ -216,9 +232,12 @@ import net.seilent.funekit.screens.settings.SettingsPage
 import net.seilent.funekit.screens.settings.pivotNames
 import net.seilent.funekit.screens.settings.settingsChrome
 import net.seilent.funekit.screens.settings.valueSheet
+import java.util.concurrent.Executor
 import kotlin.reflect.KClass
 
 private const val OVER = 1
+private const val SAVER_OVER = 3
+private const val SAVER_HZ = 60f
 private const val LEAD_MS = 17L
 private const val MS_PER_S = 1000f
 private const val MODE_ON = "lyrics mode on"
@@ -369,6 +388,7 @@ class MusicHost<S : Any> internal constructor(
     private var opens = 0
     private var returnAsked = false
     private var owed by mutableLongStateOf(0L)
+    internal val saver = SaverRun()
     val hud = VolumeHud(env.np.board, env.np.w, env.np.h)
     private val seekHold = SeekHold(scope, hud, { app.log(it) }, { now() }) { d, t, u -> np.keySeek(d, t, u) }
     private var seekLoop: Job? = null
@@ -449,6 +469,7 @@ class MusicHost<S : Any> internal constructor(
         np.phoneShuffle = phone?.shuffle != null
         np.phoneRepeat = phone?.repeat != null
         this.feed = feed
+        saver.playing = playOf(feed) == Play.Playing
         this.npGeo = npGeo
         this.npHalves = npHalves
         this.npHalfInks = npHalfInks
@@ -485,6 +506,7 @@ class MusicHost<S : Any> internal constructor(
         val key = scaleKey(env.page)
         if (scaleAt != key) {
             scaleAt = key
+            saver.land(now())
             stack.touch()
             env.a.cancel()
             np.seekCancel()
@@ -687,6 +709,7 @@ class MusicHost<S : Any> internal constructor(
     }
 
     fun down() {
+        if (saver.hiding) saver.land(now())
         hubOf(stack.top)?.stopAim()
         rowsOf(stack.top)?.takeIf { it.aimKind != AimKind.Lift && it.aimKind != AimKind.Drop }?.stopAim()
     }
@@ -1965,13 +1988,14 @@ class MusicHost<S : Any> internal constructor(
                 key(e.entry) {
                     NowPlayingLayer(
                         np, npGeo, env.covers, np.shownArt, npStatusInk, env.a, env.accent, env.accentOff, env.now,
-                        live = rest && stack.top == sc, visible = sh.visible, frozen = sh.frozen,
+                        live = rest && stack.top == sc && (!saver.up || saver.hiding), visible = sh.visible && !npCovered, frozen = sh.frozen || npCovered,
                         hideFocus = stack.hideFocus, snap = stack.snap,
                         onAct = ::npTap,
                         onSeek = { ms -> if (npSeekLive()) seekTo(ms, src) },
                         split = split,
                         backdrop = backdrop,
                         onArtHold = ::npArtHold,
+                        asleep = npCovered,
                     )
                 }
                 continue
@@ -2577,8 +2601,193 @@ class MusicHost<S : Any> internal constructor(
         ) {
             VolumeLayer(hud, s)
             val strip = npStatusShown
-            if (strip != null && stack.top?.let(::isNp) == true) NpStrip(strip)
+            if (strip != null && npStripShown()) NpStrip(strip)
             if (blocks) Box(Modifier.pxAt(Edges(0, 0, s.widthPx, px(s.h - Tok.gesture_bottom, s.ppu))).tapTarget(env.a, solo, OVER + 1))
+        }
+    }
+
+    val saverShown: Boolean get() = saver.up
+
+    internal val npCovered: Boolean get() = saver.full
+
+    internal fun npStripShown(): Boolean = stack.top?.let(::isNp) == true && !saver.up
+
+    fun saverKey(e: KeyEvent): Boolean = saver.key(e, now(), stack.overlay?.kind == OverKind.Volume)
+
+    fun saverLand() = saver.land(now())
+
+    val keepScreenOn: Boolean
+        get() {
+            val g = saver.gate?.value ?: return false
+            return idle != null && keeps(g, saver.playing, stack.top?.let(::isNp) == true)
+        }
+
+    private fun saverArmed(c: IdleClock, g: SaverGate?): Boolean =
+        g != null && saver.scenes != null && !saver.up && !c.away && !c.held && gateArms(g) && saver.playing && stack.phase == Phase.Rest &&
+            !stack.taken && stack.top?.let(::isNp) == true && !np.lyricsShown() && seekHold.dir == 0
+
+    private fun saverInputs(c: IdleClock): List<Any?> = listOf(
+        saver.up, c.away, c.held, c.returned, saver.gate?.value, saver.playing, stack.phase, stack.taken, stack.top,
+        np.lyricsShown(), seekHold.dir, saver.playStart, saver.landedAt,
+    )
+
+    private suspend fun saverArm(c: IdleClock) {
+        while (true) {
+            val g = saver.gate?.value
+            if (!saverArmed(c, g) || g == null) {
+                snapshotFlow { saverArmed(c, saver.gate?.value) }.first { it }
+                continue
+            }
+            val due = saverDue(c.last, c.returned, saver.playStart, saver.landedAt)
+            val t = now()
+            if (offRefuses(g, c.last, due, keepScreenOn)) {
+                snapshotFlow { saverInputs(c) }.drop(1).first()
+                continue
+            }
+            val from = saver.lay?.aheadFrom(due) ?: due
+            if (t < due) {
+                if (t >= from) saver.lay?.ahead(t, due)
+                withTimeoutOrNull(if (t < from) from - t else due - t) { snapshotFlow { saverInputs(c) }.drop(1).first() }
+                continue
+            }
+            saver.show(t, due)
+            snapshotFlow { saver.up }.first { !it }
+        }
+    }
+
+    @Composable
+    fun SaverHost(gate: State<SaverGate>) {
+        val r = saver
+        SideEffect { r.gate = gate }
+        val s = env.np
+        val fonts = env.fonts
+        val work = np.workContext
+        val e = remember(s.board, s.stdPpu, s.widthPx, s.heightPx, fonts) { SaverScenes(s.board, s.stdPpu, s.widthPx, s.heightPx, SaverText(fonts)) }
+        val tiles = remember(e, work) { SaverTiles(e, work, r::poke) }
+        val ground = remember { SaverGround() }
+        val lay = remember(e, tiles) { SaverLay(e, Executor { run -> scope.launch(work) { run.run() } }, tiles::ask) }
+        DisposableEffect(e, lay) {
+            r.land(now())
+            r.scenes = e
+            r.lay = lay
+            r.tiles = tiles
+            r.ground = ground
+            e.setPosition { np.position(now(), npNanosAt(now())) }
+            onDispose {
+                r.land(now())
+                tiles.drop()
+                if (r.scenes === e) {
+                    r.scenes = null
+                    r.lay = null
+                    r.tiles = null
+                    r.ground = null
+                }
+            }
+        }
+        LaunchedEffect(e) {
+            var seen: Long? = null
+            snapshotFlow { Triple(np.shown, np.variant, np.shownArt) }.collect { (n, phone, art) ->
+                e.setTrack(n.title, n.artist, n.album, phone)
+                e.setArt(art)
+                if (seen != null && n.track != seen && r.up && !r.hiding) e.whooshOut(now())
+                seen = n.track
+                r.poke()
+            }
+        }
+        LaunchedEffect(backdrop) {
+            snapshotFlow { backdrop.revision }.collect { r.poke() }
+        }
+        LaunchedEffect(this) {
+            var was: Boolean? = null
+            snapshotFlow { r.playing }.collect { p ->
+                if (was == false && p) r.playStart = now()
+                was = p
+            }
+        }
+        LaunchedEffect(this) {
+            snapshotFlow { Triple(stack.phase == Phase.Rest && stack.top?.let(::isNp) == true, stack.overlay?.kind, r.up) }.collect { (on, kind, up) ->
+                if (up && (!on || (kind != null && kind != OverKind.Volume))) r.land(now())
+            }
+        }
+        LaunchedEffect(this) {
+            snapshotFlow { r.up && !r.hiding && !gateArms(gate.value) }.collect { if (it) r.wake(now()) }
+        }
+        LaunchedEffect(this, idle) {
+            val c = idle ?: return@LaunchedEffect
+            saverArm(c)
+        }
+        val view = LocalView.current
+        val keep = keepScreenOn
+        DisposableEffect(view, keep) {
+            view.keepScreenOn = keep
+            onDispose { view.keepScreenOn = false }
+        }
+        BackHandler(enabled = r.up && !r.hiding && stack.overlay?.kind != OverKind.Volume) {
+            r.wake(now())
+            stack.backed()
+        }
+        if (!r.up) return
+        val window = LocalActivity.current?.window
+        DisposableEffect(window) {
+            val was = window?.attributes?.preferredRefreshRate
+            if (window != null) window.attributes = window.attributes.also { it.preferredRefreshRate = SAVER_HZ }
+            onDispose { if (window != null && was != null) window.attributes = window.attributes.also { it.preferredRefreshRate = was } }
+        }
+        LaunchedEffect(e) {
+            val await: suspend CoroutineScope.() -> Unit = { r.frames.receive() }
+            while (true) {
+                if (idle?.away == true || stack.overlay?.kind == OverKind.Volume) snapshotFlow { idle?.away != true && stack.overlay?.kind != OverKind.Volume }.first { it }
+                val t = withFrameMillis { now() }
+                e.step(t)
+                r.tick = t
+                if (!e.visible(t)) {
+                    r.faded()
+                    break
+                }
+                r.full = !r.hiding && e.progress(t) >= 1f
+                if (!r.full || backdrop.fading(t)) continue
+                val w = e.wakeAt(t)
+                if (w < 0) r.frames.receive() else if (w > t) withTimeoutOrNull(w - t, await)
+            }
+        }
+        val b = backdrop
+        Canvas(Modifier.offset { IntOffset(s.left - env.page.left, 0) }.pxSize(s.widthPx, s.heightPx).graphicsLayer { alpha = e.progress(r.tick) }) {
+            val t = r.tick
+            with(ground) { ground(b, t) }
+            saverLanes(e, t, null)
+        }
+    }
+
+    @Composable
+    fun SaverInput() {
+        val r = saver
+        if ((!r.up || r.hiding) && !r.waking) return
+        val s = env.np
+        val solo = remember { Tap({}, {}, {}, solo = true) }
+        Box(
+            Modifier.offset { IntOffset(s.left - env.page.left, 0) }.pxSize(s.widthPx, s.heightPx).pointerInput(r) {
+                awaitEachGesture {
+                    val d = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    r.waking = true
+                    try {
+                        d.consume()
+                        if (stack.overlay?.kind == OverKind.Volume) stack.cut()
+                        r.wake(now())
+                        while (true) {
+                            val ev = awaitPointerEvent(PointerEventPass.Initial)
+                            ev.changes.forEach { it.consume() }
+                            if (ev.changes.none { it.pressed }) break
+                        }
+                    } finally {
+                        r.waking = false
+                    }
+                }
+            },
+        ) {
+            if (!r.hiding) {
+                Box(Modifier.fillMaxSize().tapTarget(env.a, solo, SAVER_OVER))
+                BlockBelow(env.a, SAVER_OVER)
+            }
         }
     }
 }

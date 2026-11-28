@@ -112,6 +112,7 @@ fun NowPlayingLayer(
     split: NpSplit? = null,
     backdrop: NpBackdrop? = null,
     onArtHold: () -> Boolean = { false },
+    asleep: Boolean = false,
 ) {
     val s = g.s
     val halves = remember(g, split) { split?.halves ?: listOf(npFlat(g)) }
@@ -122,8 +123,10 @@ fun NowPlayingLayer(
     var frame by remember { mutableLongStateOf(now()) }
     val artNow by rememberUpdatedState(art)
     val visibleNow by rememberUpdatedState(visible)
+    val asleepNow by rememberUpdatedState(asleep)
     LaunchedEffect(m) {
         while (true) {
+            if (asleepNow) snapshotFlow { asleepNow }.first { !it }
             withFrameMillis { at ->
                 if (visibleNow && (m.art == null || artNow != null)) m.bare = if (artNow == null) m.shown.track else null
                 m.stepTo(at)

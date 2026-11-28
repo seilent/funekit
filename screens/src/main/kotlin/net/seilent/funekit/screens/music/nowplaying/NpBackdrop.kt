@@ -40,6 +40,10 @@ data class NpPicture(val image: ImageBitmap, val focus: NpFocus = NpFocus.Center
 
 class NpLayer(val picture: NpPicture, val alpha: Float)
 
+internal fun interface NpLayerTo {
+    fun layer(p: NpPicture, alpha: Float)
+}
+
 fun npCrop(srcW: Int, srcH: Int, dstW: Int, dstH: Int, f: NpFocus): Pair<IntOffset, IntSize>? {
     val w: Int
     val h: Int
@@ -80,11 +84,17 @@ class NpBackdrop {
     fun fading(now: Long): Boolean = fade && now - fadeAt < dur
 
     fun layers(now: Long): List<NpLayer> {
+        val out = ArrayList<NpLayer>()
+        each(now) { p, a -> out += NpLayer(p, a) }
+        return out
+    }
+
+    internal fun each(now: Long, to: NpLayerTo) {
         val p = shown
         val f = mix(now)
         val old = was?.takeIf { fading(now) }
-        if (p == null) return listOfNotNull(old?.let { NpLayer(it.picture, it.alpha * (1 - f)) })
-        return listOfNotNull(old) + NpLayer(p, f)
+        if (old != null) to.layer(old.picture, if (p == null) old.alpha * (1 - f) else old.alpha)
+        if (p != null) to.layer(p, f)
     }
 
     private fun freeze(cur: List<NpLayer>): NpLayer? {
@@ -139,17 +149,24 @@ class NpBackdrop {
     }
 }
 
+internal val npShade = Brush.verticalGradient(
+    Tok.backdrop_stop0_pos to Ink.bg.copy(alpha = Tok.backdrop_stop0_alpha),
+    Tok.backdrop_stop1_pos to Ink.bg.copy(alpha = Tok.backdrop_stop1_alpha),
+    Tok.backdrop_stop2_pos to Ink.bg.copy(alpha = Tok.backdrop_stop2_alpha),
+)
+
+internal fun npSource(p: NpPicture, w: Int, h: Int): Pair<IntOffset, IntSize>? =
+    if (p.whole) IntOffset.Zero to IntSize(p.image.width, p.image.height) else npCrop(p.image.width, p.image.height, w, h, p.focus)
+
+internal fun DrawScope.npLayer(img: ImageBitmap, src: Pair<IntOffset, IntSize>, alpha: Float) =
+    drawImage(img, src.first, src.second, IntOffset.Zero, IntSize(size.width.roundToInt(), size.height.roundToInt()), alpha)
+
 private fun DrawScope.npLayers(layers: List<NpLayer>) {
     val w = size.width.roundToInt()
     val h = size.height.roundToInt()
     for (l in layers) {
-        val img = l.picture.image
-        if (l.picture.whole) {
-            drawImage(img, IntOffset.Zero, IntSize(img.width, img.height), IntOffset.Zero, IntSize(w, h), l.alpha)
-        } else {
-            val (at, crop) = npCrop(img.width, img.height, w, h, l.picture.focus) ?: continue
-            drawImage(img, at, crop, IntOffset.Zero, IntSize(w, h), l.alpha)
-        }
+        val src = npSource(l.picture, w, h) ?: continue
+        npLayer(l.picture.image, src, l.alpha)
     }
 }
 
@@ -158,13 +175,7 @@ fun DrawScope.npBackdrop(layers: List<NpLayer>, dim: Float) {
     if (size.width.roundToInt() <= 0 || size.height.roundToInt() <= 0) return
     drawRect(Ink.bg)
     npLayers(layers)
-    drawRect(
-        Brush.verticalGradient(
-            Tok.backdrop_stop0_pos to Ink.bg.copy(alpha = Tok.backdrop_stop0_alpha),
-            Tok.backdrop_stop1_pos to Ink.bg.copy(alpha = Tok.backdrop_stop1_alpha),
-            Tok.backdrop_stop2_pos to Ink.bg.copy(alpha = Tok.backdrop_stop2_alpha),
-        ),
-    )
+    drawRect(npShade)
     if (dim > 0f) drawRect(Ink.bg, alpha = dim * Tok.scrim_sheet_alpha)
 }
 

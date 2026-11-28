@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +80,7 @@ import net.seilent.funekit.screens.music.overlay.SheetTarget
 import net.seilent.funekit.screens.music.pivotBy
 import net.seilent.funekit.screens.music.pivotPan
 import net.seilent.funekit.screens.music.pivotSwitch
+import net.seilent.funekit.screens.saver.SaverGate
 import net.seilent.funekit.screens.settings.RescanId
 import net.seilent.funekit.screens.settings.RescanScreen
 import net.seilent.funekit.screens.settings.SettingsId
@@ -140,6 +142,7 @@ class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: Volu
     var songArts = 0
     var cancels = 0
     var idle: IdleClock? = null
+    var saverGate: MutableState<SaverGate>? = null
     var panUntil = Long.MIN_VALUE
 
     override fun music(s: TestScreen): MusicEntry? = (s as? TestScreen.Music)?.music
@@ -397,8 +400,10 @@ class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: Volu
             h.MoveCanvas(!rest && turn != null, MoveStatus(statusInk, statusInk, accent, true))
             h.JumpHost({ null }) { _, _ -> }
             h.MenuOverlayHost()
+            saverGate?.let { h.SaverHost(it) }
             h.ToastHost(over?.kind == OverKind.Volume)
             h.VolumeHost()
+            if (saverGate != null) h.SaverInput()
         }
     }
 }
