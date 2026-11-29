@@ -481,6 +481,10 @@ fun Modifier.arbiter(a: Arbiter, swipes: Swipes): Modifier {
             val open = a.modal == 0
             val bottom = open && page.bottom && y0 >= size.height - px(Tok.gesture_bottom, a.scale.touchPpu)
             a.gesture.arm(x0, y0, edge, bottom, open && page.turn, t0)
+            if (bottom) {
+                list = null
+                g.list = null
+            }
 
             var faded: Tap? = null
 

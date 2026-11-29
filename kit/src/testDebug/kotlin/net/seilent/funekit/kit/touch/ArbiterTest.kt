@@ -44,9 +44,11 @@ import net.seilent.funekit.Nav
 import net.seilent.funekit.Scale
 import net.seilent.funekit.Surface
 import net.seilent.funekit.Window
+import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kept
 import net.seilent.funekit.kit.pxSize
 import net.seilent.funekit.kit.scrub.edgeScrub
+import net.seilent.funekit.px
 import net.seilent.funekit.scale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -93,11 +95,11 @@ class ArbiterTest {
         },
     )
 
-    private fun page(turn: Boolean = true, pan: Pan? = null) = Swipes(
+    private fun page(turn: Boolean = true, pan: Pan? = null, bottom: Boolean = false) = Swipes(
         edges = true,
-        bottom = false,
+        bottom = bottom,
         turn = turn,
-        acts = { it == Swipe.Left || it == Swipe.Right },
+        acts = { it == Swipe.Left || it == Swipe.Right || it == Swipe.Up },
         onSwipe = { s, _ -> swipes += s },
         pan = pan,
     )
@@ -127,12 +129,12 @@ class ArbiterTest {
         }
     }
 
-    private fun list(pan: Pan? = null) {
+    private fun list(pan: Pan? = null, bottom: Boolean = false) {
         rule.setContent {
             val a = remember(restarts) { Arbiter(v1) }
             arb = a
             touch = rememberListTouch(Kind.List, v1)
-            Box(Modifier.fillMaxSize().arbiter(a, page(pan = pan))) {
+            Box(Modifier.fillMaxSize().arbiter(a, page(pan = pan, bottom = bottom))) {
                 FuneList(a, touch, Modifier.fillMaxSize()) {
                     items(200) { Box(Modifier.fillMaxWidth().height(40.dp).tapTarget(a, tap)) }
                 }
@@ -243,6 +245,66 @@ class ArbiterTest {
         assertFalse(touch.scroll.flinging)
         assertEquals(before, presses)
         assertEquals(0, taps)
+    }
+
+    private val band = px(Tok.gesture_bottom, v1.touchPpu)
+
+    private fun swipeUpFromTheBand() {
+        rule.onRoot().performTouchInput {
+            down(Offset(centerX, height - band / 2f))
+            repeat(4) { moveBy(Offset(0f, -30f)) }
+            up()
+        }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun aDownInAnArmedBottomBandMovesNoList() {
+        list(bottom = true)
+        swipeUpFromTheBand()
+        assertEquals("the list keeps its first row", 0, touch.state.firstVisibleItemIndex)
+        assertEquals("the list keeps its offset", 0, touch.state.firstVisibleItemScrollOffset)
+        assertEquals("the list takes no over", 0f, touch.over, 0f)
+        assertFalse("the list flings not", touch.scroll.flinging)
+        assertEquals("the band reads a swipe up", listOf(Swipe.Up), swipes)
+        assertEquals("the swipe taps nothing", 0, taps)
+        rule.onRoot().performTouchInput {
+            down(Offset(centerX, height - band / 2f))
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals("a tap in the band taps its row", 1, taps)
+    }
+
+    @Test
+    fun aTouchInAnArmedBandOnAFlingingListOnlyStopsIt() {
+        list(bottom = true)
+        rule.mainClock.autoAdvance = false
+        rule.onRoot().performTouchInput {
+            down(center)
+            repeat(5) { moveBy(Offset(0f, -60f), delayMillis = 8) }
+            up()
+        }
+        rule.mainClock.advanceTimeBy(48)
+        assertTrue("premise: the list flings", touch.scroll.flinging)
+        val before = presses
+        rule.onRoot().performTouchInput {
+            down(Offset(centerX, height - band / 2f))
+            up()
+        }
+        rule.mainClock.advanceTimeBy(16)
+        assertFalse("the down in the band stops the fling", touch.scroll.flinging)
+        assertEquals("the caught down presses nothing", before, presses)
+        assertEquals("the caught down taps nothing", 0, taps)
+    }
+
+    @Test
+    fun anUnarmedBandScrollsTheListAsToday() {
+        list()
+        swipeUpFromTheBand()
+        assertTrue("the list scrolls from the band", touch.state.firstVisibleItemIndex > 0 || touch.state.firstVisibleItemScrollOffset > 0)
+        assertEquals("an unarmed band reads no swipe", emptyList<Swipe>(), swipes)
+        assertEquals("the drag taps nothing", 0, taps)
     }
 
     @Test
