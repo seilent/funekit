@@ -1443,6 +1443,64 @@ class HostTest {
     }
 
     @Test
+    fun aLyricsViewTurnedOnOverAShownTrackReadsItsLinesOnceAndShowsThem() {
+        val f = testFake(FakeSet.Demo)
+        val t = runBlocking { f.library.view().page(Listing.Songs, 0, 1).rows.single().id }
+        var copies = 0
+        val lyrics = object : Lyrics by f.lyrics {
+            override suspend fun lyrics(track: Long): String? = LRC
+
+            override suspend fun copy(track: Long): LyricCopy? {
+                copies++
+                return LyricCopy(LRC, null)
+            }
+        }
+        runBlocking { f.player.play(listOf(t), 0, 0) }
+        val app = TestApp(page, np, MusicSource(f.library, f.player, f.quickplay, f.favorites, f.playlists, lyrics), Level(START, null)) { rule.mainClock.currentTime }.also {
+            it.modeAtStart = true
+            it.compose(rule)
+            rule.waitForIdle()
+            rule.mainClock.autoAdvance = false
+            rule.runOnIdle { it.host.resetNp(listOf(hub(it))) }
+            frames(OPEN_FRAMES)
+        }
+        val m = app.music.np
+        until("premise: the track shows with its mark") { m.shown.track == t && m.mark }
+        assertNull("premise: with the view off no lines are read", rule.runOnIdle { m.lyrics.track })
+        rule.runOnIdle { app.lyricsOn = true }
+        frames(OPEN_FRAMES)
+        rule.waitUntil("the view's turn reads the shown track's lines", WAIT_MS) { rule.runOnIdle { m.lyrics.timed(t, false) } }
+        assertEquals("the shown track's lines read", listOf(1000L, 2000L), rule.runOnIdle { m.lyrics.lines.map { it.ms } })
+        until("the read lines show in the lyrics view") { m.lyricsShown() }
+        frames(OPEN_FRAMES)
+        assertEquals("the view's turn reads the copy once", 1, copies)
+    }
+
+    @Test
+    fun aLyricsViewTurnedOffOverATrackWithNoLinesMarksItsText() {
+        val f = testFake(FakeSet.Demo)
+        val t = runBlocking { f.library.view().page(Listing.Songs, 0, 1).rows.single().id }
+        val lyrics = object : Lyrics by f.lyrics {
+            override suspend fun lyrics(track: Long): String? = ""
+
+            override suspend fun copy(track: Long): LyricCopy? = LyricCopy("", null)
+        }
+        runBlocking { f.player.play(listOf(t), 0, 0) }
+        val app = TestApp(page, np, MusicSource(f.library, f.player, f.quickplay, f.favorites, f.playlists, lyrics), Level(START, null)) { rule.mainClock.currentTime }.also {
+            it.lyricsOn = true
+            it.compose(rule)
+            rule.waitForIdle()
+            rule.mainClock.autoAdvance = false
+        }
+        val m = app.music.np
+        until("premise: the track shows") { m.shown.track == t }
+        rule.waitUntil("premise: the view reads the track's copy", WAIT_MS) { rule.runOnIdle { m.lyrics.track == t && !m.lyrics.pending } }
+        assertFalse("premise: with the view a copy with no lines marks nothing", rule.runOnIdle { m.mark })
+        rule.runOnIdle { app.lyricsOn = false }
+        until("with the view off the track's text marks it") { m.mark }
+    }
+
+    @Test
     fun aReturnInTheFrameOfTheEntrysPopReopensTheSheet() {
         val e = Edit()
         val app = lyricsApp(e)
@@ -1691,6 +1749,24 @@ class HostTest {
         rule.runOnIdle { pl.revision.value = 1L }
         frames(OPEN_FRAMES)
         assertEquals("a revision change reads again", reads + 1, pl.reads)
+    }
+
+    @Test
+    fun aLyricsViewTurnedOnOverAPhoneTrackReadsItsCopyOnce() {
+        val pl = Copy()
+        val app = lyricsApp(Edit(), view = false, mode = false, pl = pl).also { session(it) }
+        val m = app.music.np
+        rule.runOnIdle {
+            assertTrue("premise: the session shows as the variant", m.variant)
+            assertTrue("premise: the mark finds the phone copy", m.mark)
+            assertNotEquals("premise: with the view off the copy is not read", m.shown.track, m.lyrics.track)
+        }
+        val reads = pl.reads
+        rule.runOnIdle { app.lyricsOn = true }
+        until("the shown id's copy reads") { m.lyrics.has(m.shown.track) }
+        assertEquals("the copy's lines", listOf(1000L, 2000L), rule.runOnIdle { m.lyrics.lines.map { it.ms } })
+        frames(OPEN_FRAMES)
+        assertEquals("the view's turn reads the copy once", reads + 1, pl.reads)
     }
 
     @Test

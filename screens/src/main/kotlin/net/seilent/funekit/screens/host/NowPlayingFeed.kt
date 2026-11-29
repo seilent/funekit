@@ -156,7 +156,7 @@ fun NowPlayingFeed(np: NowPlayingModel, g: NpLayout, src: MusicSource?, phone: P
         npQueueRead(np, source, s, key, log, now)
     }
     val track = np.shown.track
-    LaunchedEffect(track, src, np.variant, lyricsRevision, favoritesRevision, phoneLyrics, phoneRevision) {
+    LaunchedEffect(track, src, np.variant, np.lyricsView, lyricsRevision, favoritesRevision, phoneLyrics, phoneRevision) {
         val source = src
         val pl = phoneLyrics
         val p = np.phone

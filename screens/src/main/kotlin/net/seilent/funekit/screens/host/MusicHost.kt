@@ -481,7 +481,6 @@ class MusicHost<S : Any> internal constructor(
         hud.board = env.np.board
         hud.w = env.np.w
         hud.h = env.np.h
-        np.lyricsView = app.lyricsView
         np.lyrics.phoneLyrics = app.phoneLyrics != null
     }
 
@@ -2810,6 +2809,7 @@ fun <S : Any> rememberMusicHost(
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     val np = music.np
+    np.lyricsView = app.lyricsView
     val npGeo = remember(env.np) { NpLayout(env.np) }
     val npHalves = remember(npGeo, split) { split?.halves ?: listOf(npFlat(npGeo)) }
     val phone by app.phone.collectAsState()
