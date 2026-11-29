@@ -1,12 +1,12 @@
 package net.seilent.funekit.kit.saver
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -31,20 +31,16 @@ internal class SaverInk {
         it.isAntiAlias = true
         it.color = Ink.white.toArgb()
     }
-    val tile = Paint().also {
-        it.isAntiAlias = true
-        it.isFilterBitmap = true
-    }
+    val tile = Paint()
     val range = IntArray(TWO)
     val glyphs = IntArray(TWO)
     val quads = ArrayList<Quad>()
-    val dst = RectF()
 }
 
 class SaverTiles(private val s: SaverScenes, work: CoroutineContext, private val onMade: () -> Unit = {}) {
     private val job = SupervisorJob()
     private val scope = CoroutineScope(work + job)
-    private val made = HashMap<SaverTile, ImageBitmap>()
+    private val made = HashMap<SaverTile, Array<SaverRaster>>()
     private val asked = HashSet<SaverTile>()
     private var source: ImageBitmap? = null
     private var pixels: Bitmap? = null
@@ -53,8 +49,10 @@ class SaverTiles(private val s: SaverScenes, work: CoroutineContext, private val
         s.tileSet = this
     }
 
-    fun ask(tile: SaverTile) {
-        val t = flat(tile)
+    internal var builds = 0
+        private set
+
+    fun ask(t: SaverTile) {
         synchronized(made) {
             if (t in made || !asked.add(t)) return
         }
@@ -75,7 +73,7 @@ class SaverTiles(private val s: SaverScenes, work: CoroutineContext, private val
         }
     }
 
-    internal fun of(t: SaverTile): ImageBitmap? = synchronized(made) { made[t] }
+    internal fun of(t: SaverTile, j: Int): SaverRaster? = synchronized(made) { made[t]?.get(j) }
 
     internal fun holds(a: ImageBitmap): Boolean = synchronized(made) { made.keys.any { it.art === a } || asked.any { it.art === a } }
 
@@ -102,12 +100,37 @@ class SaverTiles(private val s: SaverScenes, work: CoroutineContext, private val
         return b
     }
 
-    private fun build(t: SaverTile): ImageBitmap = Bitmap.createScaledBitmap(full(t.art), max(1, t.w), max(1, t.h), true).asImageBitmap()
+    private fun build(t: SaverTile): Array<SaverRaster> {
+        val src = full(t.art)
+        synchronized(made) { builds++ }
+        return Array(PHASES) { j -> phase(src, t, wrap(j * t.dx, PHASES), wrap(j * t.dy, PHASES)) }
+    }
+
+    private fun phase(src: Bitmap, t: SaverTile, qx: Int, qy: Int): SaverRaster {
+        val sx = qx / PHASES.toFloat()
+        val sy = qy / PHASES.toFloat()
+        val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        if (t.angle == 0) {
+            val b = Bitmap.createBitmap(t.w + (if (qx != 0) 1 else 0), t.h + (if (qy != 0) 1 else 0), Bitmap.Config.ARGB_8888)
+            Canvas(b).drawBitmap(src, null, RectF(sx, sy, t.w + sx, t.h + sy), p)
+            return SaverRaster(b, 0, -t.h)
+        }
+        val bw = ((t.w * ROOT2 + ONE - 1) shr BITS).toInt()
+        val d = rnd(t.w * R)
+        val half = (t.w * HALF).toFloat() / ONE
+        val m = Matrix()
+        m.setTranslate(-half, -half)
+        m.postRotate(turn(t.angle))
+        m.postTranslate((bw * HALF).toFloat() / ONE + sx, (bw * HALF).toFloat() / ONE + sy)
+        val b = Bitmap.createBitmap(bw + (if (qx != 0) 1 else 0), bw + (if (qy != 0) 1 else 0), Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        c.concat(m)
+        c.drawBitmap(src, null, RectF(0f, 0f, t.w.toFloat(), t.w.toFloat()), p)
+        return SaverRaster(b, (if (t.angle > 0) d else 0) - (bw shr 1), (if (t.angle > 0) 0 else -d) - (bw shr 1))
+    }
 }
 
-internal fun flat(t: SaverTile): SaverTile = if (t.angle == 0) t else t.copy(angle = 0)
-
-private fun turn(angle: Int): Float = if (angle == UP) -UP.toFloat() else angle.toFloat()
+internal fun turn(angle: Int): Float = if (angle == UP) -UP.toFloat() else angle.toFloat()
 
 private fun paintAlpha(a: Int): Int = min(a, TOP_ALPHA)
 
@@ -179,27 +202,15 @@ fun DrawScope.saverLanes(s: SaverScenes, now: Long, rec: DrawRecord?) {
             val fy4 = l.rest.y * PHASES + k * l.dir.y
             val px = fdiv(fx4, PHASES)
             val py = fdiv(fy4, PHASES)
-            val fx = (fx4 - px * PHASES) / PHASES.toFloat()
-            val fy = (fy4 - py * PHASES) / PHASES.toFloat()
+            val qx = fx4 - px * PHASES
+            val qy = fy4 - py * PHASES
             val angle = l.spec.angle
             if (tiles) {
                 val t = l.tile ?: continue
-                val bits = s.tileSet?.of(t) ?: continue
-                val top = l.t.top
-                val w = l.t.ink1
+                val r = s.tileSet?.of(t, wrap(k, PHASES)) ?: continue
                 drawIntoCanvas { c ->
-                    val nc = c.nativeCanvas
                     ink.tile.alpha = paintAlpha(a)
-                    nc.save()
-                    nc.translate(px + fx, py + fy)
-                    if (turned(angle)) {
-                        nc.rotate(angle.toFloat())
-                        nc.drawBitmap(bits.asAndroidBitmap(), 0f, top.toFloat(), ink.tile)
-                    } else {
-                        ink.dst.set(0f, top.toFloat(), w.toFloat(), 0f)
-                        nc.drawBitmap(bits.asAndroidBitmap(), null, ink.dst, ink.tile)
-                    }
-                    nc.restore()
+                    c.nativeCanvas.drawBitmap(r.bitmap, (px + r.x).toFloat(), (py + r.y).toFloat(), ink.tile)
                 }
                 if (rec != null) record(s, i, now, rec, Mark.Glyph, a, ink.quads)
                 continue
@@ -216,7 +227,6 @@ fun DrawScope.saverLanes(s: SaverScenes, now: Long, rec: DrawRecord?) {
                     for (j in ink.glyphs[0] until ink.glyphs[1]) {
                         val g = l.t.g[j]
                         if (g.box.empty) continue
-                        val path = text.path(g.face, textPx, g.gid) ?: continue
                         val u = g.ox - off
                         val v = g.oy
                         val ox: Int
@@ -240,11 +250,8 @@ fun DrawScope.saverLanes(s: SaverScenes, now: Long, rec: DrawRecord?) {
                             }
                         }
                         if (!seen(angle, ox, oy, g.box, size.width, size.height)) continue
-                        nc.save()
-                        nc.translate(ox + fx, oy + fy)
-                        nc.rotate(turn(angle))
-                        nc.drawPath(path, ink.glyph)
-                        nc.restore()
+                        val r = text.raster(g.face, textPx, g.gid, angle, qx, qy) ?: continue
+                        nc.drawBitmap(r.bitmap, (ox + r.x).toFloat(), (oy + r.y).toFloat(), ink.glyph)
                     }
                 }
             }

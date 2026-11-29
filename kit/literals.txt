@@ -368,6 +368,10 @@ kit/src/main/kotlin/net/seilent/funekit/kit/saver/SaverText.kt HANGUL 7 fx the k
 kit/src/main/kotlin/net/seilent/funekit/kit/saver/SaverText.kt HAN_PLAIN 8 fx the kit text source's face for Han off the saver faces (funeOS gfx/font.cpp:56 kHanFaces)
 kit/src/main/kotlin/net/seilent/funekit/kit/saver/SaverText.kt FACE_BITS 40 fx the kit text source keys a face above its px and cluster id
 kit/src/main/kotlin/net/seilent/funekit/kit/saver/SaverText.kt PX_BITS 24 fx the kit text source keys a px above its cluster id
+kit/src/main/kotlin/net/seilent/funekit/kit/saver/SaverText.kt ANGLE_BITS 44 fx the kit glyph raster key holds the turn above the face
+kit/src/main/kotlin/net/seilent/funekit/kit/saver/SaverText.kt QX_BITS 47 fx the kit glyph raster key holds the x quarter phase above the turn
+kit/src/main/kotlin/net/seilent/funekit/kit/saver/SaverText.kt QY_BITS 49 fx the kit glyph raster key holds the y quarter phase above the x phase
+kit/src/main/kotlin/net/seilent/funekit/kit/saver/SaverText.kt FULL_TURN 360 platform Matrix.setRotate degrees in a turn, so a lane angle keys as eighths of a turn
 kit/src/main/kotlin/net/seilent/funekit/kit/saver/SaverScenes.kt STEM_UPEM 2048L fos player/ui/roles.h:8 stem widths in Selawik font units (funeOS ui/roles.h kStemUpem)
 kit/src/main/kotlin/net/seilent/funekit/kit/saver/SaverScenes.kt STEM_LIGHT 92L fos player/ui/roles.h:9 Selawik Light's stem in font units (funeOS ui/roles.h kStem)
 kit/src/main/kotlin/net/seilent/funekit/kit/saver/SaverScenes.kt STEM_REGULAR 164L fos player/ui/roles.h:9 Selawik Regular's stem in font units (funeOS ui/roles.h kStem)

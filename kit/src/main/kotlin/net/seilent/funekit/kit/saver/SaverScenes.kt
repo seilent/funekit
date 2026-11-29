@@ -207,6 +207,7 @@ class SaverScenes(
     }
 
     fun land() {
+        lay?.drop()
         glyphs.drop()
         shown = false
         hideAt = -1
@@ -581,7 +582,7 @@ class SaverScenes(
     internal fun tile(l: Lane): SaverTile? {
         val a = art ?: return null
         val w = px(l.spec.size)
-        return SaverTile(a, w, if (l.spec.tall != 0L) px(l.spec.tall) else w, if (turned(l.spec.angle)) l.spec.angle else 0)
+        return SaverTile(a, w, if (l.spec.tall != 0L) px(l.spec.tall) else w, if (turned(l.spec.angle)) l.spec.angle else 0, l.dir.x, l.dir.y)
     }
 
     private fun askTiles() {
@@ -589,7 +590,7 @@ class SaverScenes(
             if (l.skip || l.spec.src != Src.Art) continue
             val t = tile(l) ?: continue
             l.job = true
-            l.tile = flat(t)
+            l.tile = t
             tiles(t)
         }
     }
@@ -620,6 +621,23 @@ class SaverScenes(
         askTiles()
         tileSet?.retain(lanes)
         if (!twin) keepGlyphs()
+    }
+
+    internal fun warm(live: () -> Boolean) {
+        for (i in lanes.indices) {
+            val l = lanes[i]
+            if (l.skip || l.spec.src == Src.Art) continue
+            val t = l.t
+            for (j in 0 until PHASES) {
+                if (!live()) return
+                val qx = wrap(j * l.dir.x, PHASES)
+                val qy = wrap(j * l.dir.y, PHASES)
+                for (k in t.g.indices) {
+                    val g = t.g[k]
+                    if (!g.box.empty) glyphs.raster(g.face, t.st.px, g.gid, l.spec.angle, qx, qy)
+                }
+            }
+        }
     }
 
     internal fun keepGlyphs() {
@@ -708,7 +726,7 @@ class SaverScenes(
                 l.skip = true
             } else {
                 l.job = true
-                l.tile = flat(t)
+                l.tile = t
                 tiles(t)
             }
         }

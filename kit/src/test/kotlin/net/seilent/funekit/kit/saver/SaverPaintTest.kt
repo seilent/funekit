@@ -115,14 +115,17 @@ class SaverPaintTest {
         e.shotScene(SaverScene.K, 0)
         val l = e.lanes.first { it.spec.src == Src.Art && !it.skip }
         val tile = requireNotNull(e.tile(l)) { "a tile lane with art has a tile" }
-        val b = requireNotNull(tiles.of(tile)) { "an asked tile is built" }
+        val b = requireNotNull(tiles.of(tile, 0)) { "an asked tile is built" }.bitmap
         assertEquals("the tile is its lane's width", tile.w, b.width)
         assertEquals("the tile is its lane's height", tile.h, b.height)
         val px = IntArray(b.width * b.height)
-        b.readPixels(px)
+        b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
         assertTrue("the tile holds the art's pixels", px.all { it and 0xFFFFFF == 0xFF0000 })
+        val n = tiles.builds
+        tiles.ask(tile)
+        assertEquals("an asked tile is not built again", n, tiles.builds)
         tiles.drop()
-        assertEquals("a drop clears the tiles", null, tiles.of(tile))
+        assertEquals("a drop clears the tiles", null, tiles.of(tile, 0))
     }
 
     @Test
@@ -175,6 +178,8 @@ class SaverPaintTest {
         assertTrue("premise: scene K inks the first track's glyphs", text.holds(GONE))
         val mid = e.sceneAt + (e.sceneEnd() - e.sceneAt) / HALVES
         e.step(mid)
+        draw(e, mid, null)
+        assertTrue("premise: scene K's draw builds its glyph rasters", text.rasterCount() > 0)
         e.setTrack("Wooing", "Veneen", "Yule", false)
         e.whooshOut(mid)
         e.step(e.nextAt())

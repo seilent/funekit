@@ -3,7 +3,7 @@ package net.seilent.funekit.kit.saver
 import androidx.compose.ui.graphics.ImageBitmap
 import java.util.concurrent.Executor
 
-data class SaverTile(val art: ImageBitmap, val w: Int, val h: Int, val angle: Int)
+data class SaverTile(val art: ImageBitmap, val w: Int, val h: Int, val angle: Int, val dx: Int = 0, val dy: Int = 0)
 
 internal class Laid(
     val first: Boolean,
@@ -49,11 +49,17 @@ class SaverLay(private val s: SaverScenes, private val worker: Executor, private
         laid = null
         worker.execute {
             run(l.twin)
+            l.twin.warm { asked === l }
             if (asked === l) laid = l
         }
     }
 
     fun aheadFrom(due: Long): Long = due - LEAD_MS
+
+    internal fun drop() {
+        asked = null
+        laid = null
+    }
 
     internal fun laidLanes(): List<Lane>? = laid?.twin?.lanes
 

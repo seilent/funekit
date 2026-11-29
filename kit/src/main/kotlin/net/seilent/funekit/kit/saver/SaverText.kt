@@ -1,5 +1,8 @@
 package net.seilent.funekit.kit.saver
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -22,6 +25,8 @@ class RunGlyph(val face: Int, val gid: Int, val x64: Int, val dx64: Int, val dy6
 
 class GlyphRun(val g: List<RunGlyph>, val width64: Int)
 
+class SaverRaster(val bitmap: Bitmap, val x: Int, val y: Int)
+
 interface SaverGlyphs {
     fun run(st: SaverStyle, s: String): GlyphRun
 
@@ -33,7 +38,7 @@ interface SaverGlyphs {
 
     fun vbox(face: Int, px: Int, gid: Int): IntArray?
 
-    fun path(face: Int, px: Int, gid: Int): Path? = null
+    fun raster(face: Int, px: Int, gid: Int, angle: Int, qx: Int, qy: Int): SaverRaster? = null
 
     fun keep(face: Int, px: Int, gid: Int) {}
 
@@ -50,6 +55,11 @@ private const val HAN_PLAIN = 8
 private const val FACE_BITS = 40
 private const val PX_BITS = 24
 private const val GID_MASK = (1L shl PX_BITS) - 1
+private const val ANGLE_BITS = 44
+private const val QX_BITS = 47
+private const val QY_BITS = 49
+private const val FULL_TURN = 360
+private const val BASE_MASK = (1L shl ANGLE_BITS) - 1
 
 private fun px64(v: Int): Int = ((v + SUB_HALF) shr SUB_BITS) * SUB
 
@@ -75,6 +85,7 @@ class SaverText(fonts: FontFamily.Resolver) : SaverGlyphs {
     private val texts = ArrayList<String>()
     private val inks = HashMap<Long, Ink>()
     private val paths = LongSparseArray<Path>()
+    private val rasters = LongSparseArray<SaverRaster>()
     private val kept = HashSet<Long>()
     private val drawn = Any()
     private val bounds = RectF()
@@ -177,12 +188,43 @@ class SaverText(fonts: FontFamily.Resolver) : SaverGlyphs {
         pen
     }
 
-    override fun path(face: Int, px: Int, gid: Int): Path? {
+    private fun rasterKey(face: Int, px: Int, gid: Int, angle: Int, qx: Int, qy: Int): Long =
+        key(face, px, gid) or ((wrap(angle, FULL_TURN) / DIAG).toLong() shl ANGLE_BITS) or (qx.toLong() shl QX_BITS) or (qy.toLong() shl QY_BITS)
+
+    private fun pathOf(face: Int, px: Int, gid: Int): Path? {
         val k = key(face, px, gid)
         synchronized(drawn) { paths[k] }?.let { return it }
         ink(face, px, gid)
         return synchronized(drawn) { paths[k] }
     }
+
+    override fun raster(face: Int, px: Int, gid: Int, angle: Int, qx: Int, qy: Int): SaverRaster? {
+        val k = rasterKey(face, px, gid, angle, qx, qy)
+        synchronized(drawn) { rasters[k] }?.let { return it }
+        val path = pathOf(face, px, gid) ?: return null
+        val m = Matrix()
+        m.setRotate(turn(angle))
+        m.postTranslate(qx / PHASES.toFloat(), qy / PHASES.toFloat())
+        val p = Path()
+        path.transform(m, p)
+        val b = RectF()
+        p.computeBounds(b, true)
+        if (b.width() <= 0f || b.height() <= 0f) return null
+        val x = floor(b.left).toInt()
+        val y = floor(b.top).toInt()
+        val bits = Bitmap.createBitmap(ceil(b.right).toInt() - x, ceil(b.bottom).toInt() - y, Bitmap.Config.ALPHA_8)
+        val c = Canvas(bits)
+        c.translate(-x.toFloat(), -y.toFloat())
+        c.drawPath(p, Paint(Paint.ANTI_ALIAS_FLAG))
+        val r = SaverRaster(bits, x, y)
+        synchronized(drawn) { rasters.put(k, r) }
+        return r
+    }
+
+    internal fun hasRaster(face: Int, px: Int, gid: Int, angle: Int, qx: Int, qy: Int): Boolean =
+        synchronized(drawn) { rasters[rasterKey(face, px, gid, angle, qx, qy)] != null }
+
+    internal fun rasterCount(): Int = synchronized(drawn) { rasters.size() }
 
     override fun keep(face: Int, px: Int, gid: Int) {
         synchronized(lock) { kept += key(face, px, gid) }
@@ -193,6 +235,7 @@ class SaverText(fonts: FontFamily.Resolver) : SaverGlyphs {
             inks.keys.retainAll(kept)
             synchronized(drawn) {
                 for (i in paths.size() - 1 downTo 0) if (paths.keyAt(i) !in kept) paths.removeAt(i)
+                for (i in rasters.size() - 1 downTo 0) if ((rasters.keyAt(i) and BASE_MASK) !in kept) rasters.removeAt(i)
             }
             kept.clear()
         }
@@ -201,14 +244,21 @@ class SaverText(fonts: FontFamily.Resolver) : SaverGlyphs {
     internal fun holds(text: String): Boolean {
         synchronized(lock) {
             val gid = ids[text] ?: return false
-            return inks.keys.any { (it and GID_MASK).toInt() == gid }
+            if (inks.keys.any { (it and GID_MASK).toInt() == gid }) return true
+            synchronized(drawn) {
+                for (i in 0 until rasters.size()) if ((rasters.keyAt(i) and GID_MASK).toInt() == gid) return true
+            }
+            return false
         }
     }
 
     override fun drop() {
         synchronized(lock) {
             inks.clear()
-            synchronized(drawn) { paths.clear() }
+            synchronized(drawn) {
+                paths.clear()
+                rasters.clear()
+            }
             kept.clear()
         }
     }
