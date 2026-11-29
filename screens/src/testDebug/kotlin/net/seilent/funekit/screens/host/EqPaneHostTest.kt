@@ -19,6 +19,7 @@ import net.seilent.funekit.Nav
 import net.seilent.funekit.Scale
 import net.seilent.funekit.Surface
 import net.seilent.funekit.Window
+import net.seilent.funekit.api.engine.EqLevels
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.MenuInk
 import net.seilent.funekit.kit.menuInk
@@ -42,6 +43,7 @@ import net.seilent.funekit.screens.eq.EqPivot
 import net.seilent.funekit.screens.eq.EqRow
 import net.seilent.funekit.screens.eq.EqRowsPane
 import net.seilent.funekit.screens.eq.RowEnter
+import net.seilent.funekit.screens.eq.eqLevelRows
 import net.seilent.funekit.screens.music.nowplaying.AdjustHit
 import net.seilent.funekit.screens.music.nowplaying.AdjustHud
 import net.seilent.funekit.screens.settings.AimKind
@@ -110,9 +112,20 @@ class EqPaneHostTest {
 
     private fun line(m: EqModel, key: String): EqLine = m.rows(m.pivot).first { it.key == key }
 
-    private fun tapRow(app: TestApp, m: EqModel, key: String) {
-        rule.runOnIdle { app.host.eqTap(m, line(m, key)) }
+    private fun tapRow(app: TestApp, m: EqModel, key: String): Boolean {
+        val acted = rule.runOnIdle { app.host.eqTap(m, line(m, key)) }
         frames(OPEN_FRAMES)
+        return acted
+    }
+
+    private fun pressHeld(app: TestApp, m: EqModel, key: String) {
+        val r = m.rows(m.pivot).indexOfFirst { it.key == key }
+        rule.onRoot().performTouchInput { down(rowAt(app, m, key)) }
+        frames(RISE_FRAMES)
+        assertEquals("premise: the down glows the row", r, m.glow.key)
+        assertTrue("premise: the glow has risen", (m.look(m.pivot, r, now()).glow ?: 0f) > 0f)
+        rule.onRoot().performTouchInput { up() }
+        frames(UP_FRAMES)
     }
 
     private fun pick(app: TestApp, i: Int) {
@@ -144,10 +157,11 @@ class EqPaneHostTest {
         assertTrue("premise: the gain hud is up", app.host.fieldSheet?.hud?.shown == true)
     }
 
-    private fun shot() {
+    private fun shot(): Bitmap {
         val v = rule.activity.findViewById<View>(android.R.id.content)
         val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
         rule.runOnUiThread { v.draw(Canvas(b)) }
+        return b
     }
 
     private fun holdNumber(app: TestApp, hud: AdjustHud = app.host.fieldSheet!!.hud) {
@@ -1070,6 +1084,184 @@ class EqPaneHostTest {
         assertNull("nothing opens", app.stack.overlay)
     }
 
+    @Test
+    fun anOnTapThatOpensItsSheetLeavesNoGlowUnderTheSheet() {
+        val app = app(TestEqRows(outputs()))
+        val m = open(app)
+        val on = "$HP_SLOT:On"
+        assertEquals("premise: the focus is on row 0", 0, m.focusRow(m.pivot))
+        tapRow(app, m, on)
+        assertEquals("premise: the on sheet is up", OverKind.Sheet, app.stack.overlay?.kind)
+        val d = rule.runOnIdle { app.host.types.eq.drawOf(m) }
+        val top = d.top + m.tops(m.pivot)[0]
+        val h = m.heights(m.pivot)[0]
+        val b = Bitmap.createBitmap(shot(), 0, top, page.widthPx, h)
+        back()
+        assertNull("premise: no overlay is left", app.stack.overlay)
+        pressHeld(app, m, on)
+        val k = m.glow.key
+        frames(OPEN_FRAMES)
+        assertEquals("premise: the on sheet is up", OverKind.Sheet, app.stack.overlay?.kind)
+        val a = Bitmap.createBitmap(shot(), 0, top, page.widthPx, h)
+        assertTrue("the page under the sheet draws the row as an open with no press", a.sameAs(b))
+        assertNull("the tap drops the glow", k)
+    }
+
+    @Test
+    fun aSheetRowTapAnswersTrueWithItsSheetUp() {
+        val rows = TestEqRows(outputs().map { it.copy(rows = it.rows + EqRow(EqKind.ResetCustom) + EqRow(EqKind.UpdatePreset, PRESET)) })
+        presets(rows)
+        val app = app(rows)
+        val m = open(app)
+        for ((key, kind) in listOf("On" to OverKind.Sheet, "Profile" to OverKind.Sheet, "DeletePreset" to OverKind.Dlg, "ResetCustom" to OverKind.Dlg, "UpdatePreset" to OverKind.Dlg)) {
+            assertTrue("the $key tap answers that it acted", tapRow(app, m, "$HP_SLOT:$key"))
+            assertEquals("with its overlay up, $key", kind, app.stack.overlay?.kind)
+            back()
+            assertNull("premise: no overlay is left, $key", app.stack.overlay)
+        }
+    }
+
+    @Test
+    fun aSheetRowTapTheStackRefusesAnswersFalse() {
+        val rows = TestEqRows(outputs())
+        profiles(rows)
+        val app = app(rows)
+        val m = open(app)
+        val held = Overlay(OverKind.Sheet)
+        val acted = rule.runOnIdle {
+            app.stack.open(held)
+            app.host.eqTap(m, line(m, "$HP_SLOT:Profile"))
+        }
+        assertFalse("a sheet the stack refuses answers no act", acted)
+        frames(OPEN_FRAMES)
+        assertSame("the held sheet takes the slot", held, app.stack.overlay)
+    }
+
+    @Test
+    fun aBandTapAnswersTrueWithItsFieldSheet() {
+        val app = app(TestEqRows(listOf(EqPivot(HP_SLOT, HP, parametricRows(3), bands = listOf(testBand(0), testBand(1))))))
+        val m = open(app)
+        assertTrue("the band tap answers that it acted", tapRow(app, m, BAND_0))
+        assertNotNull("with its field sheet up", app.host.fieldSheet)
+        back()
+        assertNull("premise: no overlay is left", app.stack.overlay)
+        assertFalse("a band the pivot does not list answers no act", tapRow(app, m, "$HP_SLOT:Band:2"))
+        assertNull("and opens nothing", app.stack.overlay)
+    }
+
+    @Test
+    fun aPreampOrGainTapThatOpensItsAdjustAnswersTrue() {
+        val rows = TestEqRows(listOf(parametric(HP_SLOT, HP, listOf(testBand(0))), graphic(BT_SLOT, BT, listOf(0, 0))))
+        val app = app(rows)
+        val m = open(app)
+        assertTrue("the preamp tap answers that it acted", tapRow(app, m, PREAMP))
+        assertEquals("with its adjust up", OverKind.Adjust, app.stack.overlay?.kind)
+        back()
+        assertNull("premise: no overlay is left", app.stack.overlay)
+        rule.runOnIdle { m.switchTo(1, now()) }
+        frames(OPEN_FRAMES)
+        assertEquals("premise: the graphic pivot shows", BT, m.names[m.pivot])
+        assertTrue("the gain tap answers that it acted", tapRow(app, m, "$BT_SLOT:Gain:0"))
+        assertEquals("with its adjust up", OverKind.Adjust, app.stack.overlay?.kind)
+        back()
+        assertNull("premise: no overlay is left", app.stack.overlay)
+        val acted = rule.runOnIdle {
+            app.stack.open(Overlay(OverKind.Sheet))
+            app.host.eqTap(m, line(m, "$BT_SLOT:Gain:0"))
+        }
+        assertFalse("an adjust the stack refuses answers no act", acted)
+    }
+
+    @Test
+    fun anAddBandRemoveBandOrSaveTapAnswersTrueAtItsSend() {
+        val rows = TestEqRows(outputs(1))
+        val app = app(rows)
+        val m = open(app)
+        assertTrue("the add band tap answers that it acted", tapRow(app, m, "$HP_SLOT:AddBand"))
+        assertEquals("the reply opens the new band's sheet", "2", app.host.fieldSheet?.title)
+        back()
+        assertNull("premise: no overlay is left", app.stack.overlay)
+        assertTrue("the remove band tap answers that it acted", tapRow(app, m, "$HP_SLOT:RemoveBand"))
+        assertTrue("the save tap answers that it acted", tapRow(app, m, "$HP_SLOT:SavePreset"))
+        assertEquals("each asks the supplier", listOf("add $HP_SLOT", "remove $HP_SLOT", "save $HP_SLOT"), rows.sends)
+    }
+
+    @Test
+    fun anImportOrExportTapAnswersTrue() {
+        val rows = TestEqRows(outputs().map { it.copy(rows = it.rows + EqRow(EqKind.ExportPreset)) })
+        val app = app(rows)
+        val m = open(app)
+        assertTrue("the import tap answers that it acted", tapRow(app, m, "$HP_SLOT:Import"))
+        assertTrue("the export tap answers that it acted", tapRow(app, m, "$HP_SLOT:ExportPreset"))
+        assertEquals("the import reaches the supplier", listOf(HP_SLOT), rows.imports)
+        assertEquals("the export reaches the supplier", listOf(HP_SLOT), rows.exports)
+    }
+
+    @Test
+    fun aRenameTapAnswersWhetherItsTypedEntryOpened() {
+        val rows = TestEqRows(outputs()).also { it.typed = false }
+        presets(rows)
+        val app = app(rows)
+        val m = open(app)
+        assertFalse("with no typed entry the rename answers no act", tapRow(app, m, RENAME))
+        assertEquals("no entry", emptyList<EqEntry>(), rows.entries)
+        rows.typed = true
+        assertTrue("with a typed entry the rename answers that it acted", tapRow(app, m, RENAME))
+        assertEquals("the entry is asked", 1, rows.entries.size)
+        assertNull("premise: the supplier's entry opens no overlay of the host's", app.stack.overlay)
+        rows.currentOf = { _, _ -> null }
+        assertFalse("with no preset the delete answers no act", tapRow(app, m, "$HP_SLOT:DeletePreset"))
+        assertFalse("with no preset the rename answers no act", tapRow(app, m, RENAME))
+        assertEquals("no entry is asked", 1, rows.entries.size)
+        assertNull("nothing opens", app.stack.overlay)
+    }
+
+    @Test
+    fun aReadOnlyRowTapAnswersFalse() {
+        val leveled = parametric(BT_SLOT, BT, listOf(testBand(0))).let { it.copy(rows = eqLevelRows(it.rows, EqLevels(level = 1), on = true, listed = true)) }
+        val app = app(TestEqRows(listOf(graphic(HP_SLOT, HP, listOf(0, 0)), leveled)))
+        val m = open(app)
+        assertFalse("the auto preamp tap answers no act", tapRow(app, m, "$HP_SLOT:AutoPreamp"))
+        rule.runOnIdle { m.switchTo(1, now()) }
+        frames(OPEN_FRAMES)
+        assertEquals("premise: the leveled pivot shows", BT, m.names[m.pivot])
+        assertFalse("the total tap answers no act", tapRow(app, m, "$BT_SLOT:Total"))
+        assertFalse("the peak tap answers no act", tapRow(app, m, "$BT_SLOT:Peak"))
+        assertNull("nothing opens", app.stack.overlay)
+    }
+
+    @Test
+    fun aHoldThatOpensTheTypeValueSheetDropsItsGlowAtTheHold() {
+        val rows = TestEqRows(listOf(EqPivot(HP_SLOT, HP, listOf(EqRow(EqKind.On, "on"), EqRow(EqKind.Preamp)))))
+        val app = app(rows)
+        val m = open(app)
+        val r = m.rows(m.pivot).indexOfFirst { it.key == PREAMP }
+        val at = rowAt(app, m, PREAMP)
+        rule.onRoot().performTouchInput { down(at) }
+        frames(1)
+        assertEquals("premise: the down glows the preamp row", r, m.glow.key)
+        var n = 0
+        while (!rule.runOnIdle { app.stack.taken } && n < HOLD_FRAMES) {
+            frames(1)
+            n++
+        }
+        assertTrue("premise: the hold asked its sheet, not landed yet", rule.runOnIdle { app.stack.taken && app.stack.overlay == null })
+        assertNull("the hold that opens drops the glow before its sheet lands", m.glow.key)
+        frames(OPEN_FRAMES)
+        assertEquals("premise: the type value sheet is up", listOf("type value"), rule.runOnIdle { app.menu.items })
+        rule.onRoot().performTouchInput { up() }
+        frames(OPEN_FRAMES)
+        back()
+        assertNull("premise: no overlay is left", app.stack.overlay)
+        rows.typed = false
+        rule.onRoot().performTouchInput { down(at) }
+        frames(1)
+        frames(HOLD_FRAMES)
+        assertEquals("a hold that opens nothing keeps the glow", r, m.glow.key)
+        rule.onRoot().performTouchInput { up() }
+        frames(OPEN_FRAMES)
+    }
+
     companion object {
         private const val W = 720
         private const val H = 1280
@@ -1105,6 +1297,8 @@ class EqPaneHostTest {
         private const val LONG = 24
         private const val OPEN_FRAMES = 30
         private const val HOLD_FRAMES = 40
+        private const val RISE_FRAMES = 4
+        private const val UP_FRAMES = 2
         private const val STEP_FRAMES = 2
         private const val CUT_FRAMES = 2
         private const val SNAP_FRAMES = 3

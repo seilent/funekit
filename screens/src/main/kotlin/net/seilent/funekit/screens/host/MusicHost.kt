@@ -1806,8 +1806,8 @@ class MusicHost<S : Any> internal constructor(
                     m, type.drawOf(m), type.chromes.getValue(m.id), env.a, env.bands, env.now,
                     live = rest && stack.top == sc, visible = sh.visible, frozen = sh.frozen, snap = stack.snap,
                     onBack = { stack.back(popKind) },
-                    onTap = { line -> eqTap(m, line) },
-                    onHold = { line -> type.panes.getValue(m.id).hold(m.names[m.pivot], line, actsOf(m)) },
+                    onTap = { line -> if (eqTap(m, line)) m.glow.clear() },
+                    onHold = { line -> type.panes.getValue(m.id).hold(m.names[m.pivot], line, actsOf(m)).also { if (it) m.glow.clear() } },
                     leavesLit = { stack.moving },
                 )
             }

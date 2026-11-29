@@ -378,15 +378,21 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         return true
     }
 
-    override fun tap(pivot: String, line: EqLine, acts: EqActs) {
-        val l = line as? EqPaneLine ?: return
-        val p = pivotNamed(pivot) ?: return
-        when (l.kind) {
+    override fun tap(pivot: String, line: EqLine, acts: EqActs): Boolean {
+        val l = line as? EqPaneLine ?: return false
+        val p = pivotNamed(pivot) ?: return false
+        return when (l.kind) {
             EqKind.On, EqKind.Mode, EqKind.Profile, EqKind.Preset -> pick(p, l, acts)
             EqKind.Preamp, EqKind.Gain -> acts.adjust { hud, end -> PaneAdjust(p.name, p.slot, l, hud, end, acts) }
-            EqKind.Band -> if (l.band in p.bands.indices) acts.fields(BandSheet(p.name, p.slot, l.band, p.target, acts))
-            EqKind.AddBand -> add(p, acts)
-            EqKind.RemoveBand -> remove(p, acts)
+            EqKind.Band -> l.band in p.bands.indices && acts.fields(BandSheet(p.name, p.slot, l.band, p.target, acts))
+            EqKind.AddBand -> {
+                add(p, acts)
+                true
+            }
+            EqKind.RemoveBand -> {
+                remove(p, acts)
+                true
+            }
             EqKind.SavePreset -> {
                 lateinit var saved: EqSaved
                 send(acts, p.name, false, { rows.save(p.slot).also { saved = it }.outcome }) { r ->
@@ -395,14 +401,21 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
                         else -> acts.toast(NOT_SAVED, saved.name)
                     }
                 }
+                true
             }
             EqKind.DeletePreset -> delete(p, acts)
             EqKind.ResetCustom -> reset(p, acts)
-            EqKind.RenamePreset -> presetOf(p)?.let { (key, name) -> rename(p, key, name, name, acts) }
-            EqKind.Import -> rows.import(p.slot)
-            EqKind.ExportPreset -> rows.export(p.slot)
+            EqKind.RenamePreset -> presetOf(p)?.let { (key, name) -> rename(p, key, name, name, acts) } ?: false
+            EqKind.Import -> {
+                rows.import(p.slot)
+                true
+            }
+            EqKind.ExportPreset -> {
+                rows.export(p.slot)
+                true
+            }
             EqKind.UpdatePreset -> update(p, l.value, acts)
-            EqKind.AutoPreamp, EqKind.Total, EqKind.Peak -> Unit
+            EqKind.AutoPreamp, EqKind.Total, EqKind.Peak -> false
         }
     }
 
@@ -426,7 +439,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         ) {}
     }
 
-    private fun pick(p: EqPivot, l: EqPaneLine, acts: EqActs) {
+    private fun pick(p: EqPivot, l: EqPaneLine, acts: EqActs): Boolean {
         val choices = when (l.kind) {
             EqKind.On -> listOf(EqChoice(ON, ON), EqChoice(OFF, OFF))
             EqKind.Mode -> listOf(EqChoice(PARAMETRIC, PARAMETRIC), EqChoice(GRAPHIC, GRAPHIC))
@@ -436,7 +449,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         val cur = rows.current(p.slot, l.kind)
         val at = choices.indexOfFirst { it.key == cur }
         val sheet = SettingSheet(MenuForm.Sheet, title, choices.map { it.label }, mixed = choices.map { '/' in it.key }, focus = maxOf(at, 0), mark = at, wrap = true, lift = true)
-        showSheet(p, acts, sheet, { i ->
+        return showSheet(p, acts, sheet, { i ->
             val c = choices.getOrNull(i)
             if (c != null && c.key != rows.current(p.slot, l.kind)) {
                 send(acts, p.name, false, {
@@ -478,9 +491,9 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         return key to (rows.choices(p.slot, kind).firstOrNull { it.key == key }?.label ?: key)
     }
 
-    private fun delete(p: EqPivot, acts: EqActs) {
-        val (key, name) = presetOf(p) ?: return
-        showSheet(p, acts, SettingSheet(MenuForm.Dlg, DELETE_ASK, listOf(DELETE, KEEP), focus = 1, confirm = true), { i ->
+    private fun delete(p: EqPivot, acts: EqActs): Boolean {
+        val (key, name) = presetOf(p) ?: return false
+        return showSheet(p, acts, SettingSheet(MenuForm.Dlg, DELETE_ASK, listOf(DELETE, KEEP), focus = 1, confirm = true), { i ->
             if (i == 0) {
                 send(acts, p.name, false, { rows.delete(p.slot, key) }) { r -> if (r == EqOutcome.Failed) acts.toast(NOT_DELETED, name) }
             }
@@ -488,9 +501,9 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         }) {}
     }
 
-    private fun update(p: EqPivot, name: String, acts: EqActs) {
+    private fun update(p: EqPivot, name: String, acts: EqActs): Boolean {
         val items = listOf(name, UPDATE, KEEP)
-        showSheet(p, acts, SettingSheet(MenuForm.Dlg, UPDATE_ASK, items, lead = 1, mixedRow = 0, focus = items.lastIndex, confirm = true, wrapLead = true), { i ->
+        return showSheet(p, acts, SettingSheet(MenuForm.Dlg, UPDATE_ASK, items, lead = 1, mixedRow = 0, focus = items.lastIndex, confirm = true, wrapLead = true), { i ->
             if (i == 1) {
                 send(acts, p.name, false, { rows.update(p.slot, name) }) { r -> if (r == EqOutcome.Refused || r == EqOutcome.Failed) acts.toast(NOT_SAVED, name) }
             }
@@ -498,17 +511,16 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         }) {}
     }
 
-    private fun reset(p: EqPivot, acts: EqActs) {
+    private fun reset(p: EqPivot, acts: EqActs): Boolean =
         showSheet(p, acts, SettingSheet(MenuForm.Dlg, RESET_ASK, listOf(RESET, KEEP_CUSTOM), focus = 1, confirm = true), { i ->
             if (i == 0) send(acts, p.name, false, { rows.resetCustom(p.slot) })
             true
         }) {}
-    }
 
-    private fun rename(p: EqPivot, key: String, name: String, start: String, acts: EqActs, g: Int = gen(p.name)) {
-        if (!rows.hasEntry(p.slot)) return
+    private fun rename(p: EqPivot, key: String, name: String, start: String, acts: EqActs, g: Int = gen(p.name)): Boolean {
+        if (!rows.hasEntry(p.slot)) return false
         val t0 = p.target
-        rows.entry(
+        return rows.entry(
             EqEntry(RENAME, start, true, "", "", 0, 1, NAME_MAX, { rows.renameRefusal(p.slot, key, it) }, { text ->
                 val q = pivotOf(p.slot)
                 if (text != name && q != null && q.target == t0 && gen(p.name) == g) {

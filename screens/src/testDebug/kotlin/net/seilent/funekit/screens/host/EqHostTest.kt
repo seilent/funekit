@@ -100,6 +100,15 @@ class EqHostTest {
         }
     }
 
+    private fun pressHeld(app: TestApp, m: EqModel, r: Int) {
+        rule.onRoot().performTouchInput { down(rowAt(app, m, r)) }
+        frames(RISE_FRAMES)
+        assertEquals("premise: the down glows the row", r, m.glow.key)
+        assertTrue("premise: the glow has risen", (m.look(m.pivot, r, now()).glow ?: 0f) > 0f)
+        rule.onRoot().performTouchInput { up() }
+        frames(UP_FRAMES)
+    }
+
     private fun back() {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         frames(OPEN_FRAMES)
@@ -249,6 +258,28 @@ class EqHostTest {
         assertSame("the pane gets the model's glow", m.glow, pane.glows["bt:1"]?.glow)
         rule.onRoot().performTouchInput { up() }
         frames(OPEN_FRAMES)
+    }
+
+    @Test
+    fun anEqRowTapThePaneActsOnDropsItsGlowAtTheTap() {
+        val pane = TestPane(outputs()).also { it.answer = true }
+        val app = app(pane, root = true)
+        val (_, m) = open(app, BT)
+        pressHeld(app, m, 1)
+        assertEquals("premise: the tap reaches the pane", listOf(BT to "bt:1"), pane.taps)
+        assertNull("the tap drops the glow", m.glow.key)
+    }
+
+    @Test
+    fun anEqRowTapThePaneDoesNotActOnHoldsItsGlowToTheReturnDelay() {
+        val pane = TestPane(outputs())
+        val app = app(pane, root = true)
+        val (_, m) = open(app, BT)
+        pressHeld(app, m, 1)
+        assertEquals("the up keeps the glow", 1, m.glow.key)
+        assertTrue("at its level", (m.look(m.pivot, 1, now()).glow ?: 0f) > 0f)
+        frames((Tok.motion_touchReturnDelay / FRAME_MS).toInt() + 2)
+        assertNull("the return delay ends the glow", m.glow.key)
     }
 
     @Test
@@ -731,6 +762,8 @@ class EqHostTest {
         private const val FRAME_MS = 16L
         private const val RESIZE_FRAMES = 2
         private const val RAMP_FRAMES = 3
+        private const val RISE_FRAMES = 4
+        private const val UP_FRAMES = 2
         private val ID = EqId(EQ)
         private val FOUR = listOf("off", "peak", "low shelf", "high shelf")
     }

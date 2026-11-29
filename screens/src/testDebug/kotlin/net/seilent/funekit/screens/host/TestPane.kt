@@ -35,6 +35,7 @@ class TestPane(start: List<RowPivot<EqLine>>) : EqPane {
     var rests = 0
     var held: Set<String> = emptySet()
     var onTap: (EqActs) -> Unit = {}
+    var answer = false
     private val ramps = HashMap<String, Long>()
 
     fun ramp(key: String, at: Long) {
@@ -67,9 +68,10 @@ class TestPane(start: List<RowPivot<EqLine>>) : EqPane {
         opens++
     }
 
-    override fun tap(pivot: String, line: EqLine, acts: EqActs) {
+    override fun tap(pivot: String, line: EqLine, acts: EqActs): Boolean {
         taps += pivot to line.key
         onTap(acts)
+        return answer
     }
 
     override fun hold(pivot: String, line: EqLine, acts: EqActs): Boolean {

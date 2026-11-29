@@ -64,6 +64,8 @@ class TestEqRows(start: List<EqPivot>) : EqRows {
     }
     val sends = mutableListOf<String>()
     val entries = mutableListOf<EqEntry>()
+    val imports = mutableListOf<String>()
+    val exports = mutableListOf<String>()
     var opens: (EqEntry) -> Boolean = { true }
     var typed = true
     var answer = EqOutcome.Done
@@ -142,6 +144,14 @@ class TestEqRows(start: List<EqPivot>) : EqRows {
     override suspend fun remove(slot: String): EqOutcome = send(slot, "remove $slot") { withBands(it, it.bands.dropLast(1)) }
 
     override suspend fun update(slot: String, name: String): EqOutcome = send(slot, "update $slot $name") { it }
+
+    override fun import(slot: String) {
+        imports += slot
+    }
+
+    override fun export(slot: String) {
+        exports += slot
+    }
 
     override fun hasEntry(slot: String): Boolean = typed
 }

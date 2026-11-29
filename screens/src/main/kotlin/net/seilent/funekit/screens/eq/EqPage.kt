@@ -65,7 +65,7 @@ interface EqPane {
 
     fun opened() {}
 
-    fun tap(pivot: String, line: EqLine, acts: EqActs)
+    fun tap(pivot: String, line: EqLine, acts: EqActs): Boolean
 
     fun hold(pivot: String, line: EqLine, acts: EqActs): Boolean = false
 
