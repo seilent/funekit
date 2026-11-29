@@ -430,3 +430,63 @@ v1/cardbad-500-history History under a card error draws only the chrome and the 
 v1/large-nocard-500-queue the queue under a card out draws only its header and the line no card, both text, so no region gates
 v1/nocard-500-history History under a card out draws only the chrome and the line no card, all text, and the residual pass gates the rest, so no region gates
 v1/nocard-500-plpage the Playlists page under a card out draws only its header and the line no card, both text, so no region gates
+a105/saver-200 200 ms after the show no lane is in yet in the kit sheet or in funeOS, each row of its shot one backdrop color, so no region is gated
+r1/saver-200 200 ms after the show no lane is in yet in the kit sheet or in funeOS, each row of its shot one backdrop color, so no region is gated
+v1/saver-200 200 ms after the show no lane is in yet in the kit sheet or in funeOS, each row of its shot one backdrop color, so no region is gated
+a105/saver-500 500 ms after the show no lane is in yet in the kit sheet or in funeOS, each row of its shot one backdrop color, so no region is gated
+r1/saver-500 500 ms after the show no lane is in yet in the kit sheet or in funeOS, each row of its shot one backdrop color, so no region is gated
+v1/saver-500 500 ms after the show no lane is in yet in the kit sheet or in funeOS, each row of its shot one backdrop color, so no region is gated
+a105/saver-4000 4000 ms after the show the one lane in is saver.j1 of the J scene, which is text (reported), so no region is gated
+r1/saver-4000 4000 ms after the show the one lane in is saver.j1 of the J scene, which is text (reported), so no region is gated
+v1/saver-4000 4000 ms after the show the one lane in is saver.j1 of the J scene, which is text (reported), so no region is gated
+a105/saver-4000-photo 4000 ms after the show over the photo backdrop the one lane in is saver.j1 of the J scene, which is text (reported), so no region is gated
+r1/saver-4000-photo 4000 ms after the show over the photo backdrop the one lane in is saver.j1 of the J scene, which is text (reported), so no region is gated
+v1/saver-4000-photo 4000 ms after the show over the photo backdrop the one lane in is saver.j1 of the J scene, which is text (reported), so no region is gated
+a105/saver-4000-cjk 4000 ms after the show with the CJK artist the one lane in is saver.j1 of the J scene, which is text (reported), so no region is gated
+r1/saver-4000-cjk 4000 ms after the show with the CJK artist the one lane in is saver.j1 of the J scene, which is text (reported), so no region is gated
+v1/saver-4000-cjk 4000 ms after the show with the CJK artist the one lane in is saver.j1 of the J scene, which is text (reported), so no region is gated
+a105/saver-4000-accent 4000 ms after the show with the accented artist the one lane in is saver.j1 of the J scene, which is text (reported), so no region is gated
+r1/saver-4000-accent 4000 ms after the show with the accented artist the one lane in is saver.j1 of the J scene, which is text (reported), so no region is gated
+v1/saver-4000-accent 4000 ms after the show with the accented artist the one lane in is saver.j1 of the J scene, which is text (reported), so no region is gated
+a105/saver-4000-qj 4000 ms after the show with the artist Quinn Jaqueline the one lane in is saver.j1 of the J scene, which is text (reported), so no region is gated
+r1/saver-4000-qj 4000 ms after the show with the artist Quinn Jaqueline the one lane in is saver.j1 of the J scene, which is text (reported), so no region is gated
+v1/saver-4000-qj 4000 ms after the show with the artist Quinn Jaqueline the one lane in is saver.j1 of the J scene, which is text (reported), so no region is gated
+a105/saver-9000 9000 ms after the show the J scene's lanes in are saver.j1, which is text (reported), and saver.j3, which runs off the top through the status band, so no region is gated
+r1/saver-9000 9000 ms after the show the J scene's lanes in are saver.j1, which is text (reported), and saver.j3, which runs off the top through the status band, so no region is gated
+v1/saver-9000 9000 ms after the show the J scene's lanes in are saver.j1, which is text (reported), and saver.j3, which runs off the top through the status band, so no region is gated
+a105/saver-a-5000 the A scene pinned, 5000 ms after its first ink: saver.a2 is text (reported) and saver.a1 runs off the top through the status band, and no tile lane of the scene is in, so no region is gated
+r1/saver-a-5000 the A scene pinned, 5000 ms after its first ink: saver.a2 and saver.a8 are text (reported) and saver.a1 runs off the top through the status band, and no tile lane of the scene is in, so no region is gated
+v1/saver-a-5000 the A scene pinned, 5000 ms after its first ink: saver.a2 and saver.a8 are text (reported) and saver.a1 runs off the top through the status band, and no tile lane of the scene is in, so no region is gated
+a105/saver-d-5000 the D scene pinned, 5000 ms after its first ink: its one lane in, saver.d1, is text (reported), and no tile lane of the scene is in, so no region is gated
+r1/saver-d-5000 the D scene pinned, 5000 ms after its first ink: its one lane in, saver.d1, is text (reported), and no tile lane of the scene is in, so no region is gated
+v1/saver-d-5000 the D scene pinned, 5000 ms after its first ink: its one lane in, saver.d1, is text (reported), and no tile lane of the scene is in, so no region is gated
+a105/saver-e-5000 the E scene pinned, 5000 ms after its first ink: saver.e1, saver.e2 and saver.e3 are text (reported), and no tile lane of the scene is in, so no region is gated
+r1/saver-e-5000 the E scene pinned, 5000 ms after its first ink: saver.e1, saver.e2 and saver.e3 are text (reported), and no tile lane of the scene is in, so no region is gated
+v1/saver-e-5000 the E scene pinned, 5000 ms after its first ink: saver.e1, saver.e2 and saver.e3 are text (reported), and no tile lane of the scene is in, so no region is gated
+a105/saver-f-5000 the F scene pinned, 5000 ms after its first ink: saver.f1 and saver.f2 both run off the top through the status band, and no tile lane of the scene is in, so no region is gated
+r1/saver-f-5000 the F scene pinned, 5000 ms after its first ink: saver.f1 and saver.f2 both run off the top through the status band, and no tile lane of the scene is in, so no region is gated
+v1/saver-f-5000 the F scene pinned, 5000 ms after its first ink: saver.f1 and saver.f2 both run off the top through the status band, and no tile lane of the scene is in, so no region is gated
+a105/saver-j-5000 the J scene pinned, 5000 ms after its first ink: its one lane in, saver.j1, is text (reported), and no tile lane of the scene is in, so no region is gated
+r1/saver-j-5000 the J scene pinned, 5000 ms after its first ink: its one lane in, saver.j1, is text (reported), and no tile lane of the scene is in, so no region is gated
+v1/saver-j-5000 the J scene pinned, 5000 ms after its first ink: its one lane in, saver.j1, is text (reported), and no tile lane of the scene is in, so no region is gated
+a105/saver-l-5000 the L scene pinned, 5000 ms after its first ink: its one lane in, saver.l1, is text (reported), and no tile lane of the scene is in, so no region is gated
+r1/saver-l-5000 the L scene pinned, 5000 ms after its first ink: its one lane in, saver.l1, is text (reported), and no tile lane of the scene is in, so no region is gated
+v1/saver-l-5000 the L scene pinned, 5000 ms after its first ink: its one lane in, saver.l1, is text (reported), and no tile lane of the scene is in, so no region is gated
+a105/saver-m-5000 the M scene pinned, 5000 ms after its first ink: its one lane in, saver.m1, is text (reported), and no tile lane of the scene is in, so no region is gated
+r1/saver-m-5000 the M scene pinned, 5000 ms after its first ink: its one lane in, saver.m1, is text (reported), and no tile lane of the scene is in, so no region is gated
+v1/saver-m-5000 the M scene pinned, 5000 ms after its first ink: its one lane in, saver.m1, is text (reported), and no tile lane of the scene is in, so no region is gated
+a105/saver-n-5000 the N scene pinned, 5000 ms after its first ink: saver.n5 is text (reported) and saver.n6 runs off the top through the status band, and no tile lane of the scene is in, so no region is gated
+r1/saver-n-5000 the N scene pinned, 5000 ms after its first ink: saver.n5 is text (reported) and saver.n6 runs off the top through the status band, and no tile lane of the scene is in, so no region is gated
+v1/saver-n-5000 the N scene pinned, 5000 ms after its first ink: saver.n5 is text (reported) and saver.n6 runs off the top through the status band, and no tile lane of the scene is in, so no region is gated
+a105/saver-p-5000 the P scene pinned, 5000 ms after its first ink: its one lane in, saver.p1, is text (reported), and no tile lane of the scene is in, so no region is gated
+r1/saver-p-5000 the P scene pinned, 5000 ms after its first ink: its one lane in, saver.p1, is text (reported), and no tile lane of the scene is in, so no region is gated
+v1/saver-p-5000 the P scene pinned, 5000 ms after its first ink: its one lane in, saver.p1, is text (reported), and no tile lane of the scene is in, so no region is gated
+a105/saver-q-5000 the Q scene pinned, 5000 ms after its first ink: saver.q5 and saver.q6 are text (reported), and no tile lane of the scene is in, so no region is gated
+r1/saver-q-5000 the Q scene pinned, 5000 ms after its first ink: saver.q5 and saver.q6 are text (reported), and no tile lane of the scene is in, so no region is gated
+v1/saver-q-5000 the Q scene pinned, 5000 ms after its first ink: saver.q5 and saver.q6 are text (reported), and no tile lane of the scene is in, so no region is gated
+a105/saver-r-5000 the R scene pinned, 5000 ms after its first ink: saver.r1, saver.r2 and saver.r3 are text (reported), and no tile lane of the scene is in, so no region is gated
+r1/saver-r-5000 the R scene pinned, 5000 ms after its first ink: saver.r1, saver.r2 and saver.r3 are text (reported), and no tile lane of the scene is in, so no region is gated
+v1/saver-r-5000 the R scene pinned, 5000 ms after its first ink: saver.r1, saver.r2 and saver.r3 are text (reported), and no tile lane of the scene is in, so no region is gated
+a105/saver-s1-5000 the S1 scene pinned, 5000 ms after its first ink: saver.s11 is text (reported) and saver.s12 runs off the top through the status band, and no tile lane of the scene is in, so no region is gated
+r1/saver-s1-5000 the S1 scene pinned, 5000 ms after its first ink: saver.s11 is text (reported) and saver.s12 runs off the top through the status band, and no tile lane of the scene is in, so no region is gated
+v1/saver-s1-5000 the S1 scene pinned, 5000 ms after its first ink: saver.s11 is text (reported) and saver.s12 runs off the top through the status band, and no tile lane of the scene is in, so no region is gated
