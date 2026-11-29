@@ -28,10 +28,11 @@ object Platform {
         }
     }
 
-    fun hideStatusBar(activity: Activity) {
+    fun systemBars(activity: Activity, navShown: Boolean) {
         val c = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
         c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         c.hide(WindowInsetsCompat.Type.statusBars())
+        if (navShown) c.show(WindowInsetsCompat.Type.navigationBars()) else c.hide(WindowInsetsCompat.Type.navigationBars())
     }
 
     fun window(activity: Activity, insets: WindowInsetsCompat): Window = window(activity, insets, dpi(activity))

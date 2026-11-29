@@ -1,10 +1,14 @@
 package net.seilent.funekit
 
 import android.app.Activity
+import android.os.Build
 import android.util.DisplayMetrics
+import android.view.View
 import androidx.core.graphics.Insets
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsCompat.Type
+import androidx.core.view.WindowInsetsControllerCompat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -73,6 +77,24 @@ class PlatformTest {
             assertEquals(3f, s.stdPpu)
             assertEquals(true, s.navOn)
         }
+    }
+
+    @Test
+    @Config(sdk = [27, 29, 35])
+    @Suppress("DEPRECATION")
+    fun systemBarsHidesTheStatusBarAndShowsOrHidesTheNavigationBar() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val decor = activity.window.decorView
+        val c = WindowCompat.getInsetsController(activity.window, decor)
+        val status = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        val all = status or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+        val flags = Build.VERSION.SDK_INT < Build.VERSION_CODES.R
+        Platform.systemBars(activity, false)
+        if (flags) assertEquals(all, decor.systemUiVisibility and all)
+        assertEquals(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE, c.systemBarsBehavior)
+        Platform.systemBars(activity, true)
+        if (flags) assertEquals(status, decor.systemUiVisibility and all)
+        assertEquals(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE, c.systemBarsBehavior)
     }
 
     @Test
