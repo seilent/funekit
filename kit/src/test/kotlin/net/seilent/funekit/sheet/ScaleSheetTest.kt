@@ -319,7 +319,7 @@ class ScaleSheetTest {
                         when (surface) {
                             Surface.NowPlaying -> Stubs.nowPlaying(ink, s.navOn)
                             Surface.Lyrics -> Stubs.lyrics(ink, s.navOn)
-                            else -> Stubs.saver(ink)
+                            else -> Stubs.saver(ink, s)
                         }
                         if (hide) Stubs.status(ink)
                     }

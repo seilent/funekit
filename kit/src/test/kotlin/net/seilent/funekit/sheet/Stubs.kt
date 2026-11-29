@@ -1,9 +1,22 @@
 package net.seilent.funekit.sheet
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.text.font.createFontFamilyResolver
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import net.seilent.funekit.Roles
+import net.seilent.funekit.Scale
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.gen.TokBoard
+import net.seilent.funekit.kit.saver.SaverScene
+import net.seilent.funekit.kit.saver.SaverScenes
+import net.seilent.funekit.kit.saver.SaverText
+import net.seilent.funekit.kit.saver.saverLanes
+import org.robolectric.RuntimeEnvironment
 import kotlin.math.min
+import androidx.compose.ui.graphics.Canvas as ComposeCanvas
 
 object Stubs {
     private const val HALF = Ink.HALF
@@ -102,11 +115,17 @@ object Stubs {
         for (cx in listOf(Tok.npRingCx0, Tok.npRingCx1, Tok.npRingCx2)) ink.ring(cx, ringY, Tok.npRing, Tok.npRingStroke)
     }
 
-    fun saver(ink: Ink) {
-        val b = ink.b
-        ink.box(0f, 0f, ink.w, ink.h, Tok.color_black)
-        ink.text(Roles.saverClock, "12:00", Tok.edge, Tok.saverClockBaseline)
-        ink.text(Roles.saverFourth(b), "title", Tok.edge, b.saverFourthBaseline)
+    fun saver(ink: Ink, s: Scale) {
+        bg(ink)
+        val e = SaverScenes(s.board, s.stdPpu, s.widthPx, s.heightPx, SaverText(createFontFamilyResolver(RuntimeEnvironment.getApplication())))
+        e.setTrack("Wooing", "Veneen", "Yule", false)
+        e.setPosition { SAVER_POS }
+        e.show(0, 1)
+        e.shotScene(SaverScene.K, SAVER_INK)
+        e.step(SAVER_AT)
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, ComposeCanvas(ink.c), Size(s.widthPx.toFloat(), s.heightPx.toFloat())) {
+            translate(ink.left.toFloat(), 0f) { saverLanes(e, SAVER_AT, null) }
+        }
     }
 
     fun status(ink: Ink) {
@@ -152,4 +171,7 @@ object Stubs {
     }
 
     private const val KB_ROWS = 4
+    private const val SAVER_INK = 500L
+    private const val SAVER_AT = 5000L
+    private const val SAVER_POS = 75000L
 }

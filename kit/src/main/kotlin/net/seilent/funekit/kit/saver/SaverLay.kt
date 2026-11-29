@@ -28,8 +28,8 @@ class SaverLay(private val s: SaverScenes, private val worker: Executor, private
     private fun twin(): SaverScenes = SaverScenes(s.board, s.ppu, s.widthPx, s.heightPx, s.glyphs).also {
         it.specs = s.specs
         it.setTrack(s.wantTitle, s.wantArtist, s.wantAlbum, s.wantPhone)
-        val p = s.pos?.invoke()
-        if (p != null) it.pos = { p }
+        val p = s.pos?.at()
+        if (p != null) it.pos = SaverPosition { p }
         it.art = s.art
         it.trim = s.trim
         it.cjk = s.cjk
@@ -41,6 +41,7 @@ class SaverLay(private val s: SaverScenes, private val worker: Executor, private
         it.cut = s.cut
         it.pin = s.pin
         it.tiles = tiles
+        it.twin = true
     }
 
     private fun post(l: Laid, run: (SaverScenes) -> Unit) {
@@ -51,6 +52,10 @@ class SaverLay(private val s: SaverScenes, private val worker: Executor, private
             if (asked === l) laid = l
         }
     }
+
+    fun aheadFrom(due: Long): Long = due - LEAD_MS
+
+    internal fun laidLanes(): List<Lane>? = laid?.twin?.lanes
 
     fun ahead(now: Long, due: Long) {
         if (s.visible(now) || now < due - LEAD_MS || now >= due) return
@@ -83,6 +88,7 @@ class SaverLay(private val s: SaverScenes, private val worker: Executor, private
         e.take(t)
         e.scene = t.scene
         e.sceneAt = t.sceneAt + d
+        e.endAt = -1
         e.gap = t.gap
         e.firstAt = if (l.first) t.firstAt + d else e.firstAt
         e.lanes = t.lanes
@@ -93,6 +99,8 @@ class SaverLay(private val s: SaverScenes, private val worker: Executor, private
         e.redoSteps = t.redoSteps
         e.most = t.most
         for (lane in e.lanes) lane.shift(d)
+        e.tileSet?.retain(e.lanes)
+        e.keepGlyphs()
         e.regrow()
         takes++
     }

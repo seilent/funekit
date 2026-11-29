@@ -391,3 +391,5 @@ kit/src/main/kotlin/net/seilent/funekit/kit/BusyDots.kt MID 33.1 fos player/ui/b
 kit/src/main/kotlin/net/seilent/funekit/kit/BusyDots.kt LATE 66.1 fos player/ui/busydots.cpp:23 the ease in leg starts at 66.1 % (funeOS ui/busydots.cpp busy_dot_at)
 kit/src/main/kotlin/net/seilent/funekit/kit/BusyDots.kt LAST 34.0 fos player/ui/busydots.cpp:23 the ease in leg covers 34 % (funeOS ui/busydots.cpp busy_dot_at)
 kit/src/main/kotlin/net/seilent/funekit/kit/BusyDots.kt SPAN 100.0 fos player/ui/busydots.cpp:31 the curve is a percent of the bar width (funeOS ui/busydots.cpp busy_dot_x)
+kit/src/main/kotlin/net/seilent/funekit/kit/saver/SaverPaint.kt TOP_ALPHA 255 platform Paint.setAlpha a lane alpha in 256ths (funeOS ui/saver.cpp alpha :3969-3982, 256 opaque) is drawn as a paint alpha of at most 255
+kit/src/main/kotlin/net/seilent/funekit/kit/saver/SaverPaint.kt TWO 2 fos player/ui/saver.cpp:4709 a lane draws a copy range and a glyph range, each a first and last index pair (funeOS ui/saver.cpp draw_lane lane_copy_range :4709, lane_copy_glyphs :4725)

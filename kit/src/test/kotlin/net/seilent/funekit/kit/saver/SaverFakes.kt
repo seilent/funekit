@@ -131,7 +131,7 @@ internal val boards = listOf("a105" to TokBoard.a105, "r1" to TokBoard.r1, "v1" 
 
 internal fun a105(font: SaverGlyphs = BoxFont()): SaverScenes = SaverScenes(TokBoard.a105, TokBoard.a105.u, 720, 1280, font)
 
-internal fun SaverScenes.kit(title: String = "My Name Is Jonas", artist: String = "Weezer", album: String = "Pinkerton", pos: Long = 75000): SaverScenes {
+internal fun SaverScenes.kit(title: String = "We Rode At Night", artist: String = "Veneen", album: String = "Fieldwork", pos: Long = 75000): SaverScenes {
     setTrack(title, artist, album, false)
     setPosition { pos }
     return this

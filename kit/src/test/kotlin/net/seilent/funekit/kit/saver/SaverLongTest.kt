@@ -14,7 +14,7 @@ class SaverLongTest {
         val sets = listOf(
             "4 kB" to Triple(four, "DECO*27 FEAT. とぴ", "相愛性理論"),
             "one glyph" to Triple("A", "愛", "1"),
-            "no album" to Triple("My Name Is Jonas", "Weezer", ""),
+            "no album" to Triple("We Rode At Night", "Veneen", ""),
         )
         var bad = ""
         for ((tag, set) in sets) {

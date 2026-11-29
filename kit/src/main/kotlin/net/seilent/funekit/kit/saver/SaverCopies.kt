@@ -26,7 +26,7 @@ internal fun SaverScenes.growOf(l: Lane, p: Long, len: Long) {
 }
 
 internal fun SaverScenes.regrow() {
-    val p = pos?.invoke() ?: -1L
+    val p = pos?.at() ?: -1L
     for (l in lanes) growOf(l, p, sceneEnd() - sceneAt)
 }
 
@@ -73,7 +73,7 @@ internal fun SaverScenes.laneCopyRange(l: Lane, t: Long, c: IntArray) {
     val k = l.brkCopy
     val add = brkAdd(l)
     if (k != 0 && add != 0L && (c[1] >= k || add < 0)) {
-        val s = IntArray(TWO)
+        val s = brkSpan
         span(add * ONE, s)
         s[0] = max(s[0], k)
         c[1] = min(c[1], k - 1)

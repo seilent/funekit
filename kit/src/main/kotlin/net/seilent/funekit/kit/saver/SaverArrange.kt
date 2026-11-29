@@ -30,7 +30,7 @@ internal fun SaverScenes.arrange(from: Long) {
     var most = 0L
     val now = stepAt
     stepAt = if (from > -NEVER) stepAt else -NEVER
-    val p = pos?.invoke() ?: -1L
+    val p = pos?.at() ?: -1L
     val len = sceneEnd() - sceneAt
     crossLeft = 0
     for (l in lanes) {

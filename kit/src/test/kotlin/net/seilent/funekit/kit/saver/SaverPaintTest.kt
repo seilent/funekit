@@ -1,0 +1,270 @@
+package net.seilent.funekit.kit.saver
+
+import android.graphics.Bitmap
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.font.createFontFamilyResolver
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import kotlinx.coroutines.Dispatchers
+import net.seilent.funekit.kit.Ink
+import net.seilent.funekit.kit.stack.DrawRecord
+import net.seilent.funekit.kit.stack.Mark
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.lang.reflect.Proxy
+import kotlin.math.hypot
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34])
+class SaverPaintTest {
+    private val text = SaverText(createFontFamilyResolver(RuntimeEnvironment.getApplication()))
+
+    private fun art(): ImageBitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).also { it.eraseColor(android.graphics.Color.RED) }.asImageBitmap()
+
+    private fun recorder(out: MutableList<Pair<String, Mark>>): DrawRecord =
+        Proxy.newProxyInstance(DrawRecord::class.java.classLoader, arrayOf(DrawRecord::class.java)) { _, m, a ->
+            if (m.name == "box" || m.name.startsWith("box-")) out += (a[0] as String) to (a[1] as Mark)
+            null
+        } as DrawRecord
+
+    private fun draw(e: SaverScenes, now: Long, rec: DrawRecord?): ImageBitmap {
+        val img = ImageBitmap(e.widthPx, e.heightPx)
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(img), Size(e.widthPx.toFloat(), e.heightPx.toFloat())) { saverLanes(e, now, rec) }
+        return img
+    }
+
+    private fun inside(e: SaverScenes, l: Lane, t: Long): Boolean {
+        val q = ArrayList<Quad>()
+        e.quadsOf(l, t, q)
+        val xs = q.flatMap { k -> k.p.map { it.x / SUB } }
+        val ys = q.flatMap { k -> k.p.map { it.y / SUB } }
+        if (xs.isEmpty()) return false
+        return minOf(xs.max(), e.widthPx) - maxOf(xs.min(), 0) >= INSIDE && minOf(ys.max(), e.heightPx) - maxOf(ys.min(), 0) >= INSIDE
+    }
+
+    private fun both(e: SaverScenes): Long {
+        var t = e.sceneAt
+        while (t < e.sceneEnd()) {
+            e.step(t)
+            if (e.lanes.any { it.spec.src == Src.Art && e.laneIn(it, t) && inside(e, it, t) } && e.lanes.any { it.spec.src != Src.Art && e.laneIn(it, t) }) return t
+            t += STEP
+        }
+        error("scene ${e.scene} has no time with a tile lane and a text lane in")
+    }
+
+    @Test
+    fun textLanesDrawWhiteGlyphByGlyphAndTilesDrawAfterThem() {
+        val e = a105(text).kit()
+        e.setArt(art())
+        val tiles = SaverTiles(e, Dispatchers.Unconfined)
+        SaverLay(e, Queue(), tiles::ask)
+        e.pinNext(SaverScene.K)
+        e.show(0, 1)
+        e.shotScene(SaverScene.K, 0)
+        val t = both(e)
+        val got = ArrayList<Pair<String, Mark>>()
+        val img = draw(e, t, recorder(got))
+        val kinds = got.map { it.second }
+        assertTrue("a text lane and a tile lane each record a region at $t: $got", Mark.Text in kinds && Mark.Glyph in kinds)
+        assertEquals("every text lane draws before the first tile", kinds.lastIndexOf(Mark.Text) + 1, kinds.indexOf(Mark.Glyph))
+        assertEquals("glyphs paint white", Ink.white.toArgb(), e.ink.glyph.color or (0xFF shl ALPHA_SHIFT))
+        val px = IntArray(e.widthPx * e.heightPx)
+        img.readPixels(px)
+        assertTrue("a glyph lands white", px.any { it ushr ALPHA_SHIFT != 0 && it and 0xFFFFFF == 0xFFFFFF })
+        assertTrue("a tile lands its art", px.any { it ushr ALPHA_SHIFT == OPAQUE && it and 0xFFFFFF == 0xFF0000 })
+    }
+
+    @Test
+    fun anAbsentArtSkipsItsTileLaneInThePaint() {
+        val e = a105(text).kit()
+        val tiles = SaverTiles(e, Dispatchers.Unconfined)
+        SaverLay(e, Queue(), tiles::ask)
+        e.show(0, 1)
+        e.shotScene(SaverScene.K, 0)
+        var t = e.sceneAt
+        val got = ArrayList<Pair<String, Mark>>()
+        while (t < e.sceneEnd()) {
+            e.step(t)
+            draw(e, t, recorder(got))
+            t += STEP
+        }
+        assertTrue("the text lanes record their regions", got.any { it.second == Mark.Text })
+        assertFalse("a tile lane with no art records nothing: $got", got.any { it.second == Mark.Glyph })
+    }
+
+    @Test
+    fun aTileIsBuiltFromTheArtsPixelsAtItsLaneSize() {
+        val e = a105(text).kit()
+        e.setArt(art())
+        val tiles = SaverTiles(e, Dispatchers.Unconfined)
+        SaverLay(e, Queue(), tiles::ask)
+        e.show(0, 1)
+        e.shotScene(SaverScene.K, 0)
+        val l = e.lanes.first { it.spec.src == Src.Art && !it.skip }
+        val tile = requireNotNull(e.tile(l)) { "a tile lane with art has a tile" }
+        val b = requireNotNull(tiles.of(tile)) { "an asked tile is built" }
+        assertEquals("the tile is its lane's width", tile.w, b.width)
+        assertEquals("the tile is its lane's height", tile.h, b.height)
+        val px = IntArray(b.width * b.height)
+        b.readPixels(px)
+        assertTrue("the tile holds the art's pixels", px.all { it and 0xFFFFFF == 0xFF0000 })
+        tiles.drop()
+        assertEquals("a drop clears the tiles", null, tiles.of(tile))
+    }
+
+    @Test
+    fun aSceneBeginKeepsOnlyTheTilesOfItsOwnLanesAcrossTrackChanges() {
+        val e = a105(text).kit()
+        val tiles = SaverTiles(e, Dispatchers.Unconfined)
+        SaverLay(e, Queue(), tiles::ask)
+        val arts = List(ARTS) { art() }
+        e.setArt(arts[0])
+        e.show(0, 1)
+        e.shotScene(SaverScene.K, 0)
+        assertTrue("premise: scene K asks its tiles", tiles.holds(arts[0]))
+        for (k in 1 until ARTS) {
+            e.setArt(arts[k])
+            e.shotScene(SaverScene.K, k * SCENE_MS)
+        }
+        assertFalse("no tile of an art two tracks back", tiles.holds(arts[0]))
+        assertFalse("no tile of the last art", tiles.holds(arts[1]))
+        assertTrue("the scene's own tiles stay", tiles.holds(arts[ARTS - 1]))
+    }
+
+    @Test
+    fun aSceneTakenFromTheLayKeepsOnlyItsOwnTiles() {
+        val e = a105(text).kit()
+        val q = Queue()
+        val tiles = SaverTiles(e, Dispatchers.Unconfined)
+        val lay = SaverLay(e, q, tiles::ask)
+        val old = art()
+        e.setArt(old)
+        e.show(0, 1)
+        e.shotScene(SaverScene.K, 0)
+        assertTrue("premise: scene K asks its tiles", tiles.holds(old))
+        val new = art()
+        e.setArt(new)
+        e.step(e.sceneEnd() - LEAD_MS)
+        q.drain()
+        assertTrue("premise: the laid scene asks the new art's tiles", tiles.holds(new))
+        e.step(e.nextAt())
+        assertEquals("premise: the next scene comes from the lay", 1, lay.takes)
+        assertFalse("no tile of the last scene's art stays", tiles.holds(old))
+        assertTrue("the taken scene's tiles stay", tiles.holds(new))
+    }
+
+    @Test
+    fun aSceneBeginKeepsOnlyTheGlyphsOfItsOwnLanes() {
+        val e = a105(text).kit()
+        e.setTrack(GONE, GONE, GONE, false)
+        e.show(0, 1)
+        e.shotScene(SaverScene.K, 0)
+        assertTrue("premise: scene K inks the first track's glyphs", text.holds(GONE))
+        val mid = e.sceneAt + (e.sceneEnd() - e.sceneAt) / HALVES
+        e.step(mid)
+        e.setTrack("Wooing", "Veneen", "Yule", false)
+        e.whooshOut(mid)
+        e.step(e.nextAt())
+        assertTrue("premise: the next scene lays the new track", e.lanes.any { !it.skip && 'E' in it.t.s.uppercase() })
+        assertTrue("the next scene's glyphs stay", text.holds("E"))
+        assertFalse("no glyph of the last track's strings stays", text.holds(GONE))
+    }
+
+    private fun only(e: SaverScenes, l: Lane) {
+        for (o in e.lanes) if (o !== l) o.skip = true
+    }
+
+    private fun centered(e: SaverScenes, k: Quad): Boolean {
+        val x = k.p.sumOf { it.x } / (k.p.size * SUB)
+        val y = k.p.sumOf { it.y } / (k.p.size * SUB)
+        return x in INSIDE..e.widthPx - INSIDE && y in INSIDE..e.heightPx - INSIDE
+    }
+
+    private fun covers(k: Quad, x: Float, y: Float): Boolean {
+        for (i in k.p.indices) {
+            val a = k.p[i]
+            val b = k.p[(i + 1) % k.p.size]
+            val ax = a.x / SUB.toFloat()
+            val ay = a.y / SUB.toFloat()
+            val ex = b.x / SUB.toFloat() - ax
+            val ey = b.y / SUB.toFloat() - ay
+            val len = hypot(ex, ey)
+            if (len > 0f && (ex * (y - ay) - ey * (x - ax)) / len < -SLACK) return false
+        }
+        return true
+    }
+
+    private fun inkedInQuads(e: SaverScenes, l: Lane, what: String) {
+        val q = ArrayList<Quad>()
+        var t = e.sceneAt
+        while (t < e.sceneEnd()) {
+            e.step(t)
+            if (e.laneIn(l, t) && e.alpha(l, t) >= A256) {
+                e.quadsOf(l, t, q)
+                if (q.any { centered(e, it) }) break
+            }
+            t += STEP
+        }
+        assertTrue("premise: $what comes in opaque with a quad centered on the canvas", t < e.sceneEnd())
+        only(e, l)
+        e.quadsOf(l, t, q)
+        val img = draw(e, t, null)
+        val px = IntArray(e.widthPx * e.heightPx)
+        img.readPixels(px)
+        var inked = 0
+        var out = 0
+        for (i in px.indices) {
+            if (px[i] ushr ALPHA_SHIFT == 0) continue
+            val x = i % e.widthPx + HALF_PX
+            val y = i / e.widthPx + HALF_PX
+            inked++
+            if (q.none { covers(it, x, y) }) out++
+        }
+        assertTrue("$what inks pixels at $t", inked > 0)
+        assertEquals("$what inks only inside the quads of its ${q.size} glyphs at $t, of $inked inked pixels", 0, out)
+    }
+
+    @Test
+    fun turnedTextAndTileLanesInkInsideTheirQuads() {
+        val text0: (Lane) -> Boolean = { it.spec.src != Src.Art && it.spec.src != Src.Time && it.spec.src2 != Src.Time }
+        val tile0: (Lane) -> Boolean = { it.spec.src == Src.Art }
+        for ((angle, kind) in listOf(UP to text0, DIAG to text0, -DIAG to text0, DIAG to tile0, -DIAG to tile0)) {
+            val probe = a105(text)
+            val scene = probe.specs.first { it.angle == angle && kind(Lane(it)) }.scene
+            val e = a105(text).kit()
+            e.setArt(art())
+            val tiles = SaverTiles(e, Dispatchers.Unconfined)
+            SaverLay(e, Queue(), tiles::ask)
+            e.show(0, 1)
+            e.shotScene(scene, 0)
+            val l = e.lanes.first { it.spec.angle == angle && kind(it) && !it.skip }
+            inkedInQuads(e, l, "the $angle ${if (kind === tile0) "tile" else "text"} lane of $scene")
+        }
+    }
+
+    private companion object {
+        const val STEP = 50L
+        const val ARTS = 3
+        const val SCENE_MS = 100_000L
+        const val SLACK = 3
+        const val INSIDE = 8
+        const val HALF_PX = 0.5f
+        const val GONE = "Q"
+        const val HALVES = 2
+        const val OPAQUE = 0xFF
+        const val ALPHA_SHIFT = 24
+    }
+}

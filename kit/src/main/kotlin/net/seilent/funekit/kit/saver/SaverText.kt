@@ -5,6 +5,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.icu.text.BreakIterator
+import android.util.LongSparseArray
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontSynthesis
@@ -31,6 +32,14 @@ interface SaverGlyphs {
     fun hbox(face: Int, px: Int, gid: Int): IntArray?
 
     fun vbox(face: Int, px: Int, gid: Int): IntArray?
+
+    fun path(face: Int, px: Int, gid: Int): Path? = null
+
+    fun keep(face: Int, px: Int, gid: Int) {}
+
+    fun sweep() {}
+
+    fun drop() {}
 }
 
 private const val HAN = 4
@@ -40,6 +49,7 @@ private const val HANGUL = 7
 private const val HAN_PLAIN = 8
 private const val FACE_BITS = 40
 private const val PX_BITS = 24
+private const val GID_MASK = (1L shl PX_BITS) - 1
 
 private fun px64(v: Int): Int = ((v + SUB_HALF) shr SUB_BITS) * SUB
 
@@ -64,7 +74,9 @@ class SaverText(fonts: FontFamily.Resolver) : SaverGlyphs {
     private val ids = HashMap<String, Int>()
     private val texts = ArrayList<String>()
     private val inks = HashMap<Long, Ink>()
-    private val path = Path()
+    private val paths = LongSparseArray<Path>()
+    private val kept = HashSet<Long>()
+    private val drawn = Any()
     private val bounds = RectF()
 
     private fun key(face: Int, px: Int, gid: Int): Long = (face.toLong() shl FACE_BITS) or (px.toLong() shl PX_BITS) or gid.toLong()
@@ -165,13 +177,50 @@ class SaverText(fonts: FontFamily.Resolver) : SaverGlyphs {
         pen
     }
 
+    override fun path(face: Int, px: Int, gid: Int): Path? {
+        val k = key(face, px, gid)
+        synchronized(drawn) { paths[k] }?.let { return it }
+        ink(face, px, gid)
+        return synchronized(drawn) { paths[k] }
+    }
+
+    override fun keep(face: Int, px: Int, gid: Int) {
+        synchronized(lock) { kept += key(face, px, gid) }
+    }
+
+    override fun sweep() {
+        synchronized(lock) {
+            inks.keys.retainAll(kept)
+            synchronized(drawn) {
+                for (i in paths.size() - 1 downTo 0) if (paths.keyAt(i) !in kept) paths.removeAt(i)
+            }
+            kept.clear()
+        }
+    }
+
+    internal fun holds(text: String): Boolean {
+        synchronized(lock) {
+            val gid = ids[text] ?: return false
+            return inks.keys.any { (it and GID_MASK).toInt() == gid }
+        }
+    }
+
+    override fun drop() {
+        synchronized(lock) {
+            inks.clear()
+            synchronized(drawn) { paths.clear() }
+            kept.clear()
+        }
+    }
+
     private fun ink(face: Int, px: Int, gid: Int): Ink = synchronized(lock) {
         inks.getOrPut(key(face, px, gid)) {
             val text = texts[gid]
             val rise = faces[face].rise * px
-            path.reset()
+            val path = Path()
             paint(face, px).getTextPath(text, 0, text.length, 0f, -rise, path)
             path.computeBounds(bounds, true)
+            synchronized(drawn) { paths.put(key(face, px, gid), path) }
             val box = if (bounds.width() <= 0f || bounds.height() <= 0f) SaverRect.NONE
             else SaverRect(floor(bounds.left).toInt(), floor(bounds.top).toInt(), ceil(bounds.right).toInt(), ceil(bounds.bottom).toInt())
             val h = if (bounds.right > bounds.left) intArrayOf((bounds.left * SUB).roundToInt(), (bounds.right * SUB).roundToInt()) else null

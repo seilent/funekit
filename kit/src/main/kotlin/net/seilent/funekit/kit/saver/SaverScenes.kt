@@ -59,6 +59,10 @@ internal fun formatTime(t: Long): String {
     return "${total / MINUTE}:" + (if (s < TEN) "0" else "") + s
 }
 
+fun interface SaverPosition {
+    fun at(): Long
+}
+
 class SaverScenes(
     internal val board: TokBoard.Board,
     internal val ppu: Float,
@@ -85,6 +89,12 @@ class SaverScenes(
     internal val tileTouchMs = secsMs(fx(Tok.motion_saverTileTouch))
     internal val delayMin = ms(fx(Tok.motion_saverWordDelayMin)).toLong()
     internal val delayMax = ms(fx(Tok.motion_saverWordDelayMax)).toLong()
+    private val wordFade = ms(fx(Tok.motion_saverWordFadeIn))
+    private val lens = LongArray(SaverScene.entries.size) { secsMs(length(SaverScene.entries[it])) }
+    private var wake = -1L
+    private var textSec = Long.MIN_VALUE
+    private var textMemo = ""
+    internal val brkSpan = IntArray(TWO)
 
     internal var shown = false
     internal var phone = false
@@ -105,13 +115,14 @@ class SaverScenes(
     internal var most = 0
     internal var crosses = ArrayList<Cross>()
     internal var stepAt = -1L
-    internal var pos: (() -> Long)? = null
+    internal var pos: SaverPosition? = null
     internal var art: ImageBitmap? = null
     internal var seed = 1
     internal var rng = Mt19937()
     internal var scene = SaverScene.E
     internal var pin = -1
     internal var sceneAt = 0L
+    internal var endAt = -1L
     internal var gap = 0L
     internal var afterChange = false
     internal var shownAt = -1L
@@ -131,6 +142,9 @@ class SaverScenes(
     internal var gen = 0
     internal var lay: SaverLay? = null
     internal var tiles: (SaverTile) -> Unit = {}
+    internal var tileSet: SaverTiles? = null
+    internal var twin = false
+    internal val ink by lazy { SaverInk() }
 
     internal fun toPx(u: Long): Long = u * ppu64 shr BITS
 
@@ -193,6 +207,7 @@ class SaverScenes(
     }
 
     fun land() {
+        glyphs.drop()
         shown = false
         hideAt = -1
         fade.set(0)
@@ -239,12 +254,28 @@ class SaverScenes(
         if (shown && lanes.isNotEmpty() && cutDue < 0 && startAt < 0) arrange(stepAt)
     }
 
-    fun setPosition(f: () -> Long) {
+    fun setPosition(f: SaverPosition) {
         pos = f
     }
 
     fun setArt(a: ImageBitmap?) {
         art = a
+    }
+
+    fun whooshOut(now: Long) {
+        if (!shown || lanes.isEmpty()) return
+        if (now < sceneAt) {
+            build(lanes.any { it.first })
+            return
+        }
+        if (now >= sceneEnd()) return
+        endAt = now
+        afterChange = true
+        for (i in lanes.indices) {
+            val l = lanes[i]
+            l.out = min(l.out, now)
+            l.skip = l.skip || l.t0 >= now
+        }
     }
 
     fun pinNext(scene: SaverScene) {
@@ -253,8 +284,15 @@ class SaverScenes(
     }
 
     internal fun timeText(): String {
-        val p = pos?.invoke() ?: -1L
-        return if (p < 0) "" else formatTime(p)
+        val q = pos
+        val p = if (q == null) -1L else q.at()
+        if (p < 0) return ""
+        val sec = max(0L, p / SECOND)
+        if (sec != textSec) {
+            textSec = sec
+            textMemo = formatTime(p)
+        }
+        return textMemo
     }
 
     internal fun srcText(l: Lane, part: Int, time: String): String = when (if (part != 0) l.spec.src2 else l.spec.src) {
@@ -313,7 +351,7 @@ class SaverScenes(
         }
         l.time = tm
         val next = Text()
-        compose(l, formatTime(((pos?.invoke() ?: 0L) / SECOND + 1) * SECOND), next)
+        compose(l, formatTime(((pos?.at() ?: 0L) / SECOND + 1) * SECOND), next)
         l.aheadCut = next.cut
         l.ahead = next.g
         carryBreak(l, copy, keep, n0, edge, start)
@@ -551,21 +589,27 @@ class SaverScenes(
             if (l.skip || l.spec.src != Src.Art) continue
             val t = tile(l) ?: continue
             l.job = true
+            l.tile = flat(t)
             tiles(t)
         }
     }
 
     internal fun begin(scene: Int, at: Long, first: Boolean) {
-        takeStrings()
         this.scene = SaverScene.entries[scene]
         sceneAt = at
+        endAt = -1
         gap = rng.triangular(fx(Tok.motion_saverGapMin), fx(Tok.motion_saverGapMode), fx(Tok.motion_saverGapMax))
+        build(first)
+    }
+
+    private fun build(first: Boolean) {
+        takeStrings()
         lanes = ArrayList()
         crossLeft = 0
         packPasses = 0
         for (sp in specs) if (sp.scene == this.scene) {
             lanes += Lane(sp).also {
-                it.t0 = at + secsMs(sp.inAt)
+                it.t0 = sceneAt + secsMs(sp.inAt)
                 it.out = sceneEnd()
                 it.first = first
                 it.across = toPx(sp.across)
@@ -574,6 +618,22 @@ class SaverScenes(
         }
         layScene()
         askTiles()
+        tileSet?.retain(lanes)
+        if (!twin) keepGlyphs()
+    }
+
+    internal fun keepGlyphs() {
+        keepOf(lanes)
+        val laid = lay?.laidLanes()
+        if (laid != null) keepOf(laid)
+        glyphs.sweep()
+    }
+
+    private fun keepOf(ls: List<Lane>) {
+        for (i in ls.indices) {
+            val t = ls[i].t
+            for (j in t.g.indices) glyphs.keep(t.g[j].face, t.st.px, t.g[j].gid)
+        }
     }
 
     internal fun layScene() {
@@ -593,7 +653,7 @@ class SaverScenes(
         return if (n >= scene.ordinal) n + 1 else n
     }
 
-    internal fun sceneEnd(): Long = sceneAt + secsMs(length(scene))
+    internal fun sceneEnd(): Long = if (endAt >= 0) endAt else sceneAt + lens[scene.ordinal]
 
     internal fun nextAt(): Long = sceneEnd() + whoosh + gap
 
@@ -615,7 +675,8 @@ class SaverScenes(
         }
         var tm = ""
         var read = false
-        for (l in lanes) {
+        for (i in lanes.indices) {
+            val l = lanes[i]
             val soon = !l.skip && now < laneOn(l) && now >= laneOn(l) - LEAD_MS
             if (l.time.isEmpty() || !(soon || laneIn(l, now))) continue
             if (!read) {
@@ -639,13 +700,15 @@ class SaverScenes(
                 timeLays++
             }
         }
-        for (l in lanes) {
+        for (i in lanes.indices) {
+            val l = lanes[i]
             if (l.skip || l.spec.src != Src.Art || l.job || !laneIn(l, now)) continue
             val t = tile(l)
             if (t == null) {
                 l.skip = true
             } else {
                 l.job = true
+                l.tile = flat(t)
                 tiles(t)
             }
         }
@@ -756,7 +819,6 @@ class SaverScenes(
         var a = ONE
         val e = max(now - l.t0, 0L)
         val sp = l.spec
-        val wordFade = ms(fx(Tok.motion_saverWordFadeIn))
         if (l.first && sp.scene == SaverScene.E && sp.look == Look.Eased && e < wordFade) a = e * ONE / wordFade
         if (sp.fadeT != 0L && e < ms(sp.fadeT)) a = e * ONE / ms(sp.fadeT)
         val w = now - l.out
@@ -873,36 +935,38 @@ class SaverScenes(
         return SaverRect(0, l.rest.y + l.t.top, widthPx, l.rest.y + l.t.bottom).intersect(screen)
     }
 
+    private fun take(t: Long, now: Long) {
+        if (t > now && (wake < 0 || t < wake)) wake = t
+    }
+
     fun wakeAt(now: Long): Long {
-        var w = eventAt(now)
-        fun take(t: Long) {
-            if (t > now && (w < 0 || t < w)) w = t
-        }
+        wake = eventAt(now)
         var timed = false
-        for (l in lanes) {
-            take(stepAt(l, now))
+        for (i in lanes.indices) {
+            val l = lanes[i]
+            take(stepAt(l, now), now)
             timed = timed || (l.time.isNotEmpty() && laneIn(l, now))
         }
-        val p = if (timed) pos?.invoke() ?: -1L else -1L
-        if (p >= 0) take(now + SECOND - p % SECOND)
-        return w
+        val q = pos
+        val p = if (timed && q != null) q.at() else -1L
+        if (p >= 0) take(now + SECOND - p % SECOND, now)
+        return wake
     }
 
     internal fun eventAt(now: Long): Long {
-        var w = -1L
-        fun take(t: Long) {
-            if (t > now && (w < 0 || t < w)) w = t
+        wake = -1L
+        take(cutDue, now)
+        take(keyUntil, now)
+        take(sceneAt, now)
+        take(sceneEnd(), now)
+        take(sceneEnd() + whoosh, now)
+        for (i in lanes.indices) {
+            val l = lanes[i]
+            if (l.skip || l.spec.off == 0L) continue
+            take(laneOn(l), now)
+            take(sceneAt + secsMs(l.spec.off), now)
         }
-        take(cutDue)
-        take(keyUntil)
-        take(sceneAt)
-        take(sceneEnd())
-        take(sceneEnd() + whoosh)
-        for (l in lanes) if (!l.skip && l.spec.off != 0L) {
-            take(laneOn(l))
-            take(sceneAt + secsMs(l.spec.off))
-        }
-        return w
+        return wake
     }
 }
 
