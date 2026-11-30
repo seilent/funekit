@@ -56,11 +56,13 @@ class SaverGateTest {
     }
 
     @Test
-    fun theKeyMapKeepsVolumeAndNextAndWakesTheRest() {
+    fun theKeyMapKeepsVolumeSkipsAndSeeksAndWakesTheRest() {
         assertEquals(SaverAct.Pass, saverAct(KeyEvent.KEYCODE_VOLUME_UP, 0))
-        assertEquals(SaverAct.Pass, saverAct(KeyEvent.KEYCODE_MEDIA_NEXT, 0))
-        assertEquals(SaverAct.WakePass, saverAct(KeyEvent.KEYCODE_MEDIA_PREVIOUS, 1))
-        assertEquals(SaverAct.WakePass, saverAct(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, 0))
+        assertEquals(SaverAct.Skip, saverAct(KeyEvent.KEYCODE_MEDIA_NEXT, 0))
+        assertEquals(SaverAct.Seek, saverAct(KeyEvent.KEYCODE_MEDIA_PREVIOUS, 1))
+        assertEquals(SaverAct.Seek, saverAct(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, 0))
+        assertEquals(SaverAct.Seek, saverAct(KeyEvent.KEYCODE_MEDIA_REWIND, 0))
+        assertEquals(listOf(1, -1, 1, -1), listOf(KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_REWIND).map(::keyDir))
         assertEquals(SaverAct.WakePass, saverAct(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 0))
         assertEquals(SaverAct.WakePass, saverAct(KeyEvent.KEYCODE_HEADSETHOOK, 0))
         assertEquals(SaverAct.WakeEat, saverAct(KeyEvent.KEYCODE_BACK, 0))

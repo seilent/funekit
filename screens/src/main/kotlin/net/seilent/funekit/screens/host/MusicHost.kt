@@ -1293,7 +1293,7 @@ class MusicHost<S : Any> internal constructor(
         val t = now()
         seekStart(dir, Hold.Key, t, held) {
             val o = stack.overlay
-            val open = stack.phase == Phase.Rest && stack.top?.let(::isNp) == true && (o == null || o === volumeOverlay) && !holding()
+            val open = stack.phase == Phase.Rest && stack.top?.let(::isNp) == true && (o == null || o === volumeOverlay) && !holding() && !saver.up
             if (open) openVolume(t)
             open && o == null
         }
@@ -3134,6 +3134,8 @@ class MusicHost<S : Any> internal constructor(
             r.lay = lay
             r.tiles = tiles
             r.ground = ground
+            r.onSkip = { d -> skipBy(d, src) }
+            r.onSeek = { d, held -> seekKey(d, held) }
             e.setPosition { np.position(now(), npNanosAt(now())) }
             onDispose {
                 r.land(now())
@@ -3143,6 +3145,8 @@ class MusicHost<S : Any> internal constructor(
                     r.lay = null
                     r.tiles = null
                     r.ground = null
+                    r.onSkip = {}
+                    r.onSeek = { _, _ -> }
                 }
             }
         }

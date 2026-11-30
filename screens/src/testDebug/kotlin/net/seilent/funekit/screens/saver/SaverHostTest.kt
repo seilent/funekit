@@ -76,8 +76,14 @@ class SaverHostTest {
         apply()
     }
 
-    private fun launch(clock: IdleClock? = idle, g: SaverGate = SaverGate()) {
-        runBlocking { fake.player.play(Listing.Songs, fake.library.generation.value, 0, 0) }
+    private fun longSong(): Int {
+        val i = runBlocking { fake.library.view().page(Listing.Songs, 0, SONGS).rows.indexOfFirst { (it.durationMs ?: 0L) >= LONG_TRACK_MS } }
+        assertTrue("premise: the songs hold a long track", i >= 0)
+        return i
+    }
+
+    private fun launch(clock: IdleClock? = idle, g: SaverGate = SaverGate(), song: Int = 0) {
+        runBlocking { fake.player.play(Listing.Songs, fake.library.generation.value, song, 0) }
         gate.value = g
         val src = MusicSource(fake.library, fake.player, fake.quickplay, fake.favorites, fake.playlists, fake.lyrics)
         app = TestApp(page, np, src, StillLevel) { now() }.also {
@@ -117,7 +123,7 @@ class SaverHostTest {
         frames(1)
     }
 
-    private fun key(action: Int, code: Int): Boolean = rule.runOnIdle { app.host.saverKey(KeyEvent(0L, now(), action, code, 0)) }
+    private fun key(action: Int, code: Int, repeat: Int = 0): Boolean = rule.runOnIdle { app.host.saverKey(KeyEvent(0L, now(), action, code, repeat)) }
 
     @Test
     fun theSaverShowsTenSecondsAfterTheLastInputOnNowPlayingWhilePlaying() {
@@ -218,14 +224,63 @@ class SaverHostTest {
         showNow()
         assertFalse("a volume down passes", key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN))
         assertFalse("its up passes", key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_VOLUME_DOWN))
-        assertFalse("next passes", key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT))
-        assertTrue("volume and next keep it", shown() && !rule.runOnIdle { app.host.saver.hiding })
+        assertTrue("volume keeps it", shown() && !rule.runOnIdle { app.host.saver.hiding })
         assertTrue("a key wakes and is eaten", key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
         assertTrue("a key wakes it into now playing", rule.runOnIdle { app.host.saver.zoom != null && !app.host.saver.up })
         assertTrue("its up is eaten with its down", key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
         assertFalse("a second up is not eaten", key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
         idleFor(WAKE_MS)
         until("the wake ends") { app.host.saver.zoom == null }
+    }
+
+    @Test
+    fun aNextTapWhooshesTheSceneOutAndSkipsWithTheSaverUp() {
+        launch()
+        showNow()
+        idleFor(FADE_MS_STAGED)
+        val e = rule.runOnIdle { checkNotNull(app.host.saver.scenes) }
+        until("premise: a scene runs") { e.stage(now()) == SaverStage.Scene }
+        val was = fake.player.state.value.track
+        assertTrue("next is eaten", key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT))
+        assertEquals("the scene runs on until the tap ends", SaverStage.Scene, rule.runOnIdle { e.stage(now()) })
+        assertTrue("its up is eaten", key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_NEXT))
+        assertEquals("the tap whooshes the scene out", SaverStage.Whoosh, rule.runOnIdle { e.stage(now()) })
+        assertTrue("the tap opens the key window", rule.runOnIdle { e.keyUntil > now() })
+        until("the tap skips the track") { fake.player.state.value.track != was }
+        assertTrue("the saver stays", shown())
+    }
+
+    @Test
+    fun aHeldNextSeeksWithTheSaverUpUntilItsUp() {
+        launch(song = longSong())
+        showNow()
+        idleFor(FADE_MS_STAGED)
+        val was = fake.player.state.value.track
+        assertTrue("next is eaten", key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT))
+        assertTrue("its repeat is eaten", key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT, 1))
+        until("the held key seeks") { app.host.seekOn }
+        frames(PLATE_FRAMES)
+        assertTrue("the saver stays through the seek", shown())
+        assertNull("the seek opens no plate over the saver", rule.runOnIdle { app.stack.overlay })
+        assertTrue("its up is eaten", key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_NEXT))
+        until("the seek ends with the key") { !app.host.seekOn }
+        assertEquals("a held key skips no track", was, fake.player.state.value.track)
+        assertTrue("the saver stays after it", shown())
+    }
+
+    @Test
+    fun fastForwardSeeksWithTheSaverUpUntilItsUp() {
+        launch(song = longSong())
+        showNow()
+        idleFor(FADE_MS_STAGED)
+        assertTrue("fast forward is eaten", key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD))
+        until("fast forward seeks") { app.host.seekOn }
+        frames(PLATE_FRAMES)
+        assertTrue("the saver stays through the seek", shown())
+        assertNull("the seek opens no plate over the saver", rule.runOnIdle { app.stack.overlay })
+        assertTrue("its up is eaten", key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD))
+        until("the seek ends with the key") { !app.host.seekOn }
+        assertTrue("the saver stays after it", shown())
     }
 
     @Test
@@ -621,6 +676,8 @@ class SaverHostTest {
         const val LONG_MS = 15_000L
         const val TIMED = "short"
         const val WAIT_MS = 5_000L
+        const val SONGS = 40
+        const val LONG_TRACK_MS = 60_000L
         const val NAV_CUT = 48
         const val CLOSE_FRAMES = 40
         const val ART_THIRD = 3f
@@ -634,6 +691,7 @@ class SaverHostTest {
         val WAKE_MS = Tok.motion_npWake.toLong()
         val T16_HALF = Tok.motion_saverFade.toLong() / 2
         const val EAT_FRAMES = 6
+        const val PLATE_FRAMES = 3
         const val LATE_MS = 200L
     }
 }

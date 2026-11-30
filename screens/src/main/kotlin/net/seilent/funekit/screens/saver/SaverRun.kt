@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.channels.Channel
+import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.saver.SaverLay
 import net.seilent.funekit.kit.saver.SaverScenes
 import net.seilent.funekit.kit.saver.SaverStage
@@ -18,17 +19,19 @@ import net.seilent.funekit.kit.saver.t16Parts
 import net.seilent.funekit.kit.saver.t16Scale
 
 internal const val HOLD_CAP_MS = 500L
+private const val NO_TAP = -1
 
-internal enum class SaverAct { Pass, WakePass, WakeEat }
+internal enum class SaverAct { Pass, WakePass, WakeEat, Skip, Seek }
 
 internal fun saverAct(code: Int, repeat: Int): SaverAct = when (code) {
     KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE -> SaverAct.Pass
-    KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> if (repeat == 0) SaverAct.Pass else SaverAct.WakePass
-    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE,
-    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK,
-    -> SaverAct.WakePass
+    KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> if (repeat == 0) SaverAct.Skip else SaverAct.Seek
+    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_REWIND -> SaverAct.Seek
+    KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> SaverAct.WakePass
     else -> SaverAct.WakeEat
 }
+
+internal fun keyDir(code: Int): Int = if (code == KeyEvent.KEYCODE_MEDIA_NEXT || code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) 1 else -1
 
 internal class SaverRun {
     var up by mutableStateOf(false)
@@ -52,6 +55,10 @@ internal class SaverRun {
     var zoom: SaverZoom? by mutableStateOf(null, referentialEqualityPolicy())
         private set
     private val eaten = HashSet<Int>()
+    private val held = HashSet<Int>()
+    private var tap = NO_TAP
+    var onSkip: (Int) -> Unit = {}
+    var onSeek: (Int, () -> Boolean) -> Unit = { _, _ -> }
 
     fun show(now: Long, seed: Long, staged: Boolean = false) {
         val s = scenes ?: return
@@ -139,11 +146,31 @@ internal class SaverRun {
         landedAt = now
     }
 
+    private fun seek(code: Int) {
+        onSeek(keyDir(code)) { code in held }
+    }
+
     fun key(e: KeyEvent, now: Long, plate: Boolean, np: Boolean): Boolean {
         val code = e.keyCode
-        if (e.action == KeyEvent.ACTION_UP) return eaten.remove(code)
+        if (e.action == KeyEvent.ACTION_UP) {
+            held -= code
+            if (code == tap) {
+                tap = NO_TAP
+                if (!e.isCanceled) {
+                    if (up && !hiding && !plate) scenes?.skip(now, Tok.motion_saverKeyWindow.toLong())
+                    onSkip(keyDir(code))
+                }
+            }
+            return eaten.remove(code)
+        }
         if (e.action != KeyEvent.ACTION_DOWN) return false
-        if (e.repeatCount > 0 && code in eaten) return true
+        if (e.repeatCount > 0) {
+            if (code == tap) {
+                tap = NO_TAP
+                seek(code)
+            }
+            return code in eaten
+        }
         eaten -= code
         if (e.repeatCount == 0) wakeLand()
         if (!up) return false
@@ -161,6 +188,18 @@ internal class SaverRun {
             SaverAct.WakeEat -> {
                 wake(now, np)
                 eaten += code
+                true
+            }
+            SaverAct.Skip -> {
+                held += code
+                eaten += code
+                tap = code
+                true
+            }
+            SaverAct.Seek -> {
+                held += code
+                eaten += code
+                seek(code)
                 true
             }
         }
