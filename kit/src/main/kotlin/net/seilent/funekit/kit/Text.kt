@@ -1,5 +1,8 @@
 package net.seilent.funekit.kit
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -30,9 +33,13 @@ object Metrics {
     fun centered(top: Int, height: Int, px: Int): Int = top + (height - ascent(px) - descent(px)) / HALF + ascent(px)
 }
 
+enum class Scheme { Dark, Black }
+
 object Ink {
+    var scheme by mutableStateOf(Scheme.Dark)
     val white = Color(WHITE)
-    val bg = Color(Tok.color_bg)
+    private val gray = Color(Tok.color_bg)
+    val bg: Color get() = if (scheme == Scheme.Black) black else gray
     val elevated = Color(Tok.color_bgElevated)
     val tile = Color(Tok.color_tile)
     val tilePressed = Color(Tok.color_tilePressed)

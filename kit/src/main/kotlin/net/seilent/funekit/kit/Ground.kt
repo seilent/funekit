@@ -48,7 +48,9 @@ fun blendPx(d: Long, s: Long, a: Int): Long {
     return rbOut or gOut
 }
 
-private fun bandColor(b: Band, over: Long): Color = Color(blendPx(Tok.color_bg, over, b.level) or OPAQUE)
+private fun ground(gray: Long, black: Long): Long = if (Ink.scheme == Scheme.Black) black else gray
+
+private fun bandColor(b: Band, over: Long): Color = Color(blendPx(ground(Tok.color_bg, Tok.color_black), over, b.level) or OPAQUE)
 
 fun bandGround(b: Band, accent: Color): Color =
     if (b.level > 0) bandColor(b, accent.toArgb().toLong() and U32) else Ink.bg
@@ -74,8 +76,8 @@ fun DrawScope.pageGround(bands: List<Band>, accent: Color, leave: Float, arrive:
     val aa = (arrive * LEVELS).roundToInt()
     for (b in bands) {
         if (b.level <= 0) continue
-        val g = blendPx(Tok.color_bg, over, b.level)
-        drawRect(Color(blendPx(blendPx(Tok.color_bg, g, la), g, aa) or OPAQUE), Offset(0f, b.y0.toFloat()), Size(size.width, (b.y1 - b.y0).toFloat()))
+        val g = blendPx(ground(Tok.color_bg, Tok.color_black), over, b.level)
+        drawRect(Color(blendPx(blendPx(ground(Tok.color_bg, Tok.color_black), g, la), g, aa) or OPAQUE), Offset(0f, b.y0.toFloat()), Size(size.width, (b.y1 - b.y0).toFloat()))
     }
 }
 

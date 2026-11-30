@@ -45,6 +45,7 @@ import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Covers
 import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.Ink
+import net.seilent.funekit.kit.Scheme
 import net.seilent.funekit.kit.Toast
 import net.seilent.funekit.kit.art.Art
 import net.seilent.funekit.kit.art.cover
@@ -122,7 +123,9 @@ private const val HIDDEN = -1
 private const val CUT_GROW = 2
 private const val PEEK = 1
 
-private val cutPaint by lazy { Paint().apply { colorFilter = ColorFilter.tint(Ink.bg) } }
+private val cutPaints = HashMap<Scheme, Paint>()
+
+private val cutPaint: Paint get() = cutPaints.getOrPut(Ink.scheme) { Paint().apply { colorFilter = ColorFilter.tint(Ink.bg) } }
 
 fun playlistsSub(lists: Int, none: HomeEntry): String = if (lists > 0) playlistsCount(lists) else none.sub
 

@@ -133,4 +133,17 @@ class GroundTest {
             assertEquals("height $h", listOf("drawRect"), ops(h) { hostGround() })
         }
     }
+
+    @Test
+    fun underBlackTheHostGroundIsBlackAndTheBandsBlendFromIt() {
+        val bands = groundBands(1280, false)
+        assertEquals("the dark host ground", 0xFF111111.toInt(), pixels(1) { hostGround() }[0])
+        try {
+            Ink.scheme = Scheme.Black
+            assertEquals("the black host ground", 0xFF000000.toInt(), pixels(1) { hostGround() }[0])
+            assertEquals("a band blended from black", 0xFF25060B.toInt(), pixels(1280) { pageGround(bands, accent) }[0])
+        } finally {
+            Ink.scheme = Scheme.Dark
+        }
+    }
 }

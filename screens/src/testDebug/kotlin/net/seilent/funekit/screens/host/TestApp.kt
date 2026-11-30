@@ -32,8 +32,10 @@ import net.seilent.funekit.Scale
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kept
 import net.seilent.funekit.kit.Accent
+import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.Menu
 import net.seilent.funekit.kit.Play
+import net.seilent.funekit.kit.Scheme
 import net.seilent.funekit.kit.StatusState
 import net.seilent.funekit.kit.Toast
 import net.seilent.funekit.kit.groundBands
@@ -149,6 +151,10 @@ class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: Volu
     var keys: SoftwareKeyboardController? = null
     var saverGate: MutableState<SaverGate>? = null
     var panUntil = Long.MIN_VALUE
+
+    init {
+        Ink.scheme = Scheme.Dark
+    }
 
     override fun music(s: TestScreen): MusicEntry? = (s as? TestScreen.Music)?.music
 

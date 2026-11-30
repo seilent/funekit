@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Ink
+import net.seilent.funekit.kit.Scheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -175,6 +176,18 @@ class NpBackdropTest {
         assertTrue(abs(red(plain, 110) - over(bg, Tok.backdrop_stop1_alpha, 255f)) <= 3)
         val dimmed = shot(1f)
         assertTrue(abs(red(dimmed, 199) - over(bg, Tok.scrim_sheet_alpha, over(bg, Tok.backdrop_stop2_alpha, 255f))) <= 3)
+    }
+
+    @Test
+    fun theShadeTakesTheBlackGroundAfterASwitch() {
+        val gray = Ink.bg.red * 255f
+        assertTrue("premise: the dark shade", abs(red(shot(0f), 199) - over(gray, Tok.backdrop_stop2_alpha, 255f)) <= 3)
+        try {
+            Ink.scheme = Scheme.Black
+            assertTrue("the shade stops are black", abs(red(shot(0f), 199) - over(0f, Tok.backdrop_stop2_alpha, 255f)) <= 3)
+        } finally {
+            Ink.scheme = Scheme.Dark
+        }
     }
 
     @Test

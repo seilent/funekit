@@ -54,6 +54,7 @@ import net.seilent.funekit.fake.FakeSet
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.MenuForm
+import net.seilent.funekit.kit.Scheme
 import net.seilent.funekit.kit.home.HomeEntry
 import net.seilent.funekit.kit.home.HomeGeo
 import net.seilent.funekit.kit.home.HomeMenu
@@ -1278,6 +1279,36 @@ class HomeHostTest {
         return IntArray(l.s.widthPx * l.s.heightPx).also { img.readPixels(it) }
     }
 
+    private fun cut(s: HomeState, t: Float): IntArray {
+        val l = s.qpLayout
+        val img = ImageBitmap(l.s.widthPx, l.s.heightPx)
+        rule.runOnUiThread {
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(img), Size(l.s.widthPx.toFloat(), l.s.heightPx.toFloat())) {
+                drawRect(Ink.white)
+                qpRingCut(l, s.qpWords, s.quickplay, s.qpBox, s.quickplay.look(l, 0L), true, emptyList(), s.geo, t, 0f, 0L)
+            }
+        }
+        return IntArray(l.s.widthPx * l.s.heightPx).also { img.readPixels(it) }
+    }
+
+    private fun red(px: IntArray): Long = px.sumOf { ((it shr 16) and 0xFF).toLong() }
+
+    @Test
+    fun theRingCutTintsWithTheGroundOfTheSchemeItDrawsUnder() {
+        launcher(qpSource(songData(songs(TILES))))
+        val s = state
+        val white = 255L * s.qpLayout.s.widthPx * s.qpLayout.s.heightPx
+        val t = (1..CUT_STEPS).map { it.toFloat() / CUT_STEPS }.firstOrNull { red(cut(s, it)) < white }
+        assertNotNull("premise: the cut tints the panel under the ring", t)
+        val dark = red(cut(s, t!!))
+        try {
+            Ink.scheme = Scheme.Black
+            assertTrue("the cut tints black after a switch", red(cut(s, t)) < dark)
+        } finally {
+            Ink.scheme = Scheme.Dark
+        }
+    }
+
     @Test
     fun aCardOutDrawsNoCardWhereTheHintGoesOverALoadedPane() {
         val card = MutableStateFlow(LibraryState(Card.Out))
@@ -1423,6 +1454,7 @@ class HomeHostTest {
         private const val SCROLL_TILES = 16
         private const val LOAD_TILES = 8
         private const val RGB = 0xFFFFFF
+        private const val CUT_STEPS = 10
         private const val HINT_PX = 6
         private const val FRAME = 16L
         private const val BLANK = 10f

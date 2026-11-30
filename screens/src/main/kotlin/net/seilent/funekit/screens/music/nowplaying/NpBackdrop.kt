@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.flow.first
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Ink
+import net.seilent.funekit.kit.Scheme
 import kotlin.math.roundToInt
 
 private const val HALF = 0.5f
@@ -149,11 +150,16 @@ class NpBackdrop {
     }
 }
 
-internal val npShade = Brush.verticalGradient(
-    Tok.backdrop_stop0_pos to Ink.bg.copy(alpha = Tok.backdrop_stop0_alpha),
-    Tok.backdrop_stop1_pos to Ink.bg.copy(alpha = Tok.backdrop_stop1_alpha),
-    Tok.backdrop_stop2_pos to Ink.bg.copy(alpha = Tok.backdrop_stop2_alpha),
-)
+private val shades = HashMap<Scheme, Brush>()
+
+internal val npShade: Brush
+    get() = shades.getOrPut(Ink.scheme) {
+        Brush.verticalGradient(
+            Tok.backdrop_stop0_pos to Ink.bg.copy(alpha = Tok.backdrop_stop0_alpha),
+            Tok.backdrop_stop1_pos to Ink.bg.copy(alpha = Tok.backdrop_stop1_alpha),
+            Tok.backdrop_stop2_pos to Ink.bg.copy(alpha = Tok.backdrop_stop2_alpha),
+        )
+    }
 
 internal fun npSource(p: NpPicture, w: Int, h: Int): Pair<IntOffset, IntSize>? =
     if (p.whole) IntOffset.Zero to IntSize(p.image.width, p.image.height) else npCrop(p.image.width, p.image.height, w, h, p.focus)
