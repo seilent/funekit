@@ -157,4 +157,35 @@ class NoScrapeTest {
         File(dir, "a/Clean.class").writeBytes(klass("a/Clean"))
         assertEquals(listOf("classes/a/JaHan.class: class JaHan names a scraping source"), NoScrape.scan(listOf(dir)))
     }
+
+    @Test
+    fun anAllowedSourceDropsOnlyItsOwnBans() {
+        val jar = File(tmp.root, "two.jar")
+        jar.writeBytes(
+            zip(
+                linkedMapOf(
+                    "a/NetEase.class" to klass("a/NetEase", "https://music.163.com/api/"),
+                    "a/JaHan.class" to klass("a/JaHan"),
+                    "a/YouTube.class" to klass("a/YouTube", "https://www.youtube.com/watch"),
+                    "a/ChannelMatch.class" to klass("a/ChannelMatch"),
+                ),
+            ),
+        )
+        val youtube = listOf(
+            "two.jar!a/YouTube.class: class YouTube names a scraping source",
+            "two.jar!a/YouTube.class: string 'https://www.youtube.com/watch' is a scraping host url",
+            "two.jar!a/ChannelMatch.class: class ChannelMatch names a scraping source",
+        )
+        val netease = listOf(
+            "two.jar!a/NetEase.class: class NetEase names a scraping source",
+            "two.jar!a/NetEase.class: string 'https://music.163.com/api/' is a scraping host url",
+            "two.jar!a/JaHan.class: class JaHan names a scraping source",
+        )
+        val neteaseAllowed = NoScrape.scan(listOf(jar), setOf("netease"))
+        assertTrue("a JaHan class passes with only netease allowed", neteaseAllowed.none { it.startsWith("two.jar!a/JaHan.class") })
+        assertEquals("YouTube still fails with netease allowed", youtube, neteaseAllowed)
+        assertEquals("NetEase still fails with youtube allowed", netease, NoScrape.scan(listOf(jar), setOf("youtube")))
+        assertEquals("nothing allowed fails both", netease + youtube, NoScrape.scan(listOf(jar)))
+        assertEquals("both allowed pass", emptyList<String>(), NoScrape.scan(listOf(jar), setOf("netease", "youtube")))
+    }
 }

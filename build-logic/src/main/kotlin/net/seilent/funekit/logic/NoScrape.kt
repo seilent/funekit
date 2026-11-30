@@ -6,8 +6,10 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Classpath
+import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
 import java.io.ByteArrayInputStream
@@ -23,42 +25,50 @@ object NoScrape {
     private const val WIDE_SLOTS = 2
     private val fixed = mapOf(3 to 4, 4 to 4, 5 to 8, 6 to 8, 7 to 2, 8 to 2, 9 to 4, 10 to 4, 11 to 4, 12 to 4, 15 to 3, 16 to 2, 17 to 4, 18 to 4, 19 to 2, 20 to 2)
     private val wide = setOf(5, 6)
-    private const val HOSTS = "(youtube\\.com|ggpht\\.com|googleusercontent\\.com|ytimg\\.com|music\\.163\\.com|126\\.net)"
-    private val name = Regex("(?i)netease|nemix|jahan|channelmatch|youtube")
-    private val url = Regex("(?i)://([a-z0-9-]+\\.)*$HOSTS")
-    private val host = Regex("(?i)(?<![a-z0-9-])([a-z0-9-]+\\.)*$HOSTS")
+
+    private class Ban(names: String, hosts: String) {
+        val name = Regex("(?i)$names")
+        val url = Regex("(?i)://([a-z0-9-]+\\.)*($hosts)")
+        val host = Regex("(?i)(?<![a-z0-9-])([a-z0-9-]+\\.)*($hosts)")
+    }
+
+    private val bans = mapOf(
+        "netease" to Ban("netease|nemix|jahan", "music\\.163\\.com|126\\.net"),
+        "youtube" to Ban("youtube|channelmatch", "youtube\\.com|ggpht\\.com|googleusercontent\\.com|ytimg\\.com"),
+    )
     private const val PAGES = "net/seilent/funekit/artist/PickLink"
 
-    fun scan(files: List<File>): List<String> = files.sortedBy { it.path }.flatMap { f ->
+    fun scan(files: List<File>, allow: Set<String> = emptySet()): List<String> = files.sortedBy { it.path }.flatMap { f ->
         when {
             f.isDirectory -> f.walkTopDown().filter { it.isFile && it.name.endsWith(".class") }.sortedBy { it.path }
-                .flatMap { c -> c.relativeTo(f).invariantSeparatorsPath.let { p -> check("${f.name}/$p", p, c.readBytes()) } }.toList()
-            f.isFile && f.name.endsWith(".class") -> check(f.name, f.name, f.readBytes())
-            f.isFile && f.name.endsWith(".aar") -> f.inputStream().use { zip(f.name, it, inner = true) }
-            f.isFile && f.name.endsWith(".jar") -> f.inputStream().use { zip(f.name, it, inner = false) }
+                .flatMap { c -> c.relativeTo(f).invariantSeparatorsPath.let { p -> check("${f.name}/$p", p, c.readBytes(), allow) } }.toList()
+            f.isFile && f.name.endsWith(".class") -> check(f.name, f.name, f.readBytes(), allow)
+            f.isFile && f.name.endsWith(".aar") -> f.inputStream().use { zip(f.name, it, inner = true, allow) }
+            f.isFile && f.name.endsWith(".jar") -> f.inputStream().use { zip(f.name, it, inner = false, allow) }
             else -> emptyList()
         }
     }
 
-    private fun zip(at: String, input: InputStream, inner: Boolean): List<String> {
+    private fun zip(at: String, input: InputStream, inner: Boolean, allow: Set<String>): List<String> {
         val hits = ArrayList<String>()
         val z = ZipInputStream(input)
         while (true) {
             val e = z.nextEntry ?: break
             when {
                 e.isDirectory -> {}
-                inner && (e.name == "classes.jar" || (e.name.startsWith("libs/") && e.name.endsWith(".jar"))) -> hits += zip("$at!${e.name}", ByteArrayInputStream(z.readBytes()), inner = false)
-                !inner && e.name.endsWith(".class") -> hits += check("$at!${e.name}", e.name, z.readBytes())
+                inner && (e.name == "classes.jar" || (e.name.startsWith("libs/") && e.name.endsWith(".jar"))) -> hits += zip("$at!${e.name}", ByteArrayInputStream(z.readBytes()), inner = false, allow)
+                !inner && e.name.endsWith(".class") -> hits += check("$at!${e.name}", e.name, z.readBytes(), allow)
             }
         }
         return hits
     }
 
-    fun check(at: String, entry: String, bytes: ByteArray): List<String> {
+    fun check(at: String, entry: String, bytes: ByteArray, allow: Set<String> = emptySet()): List<String> {
+        val on = bans.filterKeys { it !in allow }.values
         val binary = entry.removeSuffix(".class")
         val simple = binary.substringAfterLast('/')
         val hits = ArrayList<String>()
-        if (name.containsMatchIn(simple)) hits += "$at: class $simple names a scraping source"
+        if (on.any { it.name.containsMatchIn(simple) }) hits += "$at: class $simple names a scraping source"
         val pages = binary == PAGES || binary.startsWith("$PAGES$")
         val pool = try {
             strings(bytes)
@@ -69,8 +79,8 @@ object NoScrape {
         for (s in pool) {
             val t = s.replace("\\", "")
             when {
-                url.containsMatchIn(t) -> hits += "$at: string '$s' is a scraping host url"
-                !pages && host.containsMatchIn(t) -> hits += "$at: string '$s' names a scraping host"
+                on.any { it.url.containsMatchIn(t) } -> hits += "$at: string '$s' is a scraping host url"
+                !pages && on.any { it.host.containsMatchIn(t) } -> hits += "$at: string '$s' names a scraping host"
             }
         }
         return hits
@@ -103,12 +113,19 @@ abstract class CheckNoScrapeTask : DefaultTask() {
     @get:Classpath
     abstract val classes: ConfigurableFileCollection
 
+    @get:Input
+    abstract val allow: SetProperty<String>
+
     @get:OutputFile
     abstract val stamp: RegularFileProperty
 
+    init {
+        allow.convention(emptySet())
+    }
+
     @TaskAction
     fun run() {
-        val hits = NoScrape.scan(classes.files.toList())
+        val hits = NoScrape.scan(classes.files.toList(), allow.get())
         if (hits.isNotEmpty()) throw GradleException("checkNoScrape:\n" + hits.joinToString("\n"))
         stamp.get().asFile.writeText("ok\n")
     }
