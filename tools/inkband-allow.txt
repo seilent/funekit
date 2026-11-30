@@ -176,7 +176,6 @@ a105/rowpress-0-history-up no funeOS reference in the set
 a105/pledit-500-pick no funeOS reference in the set
 a105/pledit-500-many no funeOS reference in the set
 a105/pledit-500-new no funeOS reference in the set
-a105/pledit-500-sheet no funeOS reference in the set
 a105/pledit-500-delete no funeOS reference in the set
 a105/pledit-500-readonly no funeOS reference in the set
 a105/delete-500-song no funeOS reference in the set
@@ -219,7 +218,6 @@ r1/rowpress-0-history-up no funeOS reference in the set
 r1/pledit-500-pick no funeOS reference in the set
 r1/pledit-500-many no funeOS reference in the set
 r1/pledit-500-new no funeOS reference in the set
-r1/pledit-500-sheet no funeOS reference in the set
 r1/pledit-500-delete no funeOS reference in the set
 r1/pledit-500-readonly no funeOS reference in the set
 r1/delete-500-song no funeOS reference in the set
@@ -262,7 +260,6 @@ v1/rowpress-0-history-up no funeOS reference in the set
 v1/pledit-500-pick no funeOS reference in the set
 v1/pledit-500-many no funeOS reference in the set
 v1/pledit-500-new no funeOS reference in the set
-v1/pledit-500-sheet no funeOS reference in the set
 v1/pledit-500-delete no funeOS reference in the set
 v1/pledit-500-readonly no funeOS reference in the set
 v1/delete-500-song no funeOS reference in the set
@@ -505,3 +502,5 @@ v1/lyoff-500-refused the refusal toast at the top covers the bare field (the fie
 a105/kb-500-discard the discard dialog's title and items are text (reported), the bare field border under its scrim reads under two levels of contrast, and the key band below is Android's keyboard (FB-entry-keys), so no region gates
 r1/kb-500-discard the discard dialog's title and items are text (reported), the bare field border under its scrim reads under two levels of contrast, and the key band below is Android's keyboard (FB-entry-keys), so no region gates
 v1/kb-500-discard the discard dialog's title and items are text (reported), the bare field border under its scrim reads under two levels of contrast, and the key band below is Android's keyboard (FB-entry-keys), so no region gates
+a105/pledit-500-sheet the playlist sheet's panel is excluded (color.bgElevated, half contrast), its title and items and the playlist rows under it are text or under the panel, and the header runs through the status band, so no region gates
+r1/pledit-500-sheet the playlist sheet's panel is excluded (color.bgElevated, half contrast), its title and items and the playlist rows under it are text or under the panel, and the header runs through the status band, so no region gates

@@ -52,6 +52,17 @@ class VerbsTest {
     }
 
     @Test
+    fun aWritablePlaylistListsRenameBeforeDeleteWhenItsSourceRenames() {
+        val list = SheetTarget(SheetKind.Playlist, "p", songs = 2, writable = true)
+        assertEquals(listOf(PLAY, PLAY_NEXT, ADD, SHUFFLE, OPEN_PLAYLIST, RENAME_PLAYLIST, DELETE_PLAYLIST), sheetItems(list, false, renames = true))
+        assertEquals("a source with no rename lists none", listOf(PLAY, PLAY_NEXT, ADD, SHUFFLE, OPEN_PLAYLIST, DELETE_PLAYLIST), sheetItems(list, false))
+        assertEquals("a list not writable takes no rename", listOf(OPEN_PLAYLIST), sheetItems(SheetTarget(SheetKind.Playlist, "p"), false, renames = true))
+        assertEquals("favorites takes no rename", listOf(OPEN_PLAYLIST), sheetItems(SheetTarget(SheetKind.Favorites, "favorites", writable = true), false, renames = true))
+        assertEquals(sheetItems(list, false, renames = true), sheetWords(list, false, false, emptyList(), renames = true))
+        assertThrows("rename playlist is a kit word", IllegalArgumentException::class.java) { sheetWords(list, false, false, listOf(SheetExtra(RENAME_PLAYLIST) { null })) }
+    }
+
+    @Test
     fun anEntrySheetEditsAWritableListAndShowsInfo() {
         fun entry(slot: Int, writable: Boolean) = SheetTarget(SheetKind.Entry, "e", Listing.PlaylistTracks(1), slot = slot, size = 4, writable = writable)
         assertEquals(listOf(REMOVE, MOVE_DOWN, INFO), sheetItems(entry(0, true), false))

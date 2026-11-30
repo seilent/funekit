@@ -86,9 +86,12 @@ import net.seilent.funekit.api.NoCard
 import net.seilent.funekit.api.NoSpace
 import net.seilent.funekit.api.PlayerState
 import net.seilent.funekit.api.Refused
+import net.seilent.funekit.api.Renamed
 import net.seilent.funekit.api.Row
 import net.seilent.funekit.api.ScanProgress
 import net.seilent.funekit.api.Stale
+import net.seilent.funekit.core.AutoEq
+import net.seilent.funekit.core.PlaylistName
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Chrome
 import net.seilent.funekit.kit.Edges
@@ -199,8 +202,12 @@ import net.seilent.funekit.screens.music.overlay.GO_TO_ALBUM
 import net.seilent.funekit.screens.music.overlay.GO_TO_ARTIST
 import net.seilent.funekit.screens.music.overlay.INFO
 import net.seilent.funekit.screens.music.overlay.KEEP_PLAYLIST
+import net.seilent.funekit.screens.music.overlay.NAME_NOT_ALLOWED
+import net.seilent.funekit.screens.music.overlay.NAME_TAKEN
+import net.seilent.funekit.screens.music.overlay.NOT_RENAMED
 import net.seilent.funekit.screens.music.overlay.OPEN_PLAYLIST
 import net.seilent.funekit.screens.music.overlay.PLAY
+import net.seilent.funekit.screens.music.overlay.RENAME_PLAYLIST
 import net.seilent.funekit.screens.music.overlay.SHUFFLE
 import net.seilent.funekit.screens.music.overlay.SheetDelete
 import net.seilent.funekit.screens.music.overlay.SheetDone
@@ -215,6 +222,7 @@ import net.seilent.funekit.screens.music.overlay.deleteToast
 import net.seilent.funekit.screens.music.overlay.infoLines
 import net.seilent.funekit.screens.music.overlay.infoMax64
 import net.seilent.funekit.screens.music.overlay.infoOf
+import net.seilent.funekit.screens.music.overlay.listEdit
 import net.seilent.funekit.screens.music.overlay.picker
 import net.seilent.funekit.screens.music.overlay.runEntry
 import net.seilent.funekit.screens.music.overlay.runPick
@@ -1558,6 +1566,16 @@ class MusicHost<S : Any> internal constructor(
             scope.launch(FailFast) { act("queue", QUEUE) { q.verb(word, t.slot, t.revision, s, now()) } }
             return true
         }
+        if (word == RENAME_PLAYLIST) {
+            val over = stack.overlay ?: return true
+            scope.launch(FailFast) {
+                val rows = act("rename playlist", READ) { s.viewed { v -> v.page(Listing.Playlists, 0, v.page(Listing.Playlists, 0, 0).total).rows } }
+                if (rows == null || stack.overlay !== over || over.closing) return@launch
+                stack.cutOverlay(over, closes = false)
+                renameAsk(t, rows, t.title, s)
+            }
+            return false
+        }
         if (word == DELETE_PLAYLIST) {
             val ask = listOf(DELETE_PLAYLIST, KEEP_PLAYLIST)
             openMenu(MenuForm.Dlg, DELETE_ASK, ask, false, -1, 0, true, { k ->
@@ -1590,6 +1608,39 @@ class MusicHost<S : Any> internal constructor(
             }
         }
         return true
+    }
+
+    private fun renameAsk(t: SheetTarget, rows: List<Row>, start: String, s: MusicSource) {
+        val refusal = { n: String ->
+            when {
+                n == t.title -> null
+                !PlaylistName.ok(n) -> NAME_NOT_ALLOWED
+                rows.any { it.id != t.id && AutoEq.foldKey(it.title) == AutoEq.foldKey(n) } -> NAME_TAKEN
+                else -> null
+            }
+        }
+        typed(TypedAsk(RENAME_PLAYLIST, start, true, "", "", 0, 1, NAME_MAX, refusal, { n -> if (n != t.title) renameSend(t, rows, n, s) }))
+    }
+
+    private fun renameSend(t: SheetTarget, rows: List<Row>, name: String, s: MusicSource) {
+        val top = stack.top
+        val own = entry?.over
+        val h = hubOf(top)?.takeIf { t.from == SheetFrom.Hub }
+        val note = h?.followFrom(t.id, env.page.ppu)
+        scope.launch(FailFast) {
+            var r: Renamed? = null
+            val d = act("rename playlist", READ) { listEdit(false, t.title) { r = s.playlists.rename(t.id, name) } }
+            when (r) {
+                Renamed.Done -> if (h != null && note != null) h.follow(note.second, note.first)
+                Renamed.NameTaken, Renamed.NameNotAllowed -> {
+                    toast.show(now(), RENAME_PLAYLIST, if (r == Renamed.NameTaken) NAME_TAKEN else NAME_NOT_ALLOWED)
+                    val free = stack.overlay.let { it == null || it === own }
+                    if (stack.top === top && stack.phase == Phase.Rest && free) renameAsk(t, rows, name, s)
+                }
+                Renamed.Gone -> toast.show(now(), NOT_RENAMED, t.title)
+                null -> if (d is SheetDone.Toast) toast.show(now(), d.line, d.title)
+            }
+        }
     }
 
     private fun libraryOver(o: Overlay): Overlay {
@@ -1708,7 +1759,7 @@ class MusicHost<S : Any> internal constructor(
         val offers = t.kind == SheetKind.Song || t.kind == SheetKind.Album
         fun open(pinned: Boolean, del: SheetDelete?) {
             val extras = app.sheetExtras(t)
-            val words = sheetWords(t, pinned, del != null, extras, pins)
+            val words = sheetWords(t, pinned, del != null, extras, pins, s.playlists.renames)
             openMenu(MenuForm.Sheet, t.title, words, false, -1, 0, false, { i -> pickMusic(t, words, i, s, del, extras) })?.let(::libraryOver)
         }
         if (!offers) {

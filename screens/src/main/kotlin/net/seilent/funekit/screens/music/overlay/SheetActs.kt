@@ -24,6 +24,9 @@ const val READ_ONLY = "card is read only"
 const val CUE_PART = "part of a cue image"
 const val CARD_GONE = "card not available"
 const val FAVS_UNREADABLE = "favorites not readable"
+const val NOT_RENAMED = "playlist not renamed"
+const val NAME_TAKEN = "name taken"
+const val NAME_NOT_ALLOWED = "name not allowed"
 
 sealed interface SheetDone {
     data object Close : SheetDone

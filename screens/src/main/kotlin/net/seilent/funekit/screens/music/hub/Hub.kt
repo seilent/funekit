@@ -238,6 +238,7 @@ class HubPane(val pivot: Int, first: Listing = hubListing(pivot, 0L)) {
     var loads by mutableIntStateOf(0)
         private set
     var gen = -1L
+    internal var followed: HubFollow? = null
     val track = RowTrack(1, 0)
     var ppu = 0f
     var counted: HubMap? = null
@@ -346,6 +347,8 @@ class HubState(first: HubSet = HubSet.Music) {
     }
 }
 
+internal class HubFollow(val id: Long, val index: Int, val off: Float, val pivots: Int)
+
 class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: HubState = HubState()) : PivotPage(entry, page) {
     val panes: List<HubPane> get() = st.panes
     val pane: HubPane get() = panes[pivot]
@@ -395,6 +398,9 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
     val art = mutableStateMapOf<ArtKey, ImageBitmap?>()
     override var lists: List<ListTouch> = emptyList()
     val wake = Channel<Unit>(Channel.CONFLATED)
+    internal var noted: HubFollow? = null
+        private set
+    private var pivots = 0
 
     override val kind: PageKind get() = set.kind(pivot)
 
@@ -435,6 +441,7 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
     }
 
     private fun swap(t: String) {
+        dropNote()
         st.set = HubSet.Search(t)
         for (p in panes.indices) panes[p].into(set.listing(p, 0L))
     }
@@ -531,6 +538,7 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
     override fun switchTo(p: Int, now: Long): Boolean {
         val to = p.coerceIn(0, panes.size - 1)
         if (to == pivot) return false
+        dropNote()
         val from = if (motion.dragging) motion.offset else 0f
         pane.press.reset()
         pane.glow.off()
@@ -550,8 +558,30 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
     }
 
     fun select(p: Int) {
-        pivot = p.coerceIn(0, panes.size - 1)
+        val to = p.coerceIn(0, panes.size - 1)
+        if (to != pivot) dropNote()
+        pivot = to
         land()
+    }
+
+    private fun dropNote() {
+        noted = null
+        pivots++
+    }
+
+    internal fun followFrom(id: Long, ppu: Float): Pair<Long, HubFollow>? {
+        if (set != HubSet.Music) return null
+        val pn = panes[HUB_PLAYLISTS]
+        val m = pn.map ?: return null
+        val row = (0 until m.count).firstOrNull { pn.row(m.indexAt(it))?.let { r -> r.kind == Kind.Playlist && r.id == id } == true } ?: return null
+        return pn.lists to HubFollow(id, m.indexAt(row), (pn.track.q - pn.track.topOf(row)) / ppu, pivots)
+    }
+
+    internal fun follow(f: HubFollow, r0: Long) {
+        if (set != HubSet.Music || f.pivots != pivots) return
+        noted = f
+        val pn = panes[HUB_PLAYLISTS]
+        if (pn.gen >= 0 && pn.lists > r0) pn.stale()
     }
 
     override fun drag(dxU: Float, now: Long) {
@@ -791,6 +821,16 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         pn.thumbs.clear()
         pn.firsts.clear()
         load(v, p)
+        val f = noted?.takeIf { set == HubSet.Music && role(p) == HUB_PLAYLISTS && pn.whole == null }
+        if (f != null) {
+            noted = null
+            pn.followed = f
+            val moved = pn.paging.migrate(v, Kind.Playlist, f.id, f.index, caps)
+            if (moved.busy) pn.pending = Anchor(Kind.Playlist, f.id, f.off, moved.at)
+            val row = pn.map?.rowOfIndex(moved.at)?.takeIf { it >= 0 } ?: return null
+            pn.setFocus(row, 0, 0L, false)
+            return row
+        }
         val (i, r) = hit ?: return null
         val whole = pn.whole
         val at = if (whole != null) {

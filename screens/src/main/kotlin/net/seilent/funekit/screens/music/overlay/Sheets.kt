@@ -26,12 +26,13 @@ const val MOVE_UP = "move up"
 const val MOVE_DOWN = "move down"
 const val ADD_TO_PLAYLIST = "add to playlist"
 const val OPEN_PLAYLIST = "open playlist"
+const val RENAME_PLAYLIST = "rename playlist"
 const val GO_TO_ALBUM = "go to album"
 const val GO_TO_ARTIST = "go to artist"
 
 private val kitWords = setOf(
     PLAY, PLAY_NEXT, ADD, SHUFFLE, PIN, UNPIN_QP, UNPIN, INFO, DELETE_PLAYLIST, REMOVE, MOVE_UP, MOVE_DOWN, ADD_TO_PLAYLIST,
-    OPEN_PLAYLIST, GO_TO_ALBUM, GO_TO_ARTIST, DELETE,
+    OPEN_PLAYLIST, GO_TO_ALBUM, GO_TO_ARTIST, DELETE, RENAME_PLAYLIST,
 )
 
 enum class SheetKind { Song, Album, Artist, Genre, Folder, Playlist, Favorites, Tile, Queue, Entry }
@@ -62,13 +63,13 @@ class SheetExtra(val word: String, val act: (Long) -> ExtraSheet?)
 
 class ExtraSheet(val title: String, val items: List<String>, val pick: (Int) -> Boolean)
 
-fun sheetWords(t: SheetTarget, pinned: Boolean, delete: Boolean, extras: List<SheetExtra>, pins: Boolean = true): List<String> {
+fun sheetWords(t: SheetTarget, pinned: Boolean, delete: Boolean, extras: List<SheetExtra>, pins: Boolean = true, renames: Boolean = false): List<String> {
     for (e in extras) require(e.word !in kitWords) { "an extra takes a word no kit sheet shows: ${e.word}" }
     val del = delete && (t.kind == SheetKind.Song || t.kind == SheetKind.Album)
-    return sheetItems(t, pinned, pins) + listOfNotNull(DELETE.takeIf { del }) + extras.map { it.word }
+    return sheetItems(t, pinned, pins, renames) + listOfNotNull(DELETE.takeIf { del }) + extras.map { it.word }
 }
 
-fun sheetItems(t: SheetTarget, pinned: Boolean, pins: Boolean = true): List<String> {
+fun sheetItems(t: SheetTarget, pinned: Boolean, pins: Boolean = true, renames: Boolean = false): List<String> {
     val pin = if (!pins) null else if (pinned) UNPIN_QP else PIN
     return when (t.kind) {
         SheetKind.Song -> buildList {
@@ -82,6 +83,7 @@ fun sheetItems(t: SheetTarget, pinned: Boolean, pins: Boolean = true): List<Stri
         SheetKind.Playlist, SheetKind.Favorites -> buildList {
             if (t.songs > 0) addAll(listOf(PLAY, PLAY_NEXT, ADD, SHUFFLE))
             add(OPEN_PLAYLIST)
+            if (t.kind == SheetKind.Playlist && t.writable && renames) add(RENAME_PLAYLIST)
             if (t.kind == SheetKind.Playlist && t.writable) add(DELETE_PLAYLIST)
         }
         SheetKind.Tile -> listOfNotNull(if (!pins) null else if (pinned) UNPIN else PIN, PLAY_NEXT, ADD)

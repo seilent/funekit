@@ -88,7 +88,7 @@ fun MusicScenes.reviewTile(folder: String, dev: Dev, name: String, s: Scale, not
     render.tile(folder, name, dev.label, listOf(render.facts(dev, s.nav, s)) + notes, draw(dev, block), emptyList(), s.stdPpu, null)
 
 fun MusicScenes.sheetOf(s: Scale, t: SheetTarget, at: Long, steps: Int = 0, stepAt: Long = at): MenuShot =
-    menuShot(s, MenuForm.Sheet, t.title, sheetItems(t, false), at, steps = steps, stepAt = stepAt)
+    menuShot(s, MenuForm.Sheet, t.title, sheetItems(t, false, renames = source.playlists.renames), at, steps = steps, stepAt = stepAt)
 
 class PlaylistsShot(val sc: MusicScenes, dev: Dev, nav: Nav = Nav.None, large: Boolean = false, origin: Listing? = null, v: LibraryView = sc.fake.library.view()) {
     val s = sc.pageScale(dev, nav, large)

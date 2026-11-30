@@ -425,7 +425,9 @@ fun HubLayer(
                 if (stale) {
                     val first = pn.track.first
                     val to = m.migrate(v, p, first, src.library.caps)
-                    pn.map?.let { place(pn, tt, it.count, to ?: first) }
+                    val f = pn.followed
+                    pn.followed = null
+                    pn.map?.let { place(pn, tt, it.count, to ?: first, if (f != null && to != null) pn.track.topOf(to) + px(f.off, s.ppu) else null) }
                     m.hold(p, mark)
                     settle()
                 } else {
