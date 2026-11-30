@@ -61,6 +61,32 @@ class MotionTest {
     }
 
     @Test
+    fun aKeyboardOpensFromThePanelRiseAndClosesFromItsLook() {
+        val o = Overlay(OverKind.Keyboard).also { it.open(0) }
+        assertEquals("the open ends with the fade", 19 + 174, o.dur())
+        val hidden = o.panelLook(0)
+        assertEquals(44f, hidden.dyU, 0f)
+        assertEquals(0f, hidden.alpha, 0f)
+        val mid = o.panelLook(72)
+        assertEquals("a linear rise after its delay", 44f * (1 - 65f / 123), mid.dyU, 0.0001f)
+        assertEquals("an ease out fade after its delay", Curves.easeOut.at(53f / 174), mid.alpha, 0.0001f)
+        val risen = o.panelLook(193)
+        assertEquals(0f, risen.dyU, 0f)
+        assertEquals(1f, risen.alpha, 0f)
+        o.close(72)
+        assertEquals("the close ends with its fade", 132 - 6, o.dur())
+        val falling = o.panelLook(72 + 50)
+        assertEquals("the close falls from the look reached", mid.dyU + 316f * (50 + 15) / 1000, falling.dyU, 0.0001f)
+        assertEquals(mid.alpha * (1 - (50f + 6) / 132), falling.alpha, 0.0001f)
+        assertFalse(o.done(72 + 125))
+        assertTrue(o.done(72 + 126))
+        val rest = Overlay(OverKind.Keyboard).also { it.open(0) }
+        rest.close(500)
+        assertEquals("a risen panel falls from rest", 316f * 15 / 1000, rest.panelLook(500).dyU, 0.0001f)
+        assertEquals(1 - 6f / 132, rest.panelLook(500).alpha, 0.0001f)
+    }
+
+    @Test
     fun t5At308IsTheRestFrame() {
         for (dir in listOf(-1, 1)) {
             val p = pivotAt(308f, dir)

@@ -200,8 +200,8 @@ class PageStack<P : Any>(
 
     fun open(
         o: Overlay,
-        hides: Boolean = o.kind == OverKind.Dlg,
-        covers: Boolean = o.kind == OverKind.Sheet || o.kind == OverKind.Dlg,
+        hides: Boolean = o.kind == OverKind.Dlg || o.kind == OverKind.Keyboard,
+        covers: Boolean = o.kind == OverKind.Sheet || o.kind == OverKind.Dlg || o.kind == OverKind.Keyboard,
         onOpen: (Long) -> Unit = {},
     ): Boolean {
         check(!onOpenRuns) { "an open's onOpen opens nothing" }

@@ -40,6 +40,8 @@ class SheetLook(val rise: Float, val alpha: Float, val scrim: Float)
 
 class JumpLook(val dyU: Float, val alpha: Float, val page: Float)
 
+class PanelLook(val dyU: Float, val alpha: Float)
+
 private fun prog(e: Long, d: Float): Float = if (d <= 0f) 1f else (e.toFloat() / d).coerceIn(0f, 1f)
 
 fun sheetIn(e: Long): SheetLook = SheetLook(
@@ -60,6 +62,20 @@ fun sheetInMs(): Int = maxOf(Tok.motion_sheet, Tok.motion_sheetFade, Tok.motion_
 
 fun sheetOutMs(from: SheetLook): Int =
     maxOf(share(Tok.motion_sheetClose, from.rise), share(Tok.motion_sheetCloseFade, from.alpha), share(Tok.motion_sheetScrimOut, from.scrim)).toInt()
+
+fun panelInMs(): Int = max(Tok.motion_panelInDelay + Tok.motion_panelIn, Tok.motion_panelFadeDelay + Tok.motion_panelFade).toInt()
+
+fun panelOutMs(): Int = (Tok.motion_panelOutFade - Tok.motion_panelOutFadeLead).toInt()
+
+fun panelIn(e: Long): PanelLook = PanelLook(
+    lerp(Tok.motion_panelRise, 0f, Curves.linear.at(prog(e - Tok.motion_panelInDelay.toLong(), Tok.motion_panelIn))),
+    Curves.easeOut.at(prog(e - Tok.motion_panelFadeDelay.toLong(), Tok.motion_panelFade)),
+)
+
+fun panelOut(e: Long, from: PanelLook): PanelLook = PanelLook(
+    from.dyU + Tok.motion_panelOutSpeed * max(0L, e + Tok.motion_panelOutLead.toLong()) / MS_PER_S,
+    from.alpha * (1 - prog(e + Tok.motion_panelOutFadeLead.toLong(), Tok.motion_panelOutFade)),
+)
 
 fun jumpInMs(): Int = max(Tok.motion_jumpPageOut, Tok.motion_jumpInDelay + max(Tok.motion_jumpRiseIn, Tok.motion_jumpIn)).toInt()
 
@@ -82,7 +98,7 @@ fun jumpOut(e: Long, from: JumpLook): JumpLook = JumpLook(
 
 class Modal(val scrim: Float, val alpha: Float, val scale: Float)
 
-enum class OverKind { Sheet, Dlg, Jump, Volume, Adjust }
+enum class OverKind { Sheet, Dlg, Jump, Volume, Adjust, Keyboard }
 
 interface OverHud {
     val hiding: Boolean
@@ -114,6 +130,7 @@ class Overlay(val kind: OverKind, val hud: OverHud? = null, private val commit: 
     private var backO = 1f
     private var sheetFrom = SheetLook(1f, 1f, 1f)
     private var jumpFrom = JumpLook(0f, 1f, 0f)
+    private var panelFrom = PanelLook(0f, 1f)
     var lead = 0L
     var back: (() -> Boolean)? = null
     var landed: (() -> Unit)? = null
@@ -147,6 +164,7 @@ class Overlay(val kind: OverKind, val hud: OverHud? = null, private val commit: 
         if (closing && backMs >= 0) return backMs
         return when (kind) {
             OverKind.Dlg -> (if (closing) Tok.motion_dialogHide else Tok.motion_dialog).toInt()
+            OverKind.Keyboard -> if (closing) panelOutMs() else panelInMs()
             else -> lead.toInt() + if (closing) jumpOutMs() else jumpInMs()
         }
     }
@@ -168,6 +186,7 @@ class Overlay(val kind: OverKind, val hud: OverHud? = null, private val commit: 
         val d = dur()
         if (kind == OverKind.Sheet) sheetFrom = if (e <= 0) SheetLook(0f, 0f, 0f) else if (e < d) sheetIn(e) else SheetLook(1f, 1f, 1f)
         if (kind == OverKind.Jump) jumpFrom = if (e < d) jumpIn(e - lead) else JumpLook(0f, 1f, 0f)
+        if (kind == OverKind.Keyboard) panelFrom = if (e < d) panelIn(e) else PanelLook(0f, 1f)
         if (kind == OverKind.Jump && e > 0) {
             closed = true
             start = now
@@ -193,7 +212,7 @@ class Overlay(val kind: OverKind, val hud: OverHud? = null, private val commit: 
                         else -> hide - min(hide, (-hide / LOG_STEPS * log2(backO)).roundToInt())
                     }
                 }
-                OverKind.Jump, OverKind.Volume, OverKind.Adjust -> {}
+                OverKind.Jump, OverKind.Volume, OverKind.Adjust, OverKind.Keyboard -> {}
             }
         }
         closed = true
@@ -247,6 +266,8 @@ class Overlay(val kind: OverKind, val hud: OverHud? = null, private val commit: 
     }
 
     fun jump(now: Long): Float = jumpLook(now).alpha
+
+    fun panelLook(now: Long): PanelLook = if (closing) panelOut(now - start, panelFrom) else panelIn(now - start)
 }
 
 class Pivot(val stripDx: Float, val stripAlpha: Float, val rowsDx: Float, val rowsAlpha: Float, val rowsIn: Boolean)

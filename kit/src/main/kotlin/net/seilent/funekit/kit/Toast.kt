@@ -44,12 +44,12 @@ private const val SWAP_LEGS = 2
 enum class ToastPlace { Top, Bottom }
 
 fun toastPlace(over: OverKind?, closing: Boolean, nowPlaying: Boolean, holdUp: Boolean = false): ToastPlace {
-    val up = (over == OverKind.Sheet || (over == OverKind.Dlg && holdUp)) && !closing
+    val up = (over == OverKind.Sheet || over == OverKind.Keyboard || (over == OverKind.Dlg && holdUp)) && !closing
     return if (up || nowPlaying) ToastPlace.Top else ToastPlace.Bottom
 }
 
 fun toastOver(over: OverKind?, holdUp: Boolean = false): Boolean = when (over) {
-    null, OverKind.Sheet, OverKind.Adjust -> true
+    null, OverKind.Sheet, OverKind.Adjust, OverKind.Keyboard -> true
     OverKind.Dlg -> holdUp
     OverKind.Jump, OverKind.Volume -> false
 }

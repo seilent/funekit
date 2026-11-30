@@ -209,6 +209,45 @@ class OverlaySlotTest {
         assertSame("the live sheet stays", d, s.stack.overlay)
     }
 
+    @Test
+    fun anEdgeBackOverAKeyboardChangesNothing() {
+        val s = Slots()
+        val k = Overlay(OverKind.Keyboard)
+        var asked = 0
+        k.back = {
+            asked++
+            false
+        }
+        s.stack.open(k)
+        s.stack.frame(0)
+        s.settle(k)
+        assertFalse("premise: the keyboard covers the page's focus", s.stack.focusShown)
+        s.stack.edgeBack { MoveKind.T4 }
+        s.step()
+        s.stack.heldBack { MoveKind.T4 }
+        s.step()
+        assertSame("the keyboard stays", k, s.stack.overlay)
+        assertFalse("and does not close", k.closing)
+        assertEquals("its back is never asked", 0, asked)
+    }
+
+    @Test
+    fun aMovingKeyboardCutsWithNoMotion() {
+        val s = Slots()
+        val k = Overlay(OverKind.Keyboard)
+        s.stack.open(k)
+        s.stack.frame(0)
+        s.step()
+        assertTrue("premise: the keyboard rises", k.moving(s.t) && !k.closing)
+        s.stack.cut()
+        s.step()
+        assertSame("a cut refuses the rising keyboard", k, s.stack.overlay)
+        s.stack.cutOverlay(k, closes = false)
+        s.step()
+        assertNull("cutOverlay takes it", s.stack.overlay)
+        assertFalse("with no close motion", k.closing)
+    }
+
     private companion object {
         const val STEP = 16L
         const val HUB = "hub"

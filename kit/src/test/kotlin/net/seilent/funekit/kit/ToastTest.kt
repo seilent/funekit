@@ -154,6 +154,13 @@ class ToastTest {
     }
 
     @Test
+    fun aToastOverTheKeyboardSitsAtTheTop() {
+        assertEquals(ToastPlace.Top, toastPlace(OverKind.Keyboard, closing = false, nowPlaying = false))
+        assertEquals(ToastPlace.Bottom, toastPlace(OverKind.Keyboard, closing = true, nowPlaying = false))
+        assertTrue(toastOver(OverKind.Keyboard))
+    }
+
+    @Test
     fun theToastDrawsOverTheAdjustHudAndStaysAtTheBottomUnderIt() {
         assertTrue(toastOver(OverKind.Adjust))
         assertEquals(ToastPlace.Bottom, toastPlace(OverKind.Adjust, closing = false, nowPlaying = false))
