@@ -176,7 +176,8 @@ fun settingInk(
     val vpitch = if (two) vasc + vdesc else 0
     val asc = if (two) vasc else Metrics.ascent(meas.titlePx)
     val desc = if (two) vdesc else Metrics.descent(meas.titlePx)
-    val vbase = top + (h - asc - vpitch - desc) / HALF + asc
+    val lead = if (!two && lines.size > 1) px(Tok.settingsTitlePitch, s.ppu) else 0
+    val vbase = top + (h - asc - vpitch - lead - desc) / HALF + asc
     val vx = vw.map { meas.right64 - pen64(it.width) }
     val sq = if (swatch) {
         val side = px(Tok.settingsSwatch, s.ppu)

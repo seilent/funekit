@@ -205,6 +205,39 @@ class SettingRowsTest {
         assertEquals("the title word draws in that role", info.title64("battery") / PEN, ink.title.single().width, 1f)
     }
 
+    @Test
+    fun aOneLineValueUnderATwoLineTitleSitsOnItsFirstBaseline() {
+        for (sc in listOf(v1, r1, a105)) {
+            val k = settingInk(TextMeasurer(fonts, density, LayoutDirection.Ltr), fonts, density, null, measure(sc), "rescan library", "1293 songs", listOf("scanning"), null, false)
+            assertEquals("premise: ppu ${sc.ppu} two title lines", listOf("rescan", "library"), k.lines)
+            assertEquals("premise: ppu ${sc.ppu} one value line", 1, k.value.size)
+            assertEquals("ppu ${sc.ppu}: the value sits on the title's first baseline (funeOS player/ui/rows.cpp draw_settings_value :1005-1006, v0.4.5)", k.titleBase.first(), k.valueBase.single())
+        }
+    }
+
+    @Test
+    fun aTwoLineValueKeepsItsCentredBlock() {
+        val m = measure(v1)
+        val k = settingInk(TextMeasurer(fonts, density, LayoutDirection.Ltr), fonts, density, null, m, "scrobble", "newest bluetooth", emptyList(), null, true)
+        assertEquals("premise: two value lines", 2, k.value.size)
+        val asc = Metrics.ascent(m.valuePx)
+        val desc = Metrics.descent(m.valuePx)
+        val top = k.size.pad
+        assertEquals("the value block centres in the band with no lead (funeOS player/ui/rows.cpp draw_settings_value :1005-1006, v0.4.5)", top + (k.size.band - asc - (asc + desc) - desc) / 2 + asc, k.valueBase.first())
+        assertEquals(asc + desc, k.valueBase[1] - k.valueBase[0])
+    }
+
+    @Test
+    fun aOneLineTitleKeepsItsCentredValue() {
+        val m = measure(a105)
+        val k = ink(m, "priority", "jack", null)
+        assertEquals("premise: one title line", 1, k.lines.size)
+        val asc = Metrics.ascent(m.titlePx)
+        val desc = Metrics.descent(m.titlePx)
+        assertEquals("the value centres on the title's ascent and descent (funeOS player/ui/rows.cpp draw_settings_value :1005-1006, v0.4.5)", k.size.pad + (k.size.band - asc - desc) / 2 + asc, k.valueBase.single())
+        assertEquals(k.titleBase.single(), k.valueBase.single())
+    }
+
     private companion object {
         const val A105_TOP = 360
         const val A105_BASE = 435
