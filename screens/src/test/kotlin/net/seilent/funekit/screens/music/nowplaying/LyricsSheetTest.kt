@@ -49,7 +49,7 @@ class LyricsSheetTest {
     private val none = Insets(0, 0, 0, 0)
     private val lines = listOf("line one", "line two before the current one", "line three runs long enough to wrap", "line four", "line five", "line six", "line seven")
 
-    private fun geo(large: Boolean) = NpLayout(scale(Window(720, 960, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying, large))
+    private fun geo() = NpLayout(scale(Window(720, 960, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying))
 
     private fun ink(g: NpLayout, plain: List<String> = emptyList()) =
         LyricsInk(LyricTable.of(g.s), g, measurer, fonts, density, null, lines, "Song", "Next Song", plain)
@@ -76,14 +76,14 @@ class LyricsSheetTest {
 
     @Test
     fun aBlankPlainLineIsOneEmptyRow() {
-        val g = geo(false)
+        val g = geo()
         val k = ink(g, listOf("first", "", "third"))
         assertEquals(listOf(false, true, false), k.plain.map { it == null })
     }
 
     @Test
     fun aLongPlainCopyShowsTheScrollThumbAtTheRightEdge() {
-        val g = geo(false)
+        val g = geo()
         val k = ink(g, List(LONG_PLAIN) { "plain line $it" })
         assertEquals("premise: one row a line", LONG_PLAIN, k.plain.size)
         val p = lyricPlain(g, k.t)
@@ -98,7 +98,7 @@ class LyricsSheetTest {
 
     @Test
     fun theLyricsColumnOnV1() {
-        val g = geo(false)
+        val g = geo()
         val t = LyricTable.of(g.s)
         val rest = column(g, 2, 2, fxInt(1))
         val top = px(Tok.npTextTop, g.p)
@@ -110,8 +110,6 @@ class LyricsSheetTest {
         assertTrue(brightest(rest, cur, px(Tok.npTextTop + Tok.npNextPitch + Tok.npLyricPitch, g.p)) >= 240)
         assertEquals(bg, brightest(rest, px(fxU(t.bottom), g.p), rest.height))
         val mid = column(g, 2, 3, fxInt(1) / 2)
-        val large = geo(true)
-        val big = column(large, 2, 2, fxInt(1))
         val k = ink(g, listOf("A plain line that runs long enough to wrap", "", "after a blank line"))
         val m = LyricsModel()
         val plain = shot(g) { npLyricPlain(g, m, k, 0, 1f) }
@@ -119,11 +117,10 @@ class LyricsSheetTest {
         val tiles = listOf(
             render.tile(FOLDER, "column-rest", "line 2 at rest", notes, rest, emptyList(), g.p),
             render.tile(FOLDER, "column-slide-half", "line 2 to 3 at half the slide", notes, mid, emptyList(), g.p),
-            render.tile(FOLDER, "column-large", "line 2 at rest, LARGE", notes, big, emptyList(), large.p),
             render.tile(FOLDER, "plain", "plain lyrics at the top", notes, plain, emptyList(), g.p),
         )
         render.write(Sheet(FOLDER, "column", listOf("Kit lyrics view (funeOS NowPlaying draw_lyrics, v0.4.4)."), tiles))
-        render.index(FOLDER, listOf("# Kit lyrics view", "", "- `lyrics/column.png`: the column at rest, at half a slide, in LARGE, and plain lyrics, at V1"))
+        render.index(FOLDER, listOf("# Kit lyrics view", "", "- `lyrics/column.png`: the column at rest, at half a slide, and plain lyrics, at V1"))
     }
 
     companion object {

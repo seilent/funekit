@@ -50,7 +50,7 @@ class NowPlayingTouchTest {
     val rule = createComposeRule()
 
     private val none = Insets(0, 0, 0, 0)
-    private val s = scale(Window(720, 1280, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying, false)
+    private val s = scale(Window(720, 1280, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying)
     private val g = NpLayout(s)
     private val acts = mutableListOf<NpAct>()
     private val seeks = mutableListOf<Long>()
@@ -267,7 +267,7 @@ class NowPlayingTouchTest {
 
     @Test
     fun inASplitTheSeekBandIsTheLowerHalfsAtItsOffset() {
-        val split = checkNotNull(NpSplit.of(Window(FOLD_W, FOLD_H, 35, none, none, none, none, none, null), Nav.None, false, Fold(FOLD_TOP, FOLD_BOTTOM), 0))
+        val split = checkNotNull(NpSplit.of(Window(FOLD_W, FOLD_H, 35, none, none, none, none, none, null), Nav.None, Fold(FOLD_TOP, FOLD_BOTTOM), 0))
         val m = banded(split = split)
         val h = split.lower
         val r = h.g.seekBand

@@ -37,7 +37,7 @@ import kotlin.math.ceil
 @Config(sdk = [35])
 class MenuDrawTest {
     private val none = Insets(0, 0, 0, 0)
-    private val a105 = scale(Window(720, 1280, 35, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val a105 = scale(Window(720, 1280, 35, none, none, none, none, none), Nav.None, Surface.Page)
     private val unitDensity = Density(1f)
     private val fonts = createFontFamilyResolver(RuntimeEnvironment.getApplication())
     private val measurer = TextMeasurer(fonts, unitDensity, LayoutDirection.Ltr)
@@ -187,22 +187,6 @@ class MenuDrawTest {
     }
 
     @Test
-    fun aCappedSheetDropsItsTitleThenItsPin() {
-        val m = sheet(List(20) { "choice $it" }, lead = 1)
-        m.value(1, 1, wrap = false, now = 0)
-        m.keep(kept = true, capped = true, maxPanel = 2 * 48 + 2 * 129)
-        val t = draw(m, OverKind.Sheet, 380)
-        assertEquals(null, t.plan.titleRect)
-        assertEquals(2 * 48 + 2 * 129, t.plan.panelH)
-        assertEquals(1, t.plan.pin)
-        m.keep(kept = true, capped = true, maxPanel = 2 * 48 + 129)
-        val p = draw(m, OverKind.Sheet, 380)
-        assertEquals(0, p.plan.pin)
-        assertEquals(1, p.plan.rows.size)
-        assertEquals(2 * 48 + 129, p.plan.panelH)
-    }
-
-    @Test
     fun theMarkDrawsInTheAccentAndWhiteAtTheRowAlphaUnderAccentOff() {
         val m = sheet(listOf("one", "two", "three"))
         m.value(0, 2, wrap = false, now = 0)
@@ -328,7 +312,7 @@ class MenuDrawTest {
 
     @Test
     fun onTheP2160PageAValueEndsAtTheWindowLessTheEdge() {
-        val p2160 = scale(Window(1080, 2160, 35, none, none, none, none, none, Dpi(403.411f, 403.411f, 440, 1080, 2160, 1, 1080, 2160)), Nav.None, Surface.Page, false)
+        val p2160 = scale(Window(1080, 2160, 35, none, none, none, none, none, Dpi(403.411f, 403.411f, 440, 1080, 2160, 1, 1080, 2160)), Nav.None, Surface.Page)
         assertEquals(364.04f, p2160.w, 0.005f)
         val m = sheet(listOf("one", "two"))
         m.cells(listOf("on", "off"), listOf(false, false), -1)

@@ -46,8 +46,8 @@ class PlatformTest {
             assertEquals(shown.navigationBars.bottom, w.navigationBars.bottom)
             assertEquals(shown.systemGestures.left, w.systemGestures.left)
             assertEquals(Nav.Gesture, navMode(w))
-            val a = scale(shown, navMode(shown), Surface.Page, false)
-            val b = scale(w, navMode(w), Surface.Page, false)
+            val a = scale(shown, navMode(shown), Surface.Page)
+            val b = scale(w, navMode(w), Surface.Page)
             assertEquals(a.ppu, b.ppu)
             assertEquals(a.stdH, b.stdH)
             assertEquals(a.stdContentBottom, b.stdContentBottom)
@@ -73,7 +73,7 @@ class PlatformTest {
             assertEquals(54, w.statusBars.top)
             assertEquals(108, w.navigationBars.bottom)
             assertEquals(Nav.Buttons, navMode(w))
-            val s = scale(w, navMode(w), Surface.Page, false)
+            val s = scale(w, navMode(w), Surface.Page)
             assertEquals(3f, s.stdPpu)
             assertEquals(true, s.navOn)
         }
@@ -113,7 +113,7 @@ class PlatformTest {
         assertNull(appPpi(d))
         val w = Platform.window(activity, WindowInsetsCompat.CONSUMED)
         assertEquals(320f, w.dpi!!.x)
-        val s = scale(w, navMode(w), Surface.Page, false)
+        val s = scale(w, navMode(w), Surface.Page)
         assertNull(s.fit)
         assertEquals(s.stdPpu, s.touchPpu)
     }

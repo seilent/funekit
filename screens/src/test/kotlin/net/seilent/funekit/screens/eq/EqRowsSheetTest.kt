@@ -38,7 +38,6 @@ import net.seilent.funekit.sheet.Render
 import net.seilent.funekit.sheet.Sheet
 import net.seilent.funekit.sheet.Tile
 import net.seilent.funekit.sheet.menuLayer
-import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -97,8 +96,8 @@ class EqRowsSheetTest {
         gains = OCTAVES.mapIndexed { i, g -> EqGain(g, GAINS[i]) },
     )
 
-    private fun shot(dev: Dev, board: String, large: Boolean, shown: Int, edit: EqKind?): Triple<Bitmap, Scale, Regions> {
-        val s = scale(dev.window(Nav.None), Nav.None, Surface.Page, large)
+    private fun shot(dev: Dev, board: String, shown: Int, edit: EqKind?): Triple<Bitmap, Scale, Regions> {
+        val s = scale(dev.window(Nav.None), Nav.None, Surface.Page)
         val pane = EqRowsPane(EQ, StillRows(listOf(parametric, graphic)))
         val m = EqModel(1L, EqId(EQ))
         val d = eqDraw(m, s, measurer, fonts, density, covers, accent, false) { pane }
@@ -144,7 +143,7 @@ class EqRowsSheetTest {
     )
 
     private fun askTile(dev: Dev, board: String, kind: String, name: String, ask: Boolean, caption: String): Tile {
-        val s = scale(dev.window(Nav.None), Nav.None, Surface.Page, false)
+        val s = scale(dev.window(Nav.None), Nav.None, Surface.Page)
         val pane = EqRowsPane(EQ, StillRows(listOf(updated(name))))
         val m = EqModel(1L, EqId(EQ))
         val d = eqDraw(m, s, measurer, fonts, density, covers, accent, false) { pane }
@@ -156,7 +155,7 @@ class EqRowsSheetTest {
             it.open(MenuForm.Dlg, UPDATE_ASK, listOf(name, UPDATE, KEEP), ASK_AT, mixedRow = 0, lead = 1, confirm = true)
             it.value(2, -1, false, ASK_AT)
             it.wrapLead()
-            frameMenu(it, s, false) { null }
+            frameMenu(it, s)
         }
         val ink = menuInk(measurer, fonts, menu, s, density, false, covers)
         val plan = menu.plan(ink).also { menu.settle(it) }
@@ -182,10 +181,10 @@ class EqRowsSheetTest {
         return render.tile(FOLDER, "$board-$kind", "${dev.label}: $caption", notes, img.asAndroidBitmap(), emptyList(), s.stdPpu, rec)
     }
 
-    private fun tile(dev: Dev, board: String, kind: String, caption: String, large: Boolean, shown: Int, edit: EqKind?): Tile {
-        val (bmp, s, rec) = shot(dev, board, large, shown, edit)
+    private fun tile(dev: Dev, board: String, kind: String, caption: String, shown: Int, edit: EqKind?): Tile {
+        val (bmp, s, rec) = shot(dev, board, shown, edit)
         val notes = listOf(render.facts(dev, Nav.None, s), NOTE_DRAW, NOTE_TEXT)
-        return render.tile(FOLDER, "$board-$kind", "${dev.label}${if (large) " LARGE" else ""}: $caption", notes, bmp, emptyList(), s.stdPpu, rec)
+        return render.tile(FOLDER, "$board-$kind", "${dev.label}: $caption", notes, bmp, emptyList(), s.stdPpu, rec)
     }
 
     @Test
@@ -196,16 +195,15 @@ class EqRowsSheetTest {
             Triple("eq-preamp-edit", "headphones, preamp focused and adjusted", Pair(0, EqKind.Preamp)),
         )
         val tiles = boards.flatMap { (dev, board) ->
-            kinds.map { (kind, caption, at) -> tile(dev, board, kind, caption, false, at.first, at.second) }
-        } + tile(a105, "a105", "eq-parametric-large", "headphones, parametric, band values in two lines", true, 0, null)
-        assertEquals("the large band value is type and frequency over gain and q", listOf("ls 105 hz", "+6.4 db q 0.70"), largeBand())
+            kinds.map { (kind, caption, at) -> tile(dev, board, kind, caption, at.first, at.second) }
+        }
         render.write(Sheet(FOLDER, "rows", listOf("Kit EQ pane rows on the eq host (funeOS v0.4.4 eqpane.cpp draw_row)."), tiles))
         render.index(
             FOLDER,
             listOf(
                 "# Kit EQ pane",
                 "",
-                "- `eq/rows.png`: the parametric, graphic and preamp edit pivots at V1, R1 and A105, and the parametric pivot at A105 LARGE",
+                "- `eq/rows.png`: the parametric, graphic and preamp edit pivots at V1, R1 and A105",
                 "- `eq/update.png`: the update preset row, its ask and the ask with a 64 byte name at V1, R1 and A105",
                 "- Unpaired: the funeOS reference set has no EQ page shot of these scenes",
             ),
@@ -223,16 +221,6 @@ class EqRowsSheetTest {
             )
         }
         render.write(Sheet(FOLDER, "update", listOf("Kit EQ update preset row and its ask on the eq host (funeOS v0.4.4 eqpane.cpp, open_eq_update, fw_dialog)."), tiles))
-    }
-
-    private fun largeBand(): List<String> {
-        val s = scale(a105.window(Nav.None), Nav.None, Surface.Page, true)
-        val pane = EqRowsPane(EQ, StillRows(listOf(parametric)))
-        val m = EqModel(1L, EqId(EQ))
-        val d = eqDraw(m, s, measurer, fonts, density, covers, accent, false) { pane }
-        m.pivots = pane.pivots.value
-        val line = m.rows(0).first { (it as EqPaneLine).kind == EqKind.Band }
-        return (d.ink(line) as EqRowInk).value.map { it.text.lowercase() }
     }
 
     private companion object {

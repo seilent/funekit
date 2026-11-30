@@ -14,7 +14,7 @@ import kotlin.math.pow
 
 class ThumbTest {
     private val none = Insets(0, 0, 0, 0)
-    private val v1 = scale(Window(240, 320, 35, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val v1 = scale(Window(240, 320, 35, none, none, none, none, none), Nav.None, Surface.Page)
 
     @Test
     fun theThumbIsSizedByTheViewAndPlacedByTheScroll() {
@@ -40,14 +40,6 @@ class ThumbTest {
         assertEquals(1f, f.at(1600), 0f)
         assertEquals(2.0.pow(-10 * 250.0 / 500).toFloat(), f.at(1850), 0.002f)
         assertEquals(0f, f.at(2100), 0f)
-    }
-
-    @Test
-    fun theThumbSitsAtTheRightEdgeOfALargeCanvas() {
-        val large = scale(Window(720, 1280, 35, none, none, none, none, none), Nav.None, Surface.Page, true)
-        val r = thumbOf(large, 0, 1280, 1000, 4000, 0)!!
-        assertEquals(Math.round((720 / 3.6 - 4) * 3.6).toInt(), r.x0)
-        assertEquals(720, r.x1)
     }
 
     @Test
@@ -83,7 +75,7 @@ class ThumbTest {
 
     @Test
     fun onTheP2160PageTheThumbSitsAtTheWindowEdge() {
-        val p2160 = scale(Window(1080, 2160, 35, none, none, none, none, none, Dpi(403.411f, 403.411f, 440, 1080, 2160, 1, 1080, 2160)), Nav.None, Surface.Page, false)
+        val p2160 = scale(Window(1080, 2160, 35, none, none, none, none, none, Dpi(403.411f, 403.411f, 440, 1080, 2160, 1, 1080, 2160)), Nav.None, Surface.Page)
         assertEquals(364.04f, p2160.w, 0.005f)
         val r = thumbOf(p2160, 0, 2160, 1000, 4000, 0)!!
         assertEquals(1068, r.x0)

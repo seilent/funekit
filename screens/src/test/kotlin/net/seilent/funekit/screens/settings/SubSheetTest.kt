@@ -27,7 +27,6 @@ import net.seilent.funekit.kit.pageGround
 import net.seilent.funekit.scale
 import net.seilent.funekit.sheet.Render
 import net.seilent.funekit.sheet.Sheet
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -46,11 +45,8 @@ class SubSheetTest {
     private val measurer = TextMeasurer(fonts, density, LayoutDirection.Ltr)
     private val covers = Covers(RuntimeEnvironment.getApplication().resources)
     private val none = Insets(0, 0, 0, 0)
-    private val a105 = page(false)
-    private val large = page(true)
+    private val a105 = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
     private val accent = Accent.forHue(Accent.defaultHue)
-
-    private fun page(large: Boolean) = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page, large)
 
     private fun library() = listOf(
         SettingRow("libraryFolders", "library folders", "1 on"),
@@ -104,12 +100,9 @@ class SubSheetTest {
 
     @Test
     fun theSettingsRowsWithTheirSubLines() {
-        assertTrue("premise: the large page scale", large.large && !a105.large)
         val notes = listOf("720x1280, A105 board, page scale", NOTE)
-        val largeNotes = listOf("720x1280, A105 board, large page scale", NOTE)
         val tiles = listOf(
             render.tile(FOLDER, "subs-library", "the library pivot, sub lines under play through and resume, focus on resume", notes, shot(a105, library(), LIBRARY, RESUME_ROW), emptyList(), a105.stdPpu),
-            render.tile(FOLDER, "large-subs-library", "the same at large", largeNotes, shot(large, library(), LIBRARY, RESUME_ROW), emptyList(), large.stdPpu),
             render.tile(FOLDER, "subs-output", "priority and dsd output with their sub lines, focus on priority", notes, shot(a105, output(), OUTPUT, 0), emptyList(), a105.stdPpu),
             render.tile(FOLDER, "subs-effects", "correction eq reserving both two line blocks, crossfeed and tube, focus on correction eq", notes, shot(a105, effects(), EFFECTS, 0), emptyList(), a105.stdPpu),
             render.tile(FOLDER, "subs-long", "a sub longer than the row, on one line clipped at the right edge", notes, shot(a105, long(), LIBRARY, 0), emptyList(), a105.stdPpu),
@@ -120,7 +113,7 @@ class SubSheetTest {
             listOf(
                 "# Kit settings sub lines",
                 "",
-                "- `settings-subs/subs.png`: the library pivot with its sub rows at A105 and at large, the output and effects sub rows, a clipped long sub",
+                "- `settings-subs/subs.png`: the library pivot with its sub rows at A105, the output and effects sub rows, a clipped long sub",
                 "- Not ink gated: the settings row draw records no region",
             ),
         )

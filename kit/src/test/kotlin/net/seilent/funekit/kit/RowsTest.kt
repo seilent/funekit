@@ -14,14 +14,13 @@ import org.junit.Test
 class RowsTest {
     private val none = Insets(0, 0, 0, 0)
 
-    private fun page(w: Int, h: Int, large: Boolean = false) =
-        scale(Window(w, h, 28, none, none, none, none, none), Nav.None, Surface.Page, large)
+    private fun page(w: Int, h: Int) =
+        scale(Window(w, h, 28, none, none, none, none, none), Nav.None, Surface.Page)
 
     private val v1 = page(240, 320)
     private val r1 = page(480, 800)
     private val a105 = page(720, 1280)
-    private val a105Large = page(720, 1280, large = true)
-    private val p2160 = scale(Window(1080, 2160, 28, none, none, none, none, none, Dpi(403.411f, 403.411f, 440, 1080, 2160, 1, 1080, 2160)), Nav.None, Surface.Page, false)
+    private val p2160 = scale(Window(1080, 2160, 28, none, none, none, none, none, Dpi(403.411f, 403.411f, 440, 1080, 2160, 1, 1080, 2160)), Nav.None, Surface.Page)
 
     private fun edges(e: Edges) = listOf(e.x0, e.y0, e.x1, e.y1)
 
@@ -70,7 +69,6 @@ class RowsTest {
         frame(v1, 1, 5)
         frame(r1, 3, 10)
         frame(a105, 4, 14)
-        frame(a105Large, 4, 14)
     }
 
     @Test
@@ -129,7 +127,6 @@ class RowsTest {
         assertEquals(660, Rows.right(a105))
         assertEquals(440, Rows.right(r1))
         assertEquals(660 * 64 - 2000, Rows.trailingX64(a105, 2000))
-        assertEquals(648, Rows.right(a105Large))
     }
 
     @Test

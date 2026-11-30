@@ -52,7 +52,7 @@ class FieldSheetTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val none = Insets(0, 0, 0, 0)
-    private val page = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val page = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
 
     private class Rows(start: List<SettingPivot>) : SettingsRows {
         override val pivots = mutableStateOf(start)
@@ -188,7 +188,7 @@ class FieldSheetTest {
 
     private fun sheetY(app: TestApp, i: Int): Float {
         val m = app.menu
-        val ppu = if (m.kept) page.stdPpu else page.ppu
+        val ppu = page.ppu
         val pitch = px(Tok.settingsPitch, ppu)
         return m.bottomPx - px(Tok.edge, ppu) - (m.items.size - i) * pitch + pitch / 2f
     }

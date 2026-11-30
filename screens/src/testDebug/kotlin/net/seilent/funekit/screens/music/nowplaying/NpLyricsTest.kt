@@ -42,7 +42,7 @@ class NpLyricsTest {
     val rule = createComposeRule()
 
     private val none = Insets(0, 0, 0, 0)
-    private val s = scale(Window(720, 1280, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying, false)
+    private val s = scale(Window(720, 1280, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying)
     private val g = NpLayout(s)
 
     private fun state(ms: Long) = PlayerState(queueSize = 1, index = 0, track = 1, anchor = Anchor(ms, RATE, 0, false, DURATION))

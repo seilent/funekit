@@ -36,7 +36,7 @@ import kotlin.math.abs
 @Config(sdk = [35])
 class OverlayDrawTest {
     private val none = Insets(0, 0, 0, 0)
-    private val a105 = scale(Window(720, 1280, 35, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val a105 = scale(Window(720, 1280, 35, none, none, none, none, none), Nav.None, Surface.Page)
     private val unitDensity = Density(1f)
     private val fonts = createFontFamilyResolver(RuntimeEnvironment.getApplication())
     private val measurer = TextMeasurer(fonts, unitDensity, LayoutDirection.Ltr)
@@ -146,7 +146,7 @@ class OverlayDrawTest {
 
     @Test
     fun theNavBandRepaintsThePageGroundOverAnOverlay() {
-        val nav = scale(Window(720, 1280, 35, none, Insets(0, 0, 0, 108), none, none, none), Nav.Buttons, Surface.Page, false)
+        val nav = scale(Window(720, 1280, 35, none, Insets(0, 0, 0, 108), none, none, none), Nav.Buttons, Surface.Page)
         val bands = groundBands(1280, false)
         val accent = Accent.forHue(Accent.defaultHue)
         val px = shot { navBand(nav, NavGround(bands, accent)) }
@@ -156,27 +156,18 @@ class OverlayDrawTest {
     }
 
     @Test
-    fun onALargePageTheBandAndTheJumpGridEndStayAtAndroidsBarTop() {
-        val large = scale(Window(720, 1280, 35, none, Insets(0, 0, 0, 108), none, none, none), Nav.Buttons, Surface.Page, true)
-        val bands = groundBands(1280, false)
-        val accent = Accent.forHue(Accent.defaultHue)
-        val drawn = shot { navBand(large, NavGround(bands, accent)) }
-        val ground = shot { pageGround(bands, accent) }
-        assertEquals(0xFFFFFFFF.toInt(), drawn[1171 * 720 + 10])
-        for (y in 1172 until 1280) for (x in listOf(0, 360, 719)) assertEquals("$x $y", ground[y * 720 + x], drawn[y * 720 + x])
-        val g = JumpGrid().also { it.open(BooleanArray(Section.count) { true }, 0, large.stdContentBottom) }
-        assertEquals(1172, px(g.bottom, large.stdPpu))
-        val p2160 = scale(Window(1080, 2160, 34, none, Insets(0, 0, 0, 132), Insets(0, 0, 0, 132), none, none), Nav.Buttons, Surface.Page, true)
+    fun theJumpGridEndStaysAtAndroidsBarTop() {
+        val a105 = scale(Window(720, 1280, 35, none, Insets(0, 0, 0, 108), none, none, none), Nav.Buttons, Surface.Page)
+        val g = JumpGrid().also { it.open(BooleanArray(Section.count) { true }, 0, a105.stdContentBottom) }
+        assertEquals(1172, px(g.bottom, a105.stdPpu))
+        val p2160 = scale(Window(1080, 2160, 34, none, Insets(0, 0, 0, 132), Insets(0, 0, 0, 132), none, none), Nav.Buttons, Surface.Page)
         val m = JumpGrid().also { it.open(BooleanArray(Section.count) { true }, 0, p2160.stdContentBottom) }
         assertEquals(2028, px(m.bottom, p2160.stdPpu))
-        val p2160Std = scale(Window(1080, 2160, 34, none, Insets(0, 0, 0, 132), Insets(0, 0, 0, 132), none, none), Nav.Buttons, Surface.Page, false)
-        val ms = JumpGrid().also { it.open(BooleanArray(Section.count) { true }, 0, p2160Std.stdContentBottom) }
-        assertEquals(2028, px(ms.bottom, p2160Std.stdPpu))
     }
 
     @Test
     fun aPageWithNoGroundPaintsTheBandInTheBackground() {
-        val nav = scale(Window(720, 1280, 35, none, Insets(0, 0, 0, 108), none, none, none), Nav.Buttons, Surface.Page, false)
+        val nav = scale(Window(720, 1280, 35, none, Insets(0, 0, 0, 108), none, none, none), Nav.Buttons, Surface.Page)
         val px = shot { navBand(nav, NavGround(emptyList(), Ink.white, ground = false)) }
         near(0xFF, red(px, 10, 1171), 0)
         near(0x11, red(px, 10, 1172), 0)
@@ -185,7 +176,7 @@ class OverlayDrawTest {
 
     @Test
     fun aFlatGroundNavBandFillsEveryBandRowWithTheBackgroundOverWhatIsUnderIt() {
-        val nav = scale(Window(720, 1280, 35, none, Insets(0, 0, 0, 108), none, none, none), Nav.Buttons, Surface.Page, false)
+        val nav = scale(Window(720, 1280, 35, none, Insets(0, 0, 0, 108), none, none, none), Nav.Buttons, Surface.Page)
         val px = shot { navBand(nav, NavGround(groundBands(1280, true), Accent.forHue(Accent.defaultHue))) }
         val bg = Ink.bg.toArgb()
         assertEquals(0xFFFFFFFF.toInt(), px[1171 * 720 + 10])

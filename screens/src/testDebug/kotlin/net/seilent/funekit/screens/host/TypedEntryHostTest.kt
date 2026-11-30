@@ -80,7 +80,7 @@ class TypedEntryHostTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val none = Insets(0, 0, 0, 0)
-    private val page = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val page = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
     private val fake = testFake(FakeSet.Demo)
     private val idle = IdleClock(0L)
     private var imeAt by mutableIntStateOf(0)
@@ -760,7 +760,7 @@ class TypedEntryHostTest {
         type(r, DRAFT)
         back()
         discardAsked(r)
-        val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+        val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.Page)
         rule.runOnIdle { app.page = shorter }
         settle()
         assertTrue("premise: the dialog still shows", rule.runOnIdle { r.asking })

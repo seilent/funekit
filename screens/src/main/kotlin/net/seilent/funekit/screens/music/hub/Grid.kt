@@ -13,7 +13,6 @@ import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
 import net.seilent.funekit.core.Section
 import net.seilent.funekit.gen.Tok
-import net.seilent.funekit.keptText
 import net.seilent.funekit.kit.Accent
 import net.seilent.funekit.kit.BoxInk
 import net.seilent.funekit.kit.Covers
@@ -44,16 +43,14 @@ class HubGrid(val s: Scale) {
     private val sp = s.stdPpu
     val cols: Int = gridCols(s.widthPx / sp)
     val tile: Int = px(Tok.gridTile, sp)
-    val pitch: Int = px(if (s.large) Tok.tileRowPitchLarge else Tok.tileRowPitch, sp)
-    val cellH: Int = px(if (s.large) Tok.tileCellHLarge else Tok.tileCellH, sp)
-    private val dropU = if (s.large) Tok.tileCaptionDropLarge else Tok.tileCaptionDrop
-    private val pitchU = if (s.large) Tok.tileCaptionPitchLarge else s.board.tileCaptionPitch
-    val drop: Int = px(dropU, sp)
-    val sub: Int = px(dropU + pitchU, sp)
-    val band: Int = px(if (s.large) Tok.tileCaptionBandLarge else s.board.tileCaptionBand, sp)
+    val pitch: Int = px(Tok.tileRowPitch, sp)
+    val cellH: Int = px(Tok.tileCellH, sp)
+    val drop: Int = px(Tok.tileCaptionDrop, sp)
+    val sub: Int = px(Tok.tileCaptionDrop + s.board.tileCaptionPitch, sp)
+    val band: Int = px(s.board.tileCaptionBand, sp)
     val border: Int = px(Tok.focus_border, sp)
-    val caption: Role = keptText(Roles.gridCaption, s)
-    val box: Role = keptText(Roles.boxCaptionLib, s)
+    val caption: Role = Roles.gridCaption
+    val box: Role = Roles.boxCaptionLib
 
     fun x(k: Int): Int = px(Tok.gridX + k * (Tok.gridTile + Tok.gridGap), sp)
 

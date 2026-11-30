@@ -41,7 +41,7 @@ class BorderGateSheetTest {
     private val fonts = createFontFamilyResolver(RuntimeEnvironment.getApplication())
     private val measurer = TextMeasurer(fonts, unitDensity, LayoutDirection.Ltr)
     private val dev = Dev("720x1280", "funeOS A105 board", 720, 1280, listOf(Nav.None))
-    private val s = scale(dev.window(Nav.None), Nav.None, Surface.Page, false)
+    private val s = scale(dev.window(Nav.None), Nav.None, Surface.Page)
     private val divider = rowInk(measurer, fonts, RowModel(kind = RowKind.Divider, primary = "#"), s, unitDensity, false, null)
     private val top = px(s.board.page_contentTop, s.ppu).toFloat()
 

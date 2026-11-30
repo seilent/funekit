@@ -3,7 +3,6 @@ package net.seilent.funekit.kit.np
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
 import net.seilent.funekit.gen.Tok
-import net.seilent.funekit.keptText
 import net.seilent.funekit.kit.Metrics
 import net.seilent.funekit.kit.motion.Part
 import net.seilent.funekit.kit.pen64
@@ -61,7 +60,7 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar) {
 
     val seekBand: NpRect = NpRect(px(Tok.npSeekBandX0, p), px(b.npProgressY, p), px(b.npSeekBandX1, p), px(b.npSeekBandBottom, p))
 
-    val timeBase: Int = px(b.npProgressY + if (s.large) Tok.npTimeBaselineLarge else Tok.npTimeBaseline, p)
+    val timeBase: Int = px(b.npProgressY + Tok.npTimeBaseline, p)
     val timeX64: Int = pen64(Tok.npArtX, p)
     val timeRight64: Int = pen64(Tok.npArtX + b.npArt, p)
     val timeWideRight64: Int = pen64(s.w - Tok.edge, p)
@@ -72,19 +71,10 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar) {
     val nextTracks: Int = b.npNextCount.toInt()
     val nextX64: Int = pen64(Tok.npTextX + Tok.npNextIndent, p)
     val ringYU: Float = if (!s.navOn) b.npRingY else if (place == NpRingPlace.AboveBar) b.npRingY + s.stdContentBottom - s.stdH else b.npRingNavY
-    private val navLines: Int = (
-        if (s.large) {
-            if (s.navOn) b.npNextNavCountLarge else b.npNextCountLarge
-        } else if (s.navOn) {
-            b.npNextNavCount
-        } else {
-            b.npNextCount
-        }
-        ).toInt()
+    private val navLines: Int = (if (s.navOn) b.npNextNavCount else b.npNextCount).toInt()
     val nextLines: Int = if (s.navOn && place == NpRingPlace.AboveBar) (0 until navLines).count { nextBaseU(it) < ringYU - Tok.npRing / HALF } else navLines
 
-    fun nextBaseU(i: Int): Float =
-        if (s.large) b.npTitleY + Tok.npNextDropLarge + i * Tok.npNextLinePitchLarge else b.npTitleY + Tok.npNextDrop + i * Tok.npNextLinePitch
+    fun nextBaseU(i: Int): Float = b.npTitleY + Tok.npNextDrop + i * Tok.npNextLinePitch
 
     fun nextBase(i: Int): Int = px(nextBaseU(i), p)
 
@@ -180,7 +170,7 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar) {
         val ap = rolePx(Roles.npViewArtist, s, p)
         val lp = rolePx(Roles.npViewAlbum, s, p)
         var top = artistY - Metrics.ascent(ap)
-        if (variant) top = min(top, fromY - Metrics.ascent(rolePx(keptText(Roles.sectionLabel, s), s, p)))
+        if (variant) top = min(top, fromY - Metrics.ascent(rolePx(Roles.sectionLabel, s, p)))
         val mid = (artistY + Metrics.descent(ap) + albumY - Metrics.ascent(lp) + 1) / half
         var last = 0
         fun next(v: Int): Int {
@@ -192,7 +182,7 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar) {
         val eArt = next(artY)
         val eBar0 = next(bar.y0)
         val eBar1 = next(bar.y1)
-        val eTime = next(px((b.npProgressY + (if (s.large) Tok.npTimeBaselineLarge else Tok.npTimeBaseline) + titleTopU) / HALF, p))
+        val eTime = next(px((b.npProgressY + Tok.npTimeBaseline + titleTopU) / HALF, p))
         val eTitle = next(px(b.npTitleY + Tok.npNextDrop / THIRD, p))
         val eRing = next(px(ringYU - Tok.npRing / HALF - Tok.npRingStroke, p))
         val eEnd = next(h)

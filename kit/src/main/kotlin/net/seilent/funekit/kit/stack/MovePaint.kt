@@ -444,7 +444,7 @@ private fun formOf(kind: PageKind, f: MoveForms): ContentForm = when (kind) {
 private fun headerBase(s: Scale): Float = px(Tok.page_headerBaseline, s.stdPpu).toFloat()
 
 
-private fun stdPx(u: Float, s: Scale): Float = if (s.large) Math.round(u * s.stdPpu).toFloat() else u * s.stdPpu
+private fun stdPx(u: Float, s: Scale): Float = u * s.stdPpu
 
 private fun whole(u: Float, ppu: Float): Float = px(u, ppu).toFloat()
 

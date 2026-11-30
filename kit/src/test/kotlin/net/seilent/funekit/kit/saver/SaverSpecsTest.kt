@@ -1,14 +1,8 @@
 package net.seilent.funekit.kit.saver
 
-import net.seilent.funekit.Insets
-import net.seilent.funekit.Nav
-import net.seilent.funekit.Surface
-import net.seilent.funekit.Window
 import net.seilent.funekit.fx
 import net.seilent.funekit.gen.TokBoard
-import net.seilent.funekit.scale
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -38,22 +32,5 @@ class SaverSpecsTest {
         assertEquals(fx(55.2f), e[4].tall)
         assertEquals(fx(214f), specsOf(TokBoard.v1)[0].size)
         assertEquals(fx(267.5f), specsOf(TokBoard.r1)[0].size)
-    }
-
-    @Test
-    fun aLargeScaleLaysTheSameSaverAsTheStandardOne() {
-        val none = Insets(0, 0, 0, 0)
-        val w = Window(720, 1280, 35, none, none, none, none, none)
-        val std = scale(w, Nav.None, Surface.Saver, false)
-        val big = scale(w, Nav.None, Surface.Saver, true)
-        assertNotEquals(std.ppu, big.ppu)
-        assertEquals(std.stdPpu, big.stdPpu)
-        val a = SaverScenes(std.board, std.stdPpu, 720, 1280, BoxFont()).kit()
-        val b = SaverScenes(big.board, big.stdPpu, 720, 1280, BoxFont()).kit()
-        for (e in listOf(a, b)) {
-            e.show(0, 1)
-            e.shotScene(SaverScene.K, 0)
-        }
-        assertEquals(a.probeDump(), b.probeDump())
     }
 }

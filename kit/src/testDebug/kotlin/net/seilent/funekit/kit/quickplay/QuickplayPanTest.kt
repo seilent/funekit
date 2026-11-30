@@ -46,7 +46,7 @@ class QuickplayPanTest {
     val rule = createComposeRule()
 
     private val none = Insets(0, 0, 0, 0)
-    private val s = scale(Window(240, 320, 35, none, none, none, none, none), Nav.None, Surface.Home, false)
+    private val s = scale(Window(240, 320, 35, none, none, none, none, none), Nav.None, Surface.Home)
     private val geo = HomeGeo(s, HOME_ITEMS)
     private val menu = HomeMenu(HOME_ITEMS)
     private val qp = QuickplayState()

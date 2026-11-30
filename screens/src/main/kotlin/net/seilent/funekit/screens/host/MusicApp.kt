@@ -44,8 +44,6 @@ interface MusicApp<S : Any> {
 
     fun homeFront(): Boolean
 
-    fun liftRow(top: S?): Int? = null
-
     fun cancel(top: S?)
 
     val phone: StateFlow<PhoneSession?>

@@ -36,8 +36,8 @@ class PleditSheetTest {
         }
     }
 
-    private fun listSheet(dev: Dev, kind: String, large: Boolean, delete: Boolean): Tile {
-        val h = PlaylistsShot(sc, dev, large = large)
+    private fun listSheet(dev: Dev, kind: String, delete: Boolean): Tile {
+        val h = PlaylistsShot(sc, dev)
         for (i in 0 until NIGHT_ROW) h.knob(i + 1, LISTS_AT + i * SHEET_KNOB)
         val t = requireNotNull(h.m.target(NIGHT_ROW))
         val ms = if (delete) {
@@ -52,14 +52,14 @@ class PleditSheetTest {
             "three steps from $LISTS_AT to row 3, Night Drive (this fixture's stand in for Road Trip), its sheet at $LIST_SHEET"
         }
         val rec = sc.regionsOn(dev, h.s, false, S6_SHEET)
-        return sc.s6Tile(FOLDER, dev, kind, h.s, listOf("as funeOS ${kind.removePrefix("large-").replace('-', ':')}: $note; shot at $shot", S6_SHEET), rec) {
+        return sc.s6Tile(FOLDER, dev, kind, h.s, listOf("as funeOS ${kind.replace('-', ':')}: $note; shot at $shot", S6_SHEET), rec) {
             overPage(sc, rec, ms, h.s, shot, null, null) { pr -> with(h) { page(shot, pr) } }
         }
     }
 
-    private fun pick(board: Dev, kind: String, large: Boolean, scenes: MusicScenes, steps: Int, made: Boolean, readOnly: Boolean = false): Tile {
+    private fun pick(board: Dev, kind: String, scenes: MusicScenes, steps: Int, made: Boolean, readOnly: Boolean = false): Tile {
         val dev = scenes.same(board)
-        val h = scenes.hubShot(dev, HUB_SONGS, large = large)
+        val h = scenes.hubShot(dev, HUB_SONGS)
         val open = h.knobs(SONG_STEPS, KNOBS_AT) + SHEET_OPEN
         val t = h.target(h.m.pane.focus.row)
         val items = runBlocking { picker(scenes.source) }.items
@@ -80,20 +80,19 @@ class PleditSheetTest {
         }
         val ms = scenes.menuShot(h.s, MenuForm.Sheet, t.title, items, PICK_AT, steps = steps, stepAt = PICKED + steps * SHEET_KNOB - SHEET_KNOB)
         val more = if (steps > 0) ", six lists of one track each made at 900, $steps steps from $PICKED" else ""
-        return scenes.s6Tile(FOLDER, dev, kind, h.s, listOf("as funeOS ${kind.removePrefix("large-").replace('-', ':')}: $base$more; shot at $shot", S6_SHEET), rec) {
+        return scenes.s6Tile(FOLDER, dev, kind, h.s, listOf("as funeOS ${kind.replace('-', ':')}: $base$more; shot at $shot", S6_SHEET), rec) {
             overPage(scenes, rec, ms, h.s, shot, null, null) { pr -> with(h) { page(shot, pr) } }
         }
     }
 
-    private fun tile(dev: Dev, kind: String, large: Boolean): Tile {
-        val k = (if (large) "large-" else "") + kind
+    private fun tile(dev: Dev, kind: String): Tile {
         return when (kind) {
-            "pledit-500-pick" -> pick(dev, k, large, sc, 0, false)
-            "pledit-500-many" -> pick(dev, k, large, many, MANY_STEPS, false)
-            "pledit-500-new" -> pick(dev, k, large, sc, 0, true)
-            "pledit-500-sheet" -> listSheet(dev, k, large, false)
-            "pledit-500-delete" -> listSheet(dev, k, large, true)
-            "pledit-500-readonly" -> pick(dev, k, large, sc, 0, true, true)
+            "pledit-500-pick" -> pick(dev, kind, sc, 0, false)
+            "pledit-500-many" -> pick(dev, kind, many, MANY_STEPS, false)
+            "pledit-500-new" -> pick(dev, kind, sc, 0, true)
+            "pledit-500-sheet" -> listSheet(dev, kind, false)
+            "pledit-500-delete" -> listSheet(dev, kind, true)
+            "pledit-500-readonly" -> pick(dev, kind, sc, 0, true, true)
             else -> error("no scene $kind")
         }
     }
@@ -101,10 +100,7 @@ class PleditSheetTest {
     @Test
     fun pleditScenes() {
         for (kind in KINDS) {
-            sc.render.write(Sheet(FOLDER, kind, listOf("The scene $kind on A105, R1 and V1. $S6_NONE."), listOf(sc.r1, sc.a105, sc.v1).map { tile(it, kind, false) }))
-        }
-        for (kind in LARGE) {
-            sc.render.write(Sheet(FOLDER, "large-$kind", listOf("The scene $kind on V1 at SIZE LARGE. $S6_NONE."), listOf(tile(sc.v1, kind, true))))
+            sc.render.write(Sheet(FOLDER, kind, listOf("The scene $kind on A105, R1 and V1. $S6_NONE."), listOf(sc.r1, sc.a105, sc.v1).map { tile(it, kind) }))
         }
     }
 
@@ -123,6 +119,5 @@ class PleditSheetTest {
         private const val FIRST_LIST = "playlist 1"
         private const val READ_ONLY_LINE = "card read only"
         val KINDS = listOf("pledit-500-pick", "pledit-500-many", "pledit-500-new", "pledit-500-sheet", "pledit-500-delete", "pledit-500-readonly")
-        val LARGE = listOf("pledit-500-many", "pledit-500-delete")
     }
 }

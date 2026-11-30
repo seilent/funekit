@@ -40,7 +40,7 @@ class RowListTest {
     val rule = createComposeRule()
 
     private val none = Insets(0, 0, 0, 0)
-    private fun sc(w: Int, h: Int, nav: Insets = none, mode: Nav = Nav.None): Scale = scale(Window(w, h, 35, none, nav, none, none, none), mode, Surface.Page, false)
+    private fun sc(w: Int, h: Int, nav: Insets = none, mode: Nav = Nav.None): Scale = scale(Window(w, h, 35, none, nav, none, none, none), mode, Surface.Page)
 
     private val a105 = sc(720, 1280)
     private val a105Nav = sc(720, 1280, Insets(0, 0, 0, 108), Nav.Buttons)

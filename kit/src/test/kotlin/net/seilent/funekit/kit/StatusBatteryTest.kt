@@ -27,7 +27,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35])
 class StatusBatteryTest {
     private val none = Insets(0, 0, 0, 0)
-    private val a105 = scale(Window(720, 1280, 28, none, none, none, none, none), Nav.None, Surface.NowPlaying, false)
+    private val a105 = scale(Window(720, 1280, 28, none, none, none, none, none), Nav.None, Surface.NowPlaying)
 
     private fun draw(battery: Int, play: Play = Play.None): Bitmap {
         val box = npStatus(a105)

@@ -101,10 +101,10 @@ class HubTouchTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val none = Insets(0, 0, 0, 0)
-    private val s = scale(Window(V1_W, V1_H, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
-    private val r1 = scale(Window(R1_W, R1_H, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
-    private val r1Large = scale(Window(R1_W, R1_H, SDK, none, none, none, none, none), Nav.None, Surface.Page, true)
-    private val a105 = scale(Window(A105_W, A105_H, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val s = scale(Window(V1_W, V1_H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
+    private val r1 = scale(Window(R1_W, R1_H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
+    private val r1Tall = scale(Window(R1_W, R1_TALL_H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
+    private val a105 = scale(Window(A105_W, A105_H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
     private val fake = testFake(FakeSet.Demo)
     private val music = MusicSource(fake.library, fake.player, fake.quickplay, fake.favorites, fake.playlists, fake.lyrics)
 
@@ -708,7 +708,7 @@ class HubTouchTest {
         val m = hub(HUB_SONGS, sc = r1, scaleOf = scales)
         rule.runOnUiThread { m.lists[HUB_SONGS].toPx(R1_Q) }
         rule.waitForIdle()
-        rule.runOnUiThread { scales.value = r1Large }
+        rule.runOnUiThread { scales.value = r1Tall }
         rule.waitForIdle()
         rule.runOnUiThread { scales.value = r1 }
         rule.waitForIdle()
@@ -1086,6 +1086,7 @@ class HubTouchTest {
         private const val V1_H = 320
         private const val R1_W = 480
         private const val R1_H = 800
+        private const val R1_TALL_H = 854
         private const val R1_TOP = 240
         private const val R1_ROW1_LAST = 452f
         private const val R1_CLIP_TOP = 203

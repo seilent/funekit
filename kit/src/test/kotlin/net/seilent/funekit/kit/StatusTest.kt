@@ -30,7 +30,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35])
 class StatusTest {
     private val none = Insets(0, 0, 0, 0)
-    private val a105 = scale(Window(720, 1280, 28, none, none, none, none, none), Nav.None, Surface.NowPlaying, false)
+    private val a105 = scale(Window(720, 1280, 28, none, none, none, none, none), Nav.None, Surface.NowPlaying)
     private val box = npStatus(a105)
     private val line = statusLine(a105, box)
 

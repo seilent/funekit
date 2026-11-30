@@ -1,6 +1,5 @@
-kit/src/main/kotlin/net/seilent/funekit/Scale.kt FX 65536f fos player/core/fx.h:11 16.16 fixed point one (funeOS core/fx.h kOne), for the LARGE ppu rounded up as funeOS ui/size.cpp kLargePpu, and token decimals and px taken to 16.16 u as funeOS tools/tokens.sh (v * 65536 rounded half away from zero) and core/fx.h fx_div
+kit/src/main/kotlin/net/seilent/funekit/Scale.kt FX 65536f fos player/core/fx.h:11 16.16 fixed point one (funeOS core/fx.h kOne): token decimals and px taken to 16.16 u as funeOS tools/tokens.sh (v * 65536 rounded half away from zero) and core/fx.h fx_div
 kit/src/main/kotlin/net/seilent/funekit/Scale.kt FX_BITS 16 fos player/core/fx.h:10 16.16 fixed point fraction bits (funeOS core/fx.h kFxBits): px64 shifts the u by ppu product down by it and rounds with half of it, as funeOS ui/quickplay.cpp px64
-kit/src/main/kotlin/net/seilent/funekit/Scale.kt PCT 100.0 fos player/ui/size.cpp:62 size.largeScale is a percent (funeOS ui/size.cpp divides it by fx_int(100))
 kit/src/main/kotlin/net/seilent/funekit/Scale.kt HALF 2f FB FB-lit-1 half the spare width, so a pillarboxed canvas sits centered between the side insets
 kit/src/main/kotlin/net/seilent/funekit/Scale.kt A105_PPI 407.94f FB FB-page the physical reference of the page base: the A105 panel spec, 3.6 in at 1280 x 720 px, ppi from its diagonal
 kit/src/main/kotlin/net/seilent/funekit/Scale.kt DEADBAND 0.9f FB FB-page a page keeps the fit ppu unless its physical ppu is at least 10 % under it, so the A105 and panels near its size keep the fit scale

@@ -61,7 +61,7 @@ class RangeSheetTest {
     private val measurer = TextMeasurer(fonts, density, LayoutDirection.Ltr)
     private val covers = Covers(RuntimeEnvironment.getApplication().resources)
     private val none = Insets(0, 0, 0, 0)
-    private val a105 = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val a105 = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
     private val accent = Accent.forHue(Accent.defaultHue)
     private val bands = groundBands(a105.heightPx, false)
     private val hues = (0 until Tok.accent_hueCount.toInt()).map { it * Tok.accent_hueStep.toInt() }
@@ -134,11 +134,11 @@ class RangeSheetTest {
         menu.open(sheet.form, sheet.title, sheet.items, 0, sheet.readOnly, sheet.mixedRow, lead = sheet.lead, confirm = sheet.confirm)
         menu.value(sheet.focus, sheet.mark, sheet.wrap, 0)
         menu.swatches(sheet.swatches)
-        frameMenu(menu, a105, sheet.lift) { null }
+        frameMenu(menu, a105)
         val ink = menuInk(measurer, fonts, menu, a105, density, false, covers)
         val plan = menu.plan(ink).also { menu.settle(it) }
         m.edit(row.key, sheet.lift)
-        assertFalse("the row would rise past its own top, so it stays (v0.4.4 lift_focus)", m.lift(px(a105.board.page_contentTop, a105.ppu), menu.panelTop - px(Tok.gutter, a105.ppu), menu.kept))
+        assertFalse("the row would rise past its own top, so it stays (v0.4.4 lift_focus)", m.lift(px(a105.board.page_contentTop, a105.ppu), menu.panelTop - px(Tok.gutter, a105.ppu), false))
         val o = Overlay(OverKind.Sheet).also { it.open(0) }
         val open = shot {
             page(m, d, c)

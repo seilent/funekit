@@ -71,7 +71,7 @@ import kotlin.math.abs
 class HubTest {
     private val none = Insets(0, 0, 0, 0)
 
-    private fun page(w: Int, h: Int, large: Boolean = false): Scale = scale(Window(w, h, SDK, none, none, none, none, none), Nav.None, Surface.Page, large)
+    private fun page(w: Int, h: Int): Scale = scale(Window(w, h, SDK, none, none, none, none, none), Nav.None, Surface.Page)
 
     private fun fake(set: FakeSet = FakeSet.Demo) = testFake(set)
 
@@ -106,10 +106,6 @@ class HubTest {
                 assertEquals(24 * k, g.band)
             }
         }
-        val large = HubGrid(page(A105_W, A105_H, true))
-        assertEquals(317, large.pitch)
-        assertEquals(281, large.cellH)
-        assertEquals(195, large.tile)
     }
 
     @Test

@@ -89,15 +89,6 @@ class MenuTest {
     }
 
     @Test
-    fun aCappedKeptSheetDropsRowsToItsPanel() {
-        val m = sheet(20)
-        m.keep(kept = true, capped = true, maxPanel = 600)
-        val p = m.placed(ink(20))
-        assertEquals((600 - 2 * edge - 80) / pitch, p.rows.size)
-        assertTrue(p.panelH <= 600)
-    }
-
-    @Test
     fun theBackTargetIsAboveTheRisingPanelOffTheRowsAndNeverInTheNavBand() {
         val m = sheet(3)
         val p = m.placed(ink(3))

@@ -80,7 +80,7 @@ import kotlin.math.sin
 @Config(sdk = [35])
 class MovePaintTest {
     private val dev = Dev("720x1280", "A105", 720, 1280, listOf(Nav.None))
-    private val s: Scale = scale(dev.window(Nav.None), Nav.None, Surface.Page, false)
+    private val s: Scale = scale(dev.window(Nav.None), Nav.None, Surface.Page)
     private val forms = MoveForms.board(TokBoard.a105)
     private val unit = Density(1f)
     private val fonts = createFontFamilyResolver(RuntimeEnvironment.getApplication())
@@ -557,10 +557,10 @@ class MovePaintTest {
     fun aT2FrameOnThePageBaseTakesTheArrivingSidesScale() {
         val none = Insets(0, 0, 0, 0)
         val win = Window(1080, 2160, 35, none, none, none, none, none, Dpi(403.2f, 403.2f, 480, 1080, 2160, 1, 1080, 2160))
-        val ps = scale(win, Nav.None, Surface.Page, false)
+        val ps = scale(win, Nav.None, Surface.Page)
         assertNotNull(ps.fit)
         assertEquals(2.9651f, ps.stdPpu, 1e-4f)
-        val hs = scale(win, Nav.None, Surface.Home, false)
+        val hs = scale(win, Nav.None, Surface.Home)
         assertEquals(4.5f, hs.stdPpu, 0f)
         val g = geoOf(ps)
         val r = Run(forms = MoveForms.board(ps.board), g = g, home = hs)
@@ -721,21 +721,7 @@ class MovePaintTest {
     }
 
     @Test
-    fun aLargePageRoundsTheRowsPivotAndShiftToStandardPx() {
-        val large = scale(dev.window(Nav.None), Nav.None, Surface.Page, true)
-        assertTrue(large.large)
-        assertTrue(large.ppu != large.stdPpu)
-        val g = geoOf(large)
-        val r = Run(forms = MoveForms.board(large.board), g = g)
-        r.stack.push("drawer", MoveKind.T2)
-        r.stack.frame(0L)
-        val c = r.paint.ctx
-        assertTrue(c.lift)
-        assertEquals(Math.round(Tok.hubEdge * large.stdPpu).toFloat(), c.xa, 0f)
-        assertEquals(large.heightPx - Math.round(Tok.motion_rowsYa * large.stdPpu).toFloat(), c.ya, 0f)
-        assertEquals(1232f, c.ya, 0f)
-        assertEquals(Math.round(Tok.motion_rowsDx * large.stdPpu).toFloat(), c.ends.rowsDx, 0f)
-        assertEquals(62f, c.ends.rowsDx, 0f)
+    fun aPageTakesTheRowsPivotAndShiftInStandardPxUnrounded() {
         val std = Run(forms = zoomForms)
         std.stack.push("drawer", MoveKind.T2)
         std.stack.frame(0L)
@@ -914,7 +900,7 @@ class MovePaintTest {
     fun aTallNavBarKeepsTheFrozenZoomAboveTheContentBottomAfterARetarget() {
         val none = Insets(0, 0, 0, 0)
         val bar = Insets(0, 0, 0, 168)
-        val ns = scale(Window(1080, 2160, 35, none, bar, bar, none, none), Nav.Buttons, Surface.Page, false)
+        val ns = scale(Window(1080, 2160, 35, none, bar, bar, none, none), Nav.Buttons, Surface.Page)
         val cut = px(ns.stdContentBottom, ns.stdPpu).toFloat()
         val g = geoOf(ns)
         val r = Run(forms = MoveForms.board(ns.board), g = g)
@@ -1577,9 +1563,9 @@ class MovePaintTest {
 
     private fun leaveOf(r: Run): List<Drawn> = r.drawn.filter { it.name == "leave" }
 
-    private fun pageBase(w: Int, h: Int, ppi: Float, large: Boolean = false): Scale {
+    private fun pageBase(w: Int, h: Int, ppi: Float): Scale {
         val none = Insets(0, 0, 0, 0)
-        return scale(Window(w, h, 35, none, none, none, none, none, Dpi(ppi, ppi, 480, w, h, 1, w, h)), Nav.None, Surface.Page, large)
+        return scale(Window(w, h, 35, none, none, none, none, none, Dpi(ppi, ppi, 480, w, h, 1, w, h)), Nav.None, Surface.Page)
     }
 
     private fun assertOneLayer(r: Run, at: Long, anchor: Float, x0: Float, rows: List<Int>) {
@@ -1755,19 +1741,6 @@ class MovePaintTest {
         assertEquals(PageMove.popAnchor(MoveKind.T4h, b.y[0], 2520, ts.stdPpu).toFloat(), c.leaveAnchor, 0f)
     }
 
-    @Test
-    fun aLargePageShiftsTheLeavingRowsInPagePxAboutHubEdgeInStandardPx() {
-        val ls = pageBase(1080, 2160, 403.2f, large = true)
-        assertTrue(ls.large)
-        assertTrue(ls.ppu != ls.stdPpu)
-        val r = closing(g = geoOf(ls), forms = MoveForms.board(ls.board))
-        val c = r.paint.ctx
-        assertEquals(ls.ppu, c.ends.pxU, 0f)
-        assertEquals(59f, requireNotNull(c.leaveAt).xa, 0f)
-        assertEquals(Math.round(Tok.hubEdge * ls.stdPpu).toFloat(), c.leaveAt?.xa ?: 0f, 0f)
-        assertEquals(11.2f * ls.ppu, r.move.at(Part.Leave, Prop.X, 100L), 1e-3f)
-    }
-
     private val bar = ThumbRect(708, 360, 720, 592)
 
     private fun seenAt(at: Long) = ThumbFade().also { it.track(true, false, at) }
@@ -1882,14 +1855,14 @@ class MovePaintTest {
     private fun window(w: Int, h: Int, nav: Nav = Nav.None, bar: Int = 0): Scale {
         val none = Insets(0, 0, 0, 0)
         val b = Insets(0, 0, 0, bar)
-        return scale(Window(w, h, 35, none, b, b, none, none), nav, Surface.Page, false)
+        return scale(Window(w, h, 35, none, b, b, none, none), nav, Surface.Page)
     }
 
     @Test
     fun aT2wFrameSlidesHomeAndThePeekAsOneLayer() {
         val ps = pageBase(1080, 2160, 403.2f)
         val none = Insets(0, 0, 0, 0)
-        val hs = scale(Window(1080, 2160, 35, none, none, none, none, none, Dpi(403.2f, 403.2f, 480, 1080, 2160, 1, 1080, 2160)), Nav.None, Surface.Home, false)
+        val hs = scale(Window(1080, 2160, 35, none, none, none, none, none, Dpi(403.2f, 403.2f, 480, 1080, 2160, 1, 1080, 2160)), Nav.None, Surface.Home)
         assertEquals(4.5f, hs.stdPpu, 0f)
         val g = geoOf(ps)
         for ((r, x) in listOf(Run({ OFF }) to -260f, Run({ OFF }, forms = MoveForms.board(ps.board), g = g, home = hs) to -390f)) {

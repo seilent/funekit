@@ -11,7 +11,7 @@ import org.junit.Test
 
 class NpLayoutTest {
     private val none = Insets(0, 0, 0, 0)
-    private val s = scale(Window(720, 1280, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying, false)
+    private val s = scale(Window(720, 1280, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying)
     private val l = NpLayout(s)
 
     private fun edges(r: NpRect?) = r?.let { listOf(it.x0, it.y0, it.x1, it.y1) }

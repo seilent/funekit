@@ -47,7 +47,7 @@ import kotlin.math.ceil
 @Config(sdk = [28, 35])
 class WordRunsTest {
     private val none = Insets(0, 0, 0, 0)
-    private val a105 = scale(Window(720, 1280, 35, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val a105 = scale(Window(720, 1280, 35, none, none, none, none, none), Nav.None, Surface.Page)
     private val unitDensity = Density(1f)
     private val fonts = createFontFamilyResolver(RuntimeEnvironment.getApplication())
     private val measurer = TextMeasurer(fonts, unitDensity, LayoutDirection.Ltr)
@@ -163,7 +163,7 @@ class WordRunsTest {
 
     @Test
     fun aFittedBoardGatesHanTextAtItsOwnThreshold() {
-        val fit = scale(Window(FIT_W, FIT_H, 35, none, none, none, none, none), Nav.None, Surface.Page, false)
+        val fit = scale(Window(FIT_W, FIT_H, 35, none, none, none, none, none), Nav.None, Surface.Page)
         val at = fit.board.fontHanMinPx
         assertTrue("premise: the fitted threshold sits between A105's and V1's, $at", at > TokBoard.a105.fontHanMinPx && at < TokBoard.v1.fontHanMinPx)
         val t = "AB\u591C\u306BCD"

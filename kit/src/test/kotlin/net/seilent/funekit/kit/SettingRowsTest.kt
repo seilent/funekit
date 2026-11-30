@@ -37,7 +37,7 @@ import kotlin.math.ceil
 @Config(sdk = [35])
 class SettingRowsTest {
     private val none = Insets(0, 0, 0, 0)
-    private fun page(w: Int, h: Int, large: Boolean = false) = scale(Window(w, h, 35, none, none, none, none, none), Nav.None, Surface.Page, large)
+    private fun page(w: Int, h: Int) = scale(Window(w, h, 35, none, none, none, none, none), Nav.None, Surface.Page)
     private val v1 = page(240, 320)
     private val r1 = page(480, 800)
     private val a105 = page(720, 1280)
@@ -156,15 +156,6 @@ class SettingRowsTest {
         landsOnTheShot(r1, Shot(R1_TOP, R1_BASE, R1_RIGHT64, R1_SUB, R1_RESUME_TOP, R1_RESUME_SUB))
     }
 
-    @Test
-    fun theLargeRowsLandOnTheFuneOsShotBaselines() {
-        val a = page(720, 1280, true)
-        val r = page(480, 800, true)
-        assertTrue("premise: the large page ppu (funeOS player/ui/size.cpp set_size :79-84, kLargePpu :62, v0.4.4)", a.large && r.large)
-        landsOnTheShot(a, Shot(A105_LARGE_TOP, A105_LARGE_BASE, A105_LARGE_RIGHT64, A105_LARGE_SUB, A105_LARGE_RESUME_TOP, A105_LARGE_RESUME_SUB))
-        landsOnTheShot(r, Shot(R1_LARGE_TOP, R1_LARGE_BASE, R1_LARGE_RIGHT64, R1_LARGE_SUB, R1_LARGE_RESUME_TOP, R1_LARGE_RESUME_SUB))
-    }
-
     private fun drawn(w: Int, h: Int, block: DrawScope.() -> Unit): Bitmap {
         val img = ImageBitmap(w, h)
         CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(img), Size(w.toFloat(), h.toFloat()), block)
@@ -194,7 +185,7 @@ class SettingRowsTest {
 
     @Test
     fun onThePhonePageBaseTheValueEndsAtTheWindowLessHubEdge() {
-        val s = scale(Phones.p2160Page.window(Nav.Gesture), Nav.Gesture, Surface.Page, false)
+        val s = scale(Phones.p2160Page.window(Nav.Gesture), Nav.Gesture, Surface.Page)
         assertTrue("premise: the page base", s.fit != null)
         val m = measure(s)
         assertEquals(PAGE_RIGHT64, m.right64)
@@ -227,18 +218,6 @@ class SettingRowsTest {
         const val R1_RIGHT64 = 28160
         const val R1_RESUME_TOP = 511
         const val R1_RESUME_SUB = 593
-        const val A105_LARGE_TOP = 432
-        const val A105_LARGE_BASE = 522
-        const val A105_LARGE_SUB = 581
-        const val A105_LARGE_RIGHT64 = 41472
-        const val A105_LARGE_RESUME_TOP = 983
-        const val A105_LARGE_RESUME_SUB = 1132
-        const val R1_LARGE_TOP = 288
-        const val R1_LARGE_BASE = 348
-        const val R1_LARGE_SUB = 386
-        const val R1_LARGE_RIGHT64 = 27648
-        const val R1_LARGE_RESUME_TOP = 653
-        const val R1_LARGE_RESUME_SUB = 751
         const val A105_SUB_ROW = 148
         const val A105_SUB_BOX = 130
         const val ALPHA_SHIFT = 24

@@ -56,8 +56,8 @@ class ArtistSheetTest {
         v.page(Listing.Artists, 0, v.page(Listing.Artists, 0, 0).total).rows
     }
 
-    private fun shot(dev: Dev, scene: Scene, large: Boolean): Shot = runBlocking {
-        val s = sc.pageScale(dev, scene.nav, large)
+    private fun shot(dev: Dev, scene: Scene): Shot = runBlocking {
+        val s = sc.pageScale(dev, scene.nav)
         val v = sc.fake.library.view()
         val a = scene.artist(artists())
         val m = ArtistModel(0L, a.id)
@@ -112,14 +112,13 @@ class ArtistSheetTest {
         rec?.chrome("chrome", h.c, SHOT, size.width.toInt())
     }
 
-    private fun tile(dev: Dev, scene: Scene, large: Boolean): Tile {
-        val h = shot(dev, scene, large)
-        val kind = (if (large) "large-" else "") + scene.kind
-        val rec = sc.regions(dev, h.s, if (large && scene.nav == Nav.Buttons) listOf(ROW_ART to NAV_LARGE) else emptyList()).also {
+    private fun tile(dev: Dev, scene: Scene): Tile {
+        val h = shot(dev, scene)
+        val rec = sc.regions(dev, h.s, emptyList()).also {
             it.residual = true
             it.residualWhy = ARTIST_LOUD
         }
-        return sc.tile(FOLDER, dev, kind, h.s, listOf(scene.note).filter { it.isNotEmpty() }, rec) { page(h, rec) }
+        return sc.tile(FOLDER, dev, scene.kind, h.s, listOf(scene.note).filter { it.isNotEmpty() }, rec) { page(h, rec) }
     }
 
     private val first: (List<Row>) -> Row = titled(MUKA)
@@ -140,13 +139,11 @@ class ArtistSheetTest {
     @Test
     fun funeOsArtistScenes() {
         for (scene in scenes) {
-            val tiles = listOf(sc.r1, sc.a105).map { tile(it, scene, false) }
+            val tiles = listOf(sc.r1, sc.a105).map { tile(it, scene) }
             sc.render.write(Sheet(FOLDER, scene.kind, listOf("The artist page as funeOS ${scene.kind}, A105 and R1."), tiles))
         }
-        sc.render.write(Sheet(FOLDER, "large-artist-2500", listOf("The artist page at SIZE LARGE as funeOS large-artist-2500."), listOf(sc.r1, sc.a105).map { tile(it, scene("artist-2500"), true) }))
-        val v1 = listOf(tile(sc.v1, scene("artist-2500"), false), tile(sc.v1, Scene("artist-2500-1-0-songs", first, songs = true, note = FIRST_NOTE), false)) +
-            listOf("artist-2500", "artist-2500-1-5-songs", "artist-2500-1-play", "artist-2500-@An_Artist_Name_Long_Enough_To_Clip_At_The_Right_Edge", "navbar-artist").map { tile(sc.v1, scene(it), true) }
-        sc.render.write(Sheet(FOLDER, "v1-artist", listOf("The artist page on V1 at both sizes."), v1))
+        val v1 = listOf(tile(sc.v1, scene("artist-2500")), tile(sc.v1, Scene("artist-2500-1-0-songs", first, songs = true, note = FIRST_NOTE)))
+        sc.render.write(Sheet(FOLDER, "v1-artist", listOf("The artist page on V1."), v1))
     }
 
     companion object {
@@ -155,7 +152,6 @@ class ArtistSheetTest {
         private const val LONG_ARTIST = "A Singer Name Long Enough To Be Cut At The Right End"
         private const val ARTIST_LOUD = "the artist page shows only its header, pivots, name, rings, label and rows on the plain ground"
         private const val MUKA = "48 Muka"
-        private const val ROW_ART = "page.row0.art"
         private const val FIRST_NOTE = "48 Muka (albums The Xx Yy of 1997, two title lines, and NN Word of 1998) stands in by shape for funeOS's first # artist 81 Mali"
         private const val LONG_NOTE = "the Demo's long artist name stands in for funeOS's"
     }

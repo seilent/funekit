@@ -69,7 +69,7 @@ class VolumeSheetTest {
         var play = Play.Playing
     }
 
-    private fun npScale(dev: Dev): Scale = scale(dev.window(Nav.None), Nav.None, Surface.NowPlaying, false)
+    private fun npScale(dev: Dev): Scale = scale(dev.window(Nav.None), Nav.None, Surface.NowPlaying)
 
     private fun level(): Int = sc.fake.settings.sound.value.volumePct ?: 0
 

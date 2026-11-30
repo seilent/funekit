@@ -34,15 +34,14 @@ class S4MotionSheetTest {
 
     private class Shot(val kind: String, val at: Long, val quiet: String? = null, val rules: List<Pair<String, String>> = emptyList(), val funeos: Boolean = false)
 
-    private class Look(val nav: Nav = Nav.None, val large: Boolean = false, val accentOff: Boolean = false)
+    private class Look(val nav: Nav = Nav.None, val accentOff: Boolean = false)
 
     private fun scene(dev: Dev, look: Look, shots: List<Shot>, note: String, setup: (S4Rig) -> MutableList<Pair<Long, () -> Unit>>): List<Tile> {
-        val rig = S4Rig(sc, dev, look.nav, look.large, look.accentOff)
+        val rig = S4Rig(sc, dev, look.nav, look.accentOff)
         val acts = setup(rig)
         val out = ArrayList<Tile>()
         for (shot in shots.sortedBy { it.at }) {
             rig.run(shot.at, acts)
-            val kind = (if (look.large) "large-" else "") + shot.kind
             if (rig.st.overlay != null) continue
             val rest = rig.st.phase == Phase.Rest
             val rec = sc.regions(dev, rig.s, shot.rules).also {
@@ -50,7 +49,7 @@ class S4MotionSheetTest {
                 it.residualWhy = shot.quiet ?: if (it.residual) PAGE_LOUD else MOVE_QUIET
             }
             val turn = rig.st.turn?.kind?.let { if (rest) "" else ", in its $it at ${shot.at - (rig.st.turn?.at ?: shot.at)} ms" } ?: ""
-            out += sc.tile(FOLDER, dev, kind, rig.s, listOf("$note; shot at ${shot.at}$turn"), rec) {
+            out += sc.tile(FOLDER, dev, shot.kind, rig.s, listOf("$note; shot at ${shot.at}$turn"), rec) {
                 with(rig) {
                     world(shot.at, rec)
                     if (shot.funeos) funeosYear(rec)
@@ -162,8 +161,7 @@ class S4MotionSheetTest {
         fun early(d: Dev) = listOf(Shot("artist-150", SELECT + 150, rules = if (d == sc.v1) listOf(V1_STRIPS to STRIP_AA) else emptyList()))
         val late = listOf(Shot("artist-450", SELECT + 450))
         write("artist-mid", "The artist page 150 and 450 ms into its T3 from the hub (funeOS artist:150 and artist:450).",
-            (boards + sc.v1).flatMap { d -> scene(d, Look(), early(d), FIRST_ARTIST) { artistTo(it) } + scene(d, Look(), late, MUKA_NOTE) { artistTo(it, muka) } } +
-                scene(sc.v1, Look(large = true), late, MUKA_NOTE) { artistTo(it, muka) })
+            (boards + sc.v1).flatMap { d -> scene(d, Look(), early(d), FIRST_ARTIST) { artistTo(it) } + scene(d, Look(), late, MUKA_NOTE) { artistTo(it, muka) } })
         fun t5(d: Dev) = listOf(150, 500).map { Shot("t5artist-$it", SWITCH + it, rules = t5Rules(d, it)) }
         write("t5artist", "T5 on the artist page from ALBUMS to SONGS (funeOS t5artist).",
             boards.flatMap { d -> scene(d, Look(), t5(d), MUKA_NOTE) { r -> artistTo(r, muka).also { it += SWITCH to { r.switchArtist(ARTIST_SONGS, SWITCH) } } } })
@@ -211,7 +209,7 @@ class S4MotionSheetTest {
 
     @Test
     fun funeOsS4Presses() {
-        val boards = listOf(sc.r1 to Look(), sc.a105 to Look(), sc.v1 to Look(large = true))
+        val boards = listOf(sc.r1 to Look(), sc.a105 to Look())
         val at = SELECT + PRESS_WAIT
         write("rowpress-album", "A press on album row 0 (funeOS rowpress:0:album); its tap and up open now playing with T7 (play open, Page form).",
             boards.flatMap { (d, l) ->

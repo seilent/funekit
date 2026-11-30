@@ -17,8 +17,8 @@ import org.junit.Test
 
 class ToastTest {
     private val none = Insets(0, 0, 0, 0)
-    private val a105 = scale(Window(720, 1280, 28, none, none, none, none, none), Nav.None, Surface.Page, false)
-    private val p2160 = scale(Window(1080, 2160, 28, none, none, none, none, none, Dpi(403.411f, 403.411f, 440, 1080, 2160, 1, 1080, 2160)), Nav.None, Surface.Page, false)
+    private val a105 = scale(Window(720, 1280, 28, none, none, none, none, none), Nav.None, Surface.Page)
+    private val p2160 = scale(Window(1080, 2160, 28, none, none, none, none, none, Dpi(403.411f, 403.411f, 440, 1080, 2160, 1, 1080, 2160)), Nav.None, Surface.Page)
 
     @Test
     fun atTheTopItDropsFortyThreeUnitsOver100HoldsThenLeavesOnTheOutLegs() {
@@ -193,42 +193,24 @@ class ToastTest {
     @Test
     fun theBottomToastSitsOnTheNavBandWhenThePageHasIt() {
         val bars = Insets(0, 0, 0, 108)
-        val nav = scale(Window(720, 1280, 35, none, bars, none, none, none), Nav.Buttons, Surface.Page, false)
+        val nav = scale(Window(720, 1280, 35, none, bars, none, none, none), Nav.Buttons, Surface.Page)
         assertEquals(1172, toastSurface(nav, navHere = true))
         assertEquals(1280, toastSurface(nav, navHere = false))
-        val r1 = scale(Window(480, 800, 35, none, Insets(0, 0, 0, 72), none, none, none), Nav.Buttons, Surface.Page, false)
+        val r1 = scale(Window(480, 800, 35, none, Insets(0, 0, 0, 72), none, none, none), Nav.Buttons, Surface.Page)
         assertEquals(728, toastSurface(r1, navHere = true))
         val b = navBand(nav)
         assertEquals(listOf(0, 1172, 720, 1280), listOf(b.x0, b.y0, b.x1, b.y1))
     }
 
     @Test
-    fun onALargePageTheBandTheToastAndTheContentBottomStayAtAndroidsBarTop() {
-        val large = scale(Window(720, 1280, 35, none, Insets(0, 0, 0, 108), none, none, none), Nav.Buttons, Surface.Page, true)
-        assertEquals(1172, toastSurface(large, navHere = true))
-        assertEquals(1280, toastSurface(large, navHere = false))
-        val b = navBand(large)
-        assertEquals(listOf(0, 1172, 720, 1280), listOf(b.x0, b.y0, b.x1, b.y1))
-        assertEquals(1172, px(large.stdContentBottom, large.stdPpu))
-        val r1 = scale(Window(480, 800, 35, none, Insets(0, 0, 0, 72), none, none, none), Nav.Buttons, Surface.Page, true)
-        assertEquals(728, toastSurface(r1, navHere = true))
-        assertEquals(728, navBand(r1).y0)
-        assertEquals(728, px(r1.stdContentBottom, r1.stdPpu))
-    }
-
-    @Test
-    fun aBarShorterThanNavHPutsTheBandTheToastAndTheContentBottomAtItsTopAtBothSizes() {
+    fun aBarShorterThanNavHPutsTheBandTheToastAndTheContentBottomAtItsTop() {
         val p2160 = Window(1080, 2160, 34, none, Insets(0, 0, 0, 132), Insets(0, 0, 0, 132), none, none)
-        val std = scale(p2160, Nav.Buttons, Surface.Page, false)
+        val std = scale(p2160, Nav.Buttons, Surface.Page)
         assertEquals(2028, toastSurface(std, navHere = true))
+        assertEquals(2160, toastSurface(std, navHere = false))
         assertEquals(2028, px(std.stdContentBottom, std.stdPpu))
-        assertEquals(2028, navBand(std).y0)
-        val large = scale(p2160, Nav.Buttons, Surface.Page, true)
-        assertEquals(2028, toastSurface(large, navHere = true))
-        assertEquals(2160, toastSurface(large, navHere = false))
-        val b = navBand(large)
+        val b = navBand(std)
         assertEquals(listOf(0, 2028, 1080, 2160), listOf(b.x0, b.y0, b.x1, b.y1))
-        assertEquals(2028, px(large.stdContentBottom, large.stdPpu))
     }
 
     @Test

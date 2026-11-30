@@ -65,7 +65,7 @@ class QueueTouchTest {
     private val music = MusicSource(fake.library, recording, fake.quickplay, fake.favorites, fake.playlists, fake.lyrics)
 
     private fun launcher() {
-        page = scale(a105, Nav.None, Surface.Page, false)
+        page = scale(a105, Nav.None, Surface.Page)
         app = TestApp(page, page, music, StillLevel) { SystemClock.uptimeMillis() }
         app.compose(rule, root = true)
         rule.waitForIdle()

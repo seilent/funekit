@@ -89,8 +89,8 @@ class HubSheetTest {
 
     private class Shot(val m: HubModel, val d: HubDraw, val c: Chrome, val s: Scale)
 
-    private fun hubShot(dev: Dev, pivot: Int, large: Boolean = false): Shot {
-        val s = sc.pageScale(dev, Nav.None, large)
+    private fun hubShot(dev: Dev, pivot: Int): Shot {
+        val s = sc.pageScale(dev, Nav.None)
         val (m, d) = sc.hub(s, pivot)
         sc.fill(m, d)
         val c = chromeOf(sc.measurer, sc.fonts, s, sc.density, MusicPage.Hub.headerWord ?: "", MusicPage.Hub.pivots, sc.covers).also { it.select(pivot) }
@@ -122,14 +122,14 @@ class HubSheetTest {
                 ground(dev)
                 page(h, 0L, rec, rest(h, 0L))
             }
-        } + listOf(sc.v1 to false, sc.a105 to true).map { (dev, large) ->
-            val h = hubShot(dev, HUB_ARTISTS, large)
-            sc.render.tile(f, "${dev.id}${if (large) "-large" else ""}-hub", dev.label, listOf(sc.render.facts(dev, Nav.None, h.s), HUB_NOTE), sc.draw(dev) {
+        } + listOf(sc.v1).map { dev ->
+            val h = hubShot(dev, HUB_ARTISTS)
+            sc.render.tile(f, "${dev.id}-hub", dev.label, listOf(sc.render.facts(dev, Nav.None, h.s), HUB_NOTE), sc.draw(dev) {
                 ground(dev)
                 page(h, 0L, null, rest(h, 0L))
             }, emptyList(), h.s.stdPpu, null)
         }
-        sc.render.write(Sheet(f, "hub", listOf("The music hub on ARTISTS with the # divider focused, beside funeOS hub (V1 and A105 LARGE unpaired)."), hubTiles))
+        sc.render.write(Sheet(f, "hub", listOf("The music hub on ARTISTS with the # divider focused, beside funeOS hub (V1 unpaired)."), hubTiles))
         val held = boards.map { dev ->
             val h = hubShot(dev, HUB_SONGS)
             val pn = h.m.pane
@@ -246,7 +246,7 @@ class HubSheetTest {
         val s = h.s
         val pn = h.m.pane
         pn.setFocus(PICKED, 0, 0L, false)
-        val npS = scale(dev.window(Nav.None), Nav.None, Surface.NowPlaying, false)
+        val npS = scale(dev.window(Nav.None), Nav.None, Surface.NowPlaying)
         val g = NpLayout(npS)
         val m = NowPlayingModel()
         runBlocking {
@@ -429,13 +429,12 @@ class HubSheetTest {
         }))
         sc.render.index(FOLDER, listOf(
             "# Music hub", "",
-            "- `$FOLDER/hub.png`: R1 and A105 tiles `<board>-hub` paired with funeOS hub; V1 and A105 LARGE unpaired",
+            "- `$FOLDER/hub.png`: R1 and A105 tiles `<board>-hub` paired with funeOS hub; V1 unpaired",
             "- `$FOLDER/hub-songs.png`: `<board>-rowpress-0-hubsongs-held`",
             "- `$FOLDER/jump.png`: the jump grid scenes over the songs hub; `$FOLDER/toast.png`: the songs pick opening now playing (play open), T7 and now playing at rest",
             "- `$FOLDER/thumbfade.png`, `$FOLDER/fling.png`: the funeOS thumbfade and fling scenes on the hub's songs list",
             "- `$FOLDER/empty.png`, `$FOLDER/scan.png`: the status line on an empty library and while a scan runs",
             "- `$FOLDER/play-accentoff.png`: playing rows under ACCENT OFF",
-            "- `$FOLDER/large.png`: the hub at SIZE LARGE",
             "- `$FOLDER/folders.png`: FOLDERS levels, the path line and the jump grid over the folders base",
             "- `$FOLDER/press.png`: header and pivot presses",
             "- `$FOLDER/t5-folders.png`: the pivot switch to FOLDERS 300 ms in",

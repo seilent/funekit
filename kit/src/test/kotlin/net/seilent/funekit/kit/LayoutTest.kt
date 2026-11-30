@@ -17,15 +17,15 @@ class LayoutTest {
 
     private fun window(w: Int, h: Int, nav: Int = 0) = Window(w, h, 28, none, Insets(0, 0, 0, nav), none, none, none)
 
-    private val a105 = scale(window(720, 1280), Nav.None, Surface.NowPlaying, false)
-    private val r1 = scale(window(480, 800), Nav.None, Surface.Page, false)
-    private val a105Page = scale(window(720, 1280), Nav.None, Surface.Page, false)
-    private val a105Nav = scale(window(720, 1280, nav = 108), Nav.Buttons, Surface.NowPlaying, false)
+    private val a105 = scale(window(720, 1280), Nav.None, Surface.NowPlaying)
+    private val r1 = scale(window(480, 800), Nav.None, Surface.Page)
+    private val a105Page = scale(window(720, 1280), Nav.None, Surface.Page)
+    private val a105Nav = scale(window(720, 1280, nav = 108), Nav.Buttons, Surface.NowPlaying)
     private val p2160 = Window(1080, 2160, 34, none, none, none, none, none, Dpi(403.411f, 403.411f, 440, 1080, 2160, 1, 1080, 2160))
-    private val p2160Page = scale(p2160, Nav.None, Surface.Page, false)
-    private val p2160Np = scale(p2160, Nav.None, Surface.NowPlaying, false)
+    private val p2160Page = scale(p2160, Nav.None, Surface.Page)
+    private val p2160Np = scale(p2160, Nav.None, Surface.NowPlaying)
 
-    private val v1Page = scale(window(240, 320), Nav.None, Surface.Page, false)
+    private val v1Page = scale(window(240, 320), Nav.None, Surface.Page)
 
     @Test
     fun theHubListClipTopIsThePivotBaselinePlusTheListClipDrop() {
@@ -114,12 +114,8 @@ class LayoutTest {
         assertEquals(364.04f, p2160Page.w, 0.005f)
         assertEquals(1033, statusLine(p2160Page).right)
         assertEquals(672, statusLine(a105Page).right)
-        assertEquals(662, statusLine(scale(window(720, 1280), Nav.None, Surface.Page, true)).right)
         assertEquals(240f, p2160Np.w, 0.0001f)
         assertEquals(1018, statusLine(p2160Np, npStatus(p2160Np)).right)
         assertEquals(1018, statusLine(p2160Page.kept(), npStatus(p2160Page.kept())).right)
-        val largeKept = scale(p2160, Nav.None, Surface.Page, true).kept()
-        assertTrue(largeKept.large)
-        assertEquals(1018, statusLine(largeKept, npStatus(largeKept)).right)
     }
 }

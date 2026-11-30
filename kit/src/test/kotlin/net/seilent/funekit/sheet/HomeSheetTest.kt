@@ -72,7 +72,7 @@ class HomeSheetTest {
     }
 
     private fun tile(dev: Dev, sc: Scene): Tile {
-        val s = scale(dev.window(Nav.None), Nav.None, Surface.Home, false)
+        val s = scale(dev.window(Nav.None), Nav.None, Surface.Home)
         val keys = FuneHome.entries
         val ink = homeInk(measurer, fonts, s, unitDensity, keys)
         val geo = HomeGeo(s, keys.size)

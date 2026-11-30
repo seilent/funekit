@@ -55,7 +55,6 @@ v1/vol-0-close-accentoff at the up the tap close lifts the scrim and funeOS's no
 v1/vol-67-close-accentoff 67 ms into the tap close the parts are at under a twentieth of their alpha and the scrim is lifted, so funeOS's windows hold its now playing page, within 12 levels of vol-150-close where the HUD is gone; every part is excluded and no region is gated
 a105/queue-500-empty the empty queue draws only its header and the line nothing here, both text, so no region gates
 r1/queue-500-empty the empty queue draws only its header and the line nothing here, both text, so no region gates
-v1/large-queue-500-empty the empty queue draws only its header and the line nothing here, both text, so no region gates
 a105/hub-500-empty-artists the empty library draws only the chrome and the status line, all text, and the residual pass gates the rest, so no region gates
 a105/hub-500-empty-albums the empty library draws only the chrome and the status line, all text, and the residual pass gates the rest, so no region gates
 a105/hub-500-empty-songs the empty library draws only the chrome and the status line, all text, and the residual pass gates the rest, so no region gates
@@ -130,14 +129,6 @@ r1/rowpress-0-album-up T7 of the play open from album detail turns it out on the
 r1/rowpress-0-artistsongs-tap T7 of the play open from the artist page turns it out on the NpLeave pane inside a kit quad that records no region, so no region gates
 r1/rowpress-0-artistsongs-up T7 of the play open from the artist page turns it out on the NpLeave pane inside a kit quad that records no region, so no region gates
 r1/t4-200 a move frame: the moving layers record only zoom excluded (runs off the top through the status band), so no region gates
-v1/large-ringpress-0-artist0-tap T7 of the play open from the artist page turns it out on the NpLeave pane inside a kit quad that records no region, so no region gates
-v1/large-ringpress-0-artist0-up T7 of the play open from the artist page turns it out on the NpLeave pane inside a kit quad that records no region, so no region gates
-v1/large-ringpress-0-artist2-tap T7 of the play open from the artist page turns it out on the NpLeave pane inside a kit quad that records no region, so no region gates
-v1/large-ringpress-0-artist2-up T7 of the play open from the artist page turns it out on the NpLeave pane inside a kit quad that records no region, so no region gates
-v1/large-rowpress-0-album-tap T7 of the play open from album detail turns it out on the NpLeave pane inside a kit quad that records no region, so no region gates
-v1/large-rowpress-0-album-up T7 of the play open from album detail turns it out on the NpLeave pane inside a kit quad that records no region, so no region gates
-v1/large-rowpress-0-artistsongs-tap T7 of the play open from the artist page turns it out on the NpLeave pane inside a kit quad that records no region, so no region gates
-v1/large-rowpress-0-artistsongs-up T7 of the play open from the artist page turns it out on the NpLeave pane inside a kit quad that records no region, so no region gates
 v1/t4-200 a move frame: the moving layers record only zoom excluded (runs off the top through the status band), so no region gates
 a105/playlists-500 no funeOS reference in the set
 a105/playlists-500-1 no funeOS reference in the set
@@ -265,31 +256,6 @@ v1/pledit-500-readonly no funeOS reference in the set
 v1/delete-500-song no funeOS reference in the set
 v1/delete-500-album no funeOS reference in the set
 v1/delete-500-albumlong no funeOS reference in the set
-v1/large-playlists-500 no funeOS reference in the set
-v1/large-playlists-500-sheet no funeOS reference in the set
-v1/large-playlists-500-play no funeOS reference in the set
-v1/large-plview-500 no funeOS reference in the set
-v1/large-plview-500-sheet no funeOS reference in the set
-v1/large-plview-500-empty no funeOS reference in the set
-v1/large-rowpress-0-playlists-down no funeOS reference in the set
-v1/large-rowpress-0-playlists-held no funeOS reference in the set
-v1/large-rowpress-0-playlists-tap no funeOS reference in the set
-v1/large-rowpress-0-playlists-up no funeOS reference in the set
-v1/large-rowpress-0-favorites-down no funeOS reference in the set
-v1/large-rowpress-0-favorites-held no funeOS reference in the set
-v1/large-rowpress-0-favorites-tap no funeOS reference in the set
-v1/large-rowpress-0-favorites-up no funeOS reference in the set
-v1/large-history-500 no funeOS reference in the set
-v1/large-history-500-empty no funeOS reference in the set
-v1/large-history-500-empty-new no funeOS reference in the set
-v1/large-history-500-sheet no funeOS reference in the set
-v1/large-history-500-new-play no funeOS reference in the set
-v1/large-rowpress-0-history-down no funeOS reference in the set
-v1/large-rowpress-0-history-held no funeOS reference in the set
-v1/large-rowpress-0-history-tap no funeOS reference in the set
-v1/large-rowpress-0-history-up no funeOS reference in the set
-v1/large-pledit-500-many no funeOS reference in the set
-v1/large-pledit-500-delete no funeOS reference in the set
 a105/search-500-tile no funeOS reference in the set
 a105/search-500-artists no funeOS reference in the set
 a105/search-500-albums no funeOS reference in the set
@@ -306,8 +272,6 @@ a105/sheet-500-artist no funeOS reference in the set
 a105/sheet-500-album no funeOS reference in the set
 a105/navbar-search no funeOS reference in the set
 a105/navbar-sheet no funeOS reference in the set
-a105/large-search-500-artists no funeOS reference in the set
-a105/large-sheet-500-album no funeOS reference in the set
 r1/search-500-tile no funeOS reference in the set
 r1/search-500-artists no funeOS reference in the set
 r1/search-500-albums no funeOS reference in the set
@@ -324,8 +288,6 @@ r1/sheet-500-artist no funeOS reference in the set
 r1/sheet-500-album no funeOS reference in the set
 r1/navbar-search no funeOS reference in the set
 r1/navbar-sheet no funeOS reference in the set
-r1/large-search-500-artists no funeOS reference in the set
-r1/large-sheet-500-album no funeOS reference in the set
 v1/search-500-tile no funeOS reference in the set
 v1/search-500-artists no funeOS reference in the set
 v1/search-500-albums no funeOS reference in the set
@@ -342,22 +304,6 @@ v1/sheet-500-artist no funeOS reference in the set
 v1/sheet-500-album no funeOS reference in the set
 v1/navbar-search no funeOS reference in the set
 v1/navbar-sheet no funeOS reference in the set
-v1/large-search-500-tile no funeOS reference in the set
-v1/large-search-500-artists no funeOS reference in the set
-v1/large-search-500-albums no funeOS reference in the set
-v1/large-search-500-songs no funeOS reference in the set
-v1/large-search-500-empty no funeOS reference in the set
-v1/large-search-500-long no funeOS reference in the set
-v1/large-search-500-longalbums no funeOS reference in the set
-v1/large-search-500-longq no funeOS reference in the set
-v1/large-search-500-sheet no funeOS reference in the set
-v1/large-search-500-sheetend no funeOS reference in the set
-v1/large-search-500-play no funeOS reference in the set
-v1/large-search-500-playalbums no funeOS reference in the set
-v1/large-sheet-500-artist no funeOS reference in the set
-v1/large-sheet-500-album no funeOS reference in the set
-v1/large-navbar-search no funeOS reference in the set
-v1/large-navbar-sheet no funeOS reference in the set
 a105/vol-300 no funeOS reference in the set
 a105/vol-3000 no funeOS reference in the set
 a105/vol-300-tilt-200-60 no funeOS reference in the set
@@ -387,7 +333,6 @@ r1/eq-preamp-edit no funeOS reference in the set: the v0.4.4 EQ shots are eq-500
 a105/eq-parametric no funeOS reference in the set: the v0.4.4 EQ shots are eq-500 and eqrows kinds, none of them this scene
 a105/eq-graphic no funeOS reference in the set: the v0.4.4 EQ shots are eq-500 and eqrows kinds, none of them this scene
 a105/eq-preamp-edit no funeOS reference in the set: the v0.4.4 EQ shots are eq-500 and eqrows kinds, none of them this scene
-a105/eq-parametric-large no funeOS reference in the set: the v0.4.4 EQ shots are eq-500 and eqrows kinds, none of them this scene
 v1/eq-update no funeOS reference of this kind in the set: the scene stands beside the v0.4.4 shot eq-500-update
 v1/eq-update-confirm no funeOS reference of this kind in the set: the scene stands beside the v0.4.4 shot eq-500-updateconfirm
 v1/eq-update-long no funeOS reference of this kind in the set: the ask with the long name, where the v0.4.4 shot eq-500-updatelong holds the page with no ask
@@ -424,7 +369,6 @@ r1/nocard-500-plpage the Playlists page under a card out draws only its header a
 r1/nocard-500-queue the queue under a card out draws only its header and the line no card, both text, so no region gates
 r1/nocard-500-songs the hub under a card out draws only the chrome and the line no card, all text, and the residual pass gates the rest, so no region gates
 v1/cardbad-500-history History under a card error draws only the chrome and the line card error, all text, and the residual pass gates the rest, so no region gates
-v1/large-nocard-500-queue the queue under a card out draws only its header and the line no card, both text, so no region gates
 v1/nocard-500-history History under a card out draws only the chrome and the line no card, all text, and the residual pass gates the rest, so no region gates
 v1/nocard-500-plpage the Playlists page under a card out draws only its header and the line no card, both text, so no region gates
 a105/saver-200 200 ms after the show no lane is in yet in the kit sheet or in funeOS, each row of its shot one backdrop color, so no region is gated

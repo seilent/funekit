@@ -23,7 +23,6 @@ import net.seilent.funekit.fxMul
 import net.seilent.funekit.gen.Glyph
 import net.seilent.funekit.gen.Glyphs
 import net.seilent.funekit.gen.Tok
-import net.seilent.funekit.keptText
 import net.seilent.funekit.kit.Accent
 import net.seilent.funekit.kit.BoxInk
 import net.seilent.funekit.kit.Chrome
@@ -199,7 +198,7 @@ class ArtistDraw(
         val img = key?.let { m.art[it] }
         val boxed = key == null || (key in m.art && img == null)
         if (!hidden) {
-            val boxRole = keptText(Roles.boxCaptionLib, s)
+            val boxRole = Roles.boxCaptionLib
             val box = if (img == null && boxed) k.box else null
             artTile(t, img, box, boxRole, 0, look.lit, look.ring, s)
             val grid = rec as? GridRecord
@@ -228,7 +227,7 @@ class ArtistDraw(
         val pn = m.panes[ARTIST_ALBUMS]
         val glow = if (lit && !accentOff) null else look.glow?.let { RowGlow(if (look.back) pn.glow.back else pn.glow.glow, it) }
         if (glow != null) {
-            val tp = rolePx(keptText(Roles.detailTitle, s), s, s.stdPpu)
+            val tp = rolePx(Roles.detailTitle, s, s.stdPpu)
             val texts = k.title.mapIndexed { i, w -> GlowText(w, pen64(geo.textX.toFloat()), titleAt(i), tp) }
             pressGlow(glow.glow, texts, Edges(geo.textX, 0, geo.right, clipBottom.toInt()), s.ppu, glow.level)
             val reach = px(Tok.pressGlowDilate, s.ppu) + px(Tok.pressGlow, s.ppu)
@@ -248,11 +247,9 @@ class ArtistDraw(
         }
     }
 
-    private fun titlePitch(): Long = fx(if (s.large) Tok.detailTitlePitchLarge else Tok.detailTitlePitch)
+    private fun titleAt(i: Int): Int = px64(fx(Tok.detailTitleDrop) + fx(Tok.detailTitlePitch) * i, fx(s.stdPpu))
 
-    private fun titleAt(i: Int): Int = px64(fx(Tok.detailTitleDrop) + titlePitch() * i, fx(s.stdPpu))
-
-    private fun yearAt(n: Int): Int = px64(fx(Tok.detailTitleDrop) + titlePitch() * (maxOf(1, n) - 1) + fx(if (s.large) Tok.detailSubPitchLarge else Tok.detailSubPitch), fx(s.stdPpu))
+    private fun yearAt(n: Int): Int = px64(fx(Tok.detailTitleDrop) + fx(Tok.detailTitlePitch) * (maxOf(1, n) - 1) + fx(Tok.detailSubPitch), fx(s.stdPpu))
 
     fun DrawScope.songRow(look: ArtistLook, k: RowInk?, rec: DrawRecord?, n: String, focusShown: Boolean) {
         if (k == null) return
@@ -323,14 +320,14 @@ fun artistDraw(m: ArtistModel, s: Scale, measurer: TextMeasurer, fonts: FontFami
     val geo = ArtistGeo(s)
     val sp = s.stdPpu
     val ns = roleStyle(Roles.detailName, s, density, Ink.white)
-    val lr = keptText(detailLabel(), s)
-    val title = keptText(Roles.detailTitle, s)
+    val lr = detailLabel()
+    val title = Roles.detailTitle
     val ts = roleStyle(title, s, density, Ink.white, ppu = sp)
     val us = ts.copy(fontWeight = Fonts.weight(Accent.bold(title.weight, accentOff)))
     val tw = textWidth(title, ts, fonts, density, covers, s.board.fontHanMinPx)
-    val sub = keptText(Roles.detailSub, s)
+    val sub = Roles.detailSub
     val ss = roleStyle(sub, s, density, Ink.white, ppu = sp)
-    val box = keptText(Roles.boxCaptionLib, s)
+    val box = Roles.boxCaptionLib
     val bs = roleStyle(box, s, density, Ink.white, ppu = sp)
     val width64 = pen64((geo.right - geo.textX).toFloat())
     fun album(r: Row, lit: Boolean): AlbumInk {

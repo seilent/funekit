@@ -1,6 +1,5 @@
 package net.seilent.funekit
 
-import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.gen.TokBoard
 import net.seilent.funekit.kit.navBand
 import org.junit.Assert.assertEquals
@@ -54,7 +53,6 @@ class ScaleTest {
         assertEquals("$what stdStatusOverlap", want.stdStatusOverlap, got.stdStatusOverlap)
         assertEquals("$what stdNavOverlap", want.stdNavOverlap, got.stdNavOverlap)
         assertEquals("$what stdImeTop", want.stdImeTop, got.stdImeTop)
-        assertEquals("$what large", want.large, got.large)
         assertEquals("$what touchPpu", want.touchPpu, got.touchPpu)
         for (g in boardGetters) assertEquals("$what board ${g.name}", g.invoke(want.board), g.invoke(got.board))
         val wf = want.fit
@@ -67,7 +65,7 @@ class ScaleTest {
     private val tall = window(1080, 2520, sdk = 37, status = 109, nav = Insets(0, 0, 0, 39), gestures = Insets(78, 0, 78, 0), cutout = Insets(0, 109, 0, 0))
     private val keys = window(720, 1280, sdk = 33)
 
-    private fun page(w: Window, large: Boolean = false) = scale(w, navMode(w), Surface.Page, large)
+    private fun page(w: Window) = scale(w, navMode(w), Surface.Page)
 
     private fun near(want: Float, got: Float, tol: Float, what: String) =
         assertTrue("$what: want $want got $got", abs(want - got) <= tol)
@@ -138,27 +136,6 @@ class ScaleTest {
     }
 
     @Test
-    fun largeKeepsTheStandardBoardOnALargerPpu() {
-        for ((w, h, fx) in listOf(Triple(240, 320, 78644), Triple(480, 800, 157287), Triple(720, 1280, 235930))) {
-            val std = page(window(w, h))
-            val large = page(window(w, h), large = true)
-            assertEquals(fx / 65536f, large.ppu)
-            assertEquals(std.stdPpu, large.stdPpu)
-            assertEquals(std.stdH, large.stdH)
-            near(200f, large.w, 0.005f, "${w}x$h LARGE W")
-            assertEquals(std.board.npArt, large.board.npArt)
-            assertEquals(std.board.npRingY, large.board.npRingY)
-        }
-        val a = page(window(720, 1280), large = true)
-        near(3.6f, a.ppu, 0.00001f, "A105 LARGE ppu")
-        near(355.56f, a.h, 0.01f, "A105 LARGE canvas")
-        near(426.67f, a.board.canvasH, 0.005f, "A105 LARGE board H")
-        near(152.7f, a.board.npArt, 0.005f, "A105 LARGE npArt")
-        near(266.67f, page(window(240, 320), large = true).h, 0.01f, "V1 LARGE canvas")
-        near(333.33f, page(window(480, 800), large = true).h, 0.01f, "R1 LARGE canvas")
-    }
-
-    @Test
     fun theNavigationModeComesFromTheBarsIgnoringVisibility() {
         assertEquals(Nav.Buttons, navMode(a105))
         assertEquals(Nav.Gesture, navMode(gesture))
@@ -170,45 +147,35 @@ class ScaleTest {
 
     @Test
     fun buttonsLayOutNavBarOnExceptHome() {
-        val p = scale(a105, Nav.Buttons, Surface.Page, false)
+        val p = scale(a105, Nav.Buttons, Surface.Page)
         assertTrue(p.navOn)
         near(390.67f, p.stdContentBottom, 0.005f, "navTop")
         assertTrue(p.edgeBack)
         assertTrue(p.bottomSwipe)
         assertEquals(0f, p.stdNavOverlap)
-        val np = scale(a105, Nav.Buttons, Surface.NowPlaying, false)
+        val np = scale(a105, Nav.Buttons, Surface.NowPlaying)
         assertTrue(np.navOn)
-        assertFalse(scale(a105, Nav.Buttons, Surface.Saver, false).navOn)
-        val home = scale(a105, Nav.Buttons, Surface.Home, false)
+        assertFalse(scale(a105, Nav.Buttons, Surface.Saver).navOn)
+        val home = scale(a105, Nav.Buttons, Surface.Home)
         assertFalse(home.navOn)
         near(426.67f, home.stdContentBottom, 0.005f, "home bottom")
-        near(4f, scale(window(720, 1280, nav = Insets(0, 0, 0, 120)), Nav.Buttons, Surface.Home, false).stdNavOverlap, 0.005f, "taller bar under home")
+        near(4f, scale(window(720, 1280, nav = Insets(0, 0, 0, 120)), Nav.Buttons, Surface.Home).stdNavOverlap, 0.005f, "taller bar under home")
     }
 
     @Test
-    fun aPageWithTheNavBarOnEndsAtAndroidsBarTopAtBothSizes() {
+    fun aPageWithTheNavBarOnEndsAtAndroidsBarTop() {
         val p2160 = window(1080, 2160, sdk = 34, nav = Insets(0, 0, 0, 132), gestures = Insets(0, 0, 0, 132))
-        val std = scale(p2160, Nav.Buttons, Surface.Page, false)
+        val std = scale(p2160, Nav.Buttons, Surface.Page)
         near(450.67f, std.stdContentBottom, 0.005f, "standard bar top")
         assertEquals(2028, px(std.stdContentBottom, std.stdPpu))
         assertEquals(0f, std.stdNavOverlap)
-        val large = scale(p2160, Nav.Buttons, Surface.Page, true)
-        assertTrue(large.navOn)
-        near(450.67f, large.stdContentBottom, 0.005f, "large bar top")
-        assertEquals(2028, px(large.stdContentBottom, large.stdPpu))
-        assertEquals(0f, large.stdNavOverlap)
-        near(480f, scale(p2160, Nav.Buttons, Surface.Home, true).stdContentBottom, 0.005f, "large home bottom")
+        near(480f, scale(p2160, Nav.Buttons, Surface.Home).stdContentBottom, 0.005f, "home bottom")
         val taller = window(720, 1280, nav = Insets(0, 0, 0, 120))
-        val tallStd = scale(taller, Nav.Buttons, Surface.Page, false)
+        val tallStd = scale(taller, Nav.Buttons, Surface.Page)
         assertEquals(1160, px(tallStd.stdContentBottom, tallStd.stdPpu))
         assertEquals(0f, tallStd.stdNavOverlap)
-        val tallLarge = scale(taller, Nav.Buttons, Surface.Page, true)
-        assertEquals(1160, px(tallLarge.stdContentBottom, tallLarge.stdPpu))
-        assertEquals(0f, tallLarge.stdNavOverlap)
-        val a105Std = scale(a105, Nav.Buttons, Surface.Page, false)
+        val a105Std = scale(a105, Nav.Buttons, Surface.Page)
         assertEquals(1172, px(a105Std.stdContentBottom, a105Std.stdPpu))
-        val a105Large = scale(a105, Nav.Buttons, Surface.Page, true)
-        assertEquals(1172, px(a105Large.stdContentBottom, a105Large.stdPpu))
     }
 
     @Test
@@ -226,7 +193,7 @@ class ScaleTest {
     fun aSideNavigationBarIsButtonsWithTheBandOff() {
         val w = window(2160, 1080, nav = Insets(0, 0, 132, 0), gestures = Insets(0, 0, 132, 0))
         assertEquals(Nav.Buttons, navMode(w))
-        val s = scale(w, navMode(w), Surface.Page, false)
+        val s = scale(w, navMode(w), Surface.Page)
         assertFalse(s.navOn)
         assertTrue(s.edgeBack)
         assertTrue(s.bottomSwipe)
@@ -236,7 +203,7 @@ class ScaleTest {
 
     @Test
     fun gestureDropsTheEdgeAndBottomBands() {
-        val s = scale(gesture, Nav.Gesture, Surface.Page, false)
+        val s = scale(gesture, Nav.Gesture, Surface.Page)
         assertFalse(s.navOn)
         assertFalse(s.edgeBack)
         assertFalse(s.bottomSwipe)
@@ -246,7 +213,7 @@ class ScaleTest {
 
     @Test
     fun noneKeepsTheEdgeAndBottomBands() {
-        val s = scale(keys, Nav.None, Surface.Page, false)
+        val s = scale(keys, Nav.None, Surface.Page)
         assertFalse(s.navOn)
         assertTrue(s.edgeBack)
         assertTrue(s.bottomSwipe)
@@ -267,8 +234,8 @@ class ScaleTest {
         )
         for ((down, up, top) in cases) {
             assertEquals(navMode(down), navMode(up))
-            val a = scale(down, navMode(down), Surface.Page, false)
-            val b = scale(up, navMode(up), Surface.Page, false)
+            val a = scale(down, navMode(down), Surface.Page)
+            val b = scale(up, navMode(up), Surface.Page)
             assertEquals(a.ppu, b.ppu)
             assertEquals(a.stdH, b.stdH)
             assertEquals(a.widthPx, b.widthPx)
@@ -283,9 +250,9 @@ class ScaleTest {
     @Test
     fun barsHiddenOrShownLeaveTheCanvas() {
         for (w in listOf(a105, gesture, tall, keys)) {
-            val shown = scale(w, navMode(w), Surface.Page, false)
+            val shown = scale(w, navMode(w), Surface.Page)
             for (hidden in listOf(Surface.NowPlaying, Surface.Lyrics, Surface.Saver)) {
-                val s = scale(w, navMode(w), hidden, false)
+                val s = scale(w, navMode(w), hidden)
                 assertTrue(shown.statusBar)
                 assertFalse(s.statusBar)
                 assertEquals(shown.ppu, s.ppu)
@@ -335,47 +302,27 @@ class ScaleTest {
     }
 
     @Test
-    fun keptTextGrowsRolesUnderTheKeptMaxByTheLargeScaleInFixedPoint() {
-        val large = scale(keys, Nav.Buttons, Surface.Home, true)
-        val std = scale(keys, Nav.Buttons, Surface.Home, false)
-        assertEquals(766771L, fx(Roles.qpHint.size))
-        assertEquals(920125 / 65536f, keptText(Roles.qpHint, large).size, 0f)
-        assertEquals(969933L, fx(Roles.boxCaption.size))
-        assertEquals(1163919 / 65536f, keptText(Roles.boxCaption, large).size, 0f)
-        val atMax = Role(16.8f, Roles.qpHint.weight, Roles.qpHint.case, Roles.qpHint.alpha, Roles.qpHint.tracking)
-        assertTrue(keptText(atMax, large) === atMax)
-        val under = Role(1101004 / 65536f, atMax.weight, atMax.case, atMax.alpha, atMax.tracking)
-        assertEquals(1101005L, fx(Tok.size_keptTextMax))
-        assertEquals(1321204 / 65536f, keptText(under, large).size, 0f)
-        assertEquals(Roles.qpHint.tracking, keptText(Roles.qpHint, large).tracking, 0f)
-        assertTrue(keptText(Roles.qpHint, std) === Roles.qpHint)
-        assertTrue(keptText(Roles.homeItem, large) === Roles.homeItem)
-        assertTrue(large.large)
-        assertTrue(large.kept().large)
-        assertFalse(std.large)
-    }
-
-    @Test
-    fun keptUAndKeptExactTakeTheStandardPxBackToThePagePpuOnlyUnderLarge() {
-        val std = scale(keys, Nav.Buttons, Surface.Page, false)
-        val large = scale(keys, Nav.Buttons, Surface.Page, true)
+    fun keptUAndKeptExactKeepTheUnitsOnEveryBuiltScale() {
+        val std = scale(keys, Nav.Buttons, Surface.Page)
         assertEquals(196608L, fx(std.ppu))
-        assertEquals(235930L, fx(large.ppu))
-        assertEquals(196608L, fx(large.stdPpu))
         assertEquals(6520832L, fx(99.5f))
         assertEquals(6520832L, keptU(99.5f, std))
         assertEquals(6520832L, keptExact(99.5f, std))
         assertEquals(fx(252f), keptU(252f, std))
-        assertEquals(13762536L, keptU(252f, large))
-        assertEquals(756, px64(keptU(252f, large), fx(large.ppu)))
-        assertEquals(5443119L, keptU(99.5f, large))
-        assertEquals(299, px64(keptU(99.5f, large), fx(large.ppu)))
-        assertEquals(5434018L, keptExact(99.5f, large))
-        assertEquals(6526283L, keptExact(119.5f, large))
-        assertEquals(11068283L, keptU(202.5f, large))
-        assertEquals(608, px64(keptU(202.5f, large), fx(large.ppu)))
-        assertEquals(6280522L, keptU(115f, large))
-        assertEquals(345, px64(keptU(115f, large), fx(large.ppu)))
+        val p = page(p2160Gesture)
+        assertEquals(fx(99.5f), keptU(99.5f, p))
+        assertEquals(fx(119.5f), keptExact(119.5f, p))
+    }
+
+    @Test
+    fun everyBuiltScaleDrawsAtItsBoardPpu() {
+        val windows = listOf(a105, gesture, tall, keys, p2160Gesture, p2160Buttons, window(240, 320), window(480, 800), window(1080, 2400, dpi = dpi(516f, 1440, 3200, stable = 560, logicalW = 1080, logicalH = 2400)))
+        for (w in windows) for (surface in Surface.entries) {
+            val at = "${w.widthPx}x${w.heightPx} $surface"
+            val s = scale(w, navMode(w), surface)
+            assertEquals(at, s.stdPpu, s.ppu)
+            s.fit?.let { assertEquals("$at fit", it.stdPpu, it.ppu) }
+        }
     }
 
     @Test
@@ -393,7 +340,7 @@ class ScaleTest {
             assertEquals(1080, p.widthPx)
             assertEquals(0, p.left)
             assertEquals(4.5f, p.touchPpu)
-            val home = scale(w, navMode(w), Surface.Home, false)
+            val home = scale(w, navMode(w), Surface.Home)
             assertNull(at, home.fit)
             assertEquals(4.5f, home.stdPpu)
             assertEquals(4.5f, home.touchPpu)
@@ -401,7 +348,7 @@ class ScaleTest {
             near(480f, home.h, 0.0001f, "$at home H")
             assertEquals(1080, home.widthPx)
             assertEquals(0, home.left)
-            for (s in listOf(Surface.NowPlaying, Surface.Lyrics, Surface.Saver)) assertNull("$at $s", scale(w, navMode(w), s, false).fit)
+            for (s in listOf(Surface.NowPlaying, Surface.Lyrics, Surface.Saver)) assertNull("$at $s", scale(w, navMode(w), s).fit)
         }
         val g = page(p2160Gesture)
         assertFalse(g.navOn)
@@ -542,26 +489,10 @@ class ScaleTest {
     }
 
     @Test
-    fun largeOnThePhysicalBaseGrowsThePagePpu() {
-        val large = page(p2160Gesture, large = true)
-        assertEquals(233310 / 65536f, large.ppu)
-        near(2.96669f, large.stdPpu, 0.00001f, "large std ppu")
-        near(303.37f, large.w, 0.005f, "large W")
-        near(606.74f, large.h, 0.005f, "large H")
-        near(728.08f, large.stdH, 0.005f, "large stdH")
-        assertTrue(large.large)
-        assertFalse(large.fit!!.large)
-        assertEquals(4.5f, large.touchPpu)
-        assertTrue(large.kept().large)
-        assertEquals(4.5f, large.kept().ppu)
-        near(240f, large.kept().w, 0.0001f, "large kept W")
-    }
-
-    @Test
     fun aPhonePanelCoastsOnEverySurfaceKeptIncluded() {
-        for (w in listOf(p2160Gesture, p2160Buttons)) for (surface in Surface.entries) for (large in listOf(false, true)) {
-            val at = "${navMode(w)} $surface large $large"
-            val s = scale(w, navMode(w), surface, large)
+        for (w in listOf(p2160Gesture, p2160Buttons)) for (surface in Surface.entries) {
+            val at = "${navMode(w)} $surface"
+            val s = scale(w, navMode(w), surface)
             assertTrue(at, s.coast)
             assertTrue("$at kept", s.kept().coast)
             s.fit?.let { assertTrue("$at fit", it.coast) }
@@ -570,14 +501,14 @@ class ScaleTest {
 
     @Test
     fun aPhonePanelCoastsInSplitScreenInLandscapeAndOnAFlipCoverWhereThePageKeepsFit() {
-        val split = scale(window(1080, 1050, sdk = 34, dpi = p2160Dpi), Nav.None, Surface.Page, false)
+        val split = scale(window(1080, 1050, sdk = 34, dpi = p2160Dpi), Nav.None, Surface.Page)
         assertNull(split.fit)
         assertTrue(split.coast)
-        val land = scale(window(2160, 1080, sdk = 34, dpi = p2160Dpi), Nav.None, Surface.Page, false)
+        val land = scale(window(2160, 1080, sdk = 34, dpi = p2160Dpi), Nav.None, Surface.Page)
         assertNull(land.fit)
         assertTrue(land.coast)
         val turned = dpi(403.411f, 1080, 2160, stable = 440, logicalW = 2160, logicalH = 1080)
-        assertTrue(scale(window(2160, 1080, sdk = 34, dpi = turned), Nav.None, Surface.Page, false).coast)
+        assertTrue(scale(window(2160, 1080, sdk = 34, dpi = turned), Nav.None, Surface.Page).coast)
         val flip7 = page(window(948, 1048, dpi = dpi(344.7f, 948, 1048, stable = 420)))
         assertNull(flip7.fit)
         assertTrue(flip7.coast)
@@ -591,13 +522,13 @@ class ScaleTest {
         val probed = window(720, 1280, sdk = 28, status = 54, nav = Insets(0, 0, 0, 108), dpi = dpi(406.4f, 720, 1280, stable = 360))
         assertNotNull(appPpi(probed.dpi!!))
         for (surface in Surface.entries) {
-            assertFalse("A105 probed $surface", scale(probed, navMode(probed), surface, false).coast)
-            assertFalse("A105 probed $surface kept", scale(probed, navMode(probed), surface, false).kept().coast)
+            assertFalse("A105 probed $surface", scale(probed, navMode(probed), surface).coast)
+            assertFalse("A105 probed $surface kept", scale(probed, navMode(probed), surface).kept().coast)
         }
         for (ppi in listOf(407.94f, 395.70f, 430f, 420.2f, 360f, 320f)) {
             val w = window(720, 1280, sdk = 28, status = 54, nav = Insets(0, 0, 0, 108), dpi = dpi(ppi, 720, 1280, stable = 360))
             assertFalse("A105 at $ppi", page(w).coast)
-            assertFalse("A105 home at $ppi", scale(w, navMode(w), Surface.Home, false).coast)
+            assertFalse("A105 home at $ppi", scale(w, navMode(w), Surface.Home).coast)
         }
         assertNull("430 is trusted, the deadband keeps it off the coast", dpiReject(dpi(430f, 720, 1280, stable = 360)))
         assertEquals("420.2 is within NEAR of DENSITY_420", DpiReject.Bucket, dpiReject(dpi(420.2f, 720, 1280, stable = 360)))
@@ -622,10 +553,10 @@ class ScaleTest {
             window(1080, 2160, sdk = 34, nav = Insets(0, 0, 0, 132), gestures = Insets(0, 0, 0, 132), ime = 900, dpi = p2160Dpi),
             window(1080, 2400, dpi = dpi(516f, 1440, 3200, stable = 560, logicalW = 1080, logicalH = 2400)),
         )
-        for (w in phones) for (large in listOf(false, true)) {
-            val s = scale(w, navMode(w), Surface.Page, large)
-            assertNotNull("${w.widthPx}x${w.heightPx} large $large", s.fit)
-            assertTrue("${w.widthPx}x${w.heightPx} large $large", s.coast)
+        for (w in phones) {
+            val s = scale(w, navMode(w), Surface.Page)
+            assertNotNull("${w.widthPx}x${w.heightPx}", s.fit)
+            assertTrue("${w.widthPx}x${w.heightPx}", s.coast)
         }
         val windows = listOf(window(720, 1280), window(1080, 2160), window(1080, 2400), window(1080, 2520), window(1440, 3200), window(800, 1280), window(1600, 2560))
         var paged = 0
@@ -669,10 +600,10 @@ class ScaleTest {
                     bare.widthPx, bare.heightPx, bare.sdk, bare.statusBars, bare.navigationBars, bare.systemGestures, bare.cutout, bare.ime,
                     dpi(ppi, bare.widthPx, bare.heightPx),
                 )
-                for (surface in Surface.entries) for (large in listOf(false, true)) {
-                    val at = "${bare.widthPx}x${bare.heightPx} $ppi $surface large $large"
-                    val s = scale(w, nav, surface, large)
-                    val n = scale(bare, nav, surface, large)
+                for (surface in Surface.entries) {
+                    val at = "${bare.widthPx}x${bare.heightPx} $ppi $surface"
+                    val s = scale(w, nav, surface)
+                    val n = scale(bare, nav, surface)
                     val f = s.fit
                     if (f == null) {
                         same(n, s, at)
@@ -680,7 +611,7 @@ class ScaleTest {
                     }
                     physical++
                     assertEquals(at, Surface.Page, surface)
-                    same(scale(bare, nav, surface, false), f, "$at fit")
+                    same(n, f, "$at fit")
                     same(n.kept(), s.kept(), "$at kept")
                     assertEquals(at, n.stdPpu, s.touchPpu)
                     assertTrue(at, fx(s.stdPpu) < fx(f.stdPpu * 0.9f) && fx(s.stdPpu) >= fx(f.stdPpu * 0.5f))

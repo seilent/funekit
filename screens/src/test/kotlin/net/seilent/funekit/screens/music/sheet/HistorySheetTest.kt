@@ -22,10 +22,10 @@ import org.robolectric.annotation.GraphicsMode
 class HistorySheetTest {
     private val sc = MusicScenes(FakeSet.Demo)
 
-    private fun funeOs(kind: String) = kind.removePrefix("large-").replace('-', ':')
+    private fun funeOs(kind: String) = kind.replace('-', ':')
 
-    private fun page(dev: Dev, kind: String, large: Boolean, steps: Int = 0, newPane: Boolean = false, play: Boolean = false, noPlays: Boolean = false, noNew: Boolean = false, card: Card = Card.Present, note: String): Tile {
-        val h = HistoryShot(sc, dev, large = large, noPlays = noPlays, noNew = noNew)
+    private fun page(dev: Dev, kind: String, steps: Int = 0, newPane: Boolean = false, play: Boolean = false, noPlays: Boolean = false, noNew: Boolean = false, card: Card = Card.Present, note: String): Tile {
+        val h = HistoryShot(sc, dev, noPlays = noPlays, noNew = noNew)
         h.m.card = card
         if (newPane) h.switch(HISTORY_NEW, HISTORY_AT)
         for (i in 0 until steps) h.knob(i + 1, HISTORY_AT + i * SHEET_KNOB)
@@ -48,8 +48,8 @@ class HistorySheetTest {
         }
     }
 
-    private fun sheet(dev: Dev, kind: String, large: Boolean): Tile {
-        val h = HistoryShot(sc, dev, large = large)
+    private fun sheet(dev: Dev, kind: String): Tile {
+        val h = HistoryShot(sc, dev)
         h.knob(1, HISTORY_AT)
         val open = HISTORY_AT + SHEET_KNOB
         val ms = sc.sheetOf(h.s, requireNotNull(h.m.target(1)), open)
@@ -60,16 +60,16 @@ class HistorySheetTest {
         }
     }
 
-    private fun t5(dev: Dev, kind: String, large: Boolean): Tile {
-        val h = HistoryShot(sc, dev, large = large)
+    private fun t5(dev: Dev, kind: String): Tile {
+        val h = HistoryShot(sc, dev)
         h.switch(HISTORY_NEW, HISTORY_AT)
         val shot = HISTORY_AT + T5_IN
         val rec = sc.regionsOn(dev, h.s, false, S6_T5)
         return sc.s6Tile(FOLDER, dev, kind, h.s, listOf("as funeOS history:150:t5: switch_pivot to NEW at $HISTORY_AT; shot $T5_IN ms in", S6_T5), rec) { with(h) { page(shot, rec) } }
     }
 
-    private fun press(dev: Dev, kind: String, large: Boolean, phase: String, offset: Long): Tile {
-        val h = HistoryShot(sc, dev, large = large)
+    private fun press(dev: Dev, kind: String, phase: String, offset: Long): Tile {
+        val h = HistoryShot(sc, dev)
         h.m.pane.down(1, h.m.count(HISTORY_RECENT), HISTORY_AT)
         upAt(phase)?.let { h.m.pane.press.tap(HISTORY_AT + it) }
         val shot = HISTORY_AT + offset
@@ -78,21 +78,20 @@ class HistorySheetTest {
         return sc.s6Tile(FOLDER, dev, kind, h.s, listOfNotNull("as funeOS ${funeOs(kind)}: a touch on RECENT row 1 at $HISTORY_AT; shot at $shot", if (opens) S6_OPEN else null), rec) { with(h) { page(shot, rec) } }
     }
 
-    private fun tile(dev: Dev, kind: String, large: Boolean): Tile {
-        val k = (if (large) "large-" else "") + kind
-        PRESS_PHASES.firstOrNull { kind == "rowpress-0-history-${it.first}" }?.let { return press(dev, k, large, it.first, it.second) }
+    private fun tile(dev: Dev, kind: String): Tile {
+        PRESS_PHASES.firstOrNull { kind == "rowpress-0-history-${it.first}" }?.let { return press(dev, kind, it.first, it.second) }
         return when (kind) {
-            "history-500" -> page(dev, k, large, note = "history selected at $HISTORY_SELECT, RECENT row 0")
-            "history-500-3" -> page(dev, k, large, steps = 3, note = "three steps from $HISTORY_AT to RECENT row 3")
-            "history-500-3-play" -> page(dev, k, large, steps = 3, play = true, note = "three steps from $HISTORY_AT to RECENT row 3, played in place")
-            "history-500-empty" -> page(dev, k, large, noPlays = true, note = "no plays: RECENT empty, nothing played yet")
-            "history-500-empty-new" -> page(dev, k, large, newPane = true, noPlays = true, noNew = true, note = "no plays and no new albums, switch_pivot to NEW at $HISTORY_AT: NEW empty, nothing here")
-            "history-500-new" -> page(dev, k, large, newPane = true, note = "switch_pivot to NEW at $HISTORY_AT, NEW row 0")
-            "history-500-new-play" -> page(dev, k, large, newPane = true, play = true, note = "switch_pivot to NEW at $HISTORY_AT, NEW row 0 played in place, its album whole")
-            "history-500-sheet" -> sheet(dev, k, large)
-            "nocard-500-history" -> page(dev, k, large, card = Card.Out, note = "the card out: RECENT with the line no card and no rows")
-            "cardbad-500-history" -> page(dev, k, large, card = Card.Error, note = "a card error: RECENT with the line card error and no rows")
-            "history-150-t5" -> t5(dev, k, large)
+            "history-500" -> page(dev, kind, note = "history selected at $HISTORY_SELECT, RECENT row 0")
+            "history-500-3" -> page(dev, kind, steps = 3, note = "three steps from $HISTORY_AT to RECENT row 3")
+            "history-500-3-play" -> page(dev, kind, steps = 3, play = true, note = "three steps from $HISTORY_AT to RECENT row 3, played in place")
+            "history-500-empty" -> page(dev, kind, noPlays = true, note = "no plays: RECENT empty, nothing played yet")
+            "history-500-empty-new" -> page(dev, kind, newPane = true, noPlays = true, noNew = true, note = "no plays and no new albums, switch_pivot to NEW at $HISTORY_AT: NEW empty, nothing here")
+            "history-500-new" -> page(dev, kind, newPane = true, note = "switch_pivot to NEW at $HISTORY_AT, NEW row 0")
+            "history-500-new-play" -> page(dev, kind, newPane = true, play = true, note = "switch_pivot to NEW at $HISTORY_AT, NEW row 0 played in place, its album whole")
+            "history-500-sheet" -> sheet(dev, kind)
+            "nocard-500-history" -> page(dev, kind, card = Card.Out, note = "the card out: RECENT with the line no card and no rows")
+            "cardbad-500-history" -> page(dev, kind, card = Card.Error, note = "a card error: RECENT with the line card error and no rows")
+            "history-150-t5" -> t5(dev, kind)
             else -> error("no scene $kind")
         }
     }
@@ -100,10 +99,7 @@ class HistorySheetTest {
     @Test
     fun historyScenes() {
         for (kind in KINDS) {
-            sc.render.write(Sheet(FOLDER, kind, listOf("The scene $kind on A105, R1 and V1. $S6_NONE."), listOf(sc.r1, sc.a105, sc.v1).map { tile(it, kind, false) }))
-        }
-        for (kind in LARGE) {
-            sc.render.write(Sheet(FOLDER, "large-$kind", listOf("The scene $kind on V1 at SIZE LARGE. $S6_NONE."), listOf(tile(sc.v1, kind, true))))
+            sc.render.write(Sheet(FOLDER, kind, listOf("The scene $kind on A105, R1 and V1. $S6_NONE."), listOf(sc.r1, sc.a105, sc.v1).map { tile(it, kind) }))
         }
     }
 
@@ -115,7 +111,5 @@ class HistorySheetTest {
             "history-500", "history-500-3", "history-500-3-play", "history-500-empty", "history-500-empty-new",
             "history-500-new", "history-500-new-play", "history-500-sheet", "history-150-t5", "nocard-500-history", "cardbad-500-history",
         ) + PRESS_PHASES.map { "rowpress-0-history-${it.first}" }
-        val LARGE = listOf("history-500", "history-500-empty", "history-500-empty-new", "history-500-sheet", "history-500-new-play") +
-            PRESS_PHASES.map { "rowpress-0-history-${it.first}" }
     }
 }

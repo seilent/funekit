@@ -29,7 +29,7 @@ import org.junit.Test
 class PageStateTest {
     private val none = Insets(0, 0, 0, 0)
 
-    private fun page(large: Boolean): Scale = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page, large)
+    private fun page(): Scale = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
 
     private fun fake(set: FakeSet) = testFake(set)
 
@@ -58,26 +58,17 @@ class PageStateTest {
         assertEquals(Q, back.track.q)
         assertEquals(FOCUS, back.focus.row)
         assertEquals("the block collapsed whole with the ring band, 177 u at the A105 px", ABOVE_PX, back.track.lift)
-        if (!s.large) assertEquals(LIFT_U, fxU(back.geo!!.liftU(back.track.lift)), 0.01f)
+        assertEquals(LIFT_U, fxU(back.geo!!.liftU(back.track.lift)), 0.01f)
     }
 
     @Test
     fun anAlbumComesBackAtItsOffsetWithTheBlockCollapsed() {
-        albumRoundTrip(page(false))
-    }
-
-    @Test
-    fun anAlbumAtLargeComesBackAtItsOffsetOnTheKeptListTopAndPitch() {
-        val s = page(true)
-        val g = AlbumGeo(s)
-        assertEquals(LIST_TOP, g.top)
-        assertEquals(LARGE_PITCH, g.pitch)
-        albumRoundTrip(s)
+        albumRoundTrip(page())
     }
 
     @Test
     fun anAlbumComesBackOnItsRing() {
-        val s = page(false)
+        val s = page()
         val f = fake(FakeSet.Main)
         val m = album(f, s)
         assertTrue("premise: the album opens on the rings", m.onRings)
@@ -95,7 +86,7 @@ class PageStateTest {
 
     @Test
     fun anOldAlbumStatePastTheRingFadeGivesTheFocusToTheRows() {
-        val s = page(false)
+        val s = page()
         val back = album(fake(FakeSet.Main), s, listOf(FOCUS, Q / s.ppu))
         assertTrue("premise: the album loads on the rings", back.onRings)
         back.restoreAt(0L)
@@ -105,7 +96,7 @@ class PageStateTest {
 
     @Test
     fun theColumnComesBackAtItsRowWithoutRunningItsOpenAgain() {
-        val s = page(false)
+        val s = page()
         val f = fake(FakeSet.Demo)
         fun col(saved: List<*>?): AlbumColModel = runBlocking {
             val m = AlbumColModel(0L, 0)
@@ -153,7 +144,7 @@ class PageStateTest {
 
     @Test
     fun theArtistComesBackOnSongsOffTheRingsWithEachPaneAtItsRow() {
-        val s = page(false)
+        val s = page()
         val f = fake(FakeSet.Demo)
         val id = anArtist(f)
         val m = artist(f, s, id)
@@ -171,7 +162,7 @@ class PageStateTest {
 
     @Test
     fun theArtistComesBackOnTheAddRing() {
-        val s = page(false)
+        val s = page()
         val f = fake(FakeSet.Demo)
         val id = anArtist(f)
         val m = artist(f, s, id)
@@ -191,8 +182,6 @@ class PageStateTest {
         private const val FOCUS = 5
         private const val LIFT_U = 177f
         private const val ABOVE_PX = 531
-        private const val LIST_TOP = 942
-        private const val LARGE_PITCH = 144
         private const val COL_ROW = 5
         private const val ALBUM_ROW = 2
         private const val SONG_ROW = 3

@@ -29,7 +29,7 @@ class EdgeScrubModalTest {
     val rule = createComposeRule()
 
     private val none = Insets(0, 0, 0, 0)
-    private val v1 = scale(Window(240, 320, 35, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val v1 = scale(Window(240, 320, 35, none, none, none, none, none), Nav.None, Surface.Page)
     private val got = mutableListOf<String>()
 
     private fun scrubUnder(modal: Int, layer: Int) {

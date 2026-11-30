@@ -298,7 +298,7 @@ class VolumeLayerTest {
         h.move(1_000L, 200f, 60f, 50, VolumeHud.Pos())
         val ink = ink(h)
         val dev = Dev("240x320", "funeOS V1 board", W, H, listOf(Nav.None))
-        val regions = Regions("v1", W, H, scale(dev.window(Nav.None), Nav.None, Surface.NowPlaying, false))
+        val regions = Regions("v1", W, H, scale(dev.window(Nav.None), Nav.None, Surface.NowPlaying))
         pixels(h, ink, 1_000L, regions)
         fun named(n: String) = regions.regions.single { it.name == n }
         val minus = named("volume.minus")

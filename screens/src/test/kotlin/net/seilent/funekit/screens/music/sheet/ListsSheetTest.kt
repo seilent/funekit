@@ -31,17 +31,17 @@ class ListsSheetTest {
 
     private fun head(l: Row): Row = Row(l.id, Kind.Playlist, l.title, "", null, writable = l.writable)
 
-    private fun listTile(board: Dev, kind: String, large: Boolean, rows: Int, shot: Long, note: String, scenes: MusicScenes = sc, card: Card = Card.Present): Tile {
+    private fun listTile(board: Dev, kind: String, rows: Int, shot: Long, note: String, scenes: MusicScenes = sc, card: Card = Card.Present): Tile {
         val dev = scenes.same(board)
-        val h = PlaylistsShot(scenes, dev, large = large)
+        val h = PlaylistsShot(scenes, dev)
         h.m.card = card
         for (i in 0 until rows) h.knob(i + 1, LISTS_AT + i * SHEET_KNOB)
         val rec = scenes.regionsOn(dev, h.s, true, S6_LOUD)
-        return scenes.s6Tile(FOLDER, dev, kind, h.s, listOf("as funeOS ${kind.removePrefix("large-").replace('-', ':')}: $note; shot at $shot"), rec) { with(h) { page(shot, rec) } }
+        return scenes.s6Tile(FOLDER, dev, kind, h.s, listOf("as funeOS ${kind.replace('-', ':')}: $note; shot at $shot"), rec) { with(h) { page(shot, rec) } }
     }
 
-    private fun favsSheet(dev: Dev, kind: String, large: Boolean): Tile {
-        val h = PlaylistsShot(sc, dev, large = large)
+    private fun favsSheet(dev: Dev, kind: String): Tile {
+        val h = PlaylistsShot(sc, dev)
         h.knob(FAVS_ROW, LISTS_AT)
         val open = LISTS_AT + SHEET_KNOB
         val ms = sc.sheetOf(h.s, requireNotNull(h.m.target(FAVS_ROW)), open)
@@ -52,11 +52,11 @@ class ListsSheetTest {
         }
     }
 
-    private fun listPlay(dev: Dev, kind: String, large: Boolean): Tile {
-        val probe = PlaylistsShot(sc, dev, large = large)
+    private fun listPlay(dev: Dev, kind: String): Tile {
+        val probe = PlaylistsShot(sc, dev)
         val l = lists(probe, LONG_ROW)
         val listing = Listing.PlaylistTracks(l.id)
-        val h = PlaylistsShot(sc, dev, large = large, origin = listing)
+        val h = PlaylistsShot(sc, dev, origin = listing)
         h.knob(LONG_ROW, LISTS_AT + SHEET_KNOB)
         h.knob(LONG_ROW + 1, LIST_STEP)
         val toast = sc.sceneToast(sc.firstTrack(listing), h.s, LIST_PLAY)
@@ -67,20 +67,20 @@ class ListsSheetTest {
         }
     }
 
-    private fun night(dev: Dev, large: Boolean): Row = lists(PlaylistsShot(sc, dev, large = large), NIGHT_ROW)
+    private fun night(dev: Dev): Row = lists(PlaylistsShot(sc, dev), NIGHT_ROW)
 
-    private fun viewTile(dev: Dev, kind: String, large: Boolean, fav: Boolean, play: Boolean, empty: Boolean = false): Tile {
+    private fun viewTile(dev: Dev, kind: String, fav: Boolean, play: Boolean, empty: Boolean = false): Tile {
         val listing: Listing
         val head: Row?
         if (fav) {
             listing = Listing.Favorites
             head = null
         } else {
-            val l = night(dev, large)
+            val l = night(dev)
             listing = Listing.PlaylistTracks(l.id)
             head = head(l)
         }
-        val h = ViewShot(sc, dev, listing, head, large = large, empty = empty)
+        val h = ViewShot(sc, dev, listing, head, empty = empty)
         val base = if (fav) FAV_AT else VIEW_AT
         val shot = base + SHEET_SHOT + when {
             play -> PLAY_SHOT
@@ -101,15 +101,15 @@ class ListsSheetTest {
             else -> "Night Drive opened from its sheet (this fixture's stand in for Road Trip), the view at rest from $base"
         }
         val playNote = if (play) ", row 0 played in place at ${base + SHEET_SHOT}" else ""
-        return sc.s6Tile(FOLDER, dev, kind, h.s, listOf("as funeOS ${kind.removePrefix("large-").replace('-', ':')}: $what$playNote; shot at $shot"), rec) {
+        return sc.s6Tile(FOLDER, dev, kind, h.s, listOf("as funeOS ${kind.replace('-', ':')}: $what$playNote; shot at $shot"), rec) {
             with(h) { page(shot, rec) }
             toast?.let { sceneToast(it, h.s, shot, rec) }
         }
     }
 
-    private fun viewSheet(dev: Dev, kind: String, large: Boolean): Tile {
-        val l = night(dev, large)
-        val h = ViewShot(sc, dev, Listing.PlaylistTracks(l.id), head(l), large = large)
+    private fun viewSheet(dev: Dev, kind: String): Tile {
+        val l = night(dev)
+        val h = ViewShot(sc, dev, Listing.PlaylistTracks(l.id), head(l))
         h.knob(1, VIEW_AT)
         val ms = sc.sheetOf(h.s, requireNotNull(h.m.target(1)), VIEW_SHEET)
         val shot = VIEW_SHEET + SHEET_SHOT
@@ -119,19 +119,19 @@ class ListsSheetTest {
         }
     }
 
-    private fun pressTile(dev: Dev, kind: String, large: Boolean, item: String, phase: String, offset: Long): Tile {
+    private fun pressTile(dev: Dev, kind: String, item: String, phase: String, offset: Long): Tile {
         val down: Long
         val s: Scale
         val draw: DrawScope.(Long, Regions) -> Unit
         if (item == "playlists") {
-            val h = PlaylistsShot(sc, dev, large = large)
+            val h = PlaylistsShot(sc, dev)
             down = LISTS_AT
             h.m.pane.down(FAVS_ROW, h.m.size, down)
             upAt(phase)?.let { h.m.pane.press.tap(down + it) }
             s = h.s
             draw = { now, rec -> with(h) { page(now, rec) } }
         } else {
-            val h = ViewShot(sc, dev, Listing.Favorites, null, large = large)
+            val h = ViewShot(sc, dev, Listing.Favorites, null)
             down = FAV_AT
             h.m.pane.down(0, h.m.total, down)
             upAt(phase)?.let { h.m.pane.press.tap(down + it) }
@@ -142,31 +142,30 @@ class ListsSheetTest {
         val opens = upAt(phase) != null
         val rec = sc.regionsOn(dev, s, !opens, if (opens) S6_OPEN else S6_LOUD)
         val row = if (item == "playlists") "row 1 (FAVORITES) of the Playlists page" else "row 0 of the FAVORITES view"
-        return sc.s6Tile(FOLDER, dev, kind, s, listOfNotNull("as funeOS ${kind.removePrefix("large-").replace('-', ':')}: a touch on $row at $down; shot at $shot", if (opens) S6_OPEN else null), rec) { draw(shot, rec) }
+        return sc.s6Tile(FOLDER, dev, kind, s, listOfNotNull("as funeOS ${kind.replace('-', ':')}: a touch on $row at $down; shot at $shot", if (opens) S6_OPEN else null), rec) { draw(shot, rec) }
     }
 
-    private fun tile(dev: Dev, kind: String, large: Boolean): Tile {
-        val k = (if (large) "large-" else "") + kind
+    private fun tile(dev: Dev, kind: String): Tile {
         val press = Regex("rowpress-0-(playlists|favorites)-(\\w+)").matchEntire(kind)
         if (press != null) {
             val (item, phase) = press.destructured
-            return pressTile(dev, k, large, item, phase, PRESS_PHASES.first { it.first == phase }.second)
+            return pressTile(dev, kind, item, phase, PRESS_PHASES.first { it.first == phase }.second)
         }
         return when (kind) {
-            "playlists-500" -> listTile(dev, k, large, 0, LISTS_AT + SHEET_SHOT, "playlists selected at $LISTS_SELECT, row 0 focused")
-            "playlists-500-1" -> listTile(dev, k, large, 1, LISTS_AT + SHEET_KNOB + SHEET_SHOT, "one step from 3160 to row 1, FAVORITES")
-            "playlists-500-2" -> listTile(dev, k, large, 2, LISTS_AT + 2 * SHEET_KNOB + SHEET_SHOT, "two steps from 3160 to row 2, the long list")
-            "playlists-500-3" -> listTile(dev, k, large, 3, LISTS_AT + 3 * SHEET_KNOB + SHEET_SHOT, "three steps from 3160 to row 3, Night Drive (this fixture's stand in for Road Trip)")
-            "playlists-500-none" -> listTile(dev, k, large, 0, LISTS_AT + SHEET_SHOT, "no lists loaded (this fixture's DemoNoPlaylists): now playing and FAVORITES, 0 playlists", bare)
-            "playlists-500-sheet" -> favsSheet(dev, k, large)
-            "playlists-500-play" -> listPlay(dev, k, large)
-            "nocard-500-plpage" -> listTile(dev, k, large, 0, LISTS_AT + SHEET_SHOT, "the card out, the Playlists page with its status line and no count", card = Card.Out)
-            "plview-500" -> viewTile(dev, k, large, fav = false, play = false)
-            "plview-500-play" -> viewTile(dev, k, large, fav = false, play = true)
-            "plview-500-sheet" -> viewSheet(dev, k, large)
-            "plview-500-fav" -> viewTile(dev, k, large, fav = true, play = false)
-            "plview-500-fav-play" -> viewTile(dev, k, large, fav = true, play = true)
-            "plview-500-empty" -> viewTile(dev, k, large, fav = false, play = false, empty = true)
+            "playlists-500" -> listTile(dev, kind, 0, LISTS_AT + SHEET_SHOT, "playlists selected at $LISTS_SELECT, row 0 focused")
+            "playlists-500-1" -> listTile(dev, kind, 1, LISTS_AT + SHEET_KNOB + SHEET_SHOT, "one step from 3160 to row 1, FAVORITES")
+            "playlists-500-2" -> listTile(dev, kind, 2, LISTS_AT + 2 * SHEET_KNOB + SHEET_SHOT, "two steps from 3160 to row 2, the long list")
+            "playlists-500-3" -> listTile(dev, kind, 3, LISTS_AT + 3 * SHEET_KNOB + SHEET_SHOT, "three steps from 3160 to row 3, Night Drive (this fixture's stand in for Road Trip)")
+            "playlists-500-none" -> listTile(dev, kind, 0, LISTS_AT + SHEET_SHOT, "no lists loaded (this fixture's DemoNoPlaylists): now playing and FAVORITES, 0 playlists", bare)
+            "playlists-500-sheet" -> favsSheet(dev, kind)
+            "playlists-500-play" -> listPlay(dev, kind)
+            "nocard-500-plpage" -> listTile(dev, kind, 0, LISTS_AT + SHEET_SHOT, "the card out, the Playlists page with its status line and no count", card = Card.Out)
+            "plview-500" -> viewTile(dev, kind, fav = false, play = false)
+            "plview-500-play" -> viewTile(dev, kind, fav = false, play = true)
+            "plview-500-sheet" -> viewSheet(dev, kind)
+            "plview-500-fav" -> viewTile(dev, kind, fav = true, play = false)
+            "plview-500-fav-play" -> viewTile(dev, kind, fav = true, play = true)
+            "plview-500-empty" -> viewTile(dev, kind, fav = false, play = false, empty = true)
             else -> error("no scene $kind")
         }
     }
@@ -174,11 +173,8 @@ class ListsSheetTest {
     @Test
     fun playlistsAndViewScenes() {
         for (kind in KINDS) {
-            val tiles = listOf(sc.r1, sc.a105, sc.v1).map { tile(it, kind, false) }
+            val tiles = listOf(sc.r1, sc.a105, sc.v1).map { tile(it, kind) }
             sc.render.write(Sheet(FOLDER, kind, listOf("The scene $kind on A105, R1 and V1. $S6_NONE."), tiles))
-        }
-        for (kind in LARGE) {
-            sc.render.write(Sheet(FOLDER, "large-$kind", listOf("The scene $kind on V1 at SIZE LARGE. $S6_NONE."), listOf(tile(sc.v1, kind, true))))
         }
     }
 
@@ -186,15 +182,12 @@ class ListsSheetTest {
     fun phonePagesForReview() {
         val tiles = mutableListOf<Tile>()
         for ((dev, nav) in listOf(Phones.p2160Page to Nav.Gesture, Phones.p2160ButtonsPage to Nav.Buttons)) {
-            for (large in listOf(false, true)) {
-                val h = PlaylistsShot(sc, dev, nav, large)
-                val size = if (large) "large" else "standard"
-                val form = "$size-${"$nav".lowercase()}"
-                tiles += sc.reviewTile(REVIEW, dev, "playlists-$form", h.s, listOf("Playlists on the ${dev.label} at $size, $nav navigation")) { with(h) { page(LISTS_AT + SHEET_SHOT, null) } }
-                val l = lists(h, NIGHT_ROW)
-                val v = ViewShot(sc, dev, Listing.PlaylistTracks(l.id), head(l), nav, large)
-                tiles += sc.reviewTile(REVIEW, dev, "plview-$form", v.s, listOf("the Night Drive view on the ${dev.label} at $size, $nav navigation")) { with(v) { page(VIEW_AT + SHEET_SHOT, null) } }
-            }
+            val h = PlaylistsShot(sc, dev, nav)
+            val form = "$nav".lowercase()
+            tiles += sc.reviewTile(REVIEW, dev, "playlists-$form", h.s, listOf("Playlists on the ${dev.label}, $nav navigation")) { with(h) { page(LISTS_AT + SHEET_SHOT, null) } }
+            val l = lists(h, NIGHT_ROW)
+            val v = ViewShot(sc, dev, Listing.PlaylistTracks(l.id), head(l), nav)
+            tiles += sc.reviewTile(REVIEW, dev, "plview-$form", v.s, listOf("the Night Drive view on the ${dev.label}, $nav navigation")) { with(v) { page(VIEW_AT + SHEET_SHOT, null) } }
         }
         sc.render.write(Sheet(REVIEW, "lists-phone", listOf("FALLBACK on the phone page base with gesture and button navigation: the Playlists page and a playlist view, review only."), tiles))
     }
@@ -216,7 +209,5 @@ class ListsSheetTest {
             "playlists-500", "playlists-500-1", "playlists-500-2", "playlists-500-3", "playlists-500-none", "playlists-500-sheet", "playlists-500-play", "nocard-500-plpage",
             "plview-500", "plview-500-play", "plview-500-sheet", "plview-500-fav", "plview-500-fav-play", "plview-500-empty",
         ) + listOf("playlists", "favorites").flatMap { i -> PRESS_PHASES.map { "rowpress-0-$i-${it.first}" } }
-        val LARGE = listOf("playlists-500", "playlists-500-sheet", "playlists-500-play", "plview-500", "plview-500-sheet", "plview-500-empty") +
-            listOf("playlists", "favorites").flatMap { i -> PRESS_PHASES.map { "rowpress-0-$i-${it.first}" } }
     }
 }

@@ -61,7 +61,7 @@ import kotlin.math.sin
 @Config(sdk = [35])
 class NowPlayingDrawTest {
     private val none = Insets(0, 0, 0, 0)
-    private val g = NpLayout(scale(Window(720, 1280, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying, false))
+    private val g = NpLayout(scale(Window(720, 1280, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying))
 
     private fun draw(block: DrawScope.() -> Unit): Bitmap {
         val img = ImageBitmap(720, 1280)
@@ -171,7 +171,7 @@ class NowPlayingDrawTest {
     private val fonts = createFontFamilyResolver(RuntimeEnvironment.getApplication())
     private val measurer = TextMeasurer(fonts, density, LayoutDirection.Ltr)
 
-    private fun scaled(w: Int, h: Int) = scale(Window(w, h, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying, false)
+    private fun scaled(w: Int, h: Int) = scale(Window(w, h, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying)
 
     @Test
     fun theWordsTakeTheirRolesAtTheBoardSizes() {

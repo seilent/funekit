@@ -56,11 +56,11 @@ class ScaleSheetTest {
 
     private fun tile(
         folder: String, file: String, option: String, dev: Dev, nav: Nav, surface: Surface,
-        notes: List<String> = emptyList(), large: Boolean = false, gs: Boolean = false,
+        notes: List<String> = emptyList(), gs: Boolean = false,
         keep: (Mark) -> Boolean = { true }, more: (Scale) -> List<Mark> = { emptyList() },
         draw: (Ink, Scale) -> Unit,
     ): Tile {
-        val (bmp, s) = render.canvas(dev, nav, surface, large, draw)
+        val (bmp, s) = render.canvas(dev, nav, surface, draw)
         val marks = dev.marks(nav).filter(keep) + render.bands(s, dev, nav, gs) + more(s)
         return render.tile(folder, file, option, listOf(render.facts(dev, nav, s)) + notes, bmp, marks, s.stdPpu)
     }
@@ -332,28 +332,9 @@ class ScaleSheetTest {
     }
 
     @Test
-    fun navLarge() {
-        val f = "navlarge"
-        val q = "NAV BAR ON at SIZE LARGE: funeOS scales its nav band with the page (navH at the LARGE ppu) while Android's bar keeps its px. navTop is (a) funeOS's LARGE band or (b) Android's bar top, which is built."
-        val dev = a105
-        val nav = Nav.Buttons
-        val tiles = listOf(
-            tile(f, "standard", "STANDARD reference", dev, nav, Surface.Page, listOf("navTop at H - navH"), draw = ::hub),
-            tile(f, "large-a", "(a) LARGE, funeOS band", dev, nav, Surface.Page, listOf("navTop at the LARGE H - navH"), large = true, draw = ::hub),
-            tile(f, "large-b", "(b) LARGE, Android's bar top", dev, nav, Surface.Page, listOf("navTop at the bar top, ${dev.navPx} px"), large = true,
-                more = { s -> listOf(Mark("content bottom at the bar top", s.left, dev.h - dev.navPx, s.left + s.widthPx, dev.h - dev.navPx + px(Tok.focus_border, s.ppu), Tok.accent_h20)) }) { ink, s ->
-                Stubs.bg(ink)
-                Stubs.hub(ink, s.stdContentBottom * s.stdPpu / s.ppu)
-            },
-        )
-        render.write(Sheet(f, dev.id, listOf(q, cutoutRule, outlines), tiles))
-        render.index(f, listOf("# NAV BAR ON at LARGE", "", line(f, dev.id, "A105 stock at LARGE: where the rows end against the green Android bar and the white funeOS band", q)))
-    }
-
-    @Test
     fun navShort() {
         val f = "navshort"
-        val q = "NAV BAR ON at STANDARD with Android's bar shorter than funeOS's band (1080x2160: 132 px, navH 162 px). Pages end at (a) funeOS's band, H - navH, or (b) Android's bar top, as SIZE LARGE does, which is built."
+        val q = "NAV BAR ON at STANDARD with Android's bar shorter than funeOS's band (1080x2160: 132 px, navH 162 px). Pages end at (a) funeOS's band, H - navH, or (b) Android's bar top, which is built."
         val dev = p2160Buttons
         val nav = Nav.Buttons
         val scrolled = "list scrolled half a row, so row 7 crosses the page end"

@@ -52,17 +52,17 @@ class NpSplit(val upper: NpHalf, val lower: NpHalf) {
     companion object {
         private val NONE = Insets(0, 0, 0, 0)
 
-        fun of(w: Window, nav: Nav, large: Boolean, fold: Fold, left: Int): NpSplit? {
+        fun of(w: Window, nav: Nav, fold: Fold, left: Int): NpSplit? {
             if (fold.top <= 0 || fold.bottom >= w.heightPx) return null
             val n = w.navigationBars
             val c = w.cutout
             val up = scale(
                 Window(w.widthPx, fold.top, w.sdk, w.statusBars, Insets(n.left, 0, n.right, 0), w.systemGestures, Insets(c.left, c.top, c.right, 0), NONE),
-                nav, Surface.NowPlaying, large,
+                nav, Surface.NowPlaying,
             )
             val low = scale(
                 Window(w.widthPx, w.heightPx - fold.bottom, w.sdk, NONE, Insets(n.left, 0, n.right, 0), w.systemGestures, Insets(c.left, 0, c.right, c.bottom), NONE),
-                nav, Surface.NowPlaying, large,
+                nav, Surface.NowPlaying,
             )
             val ug = NpLayout(up)
             val lg = NpLayout(low)

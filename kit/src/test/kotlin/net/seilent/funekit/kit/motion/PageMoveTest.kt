@@ -269,8 +269,8 @@ class PageMoveTest {
         for ((h, ppi, want) in typed) {
             val w = if (h == 1280) 768 else 1080
             val win = Window(w, h, 35, none, none, none, none, none, Dpi(ppi, ppi, 480, w, h, 1, w, h))
-            val home = scale(win, Nav.None, Surface.Home, false)
-            val page = scale(win, Nav.None, Surface.Page, false)
+            val home = scale(win, Nav.None, Surface.Home)
+            val page = scale(win, Nav.None, Surface.Page)
             assertNotNull("$w x $h takes the page base", page.fit)
             val ws = rolePx(Roles.homeItem, home, home.stdPpu).toFloat() / rolePx(Roles.pageHeader, page, page.stdPpu)
             assertEquals("$w x $h wordS0", want, ws.toDouble(), 0.0001)
@@ -903,8 +903,8 @@ class PageMoveTest {
     fun homeBackOnThePageBaseDipsUnderItsEndAsTheReleaseKeys() {
         val none = Insets(0, 0, 0, 0)
         val win = Window(1080, 2160, 35, none, none, none, none, none, Dpi(403.2f, 403.2f, 480, 1080, 2160, 1, 1080, 2160))
-        val home = scale(win, Nav.None, Surface.Home, false)
-        val page = scale(win, Nav.None, Surface.Page, false)
+        val home = scale(win, Nav.None, Surface.Home)
+        val page = scale(win, Nav.None, Surface.Page)
         val ws = rolePx(Roles.homeItem, home, home.stdPpu).toFloat() / rolePx(Roles.pageHeader, page, page.stdPpu)
         assertEquals(0.40225, ws.toDouble(), 0.0001)
         val m = started(MoveKind.T4h, back.copy(wordS1 = ws))

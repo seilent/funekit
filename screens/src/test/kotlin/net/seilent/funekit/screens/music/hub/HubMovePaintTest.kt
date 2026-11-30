@@ -73,7 +73,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35])
 class HubMovePaintTest {
     private val dev = Dev("720x1280", "A105", 720, 1280, listOf(Nav.None))
-    private val s: Scale = scale(dev.window(Nav.None), Nav.None, Surface.Page, false)
+    private val s: Scale = scale(dev.window(Nav.None), Nav.None, Surface.Page)
     private val forms = MoveForms.board(TokBoard.a105)
     private val unit = Density(1f)
     private val fonts = createFontFamilyResolver(RuntimeEnvironment.getApplication())
@@ -346,7 +346,7 @@ class HubMovePaintTest {
 
     @Test
     fun anEmptyHubPivotOnR1LeavesFromItsClipTop() {
-        val r1 = scale(Dev("480x800", "R1", R1_W, R1_H, listOf(Nav.None)).window(Nav.None), Nav.None, Surface.Page, false)
+        val r1 = scale(Dev("480x800", "R1", R1_W, R1_H, listOf(Nav.None)).window(Nav.None), Nav.None, Surface.Page)
         val m = HubModel(0L)
         m.select(HUB_GENRES)
         m.songs = 0

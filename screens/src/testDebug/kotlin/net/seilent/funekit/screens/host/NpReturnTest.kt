@@ -58,8 +58,8 @@ class NpReturnTest {
 
     private val none = Insets(0, 0, 0, 0)
     private val window = Window(W, H, SDK, none, none, none, none, none)
-    private val page = scale(window, Nav.None, Surface.Page, false)
-    private val np = scale(window, Nav.None, Surface.NowPlaying, false)
+    private val page = scale(window, Nav.None, Surface.Page)
+    private val np = scale(window, Nav.None, Surface.NowPlaying)
     private val fake = testFake(FakeSet.Demo)
     private val idle = IdleClock(0L)
     private lateinit var app: TestApp

@@ -19,7 +19,7 @@ import org.junit.Test
 
 class NpEndsTest {
     private val none = Insets(0, 0, 0, 0)
-    private val s = scale(Window(720, 1280, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying, false)
+    private val s = scale(Window(720, 1280, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying)
     private val side = PageSide(s, BlankPaint)
 
     private object BlankPaint : PagePaint {

@@ -42,7 +42,7 @@ import org.junit.Test
 
 class ArtistTest {
     private val none = Insets(0, 0, 0, 0)
-    private val a105 = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val a105 = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
 
     private fun fake(set: FakeSet = FakeSet.Demo) = testFake(set)
 

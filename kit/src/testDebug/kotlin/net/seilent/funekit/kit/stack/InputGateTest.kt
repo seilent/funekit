@@ -257,7 +257,7 @@ class InputGateTest {
         val mp = MovePaint(move)
         val forms = MoveForms()
         val none = Insets(0, 0, 0, 0)
-        val s = scale(Window(720, 1280, 35, none, none, none, none, none, null), Nav.None, Surface.Page, false)
+        val s = scale(Window(720, 1280, 35, none, none, none, none, none, null), Nav.None, Surface.Page)
         val st = PageStack<String>(forms, { PageKind.Plain }, move = move, gate = g, ends = { mp.ends(it, null, PageSide(s, Blank), PageSide(s, Blank), forms) })
         st.pages.add("a")
         g.carry = { x, y -> mp.carry(x, y, st.clock) }

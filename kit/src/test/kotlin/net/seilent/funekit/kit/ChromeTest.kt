@@ -35,12 +35,11 @@ import kotlin.math.max
 class ChromeTest {
     private val none = Insets(0, 0, 0, 0)
 
-    private fun page(w: Int, h: Int, large: Boolean = false) =
-        scale(Window(w, h, 28, none, none, none, none, none), Nav.None, Surface.Page, large)
+    private fun page(w: Int, h: Int) =
+        scale(Window(w, h, 28, none, none, none, none, none), Nav.None, Surface.Page)
 
     private val v1 = page(240, 320)
     private val a105 = page(720, 1280)
-    private val a105Large = page(720, 1280, large = true)
 
     private fun w(width: Float, l: Float, r: Float) = Word("x", emptyList(), width, l, r, 0f, 0f)
 
@@ -87,13 +86,10 @@ class ChromeTest {
     }
 
     @Test
-    fun headerWordPenAndBandAtStandardPxAtBothSizes() {
+    fun headerWordPenAndBandAtStandardPx() {
         val std = chrome(a105)
         assertEquals(-66f, std.headerRestX(), 0.001f)
         assertEquals(listOf(-66, 0, 234, 210), std.headerBox().let { listOf(it.x0, it.y0, it.x1, it.y1) })
-        val large = chrome(a105Large)
-        assertEquals(-66f, large.headerRestX(), 0.001f)
-        assertEquals(210, large.headerBox().y1)
     }
 
     @Test

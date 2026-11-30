@@ -47,8 +47,8 @@ class EqRowInkTest {
         val gap: Int get() = px(Tok.eqValueGap, m.s.ppu)
     }
 
-    private fun inked(rows: List<EqRow>, bands: List<EqBand> = emptyList(), large: Boolean = false, accentOff: Boolean = false): Inked {
-        val s = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page, large)
+    private fun inked(rows: List<EqRow>, bands: List<EqBand> = emptyList(), accentOff: Boolean = false): Inked {
+        val s = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
         val pane = EqRowsPane(EQ, StillRows(listOf(EqPivot(HP, HEADPHONES, rows, bands = bands))))
         val d = eqDraw(EqModel(1L, EqId(EQ)), s, measurer, fonts, density, covers, Accent.color(Accent.defaultHue, accentOff), accentOff) { pane }
         return Inked(d.measure, pane.pivots.value.single().rows.map { d.ink(it) as EqRowInk })
@@ -105,18 +105,8 @@ class EqRowInkTest {
     }
 
     @Test
-    fun aLargeBandValueTakesTwoLinesSaverAlbumPitchApart() {
-        val band = EqBand(EqBandType.LowShelf, SHELF_MILLI_HZ, -1, SHELF_GAIN, SHELF_Q)
-        val k = inked(listOf(EqRow(EqKind.Band, band = 0)), listOf(band), large = true)
-        val ink = k.inks.single()
-        assertEquals(listOf("ls 105 hz", "+6.4 db q 0.70"), ink.value.map { it.text.lowercase() })
-        assertEquals(px(Tok.saverAlbumPitch, k.m.s.ppu), ink.valueBase[1] - ink.valueBase[0])
-        assertEquals("the band title is one line", 1, ink.title.words.size)
-    }
-
-    @Test
     fun anEqRowRecordsItsWordsUnderItsRowName() {
-        val s = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+        val s = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
         val pane = EqRowsPane(EQ, StillRows(listOf(EqPivot(HP, HEADPHONES, listOf(EqRow(EqKind.On, ON))))))
         val m = EqModel(1L, EqId(EQ))
         val d = eqDraw(m, s, measurer, fonts, density, covers, Accent.color(Accent.defaultHue, false), false) { pane }
@@ -142,8 +132,5 @@ class EqRowInkTest {
         const val WIDE = 60
         const val DOTS = 16
         const val PEN = 64
-        const val SHELF_MILLI_HZ = 105000
-        const val SHELF_GAIN = 64
-        const val SHELF_Q = 70
     }
 }

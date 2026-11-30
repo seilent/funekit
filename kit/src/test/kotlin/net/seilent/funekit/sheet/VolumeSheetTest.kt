@@ -126,7 +126,7 @@ class VolumeSheetTest {
     }
 
     private fun tile(sc: VolScene): Tile {
-        val s = scale(v1.window(Nav.None), Nav.None, Surface.NowPlaying, false)
+        val s = scale(v1.window(Nav.None), Nav.None, Surface.NowPlaying)
         val hud = hudAt(sc)
         val parts = VolumeParts(TokBoard.v1, s.stdPpu, s.w)
         val ink = measurer.volumeInk(hud, parts, fonts, unitDensity, null)

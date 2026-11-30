@@ -58,7 +58,7 @@ private enum class Key(override val word: String, override val sub: String) : Ho
 @Config(sdk = [35])
 class HomeGlowTest {
     private val none = Insets(0, 0, 0, 0)
-    private val s = scale(Window(720, 1280, 35, none, none, none, none, none), Nav.None, Surface.Home, false)
+    private val s = scale(Window(720, 1280, 35, none, none, none, none, none), Nav.None, Surface.Home)
 
     @Test
     fun aGlowingItemAtRestDrawsOneMaskAcrossFrames() {

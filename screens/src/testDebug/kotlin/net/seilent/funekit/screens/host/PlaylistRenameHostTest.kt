@@ -60,7 +60,7 @@ class PlaylistRenameHostTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val none = Insets(0, 0, 0, 0)
-    private val page = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val page = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
     private val fake = testFake(FakeSet.Main)
     private val sent = mutableListOf<String>()
     private var answer: Renamed? = null

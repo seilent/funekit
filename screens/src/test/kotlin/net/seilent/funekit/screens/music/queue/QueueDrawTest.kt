@@ -19,7 +19,7 @@ import org.junit.Test
 class QueueDrawTest {
     private val none = Insets(0, 0, 0, 0)
 
-    private fun geo(w: Int, h: Int) = QueueGeo(scale(Window(w, h, 35, none, none, none, none, none), Nav.None, Surface.Page, false))
+    private fun geo(w: Int, h: Int) = QueueGeo(scale(Window(w, h, 35, none, none, none, none, none), Nav.None, Surface.Page))
 
     @Test
     fun theRowsCountAndEmptyLineSitOnTheBoardTokens() {

@@ -72,7 +72,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35])
 class NpMoveTest {
     private val none = Insets(0, 0, 0, 0)
-    private val s = scale(Window(720, 1280, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying, false)
+    private val s = scale(Window(720, 1280, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying)
     private val forms = MoveForms.board(TokBoard.a105).copy(leaveFade = true)
 
     private class Fill(val c: Color) : PagePaint {
@@ -209,8 +209,8 @@ class NpMoveTest {
     @Test
     fun theMoveDrawsEachPartOfASplitPageInItsOwnHalf() {
         val w = Window(1080, 2520, 35, none, none, none, none, none, null)
-        val flat = NpLayout(scale(w, Nav.None, Surface.NowPlaying, false))
-        val split = NpSplit.of(w, Nav.None, false, Fold(1260, 1260), 0)
+        val flat = NpLayout(scale(w, Nav.None, Surface.NowPlaying))
+        val split = NpSplit.of(w, Nav.None, Fold(1260, 1260), 0)
         assertNotNull(split)
         val density = Density(1f)
         val fonts = createFontFamilyResolver(RuntimeEnvironment.getApplication())

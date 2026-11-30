@@ -62,7 +62,7 @@ class PivotPageTest {
     }
 
     private val none = Insets(0, 0, 0, 0)
-    private val chrome = Chrome(scale(Window(720, 1280, 35, none, none, none, none, none), Nav.None, Surface.Page, false), Word.none, emptyList())
+    private val chrome = Chrome(scale(Window(720, 1280, 35, none, none, none, none, none), Nav.None, Surface.Page), Word.none, emptyList())
 
     @Test
     fun thePanBeginsAtTheLockAndDragsByTheFingerFromTheOrigin() {

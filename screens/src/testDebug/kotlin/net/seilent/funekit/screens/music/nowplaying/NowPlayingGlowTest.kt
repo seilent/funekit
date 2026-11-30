@@ -51,7 +51,7 @@ class NowPlayingGlowTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val none = Insets(0, 0, 0, 0)
-    private val s = scale(Window(720, 1280, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying, false)
+    private val s = scale(Window(720, 1280, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying)
     private val g = NpLayout(s)
     private val acts = mutableListOf<NpAct>()
     private var frozen by mutableStateOf(false)

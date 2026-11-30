@@ -73,8 +73,8 @@ class HubStateSheetTest {
         val pitch: Int get() = d.geo.pitch(m.pivot)
     }
 
-    private fun shot(scenes: MusicScenes, dev: Dev, pivot: Int, nav: Nav = Nav.None, large: Boolean = false, accentOff: Boolean = false): Shot {
-        val s = scenes.pageScale(dev, nav, large)
+    private fun shot(scenes: MusicScenes, dev: Dev, pivot: Int, nav: Nav = Nav.None, accentOff: Boolean = false): Shot {
+        val s = scenes.pageScale(dev, nav)
         val (m, d) = scenes.hub(s, pivot, accentOff)
         val c = chromeOf(sc.measurer, sc.fonts, s, sc.density, MusicPage.Hub.headerWord ?: "", MusicPage.Hub.pivots, sc.covers).also { it.select(pivot) }
         return Shot(scenes, dev, m, d, c, s, accentOff)
@@ -260,16 +260,6 @@ class HubStateSheetTest {
             listOf(nine, lit, ccw)
         }
         sc.render.write(Sheet(FOLDER, "play-accentoff", listOf("Playing rows under ACCENT OFF beside funeOS hub-songs-9-play-accentoff, hub-albums-play-accentoff and hub-songs-@夜に駆ける-play-up-accentoff."), tiles))
-    }
-
-    @Test
-    fun funeOsLargeHubScenes() {
-        val tiles = boards.flatMap { dev ->
-            listOf("large-hub" to HUB_ARTISTS, "large-hub-albums" to HUB_ALBUMS, "large-hub-songs" to HUB_SONGS).map { (kind, p) ->
-                tile(kind, shot(sc, dev, p, large = true), HUB_SHOT, "as funeOS $kind at SIZE LARGE: the ${MusicPage.Hub.pivots[p]} pivot as the hub opens it, focus on its first row; shot at 3600")
-            }
-        }
-        sc.render.write(Sheet(FOLDER, "large", listOf("The hub at SIZE LARGE beside funeOS large-hub, large-hub-albums and large-hub-songs."), tiles))
     }
 
     private class FolderScene(val kind: String, val parts: List<String>, val steps: Int, val play: Boolean)

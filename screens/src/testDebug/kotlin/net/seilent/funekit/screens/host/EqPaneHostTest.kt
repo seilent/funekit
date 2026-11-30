@@ -71,7 +71,7 @@ class EqPaneHostTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val none = Insets(0, 0, 0, 0)
-    private val page = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val page = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
 
     private fun outputs(bands: Int = 2, target: Long? = null): List<EqPivot> = listOf(
         parametric(HP_SLOT, HP, (0 until bands).map { testBand(it) }, target = target),
@@ -683,7 +683,7 @@ class EqPaneHostTest {
 
     private fun sheetY(app: TestApp, i: Int): Float {
         val m = app.menu
-        val ppu = if (m.kept) page.stdPpu else page.ppu
+        val ppu = page.ppu
         val pitch = px(Tok.settingsPitch, ppu)
         return m.bottomPx - px(Tok.edge, ppu) - (m.items.size - i) * pitch + pitch / 2f
     }
@@ -1012,7 +1012,7 @@ class EqPaneHostTest {
         val m = open(app)
         tapRow(app, m, UPDATE_ROW)
         val narrow = leadLines(leadInk(app))
-        val wide = leadLines(leadInk(app, scale(Window(PHONE_W, PHONE_H, SDK, none, none, none, none, none, PHONE_DPI), Nav.None, Surface.Page, false)))
+        val wide = leadLines(leadInk(app, scale(Window(PHONE_W, PHONE_H, SDK, none, none, none, none, none, PHONE_DPI), Nav.None, Surface.Page)))
         assertEquals("premise: two lines at both widths", listOf(2, 2), listOf(narrow.size, wide.size))
         assertTrue("the wider page's first line is longer: $narrow $wide", wide[0].length > narrow[0].length)
         assertTrue("both start the name", LONG_NAME.startsWith(wide[0]))

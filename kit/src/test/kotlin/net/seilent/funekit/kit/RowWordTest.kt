@@ -29,7 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35])
 class RowWordTest {
     private val none = Insets(0, 0, 0, 0)
-    private val a105 = scale(Window(720, 1280, 35, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val a105 = scale(Window(720, 1280, 35, none, none, none, none, none), Nav.None, Surface.Page)
     private val unit = Density(1f)
     private val fonts = createFontFamilyResolver(RuntimeEnvironment.getApplication())
     private val measurer = TextMeasurer(fonts, unit, LayoutDirection.Ltr)

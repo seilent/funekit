@@ -50,7 +50,7 @@ import org.junit.Test
 class AlbumTest {
     private val none = Insets(0, 0, 0, 0)
 
-    private fun page(w: Int, h: Int, large: Boolean = false): Scale = scale(Window(w, h, SDK, none, none, none, none, none), Nav.None, Surface.Page, large)
+    private fun page(w: Int, h: Int): Scale = scale(Window(w, h, SDK, none, none, none, none, none), Nav.None, Surface.Page)
 
     private val a105 = page(A105_W, A105_H)
 
@@ -96,7 +96,7 @@ class AlbumTest {
     }
 
     @Test
-    fun theListTopPitchAndCollapseBandKeepTheA105PxAtBothSizes() {
+    fun theListTopPitchAndCollapseBandKeepTheA105Px() {
         val g = AlbumGeo(a105)
         assertEquals(756, g.ringTop)
         assertEquals(942, g.top)
@@ -104,11 +104,8 @@ class AlbumTest {
         assertEquals(531, g.above)
         assertEquals(660, Rows.right(a105))
         assertEquals(36, px(Tok.gutter, a105.ppu))
-        val l = AlbumGeo(page(A105_W, A105_H, true))
-        assertEquals(942, l.top)
-        assertEquals(144, l.pitch)
-        assertTrue(l.spec().collapse)
-        assertEquals(l.above, l.spec().above)
+        assertTrue(g.spec().collapse)
+        assertEquals(g.above, g.spec().above)
     }
 
     private fun paint(m: AlbumModel, artist: Word, album: Word): AlbumPaint {
@@ -150,14 +147,11 @@ class AlbumTest {
 
     @Test
     fun theHeadBandStartsAtTheHeaderBandBottom() {
-        val reach = listOf(a105, page(A105_W, A105_H, true)).map { s ->
-            val g = AlbumGeo(s)
-            val header = px(Tok.headerBand, s.stdPpu)
-            val lines = px(Tok.npTextTop, s.stdPpu) - Metrics.ascent(rolePx(Roles.npArtist, s, s.stdPpu))
-            assertTrue("large ${s.large}: the head band starts below the header band", g.headBand.y0 >= header)
-            minOf(lines, g.artRect(g.above).y0) < header
-        }
-        assertTrue("premise: the head reaches into the header band at one size, $reach", reach.any { it })
+        val g = AlbumGeo(a105)
+        val header = px(Tok.headerBand, a105.stdPpu)
+        val lines = px(Tok.npTextTop, a105.stdPpu) - Metrics.ascent(rolePx(Roles.npArtist, a105, a105.stdPpu))
+        assertTrue("premise: the head reaches into the header band", minOf(lines, g.artRect(g.above).y0) < header)
+        assertTrue("the head band starts below the header band", g.headBand.y0 >= header)
     }
 
     @Test

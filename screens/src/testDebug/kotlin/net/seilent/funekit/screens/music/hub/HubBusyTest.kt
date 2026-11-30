@@ -54,7 +54,7 @@ class HubBusyTest {
     val rule = createComposeRule()
 
     private val none = Insets(0, 0, 0, 0)
-    private val s = scale(Window(720, 1280, 35, none, none, none, none, none, null), Nav.None, Surface.Page, false)
+    private val s = scale(Window(720, 1280, 35, none, none, none, none, none, null), Nav.None, Surface.Page)
 
     private fun settle() {
         repeat(SETTLE_FRAMES) { rule.mainClock.advanceTimeByFrame() }

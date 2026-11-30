@@ -37,7 +37,7 @@ import kotlin.math.ceil
 @Config(sdk = [35])
 class RowDrawTest {
     private val none = Insets(0, 0, 0, 0)
-    private val a105 = scale(Window(720, 1280, 35, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val a105 = scale(Window(720, 1280, 35, none, none, none, none, none), Nav.None, Surface.Page)
     private val unitDensity = Density(1f)
     private val fonts = createFontFamilyResolver(RuntimeEnvironment.getApplication())
     private val measurer = TextMeasurer(fonts, unitDensity, LayoutDirection.Ltr)
@@ -354,7 +354,7 @@ class RowDrawTest {
 
     @Test
     fun onTheP2160PageATitleDrawsToTheWindowLessTheHubEdge() {
-        val p2160 = scale(Window(1080, 2160, 35, none, none, none, none, none, Dpi(403.411f, 403.411f, 440, 1080, 2160, 1, 1080, 2160)), Nav.None, Surface.Page, false)
+        val p2160 = scale(Window(1080, 2160, 35, none, none, none, none, none, Dpi(403.411f, 403.411f, 440, 1080, 2160, 1, 1080, 2160)), Nav.None, Surface.Page)
         val r = RowModel(primary = "W".repeat(40))
         val h = Rows.pitch(p2160, false)
         val s = shot(1080, h) { listRow(rowInk(measurer, fonts, r, p2160, unitDensity, false, null), p2160, 1f) }

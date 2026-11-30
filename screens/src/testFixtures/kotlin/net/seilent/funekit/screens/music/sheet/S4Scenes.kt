@@ -136,9 +136,9 @@ import net.seilent.funekit.sheet.toast
 import kotlin.math.ceil
 import kotlin.math.floor
 
-class S4Rig(val sc: MusicScenes, val dev: Dev, nav: Nav = Nav.None, large: Boolean = false, val accentOff: Boolean = false) {
-    val s: Scale = sc.pageScale(dev, nav, large)
-    private val npS = scale(dev.window(nav), nav, Surface.NowPlaying, large)
+class S4Rig(val sc: MusicScenes, val dev: Dev, nav: Nav = Nav.None, val accentOff: Boolean = false) {
+    val s: Scale = sc.pageScale(dev, nav)
+    private val npS = scale(dev.window(nav), nav, Surface.NowPlaying)
     private val g = NpLayout(npS)
     val forms: MoveForms = sc.forms(dev, s)
     val bands = groundBands(dev.h, accentOff)
@@ -663,7 +663,6 @@ fun knobFade(steps: Int, shot: Long): Float = ThumbFade().also { it.show(PAGE_KN
 fun shotMs(kind: String): Long = Regex("(album|artist)-(\\d+)").find(kind)?.groupValues?.get(2)?.toLong() ?: DETAIL_SHOT
 
 const val PAGE_KNOB = 1100L
-const val NAV_LARGE = "with NAV BAR ON at SIZE LARGE funeOS ends the page at its nav strip top, canvas_h less navH in LARGE units (V1 276.8 px), and the kit at Android's bar top (284 px): the page content runs 7 px lower here (the artist row art cut at 284 against 277)"
 const val DETAIL_SHOT = 2500L
 
 class SceneToast(val toast: Toast, val ink: ToastInk)

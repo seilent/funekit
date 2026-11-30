@@ -70,10 +70,10 @@ private const val AFTER_UP = 2000L
 class NowPlayingTest {
     private val none = Insets(0, 0, 0, 0)
 
-    private fun layout(w: Int, h: Int, navBar: Int = 0, large: Boolean = false): NpLayout {
+    private fun layout(w: Int, h: Int, navBar: Int = 0): NpLayout {
         val nav = if (navBar > 0) Nav.Buttons else Nav.None
         val win = Window(w, h, 35, none, Insets(0, 0, 0, navBar), none, none, none, null)
-        return NpLayout(scale(win, nav, Surface.NowPlaying, large))
+        return NpLayout(scale(win, nav, Surface.NowPlaying))
     }
 
     private val a105 = layout(720, 1280)
@@ -133,16 +133,6 @@ class NowPlayingTest {
         assertEquals(1, phone.nextLines)
         assertTrue(phone.nextBaseU(0) < phone.ringYU - 29.7f / 2)
         assertTrue(phone.nextBaseU(1) >= phone.ringYU - 29.7f / 2)
-    }
-
-    @Test
-    fun largeTakesTheLargeNextCountAndTimeBaseline() {
-        val g = layout(720, 1280, large = true)
-        assertEquals(2, g.nextLines)
-        assertEquals(933, g.timeBase)
-        val nav = layout(720, 1280, 108, large = true)
-        assertEquals(0, nav.nextLines)
-        assertEquals(1, NpLayout(nav.s, NpRingPlace.Units).nextLines)
     }
 
     @Test

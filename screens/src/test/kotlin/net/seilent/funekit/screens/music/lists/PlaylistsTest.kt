@@ -192,7 +192,7 @@ class PlaylistsTest {
 
     @Test
     fun theA105RowsStartAtTheQueueRowsTopOnTheCollectionPitch() {
-        val s = scale(Window(A105_W, A105_H, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+        val s = scale(Window(A105_W, A105_H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
         val g = PlaylistsGeo(s)
         assertEquals(360, g.top)
         assertEquals(165, g.pitch)

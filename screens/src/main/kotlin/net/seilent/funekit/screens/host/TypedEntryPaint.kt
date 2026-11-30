@@ -14,7 +14,6 @@ import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
 import net.seilent.funekit.gen.Tok
-import net.seilent.funekit.keptText
 import net.seilent.funekit.kit.Covers
 import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.Ink
@@ -37,11 +36,11 @@ import kotlin.math.min
 
 internal class EntryInk(val text: Word, val hint: Word, val unit: Word, val textPx: Int)
 
-private fun entryRole(k: Scale): Role = keptText(Roles.listPrimary, k).let { Role(it.size, it.weight, Case.Mixed, it.alpha, it.tracking) }
+private fun entryRole(): Role = Roles.listPrimary.let { Role(it.size, it.weight, Case.Mixed, it.alpha, it.tracking) }
 
 internal fun entryInk(m: TextMeasurer, ask: TypedAsk, text: String, k: Scale, fonts: FontFamily.Resolver, density: Density, covers: Covers?): EntryInk {
-    val tr = entryRole(k)
-    val ur = keptText(Roles.listCount, k)
+    val tr = entryRole()
+    val ur = Roles.listCount
     fun word(t: String, r: Role) = m.word(t, r, roleStyle(r, k, density, Ink.white), fonts, density, covers, k.board.fontHanMinPx)
     val unit = if (ask.text || ask.unit.isEmpty()) Word.none else word(ask.unit, ur)
     return EntryInk(word(text, tr), word(ask.title, tr), unit, rolePx(tr, k))

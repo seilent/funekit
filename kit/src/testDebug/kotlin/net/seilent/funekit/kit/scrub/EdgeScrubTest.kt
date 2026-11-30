@@ -85,7 +85,7 @@ class EdgeScrubTest {
     fun onTheP2160PageTheBandAndTheSlopKeepTheFitPx() {
         val none = Insets(0, 0, 0, 0)
         val dpi = Dpi(403.411f, 403.411f, 440, 1080, 2160, 1, 1080, 2160)
-        val p2160 = scale(Window(1080, 2160, 35, none, none, none, none, none, dpi), Nav.None, Surface.Page, false)
+        val p2160 = scale(Window(1080, 2160, 35, none, none, none, none, none, dpi), Nav.None, Surface.Page)
         content { edgeScrub(p2160, listOf("a", "b", "c", "d")) { got += it } }
         rule.onRoot().performTouchInput {
             down(Offset(width - 90f, centerY))

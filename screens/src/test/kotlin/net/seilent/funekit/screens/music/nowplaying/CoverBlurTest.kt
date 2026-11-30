@@ -15,8 +15,8 @@ import org.junit.Test
 class CoverBlurTest {
     private val white = 0xFFFFFF
     private val none = Insets(0, 0, 0, 0)
-    private val v1 = scale(Window(240, 320, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying, false)
-    private val v1x3 = scale(Window(720, 960, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying, false)
+    private val v1 = scale(Window(240, 320, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying)
+    private val v1x3 = scale(Window(720, 960, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying)
 
     @Test
     fun theBoxRadiusFollowsTheSigmaAtTheStandardScale() {

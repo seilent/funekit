@@ -25,8 +25,8 @@ class RowSheets(val sc: MusicScenes) {
         HubSheet("sheet-500-folders", HUB_FOLDERS, 1, OLD_FOLDER, FOLDER_PANEL, "one knob step on FOLDERS from 2600 to row 1, the first folder; the sheet opened at 2920"),
     )
 
-    fun hubSheet(dev: Dev, hs: HubSheet, large: Boolean, folder: String, paired: Boolean = true): Tile {
-        val h = sc.hubShot(dev, hs.pivot, large = large)
+    fun hubSheet(dev: Dev, hs: HubSheet, folder: String, paired: Boolean = true): Tile {
+        val h = sc.hubShot(dev, hs.pivot)
         val col: Int
         val open: Long
         if (hs.pivot == HUB_ALBUMS) {
@@ -41,8 +41,7 @@ class RowSheets(val sc: MusicScenes) {
         val ms = sc.menuShot(h.s, MenuForm.Sheet, t.title, h.items(t), open)
         val shot = open + SHEET_SHOT
         val rec = if (paired) sc.regions(dev, h.s, listOf("sheet.thumb" to hs.why)).also { it.residualWhy = hs.why } else null
-        val kind = (if (large) "large-" else "") + hs.kind
-        return sc.tile(folder, dev, kind, h.s, listOf("as funeOS ${hs.kind.replace('-', ':')}: ${hs.note}; shot 500 ms after the open", hs.why), rec) {
+        return sc.tile(folder, dev, hs.kind, h.s, listOf("as funeOS ${hs.kind.replace('-', ':')}: ${hs.note}; shot 500 ms after the open", hs.why), rec) {
             overPage(sc, rec, ms, h.s, shot, hs.funeOs, hs.why) { pr -> with(h) { page(shot, pr) } }
         }
     }

@@ -559,8 +559,8 @@ class MusicHost<S : Any> internal constructor(
             stack.touch()
             env.a.cancel()
             np.seekCancel()
-            stack.overlay?.takeIf { it.kind == OverKind.Sheet || it.kind == OverKind.Dlg }?.let { frameMenu(menuHost.menu, env.page, menuHost.lift) { liftRow(stack.top) } }
-            entry?.takeIf { it.asking }?.let { frameMenu(it.menu, env.page, false) { null } }
+            stack.overlay?.takeIf { it.kind == OverKind.Sheet || it.kind == OverKind.Dlg }?.let { frameMenu(menuHost.menu, env.page) }
+            entry?.takeIf { it.asking }?.let { frameMenu(it.menu, env.page) }
         }
         if (splitAt !== split) {
             splitAt = split
@@ -598,11 +598,6 @@ class MusicHost<S : Any> internal constructor(
     private fun settingsPage(id: SettingsId): SettingsPage = requireNotNull(app.settingsPages.firstOrNull { it.id == id }) { "a settings screen names a listed page" }
 
     private fun eqPage(id: EqId): EqPage = requireNotNull(app.eqPages.firstOrNull { it.id == id }) { "an eq screen names a listed page" }
-
-    private fun liftRow(top: S?): Int? {
-        val m = rowsOf(top) ?: return app.liftRow(top)
-        return m.takeIf { it.rows(it.pivot).isNotEmpty() }?.let { it.heights(it.pivot)[it.focusRow(it.pivot)] }
-    }
 
     private fun hubOf(s: S?): HubModel? = modelOf(s) as? HubModel
 
@@ -851,7 +846,6 @@ class MusicHost<S : Any> internal constructor(
         lead: Int,
         confirm: Boolean,
         act: (Int) -> Boolean,
-        lift: Boolean = false,
         hold: ((Int) -> Boolean)? = null,
         scrim: () -> Boolean = { false },
         mixedTitle: Boolean = false,
@@ -862,8 +856,7 @@ class MusicHost<S : Any> internal constructor(
         if (stack.overlay != null) stack.accept()
         menu.open(form, title, items, now(), readOnly, mixedRow, mixedTitle, lead = lead, confirm = confirm)
         setup(menu)
-        menuHost.lift = lift
-        frameMenu(menu, env.page, lift) { liftRow(stack.top) }
+        frameMenu(menu, env.page)
         menuHost.act = act
         menuHost.hold = hold
         menuHost.scrim = scrim
@@ -876,7 +869,7 @@ class MusicHost<S : Any> internal constructor(
     }
 
     fun openSheet(sheet: SettingSheet, pick: (Int) -> Boolean): Overlay? {
-        val o = openMenu(sheet.form, sheet.title, sheet.items, sheet.readOnly, sheet.mixedRow, sheet.lead, sheet.confirm, pick, sheet.lift) { menu ->
+        val o = openMenu(sheet.form, sheet.title, sheet.items, sheet.readOnly, sheet.mixedRow, sheet.lead, sheet.confirm, pick) { menu ->
             if (sheet.focus >= 0) menu.value(sheet.focus, sheet.mark, sheet.wrap, now())
             if (sheet.values.isNotEmpty() || sheet.mixed.isNotEmpty()) menu.cells(sheet.values, sheet.mixed, -1)
             if (sheet.swatches.isNotEmpty()) menu.swatches(sheet.swatches)
@@ -909,7 +902,7 @@ class MusicHost<S : Any> internal constructor(
         if (sheet.values.isNotEmpty() || sheet.mixed.isNotEmpty()) menu.cells(sheet.values, sheet.mixed, -1)
         if (sheet.swatches.isNotEmpty()) menu.swatches(sheet.swatches)
         if (sheet.wrapLead) menu.wrapLead()
-        frameMenu(menu, env.page, menuHost.lift) { liftRow(stack.top) }
+        frameMenu(menu, env.page)
         menuHost.act = pick
         return true
     }
@@ -995,7 +988,7 @@ class MusicHost<S : Any> internal constructor(
         r.hides++
         r.menu.open(MenuForm.Dlg, DISCARD_ASK, listOf(DISCARD, KEEP_TEXT), t, confirm = true)
         r.menu.value(1, -1, false, t)
-        frameMenu(r.menu, env.page, false) { null }
+        frameMenu(r.menu, env.page)
         r.dlg.open(t)
     }
 
@@ -2078,7 +2071,7 @@ class MusicHost<S : Any> internal constructor(
                     liftModel = sm
                     o.landed = { liftLanded(o) }
                     val pg = env.page
-                    if (sm.lift(px(pg.board.page_contentTop, pg.ppu), panel - px(Tok.gutter, pg.ppu), menuHost.menu.kept) && !o.closing) o.open(now() + Tok.motion_scroll.toLong())
+                    if (sm.lift(px(pg.board.page_contentTop, pg.ppu), panel - px(Tok.gutter, pg.ppu), false) && !o.closing) o.open(now() + Tok.motion_scroll.toLong())
                     sm.poke()
                 }
             }
@@ -2797,7 +2790,7 @@ class MusicHost<S : Any> internal constructor(
         stack.swapMenu(r.over) { t ->
             val menu = menuHost.menu
             menu.open(MenuForm.Sheet, c.title, c.items, t)
-            frameMenu(menu, env.page, false) { liftRow(stack.top) }
+            frameMenu(menu, env.page)
             if (c.focus >= 0) menu.value(c.focus, c.mark, c.wrap, t)
             menuHost.act = { k ->
                 r.sheet.choose(k)
@@ -2823,7 +2816,7 @@ class MusicHost<S : Any> internal constructor(
             val menu = menuHost.menu
             r.choice = null
             menu.open(MenuForm.Sheet, r.sheet.title, r.sheet.items, t)
-            frameMenu(menu, env.page, false) { liftRow(stack.top) }
+            frameMenu(menu, env.page)
             fieldCells(r, menu)
             menu.focus.set(r.at, r.sheet.items.size, t, false)
             menuHost.act = r.act

@@ -26,7 +26,7 @@ class FuneThemeTest {
     @Test
     fun touchValuesComeFromTheTokens() {
         val none = Insets(0, 0, 0, 0)
-        val s = scale(Window(720, 1280, 28, none, Insets(0, 0, 0, 108), none, none, none), Nav.Buttons, Surface.Page, false)
+        val s = scale(Window(720, 1280, 28, none, Insets(0, 0, 0, 108), none, none, none), Nav.Buttons, Surface.Page)
         var slop = -1f
         var hold = -1L
         var target = DpSize.Unspecified

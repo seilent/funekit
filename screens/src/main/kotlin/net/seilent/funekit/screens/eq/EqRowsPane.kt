@@ -198,10 +198,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
 
     private fun shownText(p: EqPaneLine, m: EqMeasure): String {
         val b = p.bandValue
-        if (p.kind == EqKind.Band && b != null) {
-            if (!m.s.large || b.type == EqBandType.Off) return eqBandText(b)
-            return eqTypeText(b.type, true) + " " + eqFreqText(b.milliHz, b.grid) + "\n" + eqGainText(b.gain10, true) + " q " + eqQText(b.q100)
-        }
+        if (p.kind == EqKind.Band && b != null) return eqBandText(b)
         if (p.value.isEmpty()) return p.value
         val l = m.rows.valueLines(p.title, p.value, false)
         return if (l.size == HALF) l[0] + "\n" + l[1] else p.value

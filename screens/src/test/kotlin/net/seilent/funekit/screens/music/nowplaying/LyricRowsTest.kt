@@ -138,7 +138,7 @@ class LyricRowsTest {
     }
 
     private val none = Insets(0, 0, 0, 0)
-    private val g = NpLayout(scale(Window(720, 960, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying, false))
+    private val g = NpLayout(scale(Window(720, 960, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying))
 
     private fun word(width: Float, inkRight: Float = width, inkBottom: Float = 0f) = Word("w", emptyList(), width, 0f, inkRight, -1f, inkBottom)
 
@@ -158,19 +158,13 @@ class LyricRowsTest {
     }
 
     @Test
-    fun largeTakesTheLargeLyricTable() {
-        val s = scale(Window(720, 960, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying, true)
-        val l = LyricTable.of(s)
-        assertEquals(Tok.large_type_npTitle_size, l.big.size, 0f)
-        assertEquals(Tok.large_type_npNext_size, l.next.size, 0f)
-        assertEquals(Tok.large_type_npAlbum_size, l.plain.size, 0f)
+    fun theLyricTableTakesTheNowPlayingRolesAndPitches() {
+        val l = LyricTable.of(g.s)
         assertEquals(Case.Mixed, l.plain.case)
-        assertEquals(fx(s.board.large_npLyricPitch), l.cp)
-        assertEquals(fx(s.board.large_npNextPitch), l.np)
-        assertEquals(fx(s.board.large_npAlbumPitch), l.ap)
-        assertEquals(fx(s.board.npLyricBottom), l.bottom)
-        val std = LyricTable.of(g.s)
-        assertEquals(fx(Tok.npAlbumBaseline) - fx(Tok.npTextTop), std.ap)
+        assertEquals(fx(Tok.npLyricPitch), l.cp)
+        assertEquals(fx(Tok.npNextPitch), l.np)
+        assertEquals(fx(Tok.npAlbumBaseline) - fx(Tok.npTextTop), l.ap)
+        assertEquals(fx(g.s.board.npLyricBottom), l.bottom)
     }
 
     @Test

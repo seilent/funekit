@@ -61,8 +61,8 @@ class KitSheetTest {
     private val boardOf = mapOf(v1 to "v1", r1 to "r1", a105 to "a105")
     private val accent = Accent.forHue(Accent.defaultHue)
 
-    private fun draw(dev: Dev, large: Boolean, block: DrawScope.(Scale, Regions) -> Unit): Triple<Bitmap, Scale, Regions> {
-        val s = scale(dev.window(Nav.None), Nav.None, Surface.Page, large)
+    private fun draw(dev: Dev, block: DrawScope.(Scale, Regions) -> Unit): Triple<Bitmap, Scale, Regions> {
+        val s = scale(dev.window(Nav.None), Nav.None, Surface.Page)
         val bands = groundBands(dev.h, false)
         val regions = Regions(boardOf.getValue(dev), dev.w, dev.h, s).also { it.residualWhy = PAGE_QUIET }
         val img = ImageBitmap(dev.w, dev.h)
@@ -97,9 +97,9 @@ class KitSheetTest {
         }
     }
 
-    private fun page(dev: Dev, large: Boolean, p: Page) = draw(dev, large) { s, rec -> hub(s, p, rec) }
+    private fun page(dev: Dev, p: Page) = draw(dev) { s, rec -> hub(s, p, rec) }
 
-    private fun letters(dev: Dev) = draw(dev, false) { s, rec ->
+    private fun letters(dev: Dev) = draw(dev) { s, rec ->
         val side = px(Tok.albcolLetter, s.ppu)
         val step = px(Tok.albcolLetter + Tok.gridGap, s.ppu)
         val x0 = px(Tok.hubEdge, s.ppu)
@@ -125,13 +125,12 @@ class KitSheetTest {
     @Test
     fun kitRowsChromeAndLetterTiles() {
         val f = "kit"
-        val boards = listOf(v1 to false, r1 to false, a105 to false, a105 to true)
         for (p in KitPages.pages) {
-            val tiles = boards.map { (dev, large) ->
-                val (bmp, s, rec) = page(dev, large, p)
+            val tiles = listOf(v1, r1, a105).map { dev ->
+                val (bmp, s, rec) = page(dev, p)
                 val board = boardOf.getValue(dev)
-                val id = if (!large && p.kind != null) "$board-${p.kind}" else "${dev.id}${if (large) "-large" else ""}-${p.id}"
-                render.tile(f, id, "${dev.label}${if (large) " LARGE" else ""}", listOf(render.facts(dev, Nav.None, s), p.note), bmp, emptyList(), s.stdPpu, rec)
+                val id = if (p.kind != null) "$board-${p.kind}" else "${dev.id}-${p.id}"
+                render.tile(f, id, dev.label, listOf(render.facts(dev, Nav.None, s), p.note), bmp, emptyList(), s.stdPpu, rec)
             }
             render.write(Sheet(f, p.id, listOf("Kit rows, page header word and pivots (funeOS ui/rows.cpp draw_list_row, Chrome::draw)."), tiles))
         }
@@ -142,7 +141,7 @@ class KitSheetTest {
         render.write(Sheet(f, "letters", listOf("Letter tiles (funeOS ui/rows.cpp draw_letter_tile, draw_press_frame)."), letterTiles))
         render.index(f, listOf(
             "# Kit rows and chrome", "",
-            "- `kit/bt-headphones.png`: V1, R1, A105 and A105 LARGE; the V1, R1 and A105 tiles are `<board>-rowpress-0-btarc-held`, paired with the funeOS shot of that name",
+            "- `kit/bt-headphones.png`: V1, R1 and A105, each `<board>-rowpress-0-btarc-held`, paired with the funeOS shot of that name",
             "- `kit/forms.png`: the other row forms",
             "- `kit/letters.png`: letter tiles idle, focused and with the F15 press frame at V1, R1 and A105",
             "- the hub scenes (hub, rowpress-0-hubsongs-held, jump, toast, thumbfade, fling) are `app/build/sheets/music/` (HubSheetTest)",

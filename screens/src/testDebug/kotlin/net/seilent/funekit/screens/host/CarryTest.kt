@@ -79,7 +79,7 @@ class CarryTest {
     private val none = Insets(0, 0, 0, 0)
     private val a105 = Window(720, 1280, 35, none, none, none, none, none, Dpi(406.4f, 406.4f, 360, 720, 1280, 1, 720, 1280))
     private val context: Application = RuntimeEnvironment.getApplication()
-    private val page = scale(a105, Nav.None, Surface.Page, false)
+    private val page = scale(a105, Nav.None, Surface.Page)
     private lateinit var app: TestApp
     private val stack get() = app.stack
     private val gate get() = app.gate

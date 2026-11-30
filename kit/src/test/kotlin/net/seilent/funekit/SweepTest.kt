@@ -43,25 +43,24 @@ class SweepTest {
         "bottom" to if (navOn) h - Tok.navH else h,
     )
 
-    private fun hubGrid(b: TokBoard.Board, h: Float, navOn: Boolean, large: Boolean): List<Pair<String, Float>> {
+    private fun hubGrid(b: TokBoard.Board, h: Float, navOn: Boolean): List<Pair<String, Float>> {
         val top = b.page_contentTop
         val tile = top + Tok.gridTile
-        val drop = if (large) Tok.tileCaptionDropLarge else Tok.tileCaptionDrop
         return listOf(
             "content top" to top,
             "tile bottom" to tile,
-            "title baseline" to tile + drop,
-            "sub baseline" to tile + drop + if (large) Tok.tileCaptionPitchLarge else b.tileCaptionPitch,
-            "caption band bottom" to tile + if (large) Tok.tileCaptionBandLarge else b.tileCaptionBand,
-            "next row top" to top + if (large) Tok.tileRowPitchLarge else Tok.tileRowPitch,
+            "title baseline" to tile + Tok.tileCaptionDrop,
+            "sub baseline" to tile + Tok.tileCaptionDrop + b.tileCaptionPitch,
+            "caption band bottom" to tile + b.tileCaptionBand,
+            "next row top" to top + Tok.tileRowPitch,
             "bottom" to if (navOn) h - Tok.navH else h,
         )
     }
 
-    private fun hubCell(b: TokBoard.Board, large: Boolean) = listOf(
+    private fun hubCell(b: TokBoard.Board) = listOf(
         "tile bottom" to b.page_contentTop + Tok.gridTile,
-        "cell bottom" to b.page_contentTop + if (large) Tok.tileCellHLarge else Tok.tileCellH,
-        "next row top" to b.page_contentTop + if (large) Tok.tileRowPitchLarge else Tok.tileRowPitch,
+        "cell bottom" to b.page_contentTop + Tok.tileCellH,
+        "next row top" to b.page_contentTop + Tok.tileRowPitch,
     )
 
     private fun hubLine(b: TokBoard.Board, h: Float, navOn: Boolean) = listOf(
@@ -74,8 +73,8 @@ class SweepTest {
     private fun hubStack(b: TokBoard.Board, h: Float, navOn: Boolean, stack: String) {
         order(h, "$stack nav $navOn", hub(b, h, navOn))
         order(h, "$stack line nav $navOn", hubLine(b, h, navOn))
-        for (large in listOf(false, true)) order(h, "$stack grid nav $navOn large $large", hubGrid(b, h, navOn, large))
-        for (large in listOf(false, true)) order(h, "$stack cell large $large", hubCell(b, large))
+        order(h, "$stack grid nav $navOn", hubGrid(b, h, navOn))
+        order(h, "$stack cell", hubCell(b))
     }
 
     private fun volume(b: TokBoard.Board, h: Float) = listOf(

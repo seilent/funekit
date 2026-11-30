@@ -73,8 +73,8 @@ class LockScreenTest {
 
     private val none = Insets(0, 0, 0, 0)
     private fun window(h: Int, w: Int = W) = Window(w, h, SDK, none, none, none, none, none)
-    private val lockScale = scale(window(H), Nav.None, Surface.Saver, false)
-    private val npScale = scale(window(H), Nav.None, Surface.NowPlaying, false)
+    private val lockScale = scale(window(H), Nav.None, Surface.Saver)
+    private val npScale = scale(window(H), Nav.None, Surface.NowPlaying)
     private val level = Level()
     private val owner = Owner()
     private var size by mutableStateOf(lockScale)
@@ -406,7 +406,7 @@ class LockScreenTest {
         }
         frames(1)
         assertTrue("premise: the lock is dragged", st.drag.dragging)
-        size = scale(window(H_SHORT), Nav.None, Surface.Saver, false)
+        size = scale(window(H_SHORT), Nav.None, Surface.Saver)
         frames(2)
         assertFalse("a size change rests the drag, as the launcher cancels at a fold", st.drag.dragging)
         assertEquals("the drag takes the new height", H_SHORT, st.drag.heightPx)
@@ -420,7 +420,7 @@ class LockScreenTest {
         }
         frames(1)
         assertTrue("premise: dragged again", st.drag.dragging)
-        size = scale(window(H_SHORT, W_NARROW), Nav.None, Surface.Saver, false)
+        size = scale(window(H_SHORT, W_NARROW), Nav.None, Surface.Saver)
         frames(2)
         assertFalse("a width change alone rests it too", st.drag.dragging)
         rule.onRoot().performTouchInput { up() }

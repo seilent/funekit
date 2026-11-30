@@ -81,9 +81,9 @@ class PhoneScaleSheetTest {
 
     private class Shot(val bmp: Bitmap, val s: Scale)
 
-    private fun shot(dev: Dev, surface: Surface = Surface.Page, large: Boolean = false, base: (Scale) -> Scale = { it }, block: DrawScope.(Scale) -> Unit): Shot {
+    private fun shot(dev: Dev, surface: Surface = Surface.Page, base: (Scale) -> Scale = { it }, block: DrawScope.(Scale) -> Unit): Shot {
         val nav = Phones.nav(dev)
-        val s = base(scale(dev.window(nav), nav, surface, large))
+        val s = base(scale(dev.window(nav), nav, surface))
         val img = ImageBitmap(dev.w, dev.h)
         CanvasDrawScope().draw(unitDensity, LayoutDirection.Ltr, Canvas(img), Size(dev.w.toFloat(), dev.h.toFloat())) {
             pageGround(groundBands(dev.h, false), accent)
@@ -264,7 +264,6 @@ class PhoneScaleSheetTest {
             tile("a105-artists", "A105 artists hub, fit base", a105, shot(a105) { hub(it, artists) }, listOf(ARTISTS_NOTE)),
             tile("p2160-songs", "Mi MIX 2S songs hub, page base", p2160, shot(p2160) { hub(it, songs) }, listOf(KEPT_HEADER)),
             tile("p2160-artists", "Mi MIX 2S artists hub, page base", p2160, shot(p2160) { hub(it, artists) }, listOf(KEPT_HEADER, ARTISTS_NOTE)),
-            tile("p2160-songs-large", "Mi MIX 2S songs hub, page base at SIZE LARGE", p2160, shot(p2160, large = true) { hub(it, songs) }),
             tile("flip7-songs", "Galaxy Z Flip7 main songs hub, page base", flip7, shot(flip7) { hub(it, songs) }),
             tile("zenfone9-songs", "Zenfone 9 songs hub, page base", zenfone9, shot(zenfone9) { hub(it, songs) }),
         )
@@ -302,7 +301,7 @@ class PhoneScaleSheetTest {
             "",
             "Home keeps the fit size. Pages, their overlays and the drawer take the A105's physical size on a canvas as wide as the window. The Mi MIX 2S is at its probed 403.411 ppi (2.96669 px/u, 364.04 x 728.08 u); the Galaxy Z Flip7 main (397.3 ppi) and the Zenfone 9 (446.1 ppi) are at their panel spec, their densities not read yet. Under Waydroid the Zenfone 9 may report a copied density, which the rule rejects, and it would keep the fit size.",
             "",
-            line("pages", "the songs and artists hubs on the page base on the Mi MIX 2S, the Galaxy Z Flip7 main and the Zenfone 9, the Mi MIX 2S at LARGE, beside the A105 at the same mm scale"),
+            line("pages", "the songs and artists hubs on the page base on the Mi MIX 2S, the Galaxy Z Flip7 main and the Zenfone 9, beside the A105 at the same mm scale"),
             line("overlays", "the sheet, the dialog and the toast on the Mi MIX 2S page base, each beside the A105's"),
             "- ${Render.BASE}/$LAUNCHER `$LAUNCHER/home-drawer.png`: home at the fit size beside the drawer on the page base, gesture and 3 button navigation, beside the A105's",
             line("jump", "the drawer's jump grid on the fit base on the Mi MIX 2S beside the A105's"),

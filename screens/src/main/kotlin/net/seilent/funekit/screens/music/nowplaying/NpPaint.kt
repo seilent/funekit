@@ -19,7 +19,6 @@ import net.seilent.funekit.Roles
 import net.seilent.funekit.gen.Glyph
 import net.seilent.funekit.gen.Glyphs
 import net.seilent.funekit.gen.Tok
-import net.seilent.funekit.keptText
 import net.seilent.funekit.kit.Chrome
 import net.seilent.funekit.kit.Covers
 import net.seilent.funekit.kit.Edges
@@ -56,11 +55,11 @@ import kotlin.math.sin
 private const val HALF = 2
 private const val HALF_TURN = 180.0
 
-fun npFromRole(s: NpLayout): Role = keptText(Roles.sectionLabel, s.s)
+fun npFromRole(s: NpLayout): Role = Roles.sectionLabel
 
-fun npNextRole(s: NpLayout, variant: Boolean): Role = keptText(if (variant) Roles.npCount else Roles.npViewNext(s.s.board), s.s)
+fun npNextRole(s: NpLayout, variant: Boolean): Role = if (variant) Roles.npCount else Roles.npViewNext(s.s.board)
 
-fun npTimeRole(s: NpLayout): Role = keptText(Roles.npViewTime, s.s)
+fun npTimeRole(s: NpLayout): Role = Roles.npViewTime
 
 class NpInk(val shown: NpShown, val artist: Word, val album: Word, val title: Word, val next: List<Word>, val from: Word)
 

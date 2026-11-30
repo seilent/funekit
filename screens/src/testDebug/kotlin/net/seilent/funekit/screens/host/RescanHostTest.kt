@@ -58,7 +58,7 @@ class RescanHostTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val none = Insets(0, 0, 0, 0)
-    private val page = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val page = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
     private val fake = testFake(FakeSet.Demo)
     private val scan = MutableStateFlow(ScanProgress(true, 0, false, 0, TICKET, TICKET - 1, true))
     private val library = object : Library by fake.library {

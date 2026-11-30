@@ -28,7 +28,7 @@ class QuickplayTest {
     private data class Ref(val id: Long, val name: String)
 
     private val none = Insets(0, 0, 0, 0)
-    private val v1 = scale(Window(240, 320, 35, none, none, none, none, none), Nav.None, Surface.Home, false)
+    private val v1 = scale(Window(240, 320, 35, none, none, none, none, none), Nav.None, Surface.Home)
 
     private fun items(n: Int, kind: QpKind = QpKind.Album) = List(n) { QpItem(kind, it.toLong(), "t$it", null) }
 
@@ -273,7 +273,7 @@ class QuickplayTest {
 
     @Test
     fun theFocusSpanPadsByTheBorderRoundedToStandardPx() {
-        val s = scale(Window(640, 1280, 35, none, none, none, none, none), Nav.None, Surface.Home, false)
+        val s = scale(Window(640, 1280, 35, none, none, none, none, none), Nav.None, Surface.Home)
         assertEquals(5, px(2f, s.stdPpu))
         val l = QpLayout(s, qpTiles(QpData(null, items(3), items(10, QpKind.Song), items(12))), 3)
         val border = 1.875f
@@ -309,8 +309,8 @@ class QuickplayTest {
         assertNull(st.landAim())
     }
 
-    private val a105 = scale(Window(720, 1280, 35, none, none, none, none, none), Nav.None, Surface.Home, false)
-    private val r1 = scale(Window(480, 800, 35, none, none, none, none, none), Nav.None, Surface.Home, false)
+    private val a105 = scale(Window(720, 1280, 35, none, none, none, none, none), Nav.None, Surface.Home)
+    private val r1 = scale(Window(480, 800, 35, none, none, none, none, none), Nav.None, Surface.Home)
 
     @Test
     fun tileTopsRoundAsFuneOsFixedPoint() {
@@ -368,12 +368,7 @@ class QuickplayTest {
     }
 
     @Test
-    fun sizeLargeTakesTheLargeHintBaseAndStepAndKeptCaptions() {
-        val large = scale(Window(240, 320, 35, none, none, none, none, none), Nav.None, Surface.Home, true)
-        val l = QpLayout(large, qpTiles(QpData.EMPTY), 3)
-        assertEquals(98.9f + 13.44f + 2 * 12f + 71.4f, fxU(l.sectionTop(1)), 0.001f)
-        assertEquals(98.9f + 13.44f + 12f, fxU(l.hintTop(1)), 0.001f)
-        assertEquals(1163919 / 65536f, l.caption.size, 0f)
+    fun theHintTakesItsBaseAndStepAndTheTilesTheBoxCaption() {
         val std = QpLayout(v1, qpTiles(QpData.EMPTY), 3)
         assertEquals(98.9f + 11.8f + 10f, fxU(std.hintTop(1)), 0.001f)
         assertTrue(std.caption === Roles.boxCaption)

@@ -10,8 +10,8 @@ import org.junit.Test
 
 class WordLayerTest {
     private val none = Insets(0, 0, 0, 0)
-    private val a105 = scale(Window(720, 1280, 28, none, none, none, none, none), Nav.None, Surface.Page, false)
-    private val v1 = scale(Window(240, 320, 28, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val a105 = scale(Window(720, 1280, 28, none, none, none, none, none), Nav.None, Surface.Page)
+    private val v1 = scale(Window(240, 320, 28, none, none, none, none, none), Nav.None, Surface.Page)
 
     @Test
     fun aWordArrivingAtTheHeaderEndsClippedAtThePivotBandTop() {

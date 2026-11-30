@@ -90,8 +90,8 @@ fun MusicScenes.reviewTile(folder: String, dev: Dev, name: String, s: Scale, not
 fun MusicScenes.sheetOf(s: Scale, t: SheetTarget, at: Long, steps: Int = 0, stepAt: Long = at): MenuShot =
     menuShot(s, MenuForm.Sheet, t.title, sheetItems(t, false, renames = source.playlists.renames), at, steps = steps, stepAt = stepAt)
 
-class PlaylistsShot(val sc: MusicScenes, dev: Dev, nav: Nav = Nav.None, large: Boolean = false, origin: Listing? = null, v: LibraryView = sc.fake.library.view()) {
-    val s = sc.pageScale(dev, nav, large)
+class PlaylistsShot(val sc: MusicScenes, dev: Dev, nav: Nav = Nav.None, origin: Listing? = null, v: LibraryView = sc.fake.library.view()) {
+    val s = sc.pageScale(dev, nav)
     val bands = groundBands(dev.h, false)
     val m = PlaylistsModel(0L)
     val geo = PlaylistsGeo(s)
@@ -121,8 +121,8 @@ class PlaylistsShot(val sc: MusicScenes, dev: Dev, nav: Nav = Nav.None, large: B
     }
 }
 
-class ViewShot(val sc: MusicScenes, dev: Dev, listing: Listing, head: Row?, nav: Nav = Nav.None, large: Boolean = false, empty: Boolean = false) {
-    val s = sc.pageScale(dev, nav, large)
+class ViewShot(val sc: MusicScenes, dev: Dev, listing: Listing, head: Row?, nav: Nav = Nav.None, empty: Boolean = false) {
+    val s = sc.pageScale(dev, nav)
     val bands = groundBands(dev.h, false)
     val m = ListViewModel(0L, listing).also { it.head = head }
     val geo = ListViewGeo(s)
@@ -156,8 +156,8 @@ class ViewShot(val sc: MusicScenes, dev: Dev, listing: Listing, head: Row?, nav:
     }
 }
 
-class HistoryShot(val sc: MusicScenes, dev: Dev, nav: Nav = Nav.None, large: Boolean = false, noPlays: Boolean = false, noNew: Boolean = false) {
-    val s = sc.pageScale(dev, nav, large)
+class HistoryShot(val sc: MusicScenes, dev: Dev, nav: Nav = Nav.None, noPlays: Boolean = false, noNew: Boolean = false) {
+    val s = sc.pageScale(dev, nav)
     val bands = groundBands(dev.h, false)
     val m = HistoryModel(0L)
     val geo = HistoryGeo(s)

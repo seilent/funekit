@@ -7,7 +7,6 @@ import net.seilent.funekit.gen.TokBoard
 import net.seilent.funekit.gen.TokFit
 import java.math.RoundingMode
 import kotlin.math.abs
-import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -61,7 +60,6 @@ class Scale(
     val stdStatusOverlap: Float,
     val stdNavOverlap: Float,
     val stdImeTop: Float?,
-    val large: Boolean,
     val fit: Scale? = null,
     val coast: Boolean = false,
 ) {
@@ -70,7 +68,6 @@ class Scale(
 
 private const val FX = 65536f
 private const val FX_BITS = 16
-private const val PCT = 100.0
 private const val HALF = 2f
 const val A105_PPI = 407.94f
 private const val DEADBAND = 0.9f
@@ -117,9 +114,6 @@ fun navMode(w: Window): Nav {
     }
 }
 
-private fun largePpu(std: Float): Float =
-    ceil((std * FX).roundToInt().toDouble() * Tok.size_largeScale / PCT).toFloat() / FX
-
 enum class DpiReject { Value, Axis, Stable, Bucket, Modes, Size }
 
 fun dpiReject(d: Dpi): DpiReject? = when {
@@ -156,7 +150,6 @@ private fun build(
     w: Window,
     nav: Nav,
     surface: Surface,
-    large: Boolean,
     stdPpu: Float,
     widthPx: Int,
     left: Int,
@@ -165,13 +158,12 @@ private fun build(
     coast: Boolean,
 ): Scale {
     val stdH = w.heightPx / stdPpu
-    val ppu = if (large) largePpu(stdPpu) else stdPpu
     val navOn = nav == Nav.Buttons && w.navigationBars.bottom > 0 && surface != Surface.Home && surface != Surface.Saver
     return Scale(
-        ppu = ppu,
+        ppu = stdPpu,
         stdPpu = stdPpu,
-        w = widthPx / ppu,
-        h = w.heightPx / ppu,
+        w = widthPx / stdPpu,
+        h = stdH,
         stdH = stdH,
         left = left,
         widthPx = widthPx,
@@ -186,13 +178,12 @@ private fun build(
         stdStatusOverlap = max(0f, w.statusBars.top / stdPpu - (Tok.statusTop + Tok.statusHeight)),
         stdNavOverlap = if (nav == Nav.Buttons && !navOn) max(0f, w.navigationBars.bottom / stdPpu - Tok.navH) else 0f,
         stdImeTop = if (w.ime.bottom > 0) (w.heightPx - w.ime.bottom) / stdPpu else null,
-        large = large,
         fit = fit,
         coast = coast,
     )
 }
 
-fun scale(w: Window, nav: Nav, surface: Surface, large: Boolean): Scale {
+fun scale(w: Window, nav: Nav, surface: Surface): Scale {
     val stdPpu = min(w.widthPx / Tok.canvasW, w.heightPx / TokBoard.v1.canvasH)
     val widthPx = min(w.widthPx, px(Tok.canvasW, stdPpu))
     val sideL = max(w.navigationBars.left, w.cutout.left)
@@ -200,11 +191,10 @@ fun scale(w: Window, nav: Nav, surface: Surface, large: Boolean): Scale {
     val left = if (widthPx < w.widthPx) sideL + ((w.widthPx - sideL - sideR - widthPx) / HALF).roundToInt() else 0
     val board = TokFit.at(w.heightPx / stdPpu, stdPpu)
     val coast = phonePanel(w.dpi)
-    val fit = build(w, nav, surface, large, stdPpu, widthPx, left, board, null, coast)
+    val fit = build(w, nav, surface, stdPpu, widthPx, left, board, null, coast)
     if (surface != Surface.Page) return fit
     val page = pagePpu(w, stdPpu) ?: return fit
-    val std = if (large) build(w, nav, surface, false, stdPpu, widthPx, left, board, null, coast) else fit
-    return build(w, nav, surface, large, page, w.widthPx, 0, TokFit.at(w.heightPx / page, page, board), std, coast)
+    return build(w, nav, surface, page, w.widthPx, 0, TokFit.at(w.heightPx / page, page, board), fit, coast)
 }
 
 fun Scale.kept(): Scale {
@@ -228,13 +218,9 @@ fun Scale.kept(): Scale {
         stdStatusOverlap = b.stdStatusOverlap,
         stdNavOverlap = b.stdNavOverlap,
         stdImeTop = b.stdImeTop,
-        large = large,
         coast = coast,
     )
 }
-
-fun keptText(r: Role, s: Scale): Role =
-    if (!s.large || fx(r.size) >= fx(Tok.size_keptTextMax)) r else Role(fxU(fx(r.size) * fx(Tok.size_largeScale) / fxInt(PCT.toInt())), r.weight, r.case, r.alpha, r.tracking)
 
 fun keptU(u: Float, s: Scale): Long {
     val v = fx(u)

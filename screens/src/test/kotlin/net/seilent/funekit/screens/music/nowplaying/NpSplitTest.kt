@@ -29,7 +29,7 @@ class NpSplitTest {
     private fun window(bar: Int = 0) = Window(1080, 2520, 35, none, Insets(0, 0, 0, bar), none, none, none, null)
 
     private fun split(bar: Int = 0, fold: Fold = Fold(1260, 1260)): NpSplit? =
-        NpSplit.of(window(bar), if (bar > 0) Nav.Buttons else Nav.None, false, fold, 0)
+        NpSplit.of(window(bar), if (bar > 0) Nav.Buttons else Nav.None, fold, 0)
 
     private fun pt(ux: Float, uy: Float, h: NpHalf): Pair<Float, Float> = h.x + ux * h.g.p to h.y - h.dy + uy * h.g.p
 
@@ -137,7 +137,7 @@ class NpSplitTest {
 
     @Test
     fun theRingsAloneAboveTheBarTakeAboveBarWithNoShift() {
-        val low = NpLayout(scale(Window(1080, 1260, 35, none, Insets(0, 0, 0, 132), none, none, none, null), Nav.Buttons, Surface.NowPlaying, false))
+        val low = NpLayout(scale(Window(1080, 1260, 35, none, Insets(0, 0, 0, 132), none, none, none, null), Nav.Buttons, Surface.NowPlaying))
         assertTrue(low.s.navOn)
         assertEquals(px(low.s.board.npRingY + low.s.stdContentBottom - low.s.stdH, p), low.ringCy)
         val band = split(132)!!.lower
@@ -244,7 +244,7 @@ class NpSplitTest {
 
     @Test
     fun theFlatHalfDrawsAndHitsAsThePage() {
-        val g = NpLayout(scale(window(), Nav.None, Surface.NowPlaying, false))
+        val g = NpLayout(scale(window(), Nav.None, Surface.NowPlaying))
         val f = npFlat(g)
         assertEquals(NP_PARTS, f.parts)
         assertSame(f, listOf(f).at(500f, 1500f))

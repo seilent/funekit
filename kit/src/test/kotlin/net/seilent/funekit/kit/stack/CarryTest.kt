@@ -102,7 +102,7 @@ class CarryTest {
     @Test
     fun aT3MapsATapByTheDrawnContentXWhileItsScaleIsUnderOne() {
         val none = Insets(0, 0, 0, 0)
-        val s = scale(Window(720, 1280, 35, none, none, none, none, none, null), Nav.None, Surface.Page, false)
+        val s = scale(Window(720, 1280, 35, none, none, none, none, none, null), Nav.None, Surface.Page)
         val move = PageMove()
         val mp = MovePaint(move)
         val forms = MoveForms()
@@ -133,7 +133,7 @@ class CarryTest {
     @Test
     fun aDownDuringAnAlbumPushMapsAboutTheContentOriginAtAtLeastFullScaleOrGoesToTheLandedPage() {
         val none = Insets(0, 0, 0, 0)
-        val s = scale(Window(720, 1280, 35, none, none, none, none, none, null), Nav.None, Surface.Page, false)
+        val s = scale(Window(720, 1280, 35, none, none, none, none, none, null), Nav.None, Surface.Page)
         val ox = Tok.motion_contentX * s.widthPx
         val oy = Tok.motion_contentY * s.heightPx
         for ((k, shown) in listOf(MoveKind.T3a to true, MoveKind.T3z to true, MoveKind.T3m to false, MoveKind.T3c to false)) {

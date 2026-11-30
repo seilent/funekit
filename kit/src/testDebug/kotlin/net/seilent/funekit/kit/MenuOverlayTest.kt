@@ -69,7 +69,7 @@ class MenuOverlayTest {
     val rule = createComposeRule()
 
     private val none = Insets(0, 0, 0, 0)
-    private val v1 = scale(Window(240, 320, 35, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val v1 = scale(Window(240, 320, 35, none, none, none, none, none), Nav.None, Surface.Page)
     private val picks = mutableListOf<Int>()
     private var closes = 0
     private var under = 0
@@ -174,7 +174,7 @@ class MenuOverlayTest {
 
     @Test
     fun overTheNavBandASheetTakesNoClose() {
-        val nav = scale(Window(240, 320, 35, none, Insets(0, 0, 0, 36), none, none, none), Nav.Buttons, Surface.Page, false)
+        val nav = scale(Window(240, 320, 35, none, Insets(0, 0, 0, 36), none, none, none), Nav.Buttons, Surface.Page)
         val m = Menu().also {
             it.open(MenuForm.Sheet, "play", listOf("play"), 0)
             it.frame(px(22f, 1f), 284)
@@ -195,7 +195,7 @@ class MenuOverlayTest {
         assertEquals(1, closes)
     }
 
-    private val a105 = scale(Window(720, 1280, 35, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val a105 = scale(Window(720, 1280, 35, none, none, none, none, none), Nav.None, Surface.Page)
     private lateinit var stack: PageStack<String>
     private val jumped = mutableListOf<Int>()
     private val toast = Toast()
@@ -769,7 +769,7 @@ class MenuOverlayTest {
     @Test
     @Config(qualifiers = A105_SCREEN)
     fun aSwipeDownTakesTheSwipeDistanceOfTheArbiterItIsComposedWith() {
-        val big = scale(Window(1080, 2160, 35, none, none, none, none, none), Nav.None, Surface.Page, false)
+        val big = scale(Window(1080, 2160, 35, none, none, none, none, none), Nav.None, Surface.Page)
         val small = Arbiter(a105).slop.swipe
         val large = Arbiter(big).slop.swipe
         val d = (small + large) / 2f

@@ -68,7 +68,7 @@ class WordImageTest {
 
     private class Shot(val px: IntArray, val w: Int, val h: Int)
 
-    private fun board(w: Int, h: Int): Scale = scale(Window(w, h, 35, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private fun board(w: Int, h: Int): Scale = scale(Window(w, h, 35, none, none, none, none, none), Nav.None, Surface.Page)
 
     private fun sdk() = "sdk ${Build.VERSION.SDK_INT}"
 

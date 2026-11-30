@@ -41,8 +41,8 @@ import kotlin.math.roundToInt
 @Config(sdk = [35])
 class AdjustHudTest {
     private val none = Insets(0, 0, 0, 0)
-    private val v1 = scale(Window(240, 320, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying, false)
-    private val big = scale(Window(720, 960, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying, false)
+    private val v1 = scale(Window(240, 320, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying)
+    private val big = scale(Window(720, 960, 35, none, none, none, none, none, null), Nav.None, Surface.NowPlaying)
     private val density = Density(1f)
     private val fonts = createFontFamilyResolver(RuntimeEnvironment.getApplication())
     private val measurer = TextMeasurer(fonts, density, LayoutDirection.Ltr)

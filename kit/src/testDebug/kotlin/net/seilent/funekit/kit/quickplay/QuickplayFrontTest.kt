@@ -54,7 +54,7 @@ class QuickplayFrontTest {
     val rule = createComposeRule()
 
     private val none = Insets(0, 0, 0, 0)
-    private val s = scale(Window(240, 320, 35, none, none, none, none, none), Nav.None, Surface.Home, false)
+    private val s = scale(Window(240, 320, 35, none, none, none, none, none), Nav.None, Surface.Home)
 
     private fun items(n: Int, kind: QpKind) = List(n) { QpItem(kind, it.toLong(), "t$it", null) }
 

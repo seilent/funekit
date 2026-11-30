@@ -133,9 +133,9 @@ class HomeHostTest {
 
     private val none = Insets(0, 0, 0, 0)
     private val a105 = Window(720, 1280, 35, none, none, none, none, none, Dpi(406.4f, 406.4f, 360, 720, 1280, 1, 720, 1280))
-    private val home = scale(a105, Nav.None, Surface.Home, false)
-    private val a105Page: Scale = scale(a105, Nav.None, Surface.Page, false)
-    private val np: Scale = scale(a105, Nav.None, Surface.NowPlaying, false)
+    private val home = scale(a105, Nav.None, Surface.Home)
+    private val a105Page: Scale = scale(a105, Nav.None, Surface.Page)
+    private val np: Scale = scale(a105, Nav.None, Surface.NowPlaying)
     private val holdMs = Tok.input_keyHoldMs.toLong()
     private val entries = listOf(Entry("music", "albums artists"), Entry("playlists", "now playing saved"), Entry("history", "recent new"), Entry("settings", "output library"))
     private lateinit var app: TestApp
@@ -920,7 +920,7 @@ class HomeHostTest {
     fun aWindowSizeChangeKeepsTheFrontAndTheData() {
         val data = songData(songs(TILES))
         val qp = front(data)
-        rule.runOnUiThread { rig.home = scale(Window(UNFOLD_W, UNFOLD_H, 35, none, none, none, none, none), Nav.None, Surface.Home, false) }
+        rule.runOnUiThread { rig.home = scale(Window(UNFOLD_W, UNFOLD_H, 35, none, none, none, none, none), Nav.None, Surface.Home) }
         settle()
         assertSame(qp, state.quickplay)
         assertTrue(qp.pan.front)

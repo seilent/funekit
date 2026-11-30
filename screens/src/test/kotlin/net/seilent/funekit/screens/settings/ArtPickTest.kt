@@ -95,7 +95,7 @@ class ArtPickTest {
     @Test
     fun aLongSourceLineIsCutAtTheWidthLessTheEdge() {
         val none = Insets(0, 0, 0, 0)
-        val s = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+        val s = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
         val fonts = createFontFamilyResolver(RuntimeEnvironment.getApplication())
         val density = Density(1f)
         val d = artPickDraw(s, TextMeasurer(fonts, density, LayoutDirection.Ltr), fonts, density, null)

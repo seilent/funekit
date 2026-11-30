@@ -175,7 +175,7 @@ fun MusicScenes.menuShot(
 ): MenuShot {
     val m = Menu()
     m.open(form, title, items, at, readOnly, mixedRow, lead = lead, confirm = confirm)
-    frameMenu(m, s, false) { null }
+    frameMenu(m, s)
     val ink = menuInk(measurer, fonts, m, s, density, false, covers)
     m.settle(m.plan(ink))
     repeat(steps) { m.step(1, stepAt) }
@@ -187,7 +187,7 @@ fun MusicScenes.menuShot(
 fun MusicScenes.funeOsPanelH(s: Scale, ms: MenuShot, items: List<String>): Int {
     val m = Menu()
     m.open(ms.menu.form, ms.menu.title, items, 0L)
-    frameMenu(m, s, false) { null }
+    frameMenu(m, s)
     return m.plan(menuInk(measurer, fonts, m, s, density, false, covers)).panelH
 }
 
@@ -299,8 +299,8 @@ class HubShot(val sc: MusicScenes, val dev: Dev, val s: Scale, val m: HubModel, 
     }
 }
 
-fun MusicScenes.hubShot(dev: Dev, pivot: Int, nav: Nav = Nav.None, large: Boolean = false): HubShot {
-    val s = pageScale(dev, nav, large)
+fun MusicScenes.hubShot(dev: Dev, pivot: Int, nav: Nav = Nav.None): HubShot {
+    val s = pageScale(dev, nav)
     val (m, d) = hub(s, pivot)
     val c = chromeOf(measurer, fonts, s, density, MusicPage.Hub.headerWord ?: "", MusicPage.Hub.pivots, covers).also { it.select(pivot) }
     return HubShot(this, dev, s, m, d, c)
@@ -308,9 +308,9 @@ fun MusicScenes.hubShot(dev: Dev, pivot: Int, nav: Nav = Nav.None, large: Boolea
 
 val HOME = listOf("music", "playlists", "history", "apps", "settings")
 
-class QueueRig(val sc: MusicScenes, val dev: Dev, nav: Nav = Nav.None, large: Boolean = false, album: Int = QUEUE_ALBUM_CELL) {
-    val s = sc.pageScale(dev, nav, large)
-    val npS = scale(dev.window(nav), nav, Surface.NowPlaying, large)
+class QueueRig(val sc: MusicScenes, val dev: Dev, nav: Nav = Nav.None, album: Int = QUEUE_ALBUM_CELL) {
+    val s = sc.pageScale(dev, nav)
+    val npS = scale(dev.window(nav), nav, Surface.NowPlaying)
     val g = NpLayout(npS)
     val forms: MoveForms = sc.forms(dev, s)
     val bands = groundBands(dev.h, false)

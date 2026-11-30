@@ -72,7 +72,7 @@ class ArbiterTest {
     val rule = createComposeRule()
 
     private val none = Insets(0, 0, 0, 0)
-    private val v1 = scale(Window(240, 320, 35, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val v1 = scale(Window(240, 320, 35, none, none, none, none, none), Nav.None, Surface.Page)
 
     private val swipes = mutableListOf<Swipe>()
     private var presses = 0
@@ -1221,7 +1221,7 @@ class ArbiterTest {
         assertEquals(0, cancels)
     }
 
-    private val a105 = scale(Window(720, 1280, 35, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val a105 = scale(Window(720, 1280, 35, none, none, none, none, none), Nav.None, Surface.Page)
     private val rowTaps = HashMap<Int, Tap>()
     private val tapped = mutableListOf<Int>()
 
@@ -1468,7 +1468,7 @@ class ArbiterTest {
     fun onTheP2160PageTheSlopTheEdgeBandsAndTheFlingCapKeepTheFitPx() {
         val dpi = Dpi(403.411f, 403.411f, 440, 1080, 2160, 1, 1080, 2160)
         val w = Window(1080, 2160, 34, Insets(0, 66, 0, 0), Insets(0, 0, 0, 66), Insets(82, 0, 82, 0), none, none, dpi)
-        val p2160 = scale(w, Nav.Gesture, Surface.Page, false)
+        val p2160 = scale(w, Nav.Gesture, Surface.Page)
         assertTrue(p2160.stdPpu < 3f)
         assertEquals(4.5f, p2160.touchPpu)
         var slop = 0f
@@ -1527,8 +1527,8 @@ class ArbiterTest {
     fun onAPhonePanelAListTakesTheAndroidCoastAtTheCompositionDensityAndQuickplayAndTheGridDoNot() {
         val dpi = Dpi(403.411f, 403.411f, 440, 1080, 2160, 1, 1080, 2160)
         val w = Window(1080, 2160, 34, Insets(0, 66, 0, 0), Insets(0, 0, 0, 66), Insets(82, 0, 82, 0), none, none, dpi)
-        val page = scale(w, Nav.Gesture, Surface.Page, false)
-        val home = scale(w, Nav.Gesture, Surface.Home, false)
+        val page = scale(w, Nav.Gesture, Surface.Page)
+        val home = scale(w, Nav.Gesture, Surface.Home)
         assertTrue(page.coast)
         assertTrue(home.coast)
         lateinit var pageList: ListTouch
@@ -1558,7 +1558,7 @@ class ArbiterTest {
     fun onTheA105AListKeepsTheDecay() {
         val dpi = Dpi(406.4f, 406.4f, 360, 720, 1280, 1, 720, 1280)
         val w = Window(720, 1280, 28, Insets(0, 54, 0, 0), Insets(0, 0, 0, 108), none, none, none, dpi)
-        val page = scale(w, Nav.Buttons, Surface.Page, false)
+        val page = scale(w, Nav.Buttons, Surface.Page)
         assertFalse(page.coast)
         assertEquals(3f, page.touchPpu)
         lateinit var pageList: ListTouch
@@ -1579,7 +1579,6 @@ class ArbiterTest {
         Window(1080, 2160, 34, Insets(0, 66, 0, 0), Insets(0, 0, 0, 66), Insets(82, 0, 82, 0), none, none, Dpi(403.411f, 403.411f, 440, 1080, 2160, 1, 1080, 2160)),
         Nav.Gesture,
         Surface.Page,
-        false,
     )
     private lateinit var board: ListTouch
     private val history = mutableListOf<Int>()

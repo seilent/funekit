@@ -114,14 +114,14 @@ class SearchSheetTest {
         error("no item $n of $kind")
     }
 
-    private fun tileOf(dev: Dev, scene: Scene, nav: Nav, large: Boolean, kind: String): Tile = when (scene.form) {
-        Form.Tile -> jumpTile(dev, scene, nav, large, kind)
-        Form.ArtistSheet, Form.AlbumSheet -> pageSheet(dev, scene, nav, large, kind)
-        else -> searchTile(dev, scene, nav, large, kind)
+    private fun tileOf(dev: Dev, scene: Scene, nav: Nav, kind: String): Tile = when (scene.form) {
+        Form.Tile -> jumpTile(dev, scene, nav, kind)
+        Form.ArtistSheet, Form.AlbumSheet -> pageSheet(dev, scene, nav, kind)
+        else -> searchTile(dev, scene, nav, kind)
     }
 
-    private fun searchTile(dev: Dev, scene: Scene, nav: Nav, large: Boolean, kind: String): Tile {
-        val r = S4Rig(sc, dev, nav, large)
+    private fun searchTile(dev: Dev, scene: Scene, nav: Nav, kind: String): Tile {
+        val r = S4Rig(sc, dev, nav)
         val m = search(r, scene)
         var shot = PIVOT_AT + SHOT_AFTER
         var sheet: MenuShot? = null
@@ -154,8 +154,8 @@ class SearchSheetTest {
         }
     }
 
-    private fun pageSheet(dev: Dev, scene: Scene, nav: Nav, large: Boolean, kind: String): Tile {
-        val r = S4Rig(sc, dev, nav, large)
+    private fun pageSheet(dev: Dev, scene: Scene, nav: Nav, kind: String): Tile {
+        val r = S4Rig(sc, dev, nav)
         r.start(scene.pivot)
         val m = r.hubModel
         val (row, c) = nthItem(m, if (scene.form == Form.ArtistSheet) SheetKind.Artist else SheetKind.Album, 1)
@@ -181,8 +181,8 @@ class SearchSheetTest {
         }
     }
 
-    private fun jumpTile(dev: Dev, scene: Scene, nav: Nav, large: Boolean, kind: String): Tile {
-        val s = sc.pageScale(dev, nav, large)
+    private fun jumpTile(dev: Dev, scene: Scene, nav: Nav, kind: String): Tile {
+        val s = sc.pageScale(dev, nav)
         val (m, d) = sc.hub(s, scene.pivot)
         sc.fill(m, d)
         val c = chromeOf(sc.measurer, sc.fonts, s, sc.density, MusicPage.Hub.headerWord ?: "", MusicPage.Hub.pivots, sc.covers).also { it.select(scene.pivot) }
@@ -208,23 +208,19 @@ class SearchSheetTest {
         }
     }
 
-    private fun funeOs(kind: String): String = kind.removePrefix("large-").removePrefix("navbar-").replace('-', ':')
+    private fun funeOs(kind: String): String = kind.removePrefix("navbar-").replace('-', ':')
 
     @Test
     fun searchScenes() {
         for (dev in listOf(sc.r1, sc.a105, sc.v1)) {
-            val tiles = scenes.map { tileOf(dev, it, Nav.None, false, it.kind) }
+            val tiles = scenes.map { tileOf(dev, it, Nav.None, it.kind) }
             sc.render.write(Sheet(FOLDER, "search-${dev.id}", listOf("The search page, its sheets and the album and artist page sheets, no funeOS reference in the set."), tiles))
         }
     }
 
     @Test
-    fun largeAndNavScenes() {
-        val large = scenes.map { tileOf(sc.v1, it, Nav.None, true, "large-" + it.kind) } +
-            listOf(sc.r1, sc.a105).flatMap { dev -> scenes.filter { it.kind == "search-500-artists" || it.kind == "sheet-500-album" }.map { tileOf(dev, it, Nav.None, true, "large-" + it.kind) } }
-        sc.render.write(Sheet(FOLDER, "search-large", listOf("The search scenes at SIZE LARGE, no funeOS reference in the set."), large))
-        val nav = listOf(sc.r1, sc.a105, sc.v1).flatMap { dev -> navScenes.map { tileOf(dev, it, Nav.Buttons, false, it.kind) } } +
-            navScenes.map { tileOf(sc.v1, it, Nav.Buttons, true, "large-" + it.kind) }
+    fun navBarScenes() {
+        val nav = listOf(sc.r1, sc.a105, sc.v1).flatMap { dev -> navScenes.map { tileOf(dev, it, Nav.Buttons, it.kind) } }
         sc.render.write(Sheet(FOLDER, "search-navbar", listOf("The search page and the album page sheet with NAV BAR ON, no funeOS reference in the set."), nav))
     }
 

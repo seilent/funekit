@@ -39,8 +39,8 @@ class NpKeysTest {
 
     private val none = Insets(0, 0, 0, 0)
     private val window = Window(W, H, SDK, none, none, none, none, none)
-    private val page = scale(window, Nav.None, Surface.Page, false)
-    private val np = scale(window, Nav.None, Surface.NowPlaying, false)
+    private val page = scale(window, Nav.None, Surface.Page)
+    private val np = scale(window, Nav.None, Surface.NowPlaying)
 
     private fun frames(n: Int) = repeat(n) {
         rule.runOnUiThread { Snapshot.sendApplyNotifications() }

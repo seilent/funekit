@@ -23,7 +23,7 @@ import org.junit.Test
 
 class ArtistRestTest {
     private val none = Insets(0, 0, 0, 0)
-    private val a105 = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val a105 = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
     private val scheduler = TestCoroutineScheduler()
     private val fake = testFake(FakeSet.Main, scheduler)
 

@@ -73,8 +73,8 @@ class LockSheetTest {
         sc.measurer.word(text, role, roleStyle(role, s, sc.density, Ink.white, ppu = s.stdPpu), sc.fonts, sc.density, sc.covers, s.board.fontHanMinPx)
 
     private fun rig(dev: Dev): Rig = runBlocking {
-        val s = scale(dev.window(Nav.None), Nav.None, Surface.Saver, false)
-        val g = NpLayout(scale(dev.window(Nav.None), Nav.None, Surface.NowPlaying, false))
+        val s = scale(dev.window(Nav.None), Nav.None, Surface.Saver)
+        val g = NpLayout(scale(dev.window(Nav.None), Nav.None, Surface.NowPlaying))
         val v = sc.fake.library.view()
         val a = v.page(Listing.Albums, ALBUM, 1).rows.first()
         val rows = v.page(Listing.AlbumTracks(a.id), 0, 1 + g.nextTracks).rows

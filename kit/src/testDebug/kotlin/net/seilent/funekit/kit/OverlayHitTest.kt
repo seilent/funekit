@@ -41,7 +41,7 @@ class OverlayHitTest {
     val rule = createComposeRule()
 
     private val none = Insets(0, 0, 0, 0)
-    private val v1 = scale(Window(240, 320, 35, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val v1 = scale(Window(240, 320, 35, none, none, none, none, none), Nav.None, Surface.Page)
     private val picks = mutableListOf<Int>()
     private var exits = 0
     private var searches = 0

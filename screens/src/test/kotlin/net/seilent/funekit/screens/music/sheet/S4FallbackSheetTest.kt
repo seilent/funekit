@@ -27,8 +27,8 @@ class S4FallbackSheetTest {
     private val sc = MusicScenes(FakeSet.Demo)
     private val root = File(sc.render.root, FOLDER)
 
-    private class View(val dev: Dev, val nav: Nav, val large: Boolean = false) {
-        val id: String get() = dev.id + if (large) "-large" else ""
+    private class View(val dev: Dev, val nav: Nav) {
+        val id: String get() = dev.id
     }
 
     private fun acts(vararg a: Pair<Long, () -> Unit>): MutableList<Pair<Long, () -> Unit>> = a.toMutableList()
@@ -51,13 +51,13 @@ class S4FallbackSheetTest {
     }
 
     private fun page(v: View, name: String, at: Long, note: String, setup: (S4Rig) -> MutableList<Pair<Long, () -> Unit>>): Tile {
-        val rig = S4Rig(sc, v.dev, v.nav, v.large)
+        val rig = S4Rig(sc, v.dev, v.nav)
         rig.run(at, setup(rig))
         return sc.render.tile(FOLDER, "${v.id}-$name", "kit ${v.dev.label}", listOf(sc.render.facts(v.dev, v.nav, rig.s), note), sc.draw(v.dev) { with(rig) { world(at, null) } }, emptyList(), rig.s.stdPpu)
     }
 
     private fun frames(v: View, name: String, from: Long, setup: (S4Rig) -> MutableList<Pair<Long, () -> Unit>>): Int {
-        val rig = S4Rig(sc, v.dev, v.nav, v.large)
+        val rig = S4Rig(sc, v.dev, v.nav)
         val acts = setup(rig)
         val dir = File(root, "${v.id}/$name")
         dir.deleteRecursively()
@@ -93,17 +93,16 @@ class S4FallbackSheetTest {
     @Test
     fun s4FallbackSheets() {
         val phone = View(Phones.p2160Page, Nav.Gesture)
-        val phoneLarge = View(Phones.p2160Page, Nav.Gesture, true)
-        val pages = listOf(phone, phoneLarge)
-        sc.render.write(Sheet(FOLDER, "album-phone", listOf("Album detail on the 1080 x 2160 page base at STANDARD and LARGE: the block clips at W - edge, the durations end at W - hubEdge."),
+        val pages = listOf(phone)
+        sc.render.write(Sheet(FOLDER, "album-phone", listOf("Album detail on the 1080 x 2160 page base: the block clips at W - edge, the durations end at W - hubEdge."),
             pages.map { page(it, "album", SELECT + REST, FIRST_ALBUM, ::album) }))
-        sc.render.write(Sheet(FOLDER, "artist-phone", listOf("The artist page on the 1080 x 2160 page base at STANDARD and LARGE: the name line under the scaled pivots."),
+        sc.render.write(Sheet(FOLDER, "artist-phone", listOf("The artist page on the 1080 x 2160 page base: the name line under the scaled pivots."),
             pages.map { page(it, "artist", SELECT + REST, FIRST_ARTIST, ::artist) }))
-        sc.render.write(Sheet(FOLDER, "column-phone", listOf("The column page on the 1080 x 2160 page base at STANDARD and LARGE: the entries wrap to W - edge."),
+        sc.render.write(Sheet(FOLDER, "column-phone", listOf("The column page on the 1080 x 2160 page base: the entries wrap to W - edge."),
             pages.map { page(it, "column", PICK + COL_REST, COL_NOTE, ::col) }))
-        val navCol = listOf(View(sc.a105, Nav.Buttons), View(Phones.p2160ButtonsPage, Nav.Buttons), View(sc.a105, Nav.None, true))
-        sc.render.write(Sheet(FOLDER, "column-nav-large", listOf("The column page with NAV BAR ON on a Buttons window (A105 and the 1080 x 2160 page base) and at LARGE on the A105."),
-            navCol.map { page(it, if (it.nav == Nav.Buttons) "column-navbar" else "column", PICK + COL_REST, COL_NOTE, ::col) }))
+        val navCol = listOf(View(sc.a105, Nav.Buttons), View(Phones.p2160ButtonsPage, Nav.Buttons))
+        sc.render.write(Sheet(FOLDER, "column-nav", listOf("The column page with NAV BAR ON on a Buttons window (A105 and the 1080 x 2160 page base)."),
+            navCol.map { page(it, "column-navbar", PICK + COL_REST, COL_NOTE, ::col) }))
         val t3m = frames(phone, "t3m", SELECT, ::album)
         val t7Album = frames(View(sc.a105, Nav.None), "t7-album", PLAY_AT, ::playAlbum)
         val t7Artist = frames(View(sc.a105, Nav.None), "t7-artist", PLAY_AT, ::playArtist)
@@ -111,10 +110,10 @@ class S4FallbackSheetTest {
         sc.render.index(FOLDER, listOf(
             "# Album detail, the column page and the artist page, FALLBACK review", "",
             "Unpaired, no regions: funeOS renders 240 u boards only and has no T7 from an album, column or artist page. Frames at $FPS fps, frame i at (i x 1000 + $FRAME_PHASE) / $FPS ms after the act.", "",
-            "- `album-phone.png`: album detail on the 1080 x 2160 page base at STANDARD and LARGE",
-            "- `artist-phone.png`: the artist page on the 1080 x 2160 page base at STANDARD and LARGE",
-            "- `column-phone.png`: the column page on the 1080 x 2160 page base at STANDARD and LARGE",
-            "- `column-nav-large.png`: the column page with NAV BAR ON on A105 and the page base, and at LARGE on A105",
+            "- `album-phone.png`: album detail on the 1080 x 2160 page base",
+            "- `artist-phone.png`: the artist page on the 1080 x 2160 page base",
+            "- `column-phone.png`: the column page on the 1080 x 2160 page base",
+            "- `column-nav.png`: the column page with NAV BAR ON on A105 and the page base",
             "- `$FOLDER/${phone.id}/t3m/`: $t3m frames; T3m from the first ALBUMS row of the 4 column grid to album detail",
             "- `$FOLDER/720x1280/t7-album/`: $t7Album frames; T7 from album detail into now playing, the play of track 1",
             "- `$FOLDER/720x1280/t7-artist/`: $t7Artist frames; T7 from the artist page into now playing, the play ring",

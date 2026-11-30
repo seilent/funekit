@@ -124,7 +124,7 @@ class MoveStatusTest {
         }
     }
 
-    private fun npScale(d: Dev): Scale = scale(d.window(Nav.None), Nav.None, Surface.NowPlaying, false)
+    private fun npScale(d: Dev): Scale = scale(d.window(Nav.None), Nav.None, Surface.NowPlaying)
 
     private fun pageRow(r: NpRun, st: MoveStatus?, t: Long): Float =
         most(draw(Phones.p2160Page) { with(r.paint) { drawMove(t, null, st) } }, PAGE_X0, PAGE_X1, PAGE_Y0, PAGE_Y1) / FULL
@@ -133,7 +133,7 @@ class MoveStatusTest {
 
     private fun scales(d: Dev): Pair<Scale, Scale> {
         val w = d.window(Nav.None)
-        return scale(w, Nav.None, Surface.Home, false) to scale(w, Nav.None, Surface.Page, false)
+        return scale(w, Nav.None, Surface.Home) to scale(w, Nav.None, Surface.Page)
     }
 
     private fun draw(d: Dev, block: DrawScope.() -> Unit): Bitmap {

@@ -91,7 +91,7 @@ class NowPlayingFeedTest {
     val rule = createComposeRule()
 
     private val none = Insets(0, 0, 0, 0)
-    private val s = scale(Window(V1_W, V1_H, SDK, none, none, none, none, none), Nav.None, Surface.NowPlaying, false)
+    private val s = scale(Window(V1_W, V1_H, SDK, none, none, none, none, none), Nav.None, Surface.NowPlaying)
     private val scheduler = TestCoroutineScheduler()
     private val fake = testFake(FakeSet.Demo, scheduler)
     private val shelf = MutableStateFlow(LibraryState(first = true))
@@ -702,7 +702,7 @@ class NowPlayingFeedTest {
         assertEquals(1, r.key.next)
 
         val d = shut()
-        val a105 = NpLayout(scale(Window(A105_W, A105_H, SDK, none, none, none, none, none), Nav.None, Surface.NowPlaying, false))
+        val a105 = NpLayout(scale(Window(A105_W, A105_H, SDK, none, none, none, none, none), Nav.None, Surface.NowPlaying))
         assertEquals("premise: three next rows on the A105 board", 3, a105.nextTracks)
         rule.runOnIdle { layout = a105 }
         rule.waitForIdle()

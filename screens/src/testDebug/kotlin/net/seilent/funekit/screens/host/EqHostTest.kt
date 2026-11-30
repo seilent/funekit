@@ -54,7 +54,7 @@ class EqHostTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val none = Insets(0, 0, 0, 0)
-    private val page = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val page = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
 
     private fun lines(prefix: String, n: Int, extra: List<String> = emptyList()): List<EqLine> = extra.map { TestLine(it) } + (0 until n).map { TestLine("$prefix:$it") }
 

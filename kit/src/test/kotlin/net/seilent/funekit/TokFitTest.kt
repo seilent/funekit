@@ -108,9 +108,9 @@ class TokFitTest {
     fun aPhonePageBaseKeepsItsTextFloor() {
         val dpi = Dpi(403.411f, 403.411f, 440, 1080, 2160, 1, 1080, 2160)
         val w = Window(1080, 2160, 34, Insets(0, 66, 0, 0), Insets(0, 0, 0, 66), Insets(82, 0, 82, 0), Insets(0, 0, 0, 0), Insets(0, 0, 0, 0), dpi)
-        val page = scale(w, navMode(w), Surface.Page, false)
+        val page = scale(w, navMode(w), Surface.Page)
         assertEquals(2.96669f, page.stdPpu, 0.00001f)
         assertEquals(23.7335f, page.board.minTextPx, 0.001f)
-        assertEquals(36f, scale(w, navMode(w), Surface.Home, false).board.minTextPx, 0.0001f)
+        assertEquals(36f, scale(w, navMode(w), Surface.Home).board.minTextPx, 0.0001f)
     }
 }

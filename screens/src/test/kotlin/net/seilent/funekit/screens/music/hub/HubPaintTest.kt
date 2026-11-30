@@ -40,7 +40,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35])
 class HubPaintTest {
     private val none = Insets(0, 0, 0, 0)
-    private val s = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val s = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
     private val geo = HubGeo(s)
     private val fake = testFake()
     private val pivot = WordSide("artists", 1f, 1f, 0f, 0f, HUB_ARTISTS, false, Word.none)

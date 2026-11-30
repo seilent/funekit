@@ -42,7 +42,7 @@ class ClipTopTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val none = Insets(0, 0, 0, 0)
-    private val r1 = scale(Window(480, 800, 35, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val r1 = scale(Window(480, 800, 35, none, none, none, none, none), Nav.None, Surface.Page)
     private val top = px(r1.board.page_contentTop, r1.ppu)
     private val view = px(r1.stdContentBottom, r1.stdPpu) - top
     private lateinit var arb: Arbiter

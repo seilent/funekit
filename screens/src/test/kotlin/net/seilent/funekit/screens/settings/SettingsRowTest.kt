@@ -31,8 +31,8 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35])
 class SettingsRowTest {
     private val none = Insets(0, 0, 0, 0)
-    private val a105 = scale(Window(A105_W, A105_H, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
-    private val r1 = scale(Window(R1_W, R1_H, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val a105 = scale(Window(A105_W, A105_H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
+    private val r1 = scale(Window(R1_W, R1_H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
     private val fonts = createFontFamilyResolver(RuntimeEnvironment.getApplication())
     private val density = Density(1f)
 
@@ -56,7 +56,7 @@ class SettingsRowTest {
 
     private fun subbed(at: List<Int> = SUB_ROWS) = plain().mapIndexed { i, r -> if (i in at) r.copy(sub = "the sub of row $i") else r }
 
-    private fun window(h: Int) = scale(Window(A105_W, h, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private fun window(h: Int) = scale(Window(A105_W, h, SDK, none, none, none, none, none), Nav.None, Surface.Page)
 
     private fun correctionEq(sub: String? = "headphone correction before EQ") = SettingRow("earEq", "correction eq", "off", SettingKind.Choice, sub = sub, tall = true)
 

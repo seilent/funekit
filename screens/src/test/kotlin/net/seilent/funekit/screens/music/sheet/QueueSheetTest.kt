@@ -21,7 +21,7 @@ class QueueSheetTest {
     private val sc = MusicScenes()
     private val boards = listOf(sc.r1, sc.a105)
 
-    private fun rig(dev: Dev, large: Boolean): QueueRig = QueueRig(sc, dev, large = large).also { it.run(QueueRig.TAP_UP, listOf(QueueRig.TAP_UP to { it.push(QueueRig.TAP_UP) })) }
+    private fun rig(dev: Dev): QueueRig = QueueRig(sc, dev).also { it.run(QueueRig.TAP_UP, listOf(QueueRig.TAP_UP to { it.push(QueueRig.TAP_UP) })) }
 
     private fun tile(kind: String, r: QueueRig, note: String, loud: String?, quiet: String = MOVE_QUIET, menu: MenuShot? = null, rules: List<Pair<String, String>> = emptyList()): Tile {
         val rec = sc.regions(r.dev, r.s, rules)
@@ -38,36 +38,32 @@ class QueueSheetTest {
         }
     }
 
-    private fun queueTiles(dev: Dev, large: Boolean): List<Tile> {
-        val pre = if (large) "large-" else ""
-        val rest = rig(dev, large).also { it.run(QueueRig.TAP_UP + REST) }
-        val seven = rig(dev, large).also { r -> r.run(QueueRig.TAP_UP + LATE, listOf(MOVE_AT to { r.knobs(SEVEN, MOVE_AT) })) }
-        val empty = rig(dev, large).also { r ->
+    private fun queueTiles(dev: Dev): List<Tile> {
+        val rest = rig(dev).also { it.run(QueueRig.TAP_UP + REST) }
+        val seven = rig(dev).also { r -> r.run(QueueRig.TAP_UP + LATE, listOf(MOVE_AT to { r.knobs(SEVEN, MOVE_AT) })) }
+        val empty = rig(dev).also { r ->
             r.run(MOVE_AT + EMPTY_SHOT, listOf(MOVE_AT to {
                 runBlocking { sc.fake.player.clear() }
                 r.resync(MOVE_AT)
             }))
         }
-        val nocard = rig(dev, large).also { r -> r.run(MOVE_AT + EMPTY_SHOT, listOf(MOVE_AT to { r.q.card = Card.Out })) }
+        val nocard = rig(dev).also { r -> r.run(MOVE_AT + EMPTY_SHOT, listOf(MOVE_AT to { r.q.card = Card.Out })) }
         val tiles = mutableListOf(
-            tile("${pre}queue-1500", rest, "as funeOS queue:1500: ALBUMS cell 2's album playing from track 1 (this fixture's album at that cell, 8 tracks as funeOS's), now playing opened at 4240, its title tapped at 5240 with the up at 5290, the queue pushed with T3 and at rest on the current slot; shot 1500 ms after the up", LIST_LOUD),
-            tile("${pre}queue-2500-7", seven, "as funeOS queue:2500:7: the queue at rest, seven knob steps from 6240 120 ms apart to row 7, scrolled into view; shot 2500 ms after the up", LIST_LOUD),
-            tile("${pre}queue-500-empty", empty, "as funeOS queue:500:empty: the queue at rest, the player cleared at 6240, so no count line and the line nothing here; shot 500 ms after the clear", EMPTY_LOUD),
-            tile("${pre}nocard-500-queue", nocard, "as funeOS nocard:500:queue: the queue at rest, the card out at 6240, so no rows, no count line and the line no card; shot 500 ms after", EMPTY_LOUD),
+            tile("queue-1500", rest, "as funeOS queue:1500: ALBUMS cell 2's album playing from track 1 (this fixture's album at that cell, 8 tracks as funeOS's), now playing opened at 4240, its title tapped at 5240 with the up at 5290, the queue pushed with T3 and at rest on the current slot; shot 1500 ms after the up", LIST_LOUD),
+            tile("queue-2500-7", seven, "as funeOS queue:2500:7: the queue at rest, seven knob steps from 6240 120 ms apart to row 7, scrolled into view; shot 2500 ms after the up", LIST_LOUD),
+            tile("queue-500-empty", empty, "as funeOS queue:500:empty: the queue at rest, the player cleared at 6240, so no count line and the line nothing here; shot 500 ms after the clear", EMPTY_LOUD),
+            tile("nocard-500-queue", nocard, "as funeOS nocard:500:queue: the queue at rest, the card out at 6240, so no rows, no count line and the line no card; shot 500 ms after", EMPTY_LOUD),
         )
-        if (!large) {
-            val push = rig(dev, false).also { it.run(QueueRig.TAP_UP + EARLY) }
-            val at1 = rig(dev, false).also { r -> r.run(QueueRig.TAP_UP + REST, listOf(MOVE_AT to { r.q.place(1, MOVE_AT, false) })) }
-            tiles.add(0, tile("queue-150", push, "as funeOS queue:150: the T3 push from now playing, 150 ms after the title tap's up at 5290: now playing leaves as one layer, the queue's rows, header and thumb arrive", null))
-            tiles.add(2, tile("queue-1500-@1", at1, "as funeOS queue:1500:@1: the queue at rest, row 1 focused at 6240 with the list set to min(pitch, limit); shot 1500 ms after the up", LIST_LOUD))
-            for ((ms, kind) in listOf(EARLY to "queuex-150", POP_REST to "queuex-500")) {
-                val r = rig(dev, false).also { it.run(POP_UP + ms, listOf(POP_UP to { it.pop() })) }
-                tiles += tile(kind, r, "as funeOS queuex:$ms: the queue's header word tapped at 6440 with the up at 6490, the T4 pop into now playing with every Content leg under motion.npContentDelay moved to it (npPop); shot $ms ms after the up", NP_LOUD)
-            }
+        val push = rig(dev).also { it.run(QueueRig.TAP_UP + EARLY) }
+        val at1 = rig(dev).also { r -> r.run(QueueRig.TAP_UP + REST, listOf(MOVE_AT to { r.q.place(1, MOVE_AT, false) })) }
+        tiles.add(0, tile("queue-150", push, "as funeOS queue:150: the T3 push from now playing, 150 ms after the title tap's up at 5290: now playing leaves as one layer, the queue's rows, header and thumb arrive", null))
+        tiles.add(2, tile("queue-1500-@1", at1, "as funeOS queue:1500:@1: the queue at rest, row 1 focused at 6240 with the list set to min(pitch, limit); shot 1500 ms after the up", LIST_LOUD))
+        for ((ms, kind) in listOf(EARLY to "queuex-150", POP_REST to "queuex-500")) {
+            val r = rig(dev).also { it.run(POP_UP + ms, listOf(POP_UP to { it.pop() })) }
+            tiles += tile(kind, r, "as funeOS queuex:$ms: the queue's header word tapped at 6440 with the up at 6490, the T4 pop into now playing with every Content leg under motion.npContentDelay moved to it (npPop); shot $ms ms after the up", NP_LOUD)
         }
-        val steps = if (large) listOf(THREE) else listOf(0, 1, THREE)
-        for (n in steps) {
-            val r = rig(dev, large)
+        for (n in listOf(0, 1, THREE)) {
+            val r = rig(dev)
             val k = MOVE_AT + n * SHEET_KNOB
             r.run(k, listOf(MOVE_AT to { r.knobs(n, MOVE_AT) }))
             val open = k + SHEET_OPEN
@@ -76,13 +72,13 @@ class QueueSheetTest {
             val ms = sc.menuShot(r.s, MenuForm.Sheet, t.title, sheetItems(t, false), open)
             r.sheet = ms
             r.run(open + SHEET_SHOT)
-            tiles += tile("${pre}queuesheet-500-$n", r, "as funeOS queuesheet:500:$n: $n knob steps from 6240 on the queue at rest, the row sheet opened 200 ms after ($open ms) with the items of funeOS sheet_target's queue row, which the kit builds alike; shot 500 ms after the open", null, SHEET_QUIET, ms)
+            tiles += tile("queuesheet-500-$n", r, "as funeOS queuesheet:500:$n: $n knob steps from 6240 on the queue at rest, the row sheet opened 200 ms after ($open ms) with the items of funeOS sheet_target's queue row, which the kit builds alike; shot 500 ms after the open", null, SHEET_QUIET, ms)
         }
         return tiles
     }
 
     private fun pressTiles(dev: Dev): List<Tile> = listOf("down" to -1L, "held" to -1L, "tap" to TAP_UP_MS, "up" to HELD_MS).map { (phase, up) ->
-        val r = rig(dev, false)
+        val r = rig(dev)
         val acts = mutableListOf<Pair<Long, () -> Unit>>(PRESS_AT to {
             r.q.focus.set(1, r.q.size, PRESS_AT, true)
             r.q.press.down(1, PRESS_AT)
@@ -101,11 +97,11 @@ class QueueSheetTest {
 
     @Test
     fun queueScenes() {
-        val tiles = boards.flatMap { queueTiles(it, false) + pressTiles(it) } + queueTiles(sc.v1, true)
+        val tiles = boards.flatMap { queueTiles(it) + pressTiles(it) }
         sc.render.write(Sheet(FOLDER, "queue", listOf("The queue page, its T3 push and T4 pop, its row sheets and a row press beside funeOS queue-*, queuex-*, queuesheet-500-* and rowpress-0-queue-*."), tiles))
         sc.render.index(FOLDER, listOf(
             "# Queue", "",
-            "- `$FOLDER/queue.png`: R1 and A105 `queue-150`, `-1500`, `-1500-@1`, `-2500-7`, `-500-empty`, `nocard-500-queue`, `queuex-150`, `-500`, `queuesheet-500-0`, `-1`, `-3`, `rowpress-0-queue-down`, `-held`, `-tap`, `-up`; V1 `large-queue-1500`, `-2500-7`, `-500-empty`, `large-nocard-500-queue`, `large-queuesheet-500-3`",
+            "- `$FOLDER/queue.png`: R1 and A105 `queue-150`, `-1500`, `-1500-@1`, `-2500-7`, `-500-empty`, `nocard-500-queue`, `queuex-150`, `-500`, `queuesheet-500-0`, `-1`, `-3`, `rowpress-0-queue-down`, `-held`, `-tap`, `-up`",
             "- the queue is this fixture's album at ALBUMS cell 2, 8 tracks as funeOS's 15 Dorro; the STATUS row is not drawn",
         ))
     }

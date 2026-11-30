@@ -69,12 +69,6 @@ class Menu {
         private set
     var swatches: List<Color> = emptyList()
         private set
-    var kept = false
-        private set
-    var capped = false
-        private set
-    var maxPanel = 0
-        private set
     var pressed = -1
         private set
     var version by mutableIntStateOf(0)
@@ -219,21 +213,6 @@ class Menu {
         bump()
     }
 
-    fun dialogEnd(s: Scale): Int {
-        val item = rolePx(Roles.dialogItem, s, s.ppu)
-        val count = rolePx(Roles.listCount, s, s.ppu)
-        return px(Tok.contentTop, s.ppu) + items.size * px(Tok.settingsPitch, s.ppu) +
-            wraps.count { it.isNotEmpty() } * (Metrics.ascent(item) + Metrics.descent(item)) +
-            subs.count { it.isNotEmpty() } * (Metrics.ascent(count) + Metrics.descent(count))
-    }
-
-    fun keep(kept: Boolean, capped: Boolean, maxPanel: Int) {
-        this.kept = kept
-        this.capped = kept && capped
-        this.maxPanel = if (this.capped) maxPanel else 0
-        change()
-    }
-
     fun press(i: Int, now: Long) {
         pressed = if (i >= lead && !readOnly) i else -1
         unglow = false
@@ -314,11 +293,11 @@ class Menu {
         val n = items.size
         val pitch = ink.pitch
         val edge = ink.edge
-        var titleH = ink.titleH
-        var pin = ink.pin
+        val titleH = ink.titleH
+        val pin = ink.pin
         var first = this.first
         val h = ink.rows.map { it.h }
-        var pinH = (0 until min(pin, n)).sumOf { h[it] }
+        val pinH = (0 until min(pin, n)).sumOf { h[it] }
         var maxFirst = 0
         var vis = n
         if (form == MenuForm.Sheet && n > 0) {
@@ -334,22 +313,6 @@ class Menu {
                 while (first + vis < n && (vis == 0 || used + h[first + vis] <= room)) used += h[first + vis++]
             } else {
                 vis = clamp(pin + (room - pinH) / pitch, min(n, pin + 1), n)
-                if (capped) {
-                    val fit = vis
-                    val least = min(n, pin + 1)
-                    fun over() = PAIR * edge + titleH + pinH + (vis - pin) * pitch > maxPanel
-                    vis = clamp(pin + (maxPanel - PAIR * edge - titleH - pinH) / pitch, least, fit)
-                    if (titleH > 0 && over()) {
-                        titleH = 0
-                        vis = clamp(pin + (maxPanel - PAIR * edge - pinH) / pitch, least, fit)
-                    }
-                    if (pin > 0 && over()) {
-                        val rows = max(1, min(n - pin, fit - pin))
-                        pin = 0
-                        pinH = 0
-                        vis = clamp((maxPanel - PAIR * edge) / pitch, 1, rows)
-                    }
-                }
                 val roomRows = vis - pin
                 val fr = clamp(focus.row, pin, n - 1)
                 maxFirst = n - roomRows
@@ -454,18 +417,17 @@ class MenuPlan(
 )
 
 fun menuInk(m: TextMeasurer, fonts: FontFamily.Resolver, menu: Menu, s: Scale, density: Density, accentOff: Boolean, covers: Covers?): MenuInk {
-    val mp = if (menu.kept) s.stdPpu else s.ppu
-    fun style(role: Role, ppu: Float = mp) = roleStyle(role, s, density, Ink.white, ppu = ppu)
-    fun text(t: String, role: Role, ppu: Float = mp) = m.word(t, role, style(role, ppu), fonts, density, covers, s.board.fontHanMinPx)
-    val pitch = px(Tok.settingsPitch, mp)
-    val edge = px(Tok.edge, mp)
+    fun style(role: Role, ppu: Float = s.ppu) = roleStyle(role, s, density, Ink.white, ppu = ppu)
+    fun text(t: String, role: Role, ppu: Float = s.ppu) = m.word(t, role, style(role, ppu), fonts, density, covers, s.board.fontHanMinPx)
+    val pitch = px(Tok.settingsPitch, s.ppu)
+    val edge = px(Tok.edge, s.ppu)
     val titleRole = if (menu.mixedTitle) mixedRole(Roles.dialogTitle) else Roles.dialogTitle
     val titlePx = rolePx(titleRole, s, s.stdPpu)
     val itemRole = Roles.dialogItem
     val mixedItem = mixedRole(Roles.dialogItem)
-    val itemPx = rolePx(itemRole, s, mp)
-    val valuePx = rolePx(Roles.settingsValue, s, mp)
-    val countPx = rolePx(Roles.listCount, s, mp)
+    val itemPx = rolePx(itemRole, s, s.ppu)
+    val valuePx = rolePx(Roles.settingsValue, s, s.ppu)
+    val countPx = rolePx(Roles.listCount, s, s.ppu)
     val title = m.word(menu.title, titleRole, style(titleRole, s.stdPpu), fonts, density, covers, s.board.fontHanMinPx)
     val titleH = if (menu.title.isEmpty()) 0 else Metrics.ascent(titlePx) + Metrics.descent(titlePx)
     val parts = menu.wraps.isNotEmpty() || menu.subs.isNotEmpty() || menu.wrapLead
@@ -475,7 +437,7 @@ fun menuInk(m: TextMeasurer, fonts: FontFamily.Resolver, menu: Menu, s: Scale, d
     fun width64(t: String) = pen64(mixedWidth(t))
     val leadRows = if (menu.wrapLead && menu.lead > 0) {
         val t = menu.items[0]
-        wrapRanges(t, pen64((w - edge).toFloat()) - pen64(Tok.edge, mp), PAIR, { b, e -> width64(t.substring(b, e)) }, { p, e -> nextCluster(t, p, e) }).map { (b, e) -> t.substring(b, e) }
+        wrapRanges(t, pen64((w - edge).toFloat()) - pen64(Tok.edge, s.ppu), PAIR, { b, e -> width64(t.substring(b, e)) }, { p, e -> nextCluster(t, p, e) }).map { (b, e) -> t.substring(b, e) }
     } else {
         emptyList()
     }
@@ -490,8 +452,8 @@ fun menuInk(m: TextMeasurer, fonts: FontFamily.Resolver, menu: Menu, s: Scale, d
         val valueRole = Roles.settingsValue
         val valueStyle = style(valueRole).let { if (i == menu.edit) it.copy(fontWeight = Fonts.weight(Accent.bold(valueRole.weight, accentOff))) else it }
         val value = if (v.isEmpty()) null else m.word(v, valueRole, valueStyle, fonts, density, covers, s.board.fontHanMinPx)
-        val vx64 = if (value == null) Int.MIN_VALUE else pen64(w.toFloat()) - pen64(Tok.edge, mp) - pen64(value.width)
-        val clipX = if (value == null) w - edge else penFloor(vx64) - px(Tok.gutter, mp)
+        val vx64 = if (value == null) Int.MIN_VALUE else pen64(w.toFloat()) - pen64(Tok.edge, s.ppu) - pen64(value.width)
+        val clipX = if (value == null) w - edge else penFloor(vx64) - px(Tok.gutter, s.ppu)
         var h = pitch
         var cut = 0
         val swatch = i - menu.lead in menu.swatches.indices
@@ -501,7 +463,7 @@ fun menuInk(m: TextMeasurer, fonts: FontFamily.Resolver, menu: Menu, s: Scale, d
             if (wrapText.isNotEmpty()) h += Metrics.ascent(itemPx) + Metrics.descent(itemPx)
             if (subText.isNotEmpty()) h += Metrics.ascent(countPx) + Metrics.descent(countPx)
         } else if (menu.form == MenuForm.Sheet && line && !note && isMixed && (menu.readOnly || i < pin) && !swatch) {
-            val room64 = pen64(clipX.toFloat()) - pen64(Tok.edge, mp)
+            val room64 = pen64(clipX.toFloat()) - pen64(Tok.edge, s.ppu)
             if (width64(t) > room64) {
                 val k = wrapAt(t, room64) { width64(it) }
                 if (k > 0) {
@@ -516,7 +478,7 @@ fun menuInk(m: TextMeasurer, fonts: FontFamily.Resolver, menu: Menu, s: Scale, d
         val second = if (cut > 0) text(restAt?.let { t.substring(it) } ?: "", role) else null
         val first = text(head, role)
         val step = Metrics.ascent(rolePx) + Metrics.descent(rolePx)
-        val x64 = pen64(Tok.edge, mp)
+        val x64 = pen64(Tok.edge, s.ppu)
         MenuRow(
             first,
             second,
@@ -536,8 +498,8 @@ fun menuInk(m: TextMeasurer, fonts: FontFamily.Resolver, menu: Menu, s: Scale, d
         )
     }
     return MenuInk(
-        mp, pitch, edge, title, titleH, Metrics.ascent(titlePx), Metrics.descent(titlePx),
-        px(Tok.pivotBaseline, mp), px(Tok.contentTop, mp), w - edge, pin, parts, countPx, rows,
+        s.ppu, pitch, edge, title, titleH, Metrics.ascent(titlePx), Metrics.descent(titlePx),
+        px(Tok.pivotBaseline, s.ppu), px(Tok.contentTop, s.ppu), w - edge, pin, parts, countPx, rows,
     )
 }
 

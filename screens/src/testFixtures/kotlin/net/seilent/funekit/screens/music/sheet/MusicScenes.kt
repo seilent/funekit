@@ -75,7 +75,7 @@ class MusicScenes(set: FakeSet = FakeSet.Demo, root: File = File(SHEETS)) {
     val accent: Color = Accent.forHue(Accent.defaultHue)
     private val art = Art(ART_BYTES)
 
-    fun pageScale(dev: Dev, nav: Nav = Nav.None, large: Boolean = false): Scale = scale(dev.window(nav), nav, Surface.Page, large)
+    fun pageScale(dev: Dev, nav: Nav = Nav.None): Scale = scale(dev.window(nav), nav, Surface.Page)
 
     fun regions(dev: Dev, s: Scale, rules: List<Pair<String, String>> = emptyList()): Regions = Regions(boards.getValue(dev), dev.w, dev.h, s, rules)
 

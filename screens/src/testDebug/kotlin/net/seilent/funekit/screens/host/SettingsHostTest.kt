@@ -76,7 +76,7 @@ class SettingsHostTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val none = Insets(0, 0, 0, 0)
-    private val page = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val page = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
 
     private class Rows(start: List<SettingPivot>) : SettingsRows {
         override val pivots = mutableStateOf(start)
@@ -214,7 +214,7 @@ class SettingsHostTest {
 
     private fun subRows(subs: List<Int>) = (0 until SUB_PIVOT_ROWS).map { i -> SettingRow("k$i", "row $i", "", sub = if (i in subs) "the sub of row $i" else null) }
 
-    private fun window(h: Int) = scale(Window(W, h, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private fun window(h: Int) = scale(Window(W, h, SDK, none, none, none, none, none), Nav.None, Surface.Page)
 
     private fun slackRows(words: List<String> = WORDS) = Rows(pivot(*(0 until SLACK_ROWS).map { choice("r$it", words) }.toTypedArray()))
 
@@ -1465,7 +1465,7 @@ class SettingsHostTest {
         assertEquals(AimKind.None, m.aimKind)
     }
 
-    private val navPage = scale(Window(W, H, SDK, none, Insets(0, 0, 0, NAV), none, none, none), Nav.Buttons, Surface.Page, false)
+    private val navPage = scale(Window(W, H, SDK, none, Insets(0, 0, 0, NAV), none, none, none), Nav.Buttons, Surface.Page)
 
     private fun liftRows(): Rows = Rows(pivot(*(0 until LIFT_ROWS).map { choice("r$it", FOUR) }.toTypedArray()))
 

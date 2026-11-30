@@ -36,7 +36,7 @@ class ReopenSheetTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val none = Insets(0, 0, 0, 0)
-    private val page = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val page = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
     private val picks = mutableListOf<String>()
 
     private fun app(): TestApp = TestApp(page, page, null, StillLevel) { rule.mainClock.currentTime }.also {
@@ -75,7 +75,7 @@ class ReopenSheetTest {
 
     private fun sheetY(app: TestApp, i: Int): Float {
         val m = app.menu
-        val ppu = if (m.kept) page.stdPpu else page.ppu
+        val ppu = page.ppu
         val pitch = px(Tok.settingsPitch, ppu)
         return m.bottomPx - px(Tok.edge, ppu) - (m.items.size - i) * pitch + pitch / 2f
     }

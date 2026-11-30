@@ -14,7 +14,6 @@ import net.seilent.funekit.Scale
 import net.seilent.funekit.core.Section
 import net.seilent.funekit.gen.Glyphs
 import net.seilent.funekit.gen.Tok
-import net.seilent.funekit.keptText
 import net.seilent.funekit.kit.Accent
 import net.seilent.funekit.kit.BoxInk
 import net.seilent.funekit.kit.Chrome
@@ -94,7 +93,7 @@ class AlbumColDraw(
         val side = geo.side
         val t = Edges(0, 0, side, side)
         if (!e.hidden) {
-            artTile(t, e.art, if (e.art == null && e.boxed) k?.box else null, keptText(Roles.boxCaptionLib, s), 0, look.lit, look.ring, s)
+            artTile(t, e.art, if (e.art == null && e.boxed) k?.box else null, Roles.boxCaptionLib, 0, look.lit, look.ring, s)
             val grid = rec as? GridRecord
             if (e.art != null) grid?.art("$name.art", t, e.art, 1f, peakOff = ART_PEAK) else if (!e.boxed) grid?.edges("$name.art", KIND_TILE, t, Ink.tile, 1f)
             val c = Offset(geo.ringX.toFloat(), geo.ringDrop.toFloat())
@@ -144,7 +143,7 @@ fun albumColDraw(m: AlbumColModel, s: Scale, measurer: TextMeasurer, fonts: Font
     val us = ts.copy(fontWeight = Fonts.weight(Accent.bold(Roles.albcolTitle.weight, accentOff)))
     val asStyle = roleStyle(Roles.albcolArtist, s, density, Ink.white, ppu = sp)
     val ks = roleStyle(Roles.sectionLabel, s, density, Ink.white, ppu = sp)
-    val box = keptText(Roles.boxCaptionLib, s)
+    val box = Roles.boxCaptionLib
     val bs = roleStyle(box, s, density, Ink.white, ppu = sp)
     val ls = roleStyle(Roles.letterGlyph, s, density, Ink.white, ppu = sp)
     val width64 = pen64((geo.right - geo.textX).toFloat())

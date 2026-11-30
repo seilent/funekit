@@ -128,8 +128,8 @@ class HostTest {
 
     private val none = Insets(0, 0, 0, 0)
     private val window = Window(W, H, SDK, none, none, none, none, none)
-    private val page = scale(window, Nav.None, Surface.Page, false)
-    private val np = scale(window, Nav.None, Surface.NowPlaying, false)
+    private val page = scale(window, Nav.None, Surface.Page)
+    private val np = scale(window, Nav.None, Surface.NowPlaying)
     private val hudAt = Offset(Tok.canvasW / 2 * np.ppu + (np.left - page.left), MID_U * np.ppu)
     private val plusAt = Offset(Tok.canvasW / 2 * np.ppu + (np.left - page.left), np.board.vol_plusY * np.ppu)
     private val plateRingAt = Offset(Tok.canvasW / 2 * np.ppu + (np.left - page.left), np.board.vol_ringY * np.ppu)
@@ -745,7 +745,7 @@ class HostTest {
 
     @Test
     fun anNpScaleChangeUnderTheHudDrawsItOnTheNewBoardAtOnce() {
-        val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.NowPlaying, false)
+        val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.NowPlaying)
         val shift = px(shorter.board.vol_plusY, shorter.ppu) - px(np.board.vol_plusY, np.ppu)
         assertTrue("premise: both scales draw at one ppu, ${np.ppu} and ${shorter.ppu}", np.ppu == shorter.ppu)
         assertTrue("premise: the plus moves with the board, $shift px", abs(shift) >= MIN_SHIFT)
@@ -764,7 +764,7 @@ class HostTest {
 
     @Test
     fun aToastShownWhileAToastHoldsAfterAPageScaleChangeSitsOnTheNewSurface() {
-        val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+        val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.Page)
         val strip = px(Tok.toastHeight, page.ppu)
         val app = app(Level(START, null))
         rule.runOnIdle { app.toast.show(rule.mainClock.currentTime, "line", "title") }
@@ -784,7 +784,7 @@ class HostTest {
 
     @Test
     fun aTurnAfterAPageScaleChangeTakesItsThumbFromTheNewDrawMapsAndLeavesTheOldOnes() {
-        val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+        val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.Page)
         val app = app(Level(START, null))
         val first = app.host.types
         rule.runOnIdle { app.page = shorter }
@@ -945,7 +945,7 @@ class HostTest {
             frames(OPEN_FRAMES)
             rule.runOnIdle { assertTrue("premise: the phone session recomposed the host", app.music.np.variant) }
             assertTrue("the recomposition writes no env, ${envs.size}", envs.isEmpty())
-            val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+            val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.Page)
             rule.runOnIdle { app.page = shorter }
             frames(RESIZE_FRAMES)
             assertTrue("premise: a page change writes the new env", envs.any { it.page === shorter })
@@ -2199,7 +2199,7 @@ class HostTest {
 
     @Test
     fun aCoverBlurredAtOneSizeIsBlurredAgainAtTheNext() {
-        val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.NowPlaying, false)
+        val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.NowPlaying)
         val app = lyricsApp(Edit(), mode = false)
         rule.runOnIdle {
             app.music.np.workContext = Dispatchers.Unconfined
@@ -2297,7 +2297,7 @@ class HostTest {
 
     @Test
     fun aCoverBlurredAgainAtANewSizeShowsWithNoFade() {
-        val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.NowPlaying, false)
+        val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.NowPlaying)
         val (app, _) = coverApp()
         val art = settledCover(app)
         val first = app.host.npBackdrop.shown
@@ -2325,7 +2325,7 @@ class HostTest {
 
     @Test
     fun aCoverBlurredAgainDuringItsFadeSwapsInPlace() {
-        val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.NowPlaying, false)
+        val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.NowPlaying)
         val painted = Painted(png(Color.BLUE))
         val (app, f) = coverApp(painted)
         val art = settledCover(app)
@@ -2698,7 +2698,7 @@ class HostTest {
         rule.onRoot().performTouchInput { down(seekPx) }
         frames(CUT_FRAMES)
         assertTrue("premise: the seek band down seeks", app.music.np.seeking)
-        val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+        val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.Page)
         rule.runOnIdle { app.page = shorter }
         frames(RESIZE_FRAMES)
         rule.onRoot().performTouchInput { up() }
@@ -2748,7 +2748,7 @@ class HostTest {
 
     private fun sheetY(app: TestApp, i: Int): Float {
         val m = app.menu
-        val ppu = if (m.kept) page.stdPpu else page.ppu
+        val ppu = page.ppu
         val pitch = px(Tok.settingsPitch, ppu)
         return m.bottomPx - px(Tok.edge, ppu) - (m.items.size - i) * pitch + pitch / 2f
     }
@@ -2771,7 +2771,7 @@ class HostTest {
         val app = app(Level(START, null))
         val picks = mutableListOf<Int>()
         heldRow(app, picks)
-        val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+        val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.Page)
         rule.runOnIdle { app.page = shorter }
         frames(RESIZE_FRAMES)
         rule.onRoot().performTouchInput { up() }
@@ -2784,7 +2784,7 @@ class HostTest {
         val app = app(Level(START, null))
         val picks = mutableListOf<Int>()
         heldRow(app, picks)
-        val split = NpSplit.of(window, Nav.None, false, Fold(H / 2, H / 2), np.left)
+        val split = NpSplit.of(window, Nav.None, Fold(H / 2, H / 2), np.left)
         assertNotNull("premise: the fold splits now playing", split)
         rule.runOnUiThread { app.split = split }
         frames(RESIZE_FRAMES)
@@ -2909,7 +2909,7 @@ class HostTest {
     fun anEdgeSwipeAfterAScaleChangeLeavesNowPlaying() {
         val app = playingApp()
         val first = rule.runOnIdle { app.arbiter }
-        val short = scale(Window(W, H_EDGE, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+        val short = scale(Window(W, H_EDGE, SDK, none, none, none, none, none), Nav.None, Surface.Page)
         assertNotEquals("premise: the new page scale has another touch scale", page.touchPpu, short.touchPpu)
         rule.runOnIdle { app.page = short }
         frames(OPEN_FRAMES)
@@ -3010,7 +3010,7 @@ class HostTest {
         frames(OPEN_FRAMES)
         assertTrue("premise: the stepped row inks", stepped.isNotEmpty())
         assertEquals("the strip above the plate takes a status step", stepped, steppedOver)
-        val split = NpSplit.of(window, Nav.None, false, Fold(H / 2, H / 2), np.left)
+        val split = NpSplit.of(window, Nav.None, Fold(H / 2, H / 2), np.left)
         assertNotNull("premise: the fold splits now playing", split)
         rule.runOnUiThread { app.split = split }
         frames(OPEN_FRAMES)
@@ -3896,7 +3896,7 @@ class HostTest {
 
     @Test
     fun aScaleChangeAfterAnOpensFadeTakesNoSecondFade() {
-        val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.NowPlaying, false)
+        val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.NowPlaying)
         val gate = ArtGate().apply { hold = CompletableDeferred() }
         val app = coverApp(gate)
         rule.runOnIdle { app.host.goNp() }
@@ -4149,7 +4149,7 @@ class HostTest {
         assertTrue("premise: the cover shows", app.host.npBackdrop.shown!!.whole)
         assertEquals("funeOS player/ui/app.cpp App::show_cover :21820-21830, v0.4.4", 1, app.songArts)
         val first = app.host.npBackdrop.shown
-        val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.NowPlaying, false)
+        val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.NowPlaying)
         rule.runOnIdle {
             app.music.np.workContext = Dispatchers.Unconfined
             app.music.np.artKey = listOf(1L, null, NpLayout(shorter).artSide, null, false)

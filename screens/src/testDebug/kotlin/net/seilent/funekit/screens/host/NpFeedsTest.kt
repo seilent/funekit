@@ -45,7 +45,7 @@ class NpFeedsTest {
     val rule = createComposeRule()
 
     private val none = Insets(0, 0, 0, 0)
-    private val s = scale(Window(V1_W, V1_H, SDK, none, none, none, none, none), Nav.None, Surface.NowPlaying, false)
+    private val s = scale(Window(V1_W, V1_H, SDK, none, none, none, none, none), Nav.None, Surface.NowPlaying)
     private val scheduler = TestCoroutineScheduler()
     private val fake = testFake(FakeSet.Demo, scheduler)
     private val phone = MutableStateFlow<PhoneSession?>(null)

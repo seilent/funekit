@@ -26,7 +26,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class SaverZoomTest {
     private val none = Insets(0, 0, 0, 0)
-    private val g = NpLayout(scale(Window(W, H, SDK, none, none, none, none, none, null), Nav.None, Surface.NowPlaying, false))
+    private val g = NpLayout(scale(Window(W, H, SDK, none, none, none, none, none, null), Nav.None, Surface.NowPlaying))
 
     @Test
     fun aWakeZoomsEachBandAboutFuneOsPoints() {

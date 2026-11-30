@@ -75,7 +75,7 @@ class TypedEntrySheetTest {
             val m = Menu()
             m.open(MenuForm.Dlg, DISCARD_ASK, listOf(DISCARD, KEEP), DIALOG_AT, confirm = true)
             m.value(1, -1, false, DIALOG_AT)
-            frameMenu(m, s, false) { null }
+            frameMenu(m, s)
             val mi = menuInk(sc.measurer, sc.fonts, m, s, sc.density, false, sc.covers)
             val plan = m.plan(mi).also { m.settle(it) }
             overPage(sc, rec, MenuShot(m, mi, plan, Overlay(OverKind.Dlg).also { it.open(DIALOG_AT) }), s, NOW, null, null, page)

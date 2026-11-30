@@ -82,8 +82,8 @@ class DeleteHostTest {
 
     private val none = Insets(0, 0, 0, 0)
     private val window = Window(W, H, SDK, none, none, none, none, none)
-    private val page = scale(window, Nav.None, Surface.Page, false)
-    private val np = scale(window, Nav.None, Surface.NowPlaying, false)
+    private val page = scale(window, Nav.None, Surface.Page)
+    private val np = scale(window, Nav.None, Surface.NowPlaying)
     private val scheduler = TestCoroutineScheduler()
     private val fake = testFake(FakeSet.Demo, scheduler)
     private var unlinked = false
@@ -225,7 +225,7 @@ class DeleteHostTest {
     private fun toasted(line: String, title: String) = until("the toast shows $line, $title") { app.toast.artist == line && app.toast.title == title }
 
     private fun rowY(i: Int): Float {
-        val ppu = if (app.menu.kept) page.stdPpu else page.ppu
+        val ppu = page.ppu
         return px(Tok.contentTop, ppu) + (i + HALF) * px(Tok.settingsPitch, ppu)
     }
 
@@ -421,7 +421,7 @@ class DeleteHostTest {
         assertTrue("a back runs no delete", asked.isEmpty())
         confirm(t)
         val scrim = page.heightPx - SCRIM_UP
-        assertTrue("premise: the tap is below the dialog", rule.runOnIdle { !app.menu.kept && scrim > app.menu.dialogEnd(page) })
+        assertTrue("premise: the tap is below the dialog", rule.runOnIdle { scrim > rowY(app.menu.items.size) })
         rule.onRoot().performTouchInput {
             down(Offset(page.widthPx / 2f, scrim))
             up()
@@ -854,7 +854,7 @@ class DeleteHostTest {
 
     private fun sheetY(i: Int): Float {
         val m = app.menu
-        val ppu = if (m.kept) page.stdPpu else page.ppu
+        val ppu = page.ppu
         val pitch = px(Tok.settingsPitch, ppu)
         return m.bottomPx - px(Tok.edge, ppu) - (m.items.size - i) * pitch + pitch / 2f
     }

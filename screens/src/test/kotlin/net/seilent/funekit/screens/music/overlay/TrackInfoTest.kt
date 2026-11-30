@@ -12,7 +12,7 @@ import org.junit.Test
 
 class TrackInfoTest {
     private val none = Insets(0, 0, 0, 0)
-    private val a105 = scale(Window(720, 1280, 35, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private val a105 = scale(Window(720, 1280, 35, none, none, none, none, none), Nav.None, Surface.Page)
     private val lines = listOf("Amber Field", "Folk", "1997", "flac", "96000 hz", "24 bit", "2 ch", "4608 kbps", "2:35", "89.3 mb")
 
     private fun each(s: String): Int = s.length * 64 * 10

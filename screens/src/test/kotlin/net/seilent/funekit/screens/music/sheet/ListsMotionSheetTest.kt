@@ -72,14 +72,13 @@ class ListsMotionSheetTest {
         return acts(PUSH to { r.openList(HUB_LIST_ROW) })
     }
 
-    private fun pickerTile(dev: Dev, nav: Nav, large: Boolean) = run {
-        val h = sc.hubShot(dev, HUB_SONGS, nav, large)
+    private fun pickerTile(dev: Dev, nav: Nav) = run {
+        val h = sc.hubShot(dev, HUB_SONGS, nav)
         val open = h.knobs(SONG_STEPS, KNOBS_AT) + SHEET_OPEN
         val t = h.target(h.m.pane.focus.row)
         val ms = sc.menuShot(h.s, MenuForm.Sheet, t.title, runBlocking { picker(sc.source) }.items, open + PICK_AFTER)
         val shot = open + PICK_AFTER + SHEET_SHOT
-        val size = if (large) "large" else "standard"
-        sc.reviewTile(FOLDER, dev, "picker-$size-${"$nav".lowercase()}", h.s, listOf("the picker swapped in over a hub song sheet, $size, $nav navigation; shot at $shot")) {
+        sc.reviewTile(FOLDER, dev, "picker-${"$nav".lowercase()}", h.s, listOf("the picker swapped in over a hub song sheet, $nav navigation; shot at $shot")) {
             overPage(sc, null, ms, h.s, shot, null, null) { _ -> with(h) { page(shot, null) } }
         }
     }
@@ -121,7 +120,7 @@ class ListsMotionSheetTest {
             ).map { (name, from, setup) -> name to frames(v, name, from, setup) }
             for ((name, count) in n) lines += "- `$FOLDER/${v.dev.id}/$name/`: $count frames at $FPS fps from ${v.dev.label}"
         }
-        val pickers = listOf(false, true).flatMap { large -> listOf(pickerTile(Phones.p2160Page, Nav.Gesture, large), pickerTile(Phones.p2160ButtonsPage, Nav.Buttons, large)) }
+        val pickers = listOf(pickerTile(Phones.p2160Page, Nav.Gesture), pickerTile(Phones.p2160ButtonsPage, Nav.Buttons))
         sc.render.write(Sheet(FOLDER, "picker-phone", listOf("The picker over a hub song sheet on the page base, review only."), pickers))
         sc.render.write(Sheet(FOLDER, "playlists-shuffle", listOf("A Playlists row played whole with shuffle on, review only."), listOf(sc.a105, Phones.p2160Page).map { shuffleTile(it) }))
         sc.render.index(FOLDER, listOf(

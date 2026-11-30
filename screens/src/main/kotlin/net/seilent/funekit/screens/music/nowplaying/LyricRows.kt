@@ -24,8 +24,6 @@ fun lyricEdge(u: Long, ppu: Long): Int = -Math.floorDiv(-fxMul(u, ppu), ONE).toI
 
 private fun lerp(a: Long, b: Long, t: Long): Long = a + fxMul(b - a, t)
 
-private fun sized(r: Role, size: Float) = Role(size, r.weight, r.case, r.alpha, r.tracking)
-
 private fun mixed(r: Role) = Role(r.size, r.weight, Case.Mixed, r.alpha, r.tracking)
 
 class LyricTable(
@@ -47,19 +45,10 @@ class LyricTable(
 
     companion object {
         fun of(s: Scale): LyricTable {
-            val b = s.board
-            val plain = mixed(Roles.npAlbum)
             val top = fx(Tok.npTextTop)
-            if (!s.large) {
-                return LyricTable(
-                    Roles.npTitle, Roles.npNext, plain, fx(Tok.npLyricPitch), fx(Tok.npNextPitch),
-                    fx(Tok.npAlbumBaseline) - top, top, fx(b.npLyricBottom),
-                )
-            }
             return LyricTable(
-                sized(Roles.npTitle, Tok.large_type_npTitle_size), sized(Roles.npNext, Tok.large_type_npNext_size),
-                sized(plain, Tok.large_type_npAlbum_size), fx(b.large_npLyricPitch), fx(b.large_npNextPitch),
-                fx(b.large_npAlbumPitch), top, fx(b.npLyricBottom),
+                Roles.npTitle, Roles.npNext, mixed(Roles.npAlbum), fx(Tok.npLyricPitch), fx(Tok.npNextPitch),
+                fx(Tok.npAlbumBaseline) - top, top, fx(s.board.npLyricBottom),
             )
         }
     }

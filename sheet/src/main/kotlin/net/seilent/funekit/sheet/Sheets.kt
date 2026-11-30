@@ -100,8 +100,8 @@ class Render(val root: File) {
     private val stroke = Tok.focus_border / Ink.HALF
     private val segment = Regex("[^/]*/|[^/]+$")
 
-    fun canvas(dev: Dev, nav: Nav, surface: Surface, large: Boolean = false, draw: (Ink, Scale) -> Unit): Pair<Bitmap, Scale> {
-        val s = scale(dev.window(nav), nav, surface, large)
+    fun canvas(dev: Dev, nav: Nav, surface: Surface, draw: (Ink, Scale) -> Unit): Pair<Bitmap, Scale> {
+        val s = scale(dev.window(nav), nav, surface)
         val bmp = Bitmap.createBitmap(dev.w, dev.h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.drawColor(argb(Tok.color_bg, Tok.alpha_full))

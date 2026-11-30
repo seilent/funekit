@@ -83,7 +83,7 @@ class SaverSheetTest {
     }
 
     private fun art(dev: Dev): ImageBitmap? = runBlocking {
-        val g = NpLayout(scale(dev.window(Nav.None), Nav.None, Surface.NowPlaying, false))
+        val g = NpLayout(scale(dev.window(Nav.None), Nav.None, Surface.NowPlaying))
         val v = sc.fake.library.view()
         val a = v.page(Listing.Albums, ALBUM, 1).rows.first()
         val track = v.page(Listing.AlbumTracks(a.id), 0, 1).rows.first()
@@ -134,8 +134,8 @@ class SaverSheetTest {
     }
 
     private fun interlude(dev: Dev, shot: Shot, ms: Long): Tile {
-        val s = scale(dev.window(Nav.None), Nav.None, Surface.Saver, false)
-        val npS = scale(dev.window(Nav.None), Nav.None, Surface.NowPlaying, false)
+        val s = scale(dev.window(Nav.None), Nav.None, Surface.Saver)
+        val npS = scale(dev.window(Nav.None), Nav.None, Surface.NowPlaying)
         val g = NpLayout(npS)
         val m = NowPlayingModel()
         runBlocking {
@@ -200,7 +200,7 @@ class SaverSheetTest {
         iludeAt(shot.kind)?.let { return interlude(dev, shot, it) }
         val scene = template(shot.kind)
         val ms = if (scene != null) TEMPLATE_INK + TEMPLATE_MS else at(shot.kind) ?: return null
-        val s = scale(dev.window(Nav.None), Nav.None, Surface.Saver, false)
+        val s = scale(dev.window(Nav.None), Nav.None, Surface.Saver)
         val e = SaverScenes(s.board, s.stdPpu, s.widthPx, s.heightPx, SaverText(sc.fonts))
         val tiles = SaverTiles(e, Dispatchers.Unconfined)
         SaverLay(e, Executor { it.run() }, tiles::ask)

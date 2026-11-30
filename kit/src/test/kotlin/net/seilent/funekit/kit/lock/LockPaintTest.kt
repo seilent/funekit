@@ -42,8 +42,8 @@ import java.text.Bidi
 @Config(sdk = [35])
 class LockPaintTest {
     private val none = Insets(0, 0, 0, 0)
-    private val a105 = scale(Window(A105_W, A105_H, SDK, none, none, none, none, none), Nav.None, Surface.Saver, false)
-    private val r1 = scale(Window(R1_W, R1_H, SDK, none, none, none, none, none), Nav.None, Surface.Saver, false)
+    private val a105 = scale(Window(A105_W, A105_H, SDK, none, none, none, none, none), Nav.None, Surface.Saver)
+    private val r1 = scale(Window(R1_W, R1_H, SDK, none, none, none, none, none), Nav.None, Surface.Saver)
     private val density = Density(1f)
     private val fonts = createFontFamilyResolver(RuntimeEnvironment.getApplication())
     private val measurer = TextMeasurer(fonts, density, LayoutDirection.Ltr)

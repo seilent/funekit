@@ -53,7 +53,7 @@ import kotlin.math.abs
 @Config(sdk = [35])
 class NpZoomTest {
     private val none = Insets(0, 0, 0, 0)
-    private val s = scale(Window(W, H, SDK, none, none, none, none, none, null), Nav.None, Surface.NowPlaying, false)
+    private val s = scale(Window(W, H, SDK, none, none, none, none, none, null), Nav.None, Surface.NowPlaying)
     private val g = NpLayout(s)
     private val density = Density(1f)
     private val fonts = createFontFamilyResolver(RuntimeEnvironment.getApplication())

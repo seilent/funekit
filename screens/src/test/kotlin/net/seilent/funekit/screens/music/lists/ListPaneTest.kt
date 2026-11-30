@@ -24,7 +24,7 @@ import java.lang.reflect.Proxy
 class ListPaneTest {
     private val none = Insets(0, 0, 0, 0)
 
-    private fun scaleOf(w: Int, h: Int) = scale(Window(w, h, 35, none, none, none, none, none), Nav.None, Surface.Page, false)
+    private fun scaleOf(w: Int, h: Int) = scale(Window(w, h, 35, none, none, none, none, none), Nav.None, Surface.Page)
 
     private fun geo(w: Int, h: Int): ListGeo {
         val s = scaleOf(w, h)

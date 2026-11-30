@@ -110,7 +110,7 @@ class HistoryTest {
 
     @Test
     fun theA105RowsStartAtTheContentTopOnTheRowPitch() {
-        val s = scale(Window(A105_W, A105_H, SDK, none, none, none, none, none), Nav.None, Surface.Page, false)
+        val s = scale(Window(A105_W, A105_H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
         val g = HistoryGeo(s)
         assertEquals(360, g.top)
         assertEquals(120, g.pitch)

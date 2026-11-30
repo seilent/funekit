@@ -28,7 +28,6 @@ import net.seilent.funekit.fxInt
 import net.seilent.funekit.fxOfPx
 import net.seilent.funekit.fxU
 import net.seilent.funekit.gen.Tok
-import net.seilent.funekit.keptText
 import net.seilent.funekit.kit.BoxInk
 import net.seilent.funekit.kit.Covers
 import net.seilent.funekit.kit.Edges
@@ -130,14 +129,13 @@ fun qpHintLines(text: String, max64: Int, width64: (String) -> Int): List<String
 fun qpInk(m: TextMeasurer, fonts: FontFamily.Resolver, s: Scale, density: Density, status: String = ""): QpInk {
     val sp = s.stdPpu
     val hs = roleStyle(Roles.quickplayHeader, s, density, Ink.white, ppu = sp)
-    val hint = keptText(Roles.qpHint, s)
-    val ts = roleStyle(hint, s, density, Ink.white, ppu = sp)
-    val w = textWidth(hint, ts, fonts, density, null, s.board.fontHanMinPx)
+    val ts = roleStyle(Roles.qpHint, s, density, Ink.white, ppu = sp)
+    val w = textWidth(Roles.qpHint, ts, fonts, density, null, s.board.fontHanMinPx)
     val lines = qpHintLines(status.ifEmpty { QP_HINT }, pen64(Tok.qpHintW, sp)) { pen64(w(it)) }
     return QpInk(
         QP_HEADERS.map { m.word(it, Roles.quickplayHeader, hs, fonts, density, null, s.board.fontHanMinPx) },
         m.word(QP_NOW, Roles.quickplayHeader, hs, fonts, density, null, s.board.fontHanMinPx),
-        lines.map { m.word(it, hint, ts, fonts, density, null, s.board.fontHanMinPx) },
+        lines.map { m.word(it, Roles.qpHint, ts, fonts, density, null, s.board.fontHanMinPx) },
         m.word(QP_PAUSED, Roles.quickplayHeader, hs, fonts, density, null, s.board.fontHanMinPx),
     )
 }
@@ -151,8 +149,6 @@ private object QpU {
     val sectionGap = fx(Tok.qpSectionGap)
     val hintBase = fx(Tok.qpHintBase)
     val hintStep = fx(Tok.qpHintStep)
-    val hintBaseLarge = fx(Tok.qpHintBaseLarge)
-    val hintStepLarge = fx(Tok.qpHintStepLarge)
     val hintGap = fx(Tok.qpHintGap)
     val endPad = fx(Tok.qpEndPad)
     val playTop = fx(Tok.qpPlayTop)
@@ -172,12 +168,10 @@ class QpLayout(val s: Scale, val q: QpTiles, private val hintLines: Int) {
     val playSpan = QpU.playTop + playArt + QpU.playGap
     private val border = fxDiv(fxInt(px64(QpU.border, ppu)), ppu)
     val panelPx: Int = px(Tok.qpW, sp)
-    val caption: Role = keptText(Roles.boxCaption, s)
-    private val hintBase = if (s.large) QpU.hintBaseLarge else QpU.hintBase
-    private val hintStep = if (s.large) QpU.hintStepLarge else QpU.hintStep
+    val caption: Role = Roles.boxCaption
 
     fun sectionHeight(k: Int): Long {
-        if (k == 0 && q.counts[0] == 0) return hintBase + hintStep * max(0, hintLines - 1)
+        if (k == 0 && q.counts[0] == 0) return QpU.hintBase + QpU.hintStep * max(0, hintLines - 1)
         val rows = (q.counts[k] + 1) / COLUMNS
         return QpU.tileTop + if (rows > 0) rows * QpU.tile + (rows - 1) * QpU.gutter else 0L
     }
@@ -192,7 +186,7 @@ class QpLayout(val s: Scale, val q: QpTiles, private val hintLines: Int) {
         return top
     }
 
-    fun hintTop(i: Int): Long = sectionTop(0) + hintBase + i * hintStep
+    fun hintTop(i: Int): Long = sectionTop(0) + QpU.hintBase + i * QpU.hintStep
 
     fun firstSection(): Int = if (playing) QP_PLAYING else if (q.counts[0] > 0) 0 else 1
 
