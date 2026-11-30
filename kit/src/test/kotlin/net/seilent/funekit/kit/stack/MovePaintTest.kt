@@ -374,7 +374,7 @@ class MovePaintTest {
 
         fun page(p: String): ListPage = ListPage(rows[p] ?: ROWS, drawn, sides[p] ?: { null }, scrolls[p] ?: 0, g, kinds[p] ?: PageKind.Plain, bars[p]).also { pages[p] = it }
 
-        fun draw(at: Long): Track {
+        fun draw(at: Long, img: ImageBitmap = ImageBitmap(g.s.widthPx, g.s.heightPx)): Track {
             val rec = Track()
             drawn.clear()
             homeDrawn.clear()
@@ -382,7 +382,7 @@ class MovePaintTest {
             homePaint.track = rec
             val w = g.s.widthPx
             val h = g.s.heightPx
-            CanvasDrawScope().draw(unit, LayoutDirection.Ltr, Canvas(ImageBitmap(w, h)), Size(w.toFloat(), h.toFloat())) {
+            CanvasDrawScope().draw(unit, LayoutDirection.Ltr, Canvas(img), Size(w.toFloat(), h.toFloat())) {
                 with(paint) { drawMove(at, rec) }
             }
             return rec
@@ -2316,6 +2316,38 @@ class MovePaintTest {
         val m = marks.single()
         assertEquals(m[0] * 895 + m[1], m[4], 1e-3f)
         assertTrue("the pivot ink at ${s.widthPx + 40} px falls inside the clip at ${m[4]}", m[0] * (s.widthPx + 40) + m[1] < m[4])
+    }
+
+    @Test
+    fun aPivotPushDrawsItsZoomedLabelsPastThePageEdgeOutToTheReach() {
+        val pc = chromeOf(measurer, fonts, s, unit, "artist", listOf(OTHER, "songs", "genres", "folders"), null)
+        val g = Geo(s, pc, pitch, top, bottom)
+        val band = Edges(0, px(s.board.pivotTop, s.ppu), s.widthPx, px(s.board.page_contentTop, s.ppu))
+        val r = Run(
+            g = g,
+            sides = mapOf("a" to { p: Boolean -> if (p) side(A, false) else null }, "b" to { p: Boolean -> if (p) null else side(B, true) }),
+            wraps = mapOf("b" to { d: PagePaint -> PivotRowPage(d, band, mutableListOf()) }),
+        )
+        r.stack.pages.add("a")
+        r.stack.push("b", MoveKind.T3)
+        r.stack.frame(0L)
+        val at = 300L
+        val sc = r.move.at(Part.Pivots, Prop.S, at)
+        val ox = r.move.at(Part.Pivots, Prop.PX, at)
+        val oy = r.move.at(Part.Pivots, Prop.PY, at)
+        val edge = (s.widthPx - (ox - ox * sc)) / sc
+        assertTrue("premise: the zoom shows the strip past the page edge up to $edge", sc < 1f && edge > s.widthPx)
+        assertTrue("premise: a label sits past the page edge", (0 until pc.count).any { pc.pivotX(it) < edge && pc.pivotX(it) + pc.pivotW(it) > s.widthPx })
+        val img = ImageBitmap(s.widthPx, s.heightPx)
+        r.draw(at, img)
+        assertTrue("premise: the reach takes the whole span", r.paint.ctx.pivotReach >= edge)
+        val shot = IntArray(s.widthPx * s.heightPx).also { img.readPixels(it) }
+        val bg = Ink.bg.toArgb()
+        val x0 = (sc * s.widthPx + ox - ox * sc).toInt() + 2
+        val y0 = (sc * band.y0 + oy - oy * sc).toInt()
+        val y1 = minOf(s.heightPx, (sc * band.y1 + oy - oy * sc).toInt() + 1)
+        val inked = (y0 until y1).any { y -> (x0 until s.widthPx).any { x -> shot[y * s.widthPx + x].let { it ushr 24 != 0 && it != bg } } }
+        assertTrue("the zoomed strip draws the labels past the page edge out to the reach", inked)
     }
 
     private fun pairRun(a: WordSide?, b: WordSide?): Run {

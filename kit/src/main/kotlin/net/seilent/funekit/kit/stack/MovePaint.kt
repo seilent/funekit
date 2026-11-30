@@ -1340,7 +1340,7 @@ class MovePaint(private val move: PageMove) {
                 placed(rec, Place(sc, px - px * sc + v.at(Part.Pivots, Prop.X, now), py - py * sc, 0f, 0f)) {
                     clipped(rec, pr.x0.toFloat(), pr.y0.toFloat(), rx, pr.y1.toFloat()) {
                         tc.headerPart = ChromePart(hidden = true)
-                        chrome(tc, now)
+                        chrome(tc, now, rx)
                         rec?.chrome("pivrow.chrome", tc, now, size.width.toInt())
                         tc.clearParts()
                         with(to.paint) { pivotRowInk(rec) }

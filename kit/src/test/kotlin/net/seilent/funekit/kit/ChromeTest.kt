@@ -1,5 +1,14 @@
 package net.seilent.funekit.kit
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.font.createFontFamilyResolver
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import net.seilent.funekit.Insets
 import net.seilent.funekit.Nav
 import net.seilent.funekit.Scale
@@ -7,12 +16,22 @@ import net.seilent.funekit.Surface
 import net.seilent.funekit.Window
 import net.seilent.funekit.Roles
 import net.seilent.funekit.kit.motion.Curves
+import net.seilent.funekit.px
 import net.seilent.funekit.scale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.max
 
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
 class ChromeTest {
     private val none = Insets(0, 0, 0, 0)
 
@@ -154,6 +173,35 @@ class ChromeTest {
         assertEquals(1, c.pressed)
         c.tick(246, leavesLit = false)
         assertEquals(null, c.pressed)
+    }
+
+    @Test
+    fun aPivotPastThePageColumnDrawsNothingInTheMargin() {
+        val w = 1280
+        val s = page(w, 720)
+        assertTrue("premise: the wide window centres the page column", s.left > 0)
+        val unit = Density(1f)
+        val fonts = createFontFamilyResolver(RuntimeEnvironment.getApplication())
+        val c = chromeOf(TextMeasurer(fonts, unit, LayoutDirection.Ltr), fonts, s, unit, "music", listOf("albums", "artists", "genres", "folders"), null)
+        val last = c.count - 1
+        assertTrue("premise: a pivot runs past the column", c.pivotX(last) + c.pivotW(last) > s.widthPx)
+        val h = max(px(s.board.pivotBottom, s.ppu), px(s.board.pivotTop, s.stdPpu))
+        fun shot(): IntArray {
+            val img = ImageBitmap(w, h)
+            CanvasDrawScope().draw(unit, LayoutDirection.Ltr, Canvas(img), Size(s.widthPx.toFloat(), h.toFloat())) {
+                translate(s.left.toFloat(), 0f) { chrome(c, 0L) }
+            }
+            return IntArray(w * h).also { img.readPixels(it) }
+        }
+        fun inked(shot: IntArray, x0: Int, x1: Int) = (0 until h).any { y -> (x0 until x1).any { x -> shot[y * w + x] ushr 24 != 0 } }
+        val first = shot()
+        assertTrue("premise: the strip draws in the column", inked(first, s.left, s.left + s.widthPx))
+        assertFalse("nothing of the strip draws in the margin right of the column", inked(first, s.left + s.widthPx, w))
+        c.select(last)
+        assertTrue("premise: the label before the active one sits in the left margin", c.pivotX(last - 1) < 0 && c.pivotX(last - 1) + c.pivotW(last - 1) > -s.left)
+        val later = shot()
+        assertTrue("premise: the strip draws in the column with the last label active", inked(later, s.left, s.left + s.widthPx))
+        assertFalse("nothing of the strip draws in the margin left of the column", inked(later, 0, s.left))
     }
 
     @Test

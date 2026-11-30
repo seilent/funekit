@@ -199,7 +199,9 @@ class Chrome(val scale: Scale, val header: Word, val pivots: List<PivotInk>) {
     }
 }
 
-fun DrawScope.chrome(c: Chrome, now: Long) {
+fun DrawScope.chrome(c: Chrome, now: Long) = chrome(c, now, size.width)
+
+internal fun DrawScope.chrome(c: Chrome, now: Long, reach: Float) {
     val s = c.scale
     val hp = c.headerPart
     if (!hp.hidden) {
@@ -217,12 +219,14 @@ fun DrawScope.chrome(c: Chrome, now: Long) {
         }
     }
     val row = c.row(now)
-    for (i in 0 until c.count) {
-        val part = c.pivotParts[i]
-        if (part.hidden) continue
-        val color = lerp(Ink.pivotInactive, Ink.white, c.pivotOn(i, now))
-        val w = if (i == c.active) c.pivots[i].active else c.pivots[i].rest
-        word(w, row + c.pivotOffset(i) + part.dx, (px(s.board.page_pivotBaseline, s.ppu) + part.dy).toFloat(), color, c.pivotAlpha(i, now) * part.alpha)
+    clipRect(0f, 0f, reach, s.heightPx.toFloat()) {
+        for (i in 0 until c.count) {
+            val part = c.pivotParts[i]
+            if (part.hidden) continue
+            val color = lerp(Ink.pivotInactive, Ink.white, c.pivotOn(i, now))
+            val w = if (i == c.active) c.pivots[i].active else c.pivots[i].rest
+            word(w, row + c.pivotOffset(i) + part.dx, (px(s.board.page_pivotBaseline, s.ppu) + part.dy).toFloat(), color, c.pivotAlpha(i, now) * part.alpha)
+        }
     }
 }
 
