@@ -193,7 +193,7 @@ class ArtBlocks(
         var prev: Record? = null
         for (l in f.readLines(Charsets.UTF_8)) {
             if (l.isBlank()) continue
-            val p = l.split('\t').map { unescape(it) }
+            val p = l.split('\t').map { Tsv.unescape(it) }
             val ok = when (p[0]) {
                 "block" -> (p.size == 9 || p.size == 10) && p[7].toLongOrNull() != null && blocks.add(Block(p[1], p[2].ifEmpty { null }, p[3], p[4], p[5], p[6], p[7].toLong(), set(p[8]), p.getOrNull(9)?.toLongOrNull()))
                 "reject" -> p.size in 7..9 && p[5].toLongOrNull() != null && rejects.add(Reject(p[1], p[2].ifEmpty { null }, p[3], p[4], p[5].toLong(), set(p[6]), p.getOrNull(7)?.toLongOrNull(), p.getOrNull(8) ?: ""))
@@ -216,7 +216,7 @@ class ArtBlocks(
     }
 
     private fun StringBuilder.line(vararg f: String) {
-        append(f.joinToString("\t") { escape(it) })
+        append(f.joinToString("\t") { Tsv.escape(it) })
         append('\n')
     }
 
@@ -226,27 +226,5 @@ class ArtBlocks(
         const val CLEAR_KEEP_MS = 90L * 24 * 60 * 60 * 1000
         private const val CLEARED = "clear"
         private const val CRCS = "crcs"
-
-        fun escape(s: String) = s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n")
-
-        fun unescape(s: String) = buildString {
-            var i = 0
-            while (i < s.length) {
-                val c = s[i]
-                if (c == '\\' && i + 1 < s.length) {
-                    append(
-                        when (s[i + 1]) {
-                            't' -> '\t'
-                            'n' -> '\n'
-                            else -> s[i + 1]
-                        },
-                    )
-                    i += 2
-                } else {
-                    append(c)
-                    i++
-                }
-            }
-        }
     }
 }

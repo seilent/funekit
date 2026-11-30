@@ -32,7 +32,7 @@ class ArtCrops(private val file: File? = null, private val log: (String) -> Unit
     @Synchronized
     fun encode(): String = buildString {
         for (l in lines) {
-            append(listOf("crop", l.key, l.id, l.at.toString(), l.x.toString(), l.y.toString()).joinToString("\t") { ArtBlocks.escape(it) })
+            append(listOf("crop", l.key, l.id, l.at.toString(), l.x.toString(), l.y.toString()).joinToString("\t") { Tsv.escape(it) })
             append('\n')
         }
     }
@@ -51,7 +51,7 @@ class ArtCrops(private val file: File? = null, private val log: (String) -> Unit
         if (!f.isFile) return
         for (l in f.readLines(Charsets.UTF_8)) {
             if (l.isBlank()) continue
-            val p = l.split('\t').map { ArtBlocks.unescape(it) }
+            val p = l.split('\t').map { Tsv.unescape(it) }
             val at = p.getOrNull(3)?.toLongOrNull()
             val x = p.getOrNull(4)?.toIntOrNull()?.takeIf { it in 0..PER_MILLE }
             val y = p.getOrNull(5)?.toIntOrNull()?.takeIf { it in 0..PER_MILLE }

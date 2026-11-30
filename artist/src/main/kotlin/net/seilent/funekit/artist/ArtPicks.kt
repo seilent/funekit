@@ -88,7 +88,7 @@ class ArtPicks(private val file: File? = null, private val crops: ArtCrops = Art
                 c?.author ?: "", c?.license ?: "", c?.page ?: "", c?.licenseUrl ?: "", if (c == null) "" else "1",
                 p.mbid ?: "", p.at.toString(), p.failedAt?.toString() ?: "", p.was,
             )
-            append(f.joinToString("\t") { ArtBlocks.escape(it) })
+            append(f.joinToString("\t") { Tsv.escape(it) })
             append('\n')
         }
     }
@@ -109,7 +109,7 @@ class ArtPicks(private val file: File? = null, private val crops: ArtCrops = Art
         read = true
         for (l in f.readLines(Charsets.UTF_8)) {
             if (l.isBlank()) continue
-            val p = l.split('\t').map { ArtBlocks.unescape(it) }
+            val p = l.split('\t').map { Tsv.unescape(it) }
             val ok = p[0] == "pick" && p.size == FIELDS && p[15].toLongOrNull() != null && p[4] in KINDS && picks.add(
                 Pick(
                     p[1], p[2].ifEmpty { null }, p[3], p[4], p[5], p[6], p[7], p[8],
