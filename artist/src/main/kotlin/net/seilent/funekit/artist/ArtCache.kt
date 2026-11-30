@@ -74,9 +74,10 @@ class ArtCache(private val dir: File) {
     }
 
     @Synchronized
-    fun hit(key: String): Entry? {
-        val p = load(meta(key))
-        if (p.getProperty("state") != "hit" || !src(key).isFile) return null
+    fun hit(key: String): Entry? = entry(key, load(meta(key)))?.takeIf { src(key).isFile }
+
+    private fun entry(key: String, p: Properties): Entry? {
+        if (p.getProperty("state") != "hit") return null
         val credit = p.getProperty("license")?.let { Credit(p.getProperty("author", ""), it, p.getProperty("page", ""), p.getProperty("licenseUrl", "")) }
         return Entry(
             key, p.getProperty("name", ""), p.getProperty("mbid"), p.getProperty("source", ""), credit, p.getProperty("url", ""),
@@ -348,25 +349,27 @@ class ArtCache(private val dir: File) {
             save(f, p)
         }
         val gone = ArrayList<Entry>()
+        val away = ArrayList<File>()
         for (key in hits { it.getProperty("source") == source }) {
-            hit(key)?.let {
+            entry(key, load(meta(key)))?.let {
                 seen(it, held(key, load(meta(key))))
                 gone += it
             }
-            dropFiles(key)
+            away += keyed(key)
         }
+        remove(away)
         return gone
     }
 
     @Synchronized
     fun clearAll(seen: (Entry, Set<Long>) -> Unit = { _, _ -> }): List<Entry> {
-        val gone = entries().filterNot { it.key.startsWith(ArtPicks.PREFIX) }
+        val gone = hits { true }.mapNotNull { entry(it, load(meta(it))) }
         for (e in gone) seen(e, held(e.key, load(meta(e.key))))
         val keep = picked()
-        dir.listFiles()?.forEach { if (it.name.substringBefore('.') !in keep) it.delete() }
         nameMap = null
         bareMap = null
         listed = null
+        remove((dir.listFiles() ?: emptyArray()).filter { it.name.substringBefore('.') !in keep })
         return gone
     }
 
@@ -398,7 +401,7 @@ class ArtCache(private val dir: File) {
         nameMap = null
         bareMap = null
         listed = null
-        dir.listFiles()?.forEach { it.delete() }
+        remove((dir.listFiles() ?: emptyArray()).toList())
     }
 
     private fun nameMap() = nameMap ?: load(names).also { p ->
@@ -460,8 +463,23 @@ class ArtCache(private val dir: File) {
     private fun field(r: Map<String, Long>) = r.entries.joinToString(",") { "${it.key}:${it.value}" }
 
     private fun dropFiles(key: String) {
+        remove(keyed(key))
+    }
+
+    private fun keyed(key: String): List<File> {
         val h = hash(key)
-        dir.listFiles { f -> f.name.startsWith("$h.") }?.forEach { it.delete() }
+        return (dir.listFiles { f -> f.name.startsWith("$h.") } ?: emptyArray()).toList()
+    }
+
+    private fun remove(files: List<File>) {
+        val order = files.sortedBy {
+            when {
+                it.name.endsWith(".src") -> 1
+                it.name.endsWith(".meta") -> 2
+                else -> 0
+            }
+        }
+        for (f in order) if (!f.delete() && f.exists()) throw StoreException("delete ${f.name}")
     }
 
     private fun meta(key: String) = File(dir, "${hash(key)}.meta")
