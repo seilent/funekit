@@ -24,6 +24,8 @@ private const val THIRD = 3f
 
 enum class NpRingPlace { AboveBar, Units }
 
+enum class NpWakeBand { Top, Text, Art, Times, Title, Next, Rings }
+
 class NpRect(val x0: Int, val y0: Int, val x1: Int, val y1: Int) {
     val w: Int get() = x1 - x0
     val h: Int get() = y1 - y0
@@ -148,6 +150,27 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar) {
         val x0 = px(Tok.npBackRingX + Tok.npBackRing / HALF, p) - r
         val y0 = px(Tok.npBackRingY + Tok.npBackRing / HALF, p) - r
         NpRect(x0, y0, x0 + side, y0 + side)
+    }
+
+    val wakeBands: Map<NpWakeBand, NpRect> = run {
+        val w = s.widthPx
+        val h = s.heightPx
+        var last = 0
+        fun next(v: Int): Int {
+            last = min(max(v, last), h)
+            return last
+        }
+        val e = intArrayOf(
+            0,
+            next(px(Tok.npBackRingY + Tok.npBackRing, p)),
+            next(artY),
+            next(bar.y1),
+            next(px((b.npProgressY + Tok.npTimeBaseline + titleTopU) / HALF, p)),
+            next(px(b.npTitleY + Tok.npNextDrop / THIRD, p)),
+            next(px(ringYU - Tok.npRing / HALF - Tok.npRingStroke, p)),
+            next(h),
+        )
+        NpWakeBand.entries.associateWith { NpRect(0, e[it.ordinal], w, e[it.ordinal + 1]) }
     }
 
     fun partRects(variant: Boolean, lyrics: Boolean): Map<Part, NpRect> {

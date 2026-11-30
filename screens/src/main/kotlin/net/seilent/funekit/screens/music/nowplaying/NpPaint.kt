@@ -2,9 +2,11 @@ package net.seilent.funekit.screens.music.nowplaying
 
 import android.os.SystemClock
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.TextMeasurer
@@ -35,6 +37,7 @@ import net.seilent.funekit.kit.np.NP_BACK
 import net.seilent.funekit.kit.np.NP_MARK
 import net.seilent.funekit.kit.np.NpLayout
 import net.seilent.funekit.kit.np.NpRect
+import net.seilent.funekit.kit.np.NpWakeBand
 import net.seilent.funekit.kit.penPx
 import net.seilent.funekit.kit.ring
 import net.seilent.funekit.kit.ringPress
@@ -42,6 +45,7 @@ import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.stack.DrawRecord
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PagePaint
+import net.seilent.funekit.kit.stack.zoomed
 import net.seilent.funekit.kit.statusRow
 import net.seilent.funekit.kit.word
 import net.seilent.funekit.px
@@ -361,6 +365,8 @@ fun DrawScope.npParts(
     if (status != null && NpPart.Status in parts) statusRow(status, accent, accentOff, f.status)
 }
 
+class NpZoom(val k: Float, val x: Float, val y: Float)
+
 class NpInks(private val measure: NpMeasure, private val m: NowPlayingModel) {
     private var key: NpShown? = null
     private var keyVariant = false
@@ -436,16 +442,44 @@ class NpPaint(
         return Edges(r.x0 + h.x, r.y0 + y, r.x1 + h.x, r.y1 + y)
     }
 
-    override fun DrawScope.npPart(part: Part, now: Long, rec: DrawRecord?) {
-        page(now, rec, { h -> if (part == Part.NpRing) h.g.ringRect else h.g.partRects(m.variant, false)[part] }) {
+    private val fade = Paint()
+
+    override fun DrawScope.npPart(part: Part, now: Long, rec: DrawRecord?) = partAt(part, 1f, null, now, rec)
+
+    fun DrawScope.npPartZoom(part: Part, a: Float, zoom: (NpLayout) -> NpZoom, now: Long, rec: DrawRecord?) {
+        if (a > 0f) partAt(part, a, zoom, now, rec)
+    }
+
+    fun DrawScope.npBandZoom(band: NpWakeBand, a: Float, zoom: (NpLayout) -> NpZoom, now: Long, rec: DrawRecord?) {
+        if (a > 0f) page(now, rec, { h -> h.g.wakeBands[band] }, zoom, a) { it - NpPart.Status }
+    }
+
+    private fun DrawScope.partAt(part: Part, a: Float, zoom: ((NpLayout) -> NpZoom)?, now: Long, rec: DrawRecord?) {
+        page(now, rec, { h -> if (part == Part.NpRing) h.g.ringRect else h.g.partRects(m.variant, false)[part] }, zoom, a) {
             if (part == Part.NpRing) it intersect setOf(NpPart.Back) else it - NpPart.Back
         }
+    }
+
+    private fun DrawScope.faded(rec: DrawRecord?, a: Float, r: NpRect?, block: DrawScope.() -> Unit) {
+        val d = this
+        val body = { if (rec == null) d.block() else rec.fade(a) { d.block() } }
+        if (a >= 1f) {
+            body()
+            return
+        }
+        fade.alpha = a
+        val b = if (r == null) Rect(0f, 0f, size.width, size.height) else Rect(r.x0.toFloat(), r.y0.toFloat(), r.x1.toFloat(), r.y1.toFloat())
+        drawContext.canvas.saveLayer(b, fade)
+        body()
+        drawContext.canvas.restore()
     }
 
     private fun DrawScope.page(
         now: Long,
         rec: DrawRecord?,
         clip: ((NpHalf) -> NpRect?)? = null,
+        zoom: ((NpLayout) -> NpZoom)? = null,
+        a: Float = 1f,
         parts: (Set<NpPart>) -> Set<NpPart>,
     ) {
         for ((h, k) in halves) {
@@ -459,7 +493,11 @@ class NpPaint(
                     val f = npFrame(m, h.g, now, hideFocus())
                     npParts(h.g, f, k.shownInk(now), k.shownTime(now), a, status(), accent, accentOff, m.variant, rec, shown)
                 }
-                if (r == null) draw() else clipRect(r.x0.toFloat(), r.y0.toFloat(), r.x1.toFloat(), r.y1.toFloat(), block = draw)
+                val cut: DrawScope.() -> Unit = {
+                    if (r == null) faded(rec, a, null, draw) else clipRect(r.x0.toFloat(), r.y0.toFloat(), r.x1.toFloat(), r.y1.toFloat()) { faded(rec, a, r, draw) }
+                }
+                val z = zoom?.invoke(h.g)
+                if (z == null) cut() else zoomed(rec, z.k, z.x, z.y, cut)
             }
         }
     }
