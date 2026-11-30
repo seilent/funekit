@@ -40,6 +40,7 @@ import net.seilent.funekit.api.Disconnected
 import net.seilent.funekit.api.FailFast
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.NoCard
+import net.seilent.funekit.api.Refused
 import net.seilent.funekit.api.Stale
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Covers
@@ -310,7 +311,7 @@ internal suspend fun qpLoads(src: QpSource, qp: QuickplayState, tiles: Int, log:
         val d = try {
             src.load(tiles)
         } catch (e: Exception) {
-            if (e !is Busy && e !is Disconnected && e !is NoCard && e !is Stale) throw e
+            if (e !is Busy && e !is Disconnected && e !is NoCard && e !is Stale && e !is Refused) throw e
             log("quickplay load: ${e.message}")
             return@collectLatest
         }

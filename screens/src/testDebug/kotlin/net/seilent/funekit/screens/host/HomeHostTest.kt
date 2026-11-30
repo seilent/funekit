@@ -118,6 +118,19 @@ class HomeHostTest {
 
     private data class Entry(override val word: String, override val sub: String) : HomeEntry
 
+    private class RefusingSource(var data: QpData) : QpSource {
+        val changed = MutableStateFlow(0)
+        var refuses = false
+
+        override val changes: Flow<Any> = changed
+
+        override suspend fun load(tiles: Int): QpData = if (refuses) throw Refused() else data
+
+        override suspend fun art(ref: ArtRef, maxSide: Int): ByteArray? = null
+
+        override suspend fun play(item: QpItem) = true
+    }
+
     private val none = Insets(0, 0, 0, 0)
     private val a105 = Window(720, 1280, 35, none, none, none, none, none, Dpi(406.4f, 406.4f, 360, 720, 1280, 1, 720, 1280))
     private val home = scale(a105, Nav.None, Surface.Home, false)
@@ -866,6 +879,40 @@ class HomeHostTest {
         data = data.copy(history = listOf(song))
         changes.value = 2
         assertEquals(data, qp.data)
+        assertEquals(2, landed.size)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aRefusedQuickplayLoadKeepsTheTilesAndLogs() = runTest(UnconfinedTestDispatcher()) {
+        val song = QpItem(QpKind.Song, 1, "Den", null)
+        val src = RefusingSource(QpData(song, listOf(song), emptyList(), emptyList(), 1L))
+        val qp = QuickplayState()
+        val logs = mutableListOf<String>()
+        val landed = mutableListOf<QpData>()
+        backgroundScope.launch { qpLoads(src, qp, LOAD_TILES, { logs += it }) { landed += it } }
+        assertEquals("premise: the first load lands", src.data, qp.data)
+        src.refuses = true
+        src.changed.value = 1
+        assertEquals("a refused load is logged and skipped", listOf("quickplay load: refused"), logs)
+        assertEquals("the tiles stay", src.data, qp.data)
+        assertEquals(1, landed.size)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun theNextChangeAfterARefusedLoadLoads() = runTest(UnconfinedTestDispatcher()) {
+        val song = QpItem(QpKind.Song, 1, "Den", null)
+        val src = RefusingSource(QpData(song, listOf(song), emptyList(), emptyList(), 1L))
+        val qp = QuickplayState()
+        val landed = mutableListOf<QpData>()
+        backgroundScope.launch { qpLoads(src, qp, LOAD_TILES, {}) { landed += it } }
+        src.refuses = true
+        src.changed.value = 1
+        src.refuses = false
+        src.data = src.data.copy(history = listOf(song))
+        src.changed.value = 2
+        assertEquals("the change after a refused load loads", src.data, qp.data)
         assertEquals(2, landed.size)
     }
 
