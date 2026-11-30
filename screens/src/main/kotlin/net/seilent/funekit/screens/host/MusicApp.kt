@@ -85,6 +85,8 @@ interface MusicApp<S : Any> {
     fun artBrowse(s: S): ArtBrowseScreen? = null
 
     fun artPick(s: S): ArtPickScreen? = null
+
+    fun npKeyArt(): List<NpKeyVerb> = emptyList()
 }
 
 interface VolumeLevel {

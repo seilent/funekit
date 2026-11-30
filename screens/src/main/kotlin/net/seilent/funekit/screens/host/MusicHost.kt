@@ -166,6 +166,7 @@ import net.seilent.funekit.screens.music.artist.artistAdd
 import net.seilent.funekit.screens.music.artist.artistPlay
 import net.seilent.funekit.screens.music.hub.HubModel
 import net.seilent.funekit.screens.music.hub.LibraryMark
+import net.seilent.funekit.screens.music.hub.NOW_PLAYING
 import net.seilent.funekit.screens.music.hub.cardLine
 import net.seilent.funekit.screens.music.hub.hubPickAtDrop
 import net.seilent.funekit.screens.music.hub.hubPicked
@@ -846,12 +847,13 @@ class MusicHost<S : Any> internal constructor(
         lift: Boolean = false,
         hold: ((Int) -> Boolean)? = null,
         scrim: () -> Boolean = { false },
+        mixedTitle: Boolean = false,
         setup: (Menu) -> Unit = {},
     ): Overlay? {
         if (holding()) return null
         val menu = menuHost.menu
         if (stack.overlay != null) stack.accept()
-        menu.open(form, title, items, now(), readOnly, mixedRow, lead = lead, confirm = confirm)
+        menu.open(form, title, items, now(), readOnly, mixedRow, mixedTitle, lead = lead, confirm = confirm)
         setup(menu)
         menuHost.lift = lift
         frameMenu(menu, env.page, lift) { liftRow(stack.top) }
@@ -2632,6 +2634,50 @@ class MusicHost<S : Any> internal constructor(
     }
 
     internal fun npArtHold(): Boolean = npSeekLive() && !stack.taken && !npSongArt && app.npArtHold()
+
+    fun openNpKeys(): Boolean {
+        if (stack.phase != Phase.Rest || stack.overlay != null || stack.top?.let(::isNp) != true || (src == null && phone == null)) return false
+        val local = !np.variant && npInfoTrack(np) != null
+        val word = !local && (np.variant || np.shown.title.isEmpty())
+        val art = if (np.variant) emptyList() else app.npKeyArt()
+        val words = npKeyWords(np, local, offsetShown(), art.map { it.word })
+        np.cancelTouch()
+        val title = if (word) NOW_PLAYING else np.shown.title
+        return openMenu(MenuForm.Sheet, title, words, false, -1, 0, false, { i -> npKeyPick(words.getOrNull(i), art) }, mixedTitle = !word) != null
+    }
+
+    private fun npKeyPick(w: String?, art: List<NpKeyVerb>): Boolean {
+        if (w == null) return true
+        val a = when {
+            w.startsWith(KEY_REPEAT) -> NpAct.Repeat
+            w.startsWith(KEY_SHUFFLE) -> NpAct.Shuffle
+            w == FAV_ADD || w == FAV_REMOVE -> NpAct.Favorite
+            else -> null
+        }
+        if (a != null) {
+            scope.launch(FailFast) { act("now playing", HEART) { npAct(a, np, src, phone, toast, env.now) } }
+            return true
+        }
+        art.firstOrNull { it.word == w }?.let {
+            it.act()
+            return true
+        }
+        val over = stack.overlay ?: return true
+        stack.cutOverlay(over) {
+            when (w) {
+                KEY_QUEUE -> openQueue()
+                INFO -> npInfo()
+                LYRICS_OFFSET -> openOffset()
+            }
+        }
+        return false
+    }
+
+    private fun offsetShown(): Boolean {
+        val track = np.shown.track ?: return false
+        val l = np.lyrics
+        return np.lyricsShown() && l.track == track && l.lines.isNotEmpty()
+    }
 
     fun openOffset() {
         val track = offsetOpen() ?: return

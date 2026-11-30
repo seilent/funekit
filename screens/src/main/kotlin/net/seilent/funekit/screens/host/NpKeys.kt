@@ -1,0 +1,45 @@
+package net.seilent.funekit.screens.host
+
+import net.seilent.funekit.api.Repeat
+import net.seilent.funekit.screens.music.nowplaying.NowPlayingModel
+import net.seilent.funekit.screens.music.nowplaying.PhoneRepeat
+import net.seilent.funekit.screens.music.overlay.INFO
+
+const val KEY_REPEAT = "repeat "
+const val KEY_SHUFFLE = "shuffle "
+const val FAV_ADD = "add to favorites"
+const val FAV_REMOVE = "remove from favorites"
+const val KEY_QUEUE = "queue"
+const val LYRICS_OFFSET = "lyrics offset"
+private const val ON = "on"
+private const val OFF = "off"
+private const val ALL = "all"
+private const val ONE = "one"
+
+class NpKeyVerb(val word: String, val act: () -> Unit)
+
+fun repeatWord(r: Repeat): String = when (r) {
+    Repeat.All -> ALL
+    Repeat.One -> ONE
+    Repeat.Off -> OFF
+}
+
+fun phoneRepeatWord(r: PhoneRepeat): String = when (r) {
+    PhoneRepeat.All -> ALL
+    PhoneRepeat.One -> ONE
+    PhoneRepeat.Off -> OFF
+}
+
+fun npKeyWords(np: NowPlayingModel, local: Boolean, lyrics: Boolean, art: List<String>): List<String> {
+    val p = np.phone
+    val repeat = if (p != null) phoneRepeatWord(p.repeat) else repeatWord(np.state.repeat)
+    val shuffle = if (p?.shuffle ?: np.state.shuffle) ON else OFF
+    val words = mutableListOf(KEY_REPEAT + repeat, KEY_SHUFFLE + shuffle)
+    if (np.variant) return words
+    if (np.heartShown()) words += if (np.favorite) FAV_REMOVE else FAV_ADD
+    words += KEY_QUEUE
+    if (local) words += INFO
+    words += art
+    if (lyrics) words += LYRICS_OFFSET
+    return words
+}

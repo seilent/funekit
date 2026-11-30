@@ -158,6 +158,7 @@ class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: Volu
     var phoneLyricsOf: PhoneLyrics? = null
     var artHold: (() -> Boolean)? = null
     var artAsks = 0
+    var keyArt: List<NpKeyVerb> = emptyList()
     var songArts = 0
     var cancels = 0
     var idle: IdleClock? = null
@@ -221,6 +222,8 @@ class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: Volu
         artAsks++
         return artHold?.invoke() ?: super.npArtHold()
     }
+
+    override fun npKeyArt(): List<NpKeyVerb> = keyArt
 
     override fun npSongArtShown() {
         songArts++
