@@ -1,4 +1,4 @@
-package net.seilent.funekit.artist
+package net.seilent.funekit.core
 
 object Tsv {
     fun escape(s: String) = s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "\\r")

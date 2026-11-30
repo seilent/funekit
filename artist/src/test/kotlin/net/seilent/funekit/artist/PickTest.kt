@@ -256,6 +256,16 @@ class PickTest {
     }
 
     @Test
+    fun anArtistStoreRowRoundTripsThroughCoreEscaping() {
+        val name = "Aster / Brook\tGarnet\nDen\\"
+        pick(name = name)
+        picks.save()
+        val f = File(tmp.root, "artpick.tsv")
+        assertEquals("the row reads back", picks.list(), ArtPicks(f).list())
+        assertEquals("the name is written in core's escaping", "Aster / Brook\\tGarnet\\nDen\\\\", f.readLines().single().split('\t')[3])
+    }
+
+    @Test
     fun addPushKeepsOnePushPerFoldedName() {
         val b = PushLedger()
         b.addPush("Tsuki", dj)

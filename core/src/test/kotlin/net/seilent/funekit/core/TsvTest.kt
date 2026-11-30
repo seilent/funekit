@@ -1,4 +1,4 @@
-package net.seilent.funekit.artist
+package net.seilent.funekit.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

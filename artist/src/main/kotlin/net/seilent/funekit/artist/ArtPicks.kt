@@ -1,5 +1,6 @@
 package net.seilent.funekit.artist
 
+import net.seilent.funekit.core.Tsv
 import java.io.File
 
 class ArtPicks(private val file: File? = null, private val crops: ArtCrops = ArtCrops(), private val log: (String) -> Unit = {}) {
