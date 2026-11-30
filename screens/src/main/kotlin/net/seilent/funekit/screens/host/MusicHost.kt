@@ -909,7 +909,7 @@ class MusicHost<S : Any> internal constructor(
 
     private fun holding(): Boolean = stack.overlay == null && stack.taken
 
-    fun typed(ask: TypedAsk): Boolean {
+    fun typed(ask: TypedAsk): Overlay? {
         if (stack.overlay != null) stack.accept()
         val o = Overlay(OverKind.Keyboard)
         val r = TypedRun(ask, o)
@@ -921,10 +921,14 @@ class MusicHost<S : Any> internal constructor(
             opened(true)
             r.up = true
         }
-        if (!opens) return false
+        if (!opens) return null
         entry?.let(::entryGone)
         entry = r
-        return true
+        return o
+    }
+
+    fun endTyped(o: Overlay) {
+        entry?.takeIf { it.over === o }?.let(::entryBack)
     }
 
     fun leaveEntry(then: () -> Unit, kept: () -> Unit = {}) {

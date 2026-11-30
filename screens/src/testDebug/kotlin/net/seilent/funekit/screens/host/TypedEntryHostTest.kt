@@ -127,7 +127,7 @@ class TypedEntryHostTest {
             it.edit = edit
             it.lyricsOn = edit != null
             if (rows != null) {
-                rows.opens = { e -> it.host.typed(e.ask()) }
+                rows.opens = { e -> it.host.typed(e.ask()) != null }
                 it.eqList = listOf(EqPage(ID, EqRowsPane(EQ, rows)))
             }
             it.compose(rule, true)
@@ -175,7 +175,7 @@ class TypedEntryHostTest {
     ) = TypedAsk(TITLE, start, text, extras, unit, decimals, 1, max, refusal, { dones += it }, reopen)
 
     private fun open(a: TypedAsk): TypedRun {
-        assertTrue("premise: the entry opens", rule.runOnIdle { app.host.typed(a) })
+        assertNotNull("premise: the entry opens", rule.runOnIdle { app.host.typed(a) })
         frames(OPEN_FRAMES)
         return run()
     }
@@ -310,7 +310,7 @@ class TypedEntryHostTest {
         assertEquals("premise: a sheet is up", OverKind.Sheet, rule.runOnIdle { app.stack.overlay?.kind })
         val opened = rule.runOnIdle {
             app.stack.cut()
-            app.host.typed(ask())
+            app.host.typed(ask()) != null
         }
         assertTrue("the entry is taken with the sheet still up", opened)
         frames(CUT_FRAMES)
@@ -322,12 +322,72 @@ class TypedEntryHostTest {
         launch()
         val opened = rule.runOnIdle {
             app.stack.open(Overlay(OverKind.Sheet))
-            app.host.typed(ask())
+            app.host.typed(ask()) != null
         }
         assertFalse("an entry asked while an open holds the slot is refused", opened)
         settle()
         assertEquals(OverKind.Sheet, rule.runOnIdle { app.stack.overlay?.kind })
         assertNull("no entry runs", rule.runOnIdle { app.host.entry })
+    }
+
+    @Test
+    fun aTypedEntryReturnsItsKeyboardOverlay() {
+        launch()
+        val o = rule.runOnIdle { app.host.typed(ask(start = ROOM)) }
+        assertNotNull("the entry returns its overlay", o)
+        assertEquals(OverKind.Keyboard, o!!.kind)
+        settle()
+        assertSame("the returned overlay is the one up", o, rule.runOnIdle { app.stack.overlay })
+        assertSame("and the entry's", o, rule.runOnIdle { app.host.entry?.over })
+    }
+
+    @Test
+    fun aRefusedTypedEntryReturnsNone() {
+        launch()
+        val o = rule.runOnIdle {
+            app.stack.open(Overlay(OverKind.Sheet))
+            app.host.typed(ask())
+        }
+        assertNull("an entry refused while an open holds the slot returns no overlay", o)
+    }
+
+    @Test
+    fun theAppEndsItsTypedEntryByItsOverlay() {
+        launch()
+        val o = checkNotNull(rule.runOnIdle { app.host.typed(ask(start = ROOM)) })
+        settle()
+        val r = run()
+        rule.runOnIdle { app.host.endTyped(o) }
+        frames(CUT_FRAMES)
+        assertTrue("an unedited entry's end closes it as its back does", rule.runOnIdle { r.ended && r.over.closing })
+        settle()
+        assertTrue(gone())
+        assertEquals("with no done", emptyList<String>(), dones)
+        val e = checkNotNull(rule.runOnIdle { app.host.typed(ask(start = ROOM)) })
+        settle()
+        val edited = run()
+        type(edited, DRAFT)
+        rule.runOnIdle { app.host.endTyped(e) }
+        frames(CUT_FRAMES)
+        discardAsked(edited)
+    }
+
+    @Test
+    fun anEndForAnotherOverlayLeavesTheEntryUp() {
+        launch()
+        val first = checkNotNull(rule.runOnIdle { app.host.typed(ask(start = ROOM)) })
+        settle()
+        back()
+        settle()
+        assertTrue("premise: the first entry ended", gone())
+        val r = open(ask(start = ROOM))
+        rule.runOnIdle {
+            app.host.endTyped(Overlay(OverKind.Keyboard))
+            app.host.endTyped(first)
+        }
+        settle()
+        assertSame("an end for another overlay or for an ended entry's leaves the entry up", r.over, rule.runOnIdle { app.stack.overlay })
+        assertFalse(rule.runOnIdle { r.ended || r.over.closing })
     }
 
     @Test
@@ -524,7 +584,7 @@ class TypedEntryHostTest {
     @Test
     fun aDiscardDuringTheRiseCloses() {
         launch()
-        assertTrue(rule.runOnIdle { app.host.typed(ask(start = ROOM)) })
+        assertNotNull(rule.runOnIdle { app.host.typed(ask(start = ROOM)) })
         frames(CUT_FRAMES)
         val r = run()
         type(r, DRAFT)
@@ -624,7 +684,7 @@ class TypedEntryHostTest {
     @Test
     fun anUneditedLeaveDuringTheRiseHidesTheIme() {
         launch()
-        assertTrue(rule.runOnIdle { app.host.typed(ask(start = ROOM)) })
+        assertNotNull(rule.runOnIdle { app.host.typed(ask(start = ROOM)) })
         frames(CUT_FRAMES)
         val r = run()
         assertTrue("premise: the entry still rises", rule.runOnIdle { r.over.moving(now()) })
@@ -653,7 +713,7 @@ class TypedEntryHostTest {
         launch()
         var jumped = 0
         val r = rule.runOnIdle {
-            assertTrue("premise: the entry opens", app.host.typed(ask(start = ROOM)))
+            assertNotNull("premise: the entry opens", app.host.typed(ask(start = ROOM)))
             val run = checkNotNull(app.host.entry)
             app.host.leaveEntry({ jumped++ })
             run
