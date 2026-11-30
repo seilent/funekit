@@ -86,6 +86,12 @@ import net.seilent.funekit.screens.music.pivotPan
 import net.seilent.funekit.screens.music.pivotSwitch
 import net.seilent.funekit.screens.music.search.ImeInsets
 import net.seilent.funekit.screens.saver.SaverGate
+import net.seilent.funekit.screens.settings.ArtBrowseId
+import net.seilent.funekit.screens.settings.ArtBrowseScreen
+import net.seilent.funekit.screens.settings.ArtPickId
+import net.seilent.funekit.screens.settings.ArtPickScreen
+import net.seilent.funekit.screens.settings.BrowseView
+import net.seilent.funekit.screens.settings.PickView
 import net.seilent.funekit.screens.settings.RescanId
 import net.seilent.funekit.screens.settings.RescanScreen
 import net.seilent.funekit.screens.settings.SettingsId
@@ -106,6 +112,12 @@ sealed interface TestScreen {
     data class Eq(override val entry: Long, override val page: EqId, val pivot: String? = null) : TestScreen
 
     data class Rescan(override val entry: Long, val ticket: Long, override val page: RescanId = RescanId()) : TestScreen
+
+    data class ArtBrowse(override val entry: Long, override val page: ArtBrowseId) : TestScreen
+
+    data class ArtPick(override val entry: Long) : TestScreen {
+        override val page: PageId get() = ArtPickId
+    }
 }
 
 class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: VolumeLevel, private val now: () -> Long) : MusicApp<TestScreen> {
@@ -120,6 +132,8 @@ class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: Volu
     var hosted by mutableStateOf(true)
     var homeWords: Set<String> = emptySet()
     var homeHost: TestHome? = null
+    val browseView = MutableStateFlow(BrowseView())
+    var pickViews: List<PickView> = emptyList()
     var beforeApplied: () -> Unit = {}
     val gate = InputGate()
     val music = MusicModels()
@@ -169,6 +183,10 @@ class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: Volu
     override val eqPages: List<EqPage> get() = eqList
 
     override fun rescan(s: TestScreen): RescanScreen? = (s as? TestScreen.Rescan)?.let { RescanScreen(it.entry, it.ticket, it.page) }
+
+    override fun artBrowse(s: TestScreen): ArtBrowseScreen? = (s as? TestScreen.ArtBrowse)?.let { ArtBrowseScreen(it.entry, it.page, browseView, {}, {}) }
+
+    override fun artPick(s: TestScreen): ArtPickScreen? = (s as? TestScreen.ArtPick)?.let { ArtPickScreen(it.entry, pickViews) { _, _ -> } }
 
     override fun homeHas(word: String): Boolean = homeHost?.state?.has(word) ?: (word in homeWords)
 
@@ -408,6 +426,8 @@ class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: Volu
             h.SettingsPages(pages)
             h.EqPages(pages)
             h.RescanPages(pages)
+            h.ArtBrowsePages(pages)
+            h.ArtPickPages(pages)
             h.MusicPages(pages, status)
             h.MoveCanvas(!rest && turn != null, MoveStatus(statusInk, statusInk, accent, true))
             h.JumpHost({ null }) { _, _ -> }

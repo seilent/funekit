@@ -19,6 +19,7 @@ import net.seilent.funekit.kit.Chrome
 import net.seilent.funekit.kit.Covers
 import net.seilent.funekit.kit.ThumbFade
 import net.seilent.funekit.kit.art.Art
+import net.seilent.funekit.kit.chromeOf
 import net.seilent.funekit.kit.motion.NpForm
 import net.seilent.funekit.kit.rememberChrome
 import net.seilent.funekit.kit.stack.PagePaint
@@ -85,6 +86,12 @@ import net.seilent.funekit.screens.music.queue.QueueLayer
 import net.seilent.funekit.screens.music.queue.QueueModel
 import net.seilent.funekit.screens.music.queue.QueuePaint
 import net.seilent.funekit.screens.music.queue.queueDraw
+import net.seilent.funekit.screens.settings.ArtBrowseDraw
+import net.seilent.funekit.screens.settings.ArtBrowseModel
+import net.seilent.funekit.screens.settings.ArtBrowsePaint
+import net.seilent.funekit.screens.settings.ArtPickDraw
+import net.seilent.funekit.screens.settings.ArtPickModel
+import net.seilent.funekit.screens.settings.ArtPickPaint
 import net.seilent.funekit.screens.settings.RescanDraw
 import net.seilent.funekit.screens.settings.RescanModel
 import net.seilent.funekit.screens.settings.RescanPaint
@@ -92,6 +99,8 @@ import net.seilent.funekit.screens.settings.SettingsDraw
 import net.seilent.funekit.screens.settings.SettingsId
 import net.seilent.funekit.screens.settings.SettingsModel
 import net.seilent.funekit.screens.settings.SettingsPaint
+import net.seilent.funekit.screens.settings.artBrowseDraw
+import net.seilent.funekit.screens.settings.artPickDraw
 import net.seilent.funekit.screens.settings.rescanDraw
 import net.seilent.funekit.screens.settings.settingsDraw
 
@@ -521,6 +530,32 @@ class RescanType(types: MusicTypes) : PageType<RescanModel, RescanDraw>(types) {
     override fun thumb(m: RescanModel): PageThumb = PageThumb(m.fade, false) {}
 }
 
+class ArtBrowseType(types: MusicTypes) : PageType<ArtBrowseModel, ArtBrowseDraw>(types) {
+    override fun of(pm: PageModel?): ArtBrowseModel? = pm as? ArtBrowseModel
+
+    override fun chrome(m: ArtBrowseModel): Chrome = drawOf(m).chrome
+
+    override fun draw(m: ArtBrowseModel): ArtBrowseDraw = env.let { artBrowseDraw(it.page, it.measurer, it.fonts, it.density, it.covers, it.accent, it.accentOff, m.id.header) }
+
+    override fun side(m: ArtBrowseModel): PagePaint = ArtBrowsePaint(drawOf(m), m, types.homeItem(m.id.header), env.bands)
+
+    override fun thumb(m: ArtBrowseModel): PageThumb = PageThumb(m.fade, false) {}
+}
+
+class ArtPickType(types: MusicTypes) : PageType<ArtPickModel, ArtPickDraw>(types) {
+    private val none: Chrome by lazy { env.let { chromeOf(it.measurer, it.fonts, it.page, it.density, "", emptyList(), it.covers) } }
+
+    override fun of(pm: PageModel?): ArtPickModel? = pm as? ArtPickModel
+
+    override fun chrome(m: ArtPickModel): Chrome = none
+
+    override fun draw(m: ArtPickModel): ArtPickDraw = env.let { artPickDraw(it.page, it.measurer, it.fonts, it.density, it.covers) }
+
+    override fun side(m: ArtPickModel): PagePaint = ArtPickPaint(drawOf(m), m)
+
+    override fun thumb(m: ArtPickModel): PageThumb = PageThumb(m.fade, false) {}
+}
+
 class MusicTypes(var env: MusicEnv, var homeItem: (String) -> Int, val chromes: MusicChromes, context: Context) {
     val music: List<MusicPageType<*, *>> = listOf(
         HubType(this, chromes.hub, chromes.search),
@@ -535,7 +570,9 @@ class MusicTypes(var env: MusicEnv, var homeItem: (String) -> Int, val chromes: 
     val settings = SettingsType(this)
     val eq = EqType(this)
     val rescan = RescanType(this)
-    val all: List<PageType<*, *>> = music + settings + eq + rescan
+    val artBrowse = ArtBrowseType(this)
+    val artPick = ArtPickType(this)
+    val all: List<PageType<*, *>> = music + settings + eq + rescan + artBrowse + artPick
 
     fun of(pm: PageModel?): PageType<*, *>? = all.firstOrNull { it.owns(pm) }
 

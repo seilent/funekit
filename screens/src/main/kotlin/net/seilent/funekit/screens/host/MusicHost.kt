@@ -243,6 +243,11 @@ import net.seilent.funekit.screens.saver.keeps
 import net.seilent.funekit.screens.saver.offRefuses
 import net.seilent.funekit.screens.saver.saverDue
 import net.seilent.funekit.screens.settings.AimKind
+import net.seilent.funekit.screens.settings.ArtBrowseLayer
+import net.seilent.funekit.screens.settings.ArtBrowseModel
+import net.seilent.funekit.screens.settings.ArtPickId
+import net.seilent.funekit.screens.settings.ArtPickLayer
+import net.seilent.funekit.screens.settings.ArtPickModel
 import net.seilent.funekit.screens.settings.FieldPress
 import net.seilent.funekit.screens.settings.FieldSheet
 import net.seilent.funekit.screens.settings.HeaderLook
@@ -563,7 +568,7 @@ class MusicHost<S : Any> internal constructor(
 
     private fun entryOf(s: S?): MusicEntry? = s?.let(app::music)
 
-    private fun pageEntry(s: S?): Long? = s?.let { entryOf(it)?.entry ?: app.settings(it)?.entry ?: app.eq(it)?.entry ?: app.rescan(it)?.entry }
+    private fun pageEntry(s: S?): Long? = s?.let { entryOf(it)?.entry ?: app.settings(it)?.entry ?: app.eq(it)?.entry ?: app.rescan(it)?.entry ?: app.artBrowse(it)?.entry ?: app.artPick(it)?.entry }
 
     private fun modelOf(s: S?): PageModel? = pageEntry(s)?.let { models[it] }
 
@@ -572,6 +577,10 @@ class MusicHost<S : Any> internal constructor(
     private fun eqOf(s: S?): EqModel? = s?.let(app::eq)?.let { models[it.entry] as? EqModel }
 
     private fun rescanOf(s: S?): RescanModel? = s?.let(app::rescan)?.let { models[it.entry] as? RescanModel }
+
+    private fun browseOf(s: S?): ArtBrowseModel? = s?.let(app::artBrowse)?.let { models[it.entry] as? ArtBrowseModel }
+
+    private fun pickOf(s: S?): ArtPickModel? = s?.let(app::artPick)?.let { models[it.entry] as? ArtPickModel }
 
     private fun rowsOf(s: S?): RowsPage<*>? = settingsOf(s) ?: eqOf(s)
 
@@ -622,7 +631,7 @@ class MusicHost<S : Any> internal constructor(
     private fun thumbOf(s: S): PageThumb? = types.thumb(modelOf(s))
 
     private fun pop(t: Turn<S>): MoveKind? {
-        t.from?.let { s -> app.settings(s)?.id?.header ?: app.eq(s)?.id?.header ?: app.rescan(s)?.id?.header }?.let { h -> return if (t.to != null) MoveKind.T4 else if (app.homeHas(h)) MoveKind.T4h else MoveKind.T4n }
+        t.from?.let { s -> app.settings(s)?.id?.header ?: app.eq(s)?.id?.header ?: app.rescan(s)?.id?.header ?: app.artBrowse(s)?.id?.header ?: app.artPick(s)?.let { "" } }?.let { h -> return if (t.to != null) MoveKind.T4 else if (app.homeHas(h)) MoveKind.T4h else MoveKind.T4n }
         return musicPopKind(t, app::music, models, app::homeHas)?.let { if (it == MoveKind.T8) npClose(t) else it }
     }
 
@@ -666,7 +675,7 @@ class MusicHost<S : Any> internal constructor(
     }
 
     private fun enterRescan(s: S) {
-        val sc = app.rescan(s) ?: return
+        val sc = app.rescan(s) ?: return enterArt(s)
         val was = models[sc.entry]
         val m = models.enter(sc.entry, sc.id)
         require(m is RescanModel) { "a rescan page takes a rescan model, pageModels builds one" }
@@ -674,6 +683,20 @@ class MusicHost<S : Any> internal constructor(
         m.frame(now(), src?.library?.scan?.value?.found ?: 0)
         m.pause()
         owed = sc.ticket
+    }
+
+    private fun enterArt(s: S) {
+        val b = app.artBrowse(s)
+        if (b != null) {
+            val m = models.enter(b.entry, b.id)
+            require(m is ArtBrowseModel) { "a browse page takes a browse model, pageModels builds one" }
+            m.view = b.view.value
+            return
+        }
+        val p = app.artPick(s) ?: return
+        val m = models.enter(p.entry, ArtPickId)
+        require(m is ArtPickModel) { "a pick page takes a pick model, pageModels builds one" }
+        m.views = p.views
     }
 
     private fun wire(m: EqModel) {
@@ -1331,13 +1354,14 @@ class MusicHost<S : Any> internal constructor(
 
     private fun returnArmed(c: IdleClock): Boolean {
         val top = stack.top
-        return !c.away && !c.held && !c.spent && !stack.backing && hubOf(top)?.search?.open != true && fieldRun == null && !stack.armed && !stack.taken &&
-            npHasTrack(np) && stack.phase == Phase.Rest && stack.overlay == null && top?.let(::isNp) != true && top?.let(app::rescan) == null
+        return !c.away && !c.held && !c.spent && !stack.backing && hubOf(top)?.search?.open != true && browseOf(top)?.query?.open != true && fieldRun == null &&
+            !stack.armed && !stack.taken && npHasTrack(np) && stack.phase == Phase.Rest && stack.overlay == null && top?.let(::isNp) != true &&
+            top?.let(app::rescan) == null && top?.let(app::artPick) == null
     }
 
     private fun returnInputs(c: IdleClock): List<Any?> {
         val top = stack.top
-        return listOf(c.away, c.held, c.spent, stack.backing, hubOf(top)?.search?.open, fieldRun, stack.armed, stack.taken, np.shown.track, stack.phase, stack.overlay, top)
+        return listOf(c.away, c.held, c.spent, stack.backing, hubOf(top)?.search?.open, browseOf(top)?.query?.open, fieldRun, stack.armed, stack.taken, np.shown.track, stack.phase, stack.overlay, top)
     }
 
     private suspend fun npReturn(c: IdleClock) {
@@ -1951,7 +1975,7 @@ class MusicHost<S : Any> internal constructor(
         LaunchedEffect(stack, idle) {
             val c = idle ?: return@LaunchedEffect
             var seen: Pair<SearchQuery, Int>? = null
-            snapshotFlow { hubOf(stack.top)?.search?.let { it to it.ends } }.collect { q ->
+            snapshotFlow { (hubOf(stack.top)?.search ?: browseOf(stack.top)?.query)?.let { it to it.ends } }.collect { q ->
                 val was = seen
                 seen = q
                 if (q != null && was != null && q.first === was.first && q.second != was.second) c.stamp(now())
@@ -2126,6 +2150,45 @@ class MusicHost<S : Any> internal constructor(
         for ((i, pg) in pages.withIndex()) stack.remove(pg, pg == top && rescanStill(), popKind, if (i == pages.lastIndex) failed else ({}))
         owed = 0L
         if (pages.isEmpty()) failed()
+    }
+
+    @Composable
+    fun ArtBrowsePages(pages: Map<S, Shown>) {
+        val rest = stack.phase == Phase.Rest
+        val type = types.artBrowse
+        for ((sc, sh) in pages) {
+            val b = app.artBrowse(sc) ?: continue
+            val m = browseOf(sc) ?: continue
+            key(m.entry) {
+                val view by b.view.collectAsState()
+                ArtBrowseLayer(
+                    m, type.drawOf(m), view, env.a, env.bands, env.now,
+                    live = rest && stack.top == sc, visible = sh.visible, frozen = sh.frozen,
+                    onBack = { stack.back(popKind) },
+                    onTap = b.tap,
+                    onSearch = b.search,
+                    leavesLit = { stack.moving },
+                )
+            }
+        }
+    }
+
+    @Composable
+    fun ArtPickPages(pages: Map<S, Shown>) {
+        val rest = stack.phase == Phase.Rest
+        val type = types.artPick
+        for ((sc, sh) in pages) {
+            val p = app.artPick(sc) ?: continue
+            val m = pickOf(sc) ?: continue
+            key(m.entry) {
+                ArtPickLayer(
+                    m, type.drawOf(m), env.a,
+                    live = rest && stack.top == sc, visible = sh.visible, frozen = sh.frozen,
+                    moving = { stack.moving },
+                    onPick = p.pick,
+                )
+            }
+        }
     }
 
     fun forgetRescan() {

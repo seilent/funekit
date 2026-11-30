@@ -28,6 +28,8 @@ import net.seilent.funekit.screens.music.MusicPage
 import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.hub.HubModel
 import net.seilent.funekit.screens.music.testFake
+import net.seilent.funekit.screens.settings.ArtBrowseId
+import net.seilent.funekit.screens.settings.ArtBrowseModel
 import net.seilent.funekit.screens.settings.HeaderLook
 import net.seilent.funekit.screens.settings.SETTINGS
 import net.seilent.funekit.screens.settings.SettingKind
@@ -218,6 +220,15 @@ class NpReturnTest {
     }
 
     @Test
+    fun aPickPageOnTopHoldsTheReturn() {
+        launch(pages = { listOf(screen(MusicPage.Hub), TestScreen.ArtPick(app.stack.entry())) })
+        val t0 = stamped()
+        idleFor(left(t0) + LATE_MS)
+        assertFalse("the pick page holds the return", opening() || topIsNp())
+        assertTrue("the pick page stays on top", rule.runOnIdle { app.stack.top is TestScreen.ArtPick })
+    }
+
+    @Test
     fun aQueueOverAKeptNowPlayingPopsToItAndItsBackLandsUnderIt() {
         launch(root = true, pages = { listOf(screen(MusicPage.Hub), screen(MusicPage.NowPlaying), screen(MusicPage.Queue)) })
         val t0 = stamped()
@@ -286,6 +297,58 @@ class NpReturnTest {
         val t0 = stamped()
         idleFor(left(t0) + LATE_MS)
         assertFalse("the open field holds the return", opening() || topIsNp())
+    }
+
+    private fun browse(): ArtBrowseModel = rule.runOnIdle { app.models[app.stack.top!!.entry] as ArtBrowseModel }
+
+    private fun browsePage(root: Boolean = false) = launch(root = root, pages = { listOf(screen(MusicPage.Hub), TestScreen.ArtBrowse(app.stack.entry(), ArtBrowseId(ARTIST))) })
+
+    @Test
+    fun anOpenBrowseFieldHoldsTheReturn() {
+        browsePage()
+        val m = browse()
+        rule.runOnIdle { m.openField() }
+        frames(1)
+        assertTrue("premise: the field is open", rule.runOnIdle { m.query.open })
+        val t0 = stamped()
+        idleFor(left(t0) + LATE_MS)
+        assertFalse("the open browse field holds the return", opening() || topIsNp())
+    }
+
+    @Test
+    fun aBrowseFieldCloseRestartsTheWait() {
+        browsePage()
+        val m = browse()
+        rule.runOnIdle { m.openField() }
+        val t0 = stamped()
+        idleFor(left(t0) + LATE_MS)
+        val closed = rule.runOnIdle {
+            m.blur()
+            now()
+        }
+        frames(1)
+        assertFalse("premise: the field shut", rule.runOnIdle { m.query.open })
+        val at = rule.runOnIdle { idle.last }
+        assertTrue("the browse field's own close stamps the clock", at >= closed)
+        assertOpensAt(at, "after the browse field's close")
+    }
+
+    @Test
+    fun theBrowseFieldsDoneRestartsTheWait() {
+        browsePage(root = true)
+        val m = browse()
+        rule.runOnIdle { m.openField() }
+        frames(1)
+        assertTrue("premise: the field is open", rule.runOnIdle { m.query.open })
+        val t0 = stamped()
+        idleFor(left(t0) + LATE_MS)
+        val done = rule.runOnIdle { now() }
+        rule.onNode(hasImeAction(ImeAction.Done), useUnmergedTree = true).performImeAction()
+        frames(1)
+        assertFalse("premise: done shut the field", rule.runOnIdle { m.query.open })
+        val at = rule.runOnIdle { idle.last }
+        assertTrue("the browse field's done stamps the clock", at >= done)
+        assertOpensAt(at, "after the browse field's done")
     }
 
     @Test
@@ -516,6 +579,7 @@ class NpReturnTest {
         private const val SDK = 35
         private const val OUT = "output"
         private const val QUERY = "a"
+        private const val ARTIST = "Cobalt Rooms"
         private const val NONE = Long.MIN_VALUE
         private const val GAIN = 2
         private const val OPEN_FRAMES = 30
