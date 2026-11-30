@@ -360,7 +360,32 @@ class SettingsRowTest {
         assertEquals("the list scrolls by the full reach", m.limit(0), m.content(0) + m.pad(0) - m.listHeight(0))
     }
 
+    @Test
+    fun aSheetOverARowJustPastTheContentTopLiftsItToTheTop() {
+        val top = LIFT_TOPS[LIFT_ROW]
+        val y = LIFT_CONTENT_TOP + LIFT_H - LIFT_GUTTER / 2
+        assertEquals("premise: the row would pass the content top by half a gutter", LIFT_GUTTER / 2, LIFT_CONTENT_TOP + top + LIFT_H - y - top)
+        assertEquals("the lift stops at the content top (funeOS player/ui/settings.cpp SettingsPage::lift_focus :818, v0.4.5)", top, settingsLift(LIFT_TOPS, LIFT_HEIGHTS, LIFT_ROW, 0, LIFT_CONTENT_TOP, y, LIFT_GUTTER))
+        assertEquals("a whole gutter past the top lifts it to the top too", top, settingsLift(LIFT_TOPS, LIFT_HEIGHTS, LIFT_ROW, 0, LIFT_CONTENT_TOP, LIFT_CONTENT_TOP + LIFT_H - LIFT_GUTTER, LIFT_GUTTER))
+        val off = LIFT_TOPS[1]
+        assertEquals("on a scrolled list the lift is the row's way to the top", top - off, settingsLift(LIFT_TOPS, LIFT_HEIGHTS, LIFT_ROW, off, LIFT_CONTENT_TOP, y, LIFT_GUTTER))
+    }
+
+    @Test
+    fun aSheetOverARowAGutterPastTheTopLiftsNothing() {
+        val y = LIFT_CONTENT_TOP + LIFT_H - LIFT_GUTTER - 1
+        assertEquals("a row that would pass the content top by more than a gutter stays (funeOS player/ui/settings.cpp SettingsPage::lift_focus :816-817, v0.4.5)", 0, settingsLift(LIFT_TOPS, LIFT_HEIGHTS, LIFT_ROW, 0, LIFT_CONTENT_TOP, y, LIFT_GUTTER))
+        val below = LIFT_CONTENT_TOP + LIFT_TOPS[LIFT_ROW] + LIFT_H - LIFT_H / 2
+        assertEquals("premise: a row half under the panel lifts by whole rows", LIFT_TOPS[1], settingsLift(LIFT_TOPS, LIFT_HEIGHTS, LIFT_ROW, 0, LIFT_CONTENT_TOP, below, LIFT_GUTTER))
+    }
+
     private companion object {
+        const val LIFT_CONTENT_TOP = 360
+        const val LIFT_H = 129
+        const val LIFT_GUTTER = 36
+        const val LIFT_ROW = 2
+        val LIFT_TOPS = intArrayOf(0, 129, 258, 387)
+        val LIFT_HEIGHTS = intArrayOf(LIFT_H, LIFT_H, LIFT_H, LIFT_H)
         const val A105_W = 720
         const val A105_H = 1280
         const val R1_W = 480

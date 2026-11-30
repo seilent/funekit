@@ -114,12 +114,13 @@ fun ensureVisible(top: Int, h: Int, off: Int, view: Int, limit: Int): Int {
 
 data class SettingLook(val title: Float, val value: Float, val sub: Float, val swatch: Float, val glow: Float?, val edit: Boolean = false)
 
-fun settingsLift(tops: IntArray, heights: IntArray, focus: Int, off: Int, contentTop: Int, panelTop: Int, toTop: Boolean): Int {
+fun settingsLift(tops: IntArray, heights: IntArray, focus: Int, off: Int, contentTop: Int, panelTop: Int, gutter: Int): Int {
     if (focus !in tops.indices) return 0
     val top = tops[focus]
-    var by = contentTop + top + heights[focus] - off - panelTop
-    if (toTop) by = min(by, top - off)
-    if (by <= 0 || top - off < by) return 0
+    val need = contentTop + top + heights[focus] - off - panelTop
+    if (need - (top - off) > gutter) return 0
+    val by = min(need, top - off)
+    if (by <= 0) return 0
     val to = tops.firstOrNull { it >= off + by } ?: return 0
     return to - off
 }

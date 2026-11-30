@@ -373,10 +373,10 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
         liftable = lift
     }
 
-    fun lift(contentTop: Int, panelTop: Int, toTop: Boolean): Boolean {
+    fun lift(contentTop: Int, panelTop: Int): Boolean {
         if (!liftable) return false
         val f = focusRow(pivot)
-        val by = settingsLift(tops(pivot), heights(pivot), f, target(), contentTop, panelTop, toTop)
+        val by = settingsLift(tops(pivot), heights(pivot), f, target(), contentTop, panelTop, px(Tok.gutter, ppu))
         if (by <= 0) return false
         val pn = pane
         lifted?.takeIf { it !== pn }?.let { it.reach = 0 }

@@ -1465,6 +1465,24 @@ class SettingsHostTest {
         assertEquals(AimKind.None, m.aimKind)
     }
 
+    @Test
+    fun aValueSheetOverATallRowLiftsTheListToItsTop() {
+        val (_, m) = liftApp()
+        val c = px(page.board.page_contentTop, page.ppu)
+        val g = px(Tok.gutter, page.ppu)
+        val top = m.tops(m.pivot)[LIFT_ROW]
+        val h = m.heights(m.pivot)[LIFT_ROW]
+        val lifted = rule.runOnIdle {
+            assertTrue("premise: the row sits under the content top", top > m.target())
+            assertEquals("premise: the focus is the row", LIFT_ROW, m.focusRow(m.pivot))
+            m.edit(null, true)
+            m.lift(c, c + h - g / 2)
+        }
+        assertTrue("a panel that would push the row half a gutter past the content top lifts it (funeOS player/ui/settings.cpp SettingsPage::lift_focus :810-824, v0.4.5)", lifted)
+        assertEquals("the row's top lands at the content top", top, m.pane.reach)
+        assertEquals(AimKind.Lift, m.aimKind)
+    }
+
     private val navPage = scale(Window(W, H, SDK, none, Insets(0, 0, 0, NAV), none, none, none), Nav.Buttons, Surface.Page)
 
     private fun liftRows(): Rows = Rows(pivot(*(0 until LIFT_ROWS).map { choice("r$it", FOUR) }.toTypedArray()))

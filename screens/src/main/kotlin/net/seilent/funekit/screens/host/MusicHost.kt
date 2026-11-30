@@ -2071,7 +2071,7 @@ class MusicHost<S : Any> internal constructor(
                     liftModel = sm
                     o.landed = { liftLanded(o) }
                     val pg = env.page
-                    if (sm.lift(px(pg.board.page_contentTop, pg.ppu), panel - px(Tok.gutter, pg.ppu), false) && !o.closing) o.open(now() + Tok.motion_scroll.toLong())
+                    if (sm.lift(px(pg.board.page_contentTop, pg.ppu), panel - px(Tok.gutter, pg.ppu)) && !o.closing) o.open(now() + Tok.motion_scroll.toLong())
                     sm.poke()
                 }
             }

@@ -138,7 +138,7 @@ class RangeSheetTest {
         val ink = menuInk(measurer, fonts, menu, a105, density, false, covers)
         val plan = menu.plan(ink).also { menu.settle(it) }
         m.edit(row.key, sheet.lift)
-        assertFalse("the row would rise past its own top, so it stays (v0.4.4 lift_focus)", m.lift(px(a105.board.page_contentTop, a105.ppu), menu.panelTop - px(Tok.gutter, a105.ppu), false))
+        assertFalse("the row would rise more than a gutter past its own top, so it stays (funeOS player/ui/settings.cpp SettingsPage::lift_focus :816-817, v0.4.5)", m.lift(px(a105.board.page_contentTop, a105.ppu), menu.panelTop - px(Tok.gutter, a105.ppu)))
         val o = Overlay(OverKind.Sheet).also { it.open(0) }
         val open = shot {
             page(m, d, c)
