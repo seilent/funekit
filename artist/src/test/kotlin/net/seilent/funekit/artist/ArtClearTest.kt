@@ -4,6 +4,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -19,6 +20,9 @@ class ArtClearTest {
     private val radiohead = "a74b1b7f-71a5-4011-9441-d0b5e4122711"
     private val ado = "e134b52f-2e9e-4734-9bc3-bea9648d1fa1"
     private val pick = ArtPicks.PREFIX + "name:tsuki"
+    private val clusters = "name:clusters"
+    private val den = "name:den"
+    private val garnet = "name:garnet"
 
     private val http = Fixtures()
     private val time = FakeTime()
@@ -183,6 +187,33 @@ class ArtClearTest {
         val back = ArtBlocks(blocksFile, { 400 * day })
         assertEquals(listOf(radiohead), back.drops().map { it.key })
         assertEquals(setOf(utada, radiohead), back.pending("tcp:new").map { it.key }.toSet())
+    }
+
+    @Test
+    fun aClearThatFailsPartWayCountsOnlyThePhotosLeft() {
+        hit(clusters, "Clusters", Sources.DEEZER)
+        hit(den, "Den", Sources.DEEZER)
+        hit(garnet, "Garnet", Sources.THE_AUDIO_DB)
+        for (k in listOf(clusters, den)) File(dir, "${hashOf(k)}.x.meta").also {
+            assertTrue(it.mkdir())
+            File(it, "x").writeBytes(byteArrayOf(1))
+        }
+        assertThrows(StoreException::class.java) { cache.clearSource(Sources.DEEZER) }
+        assertTrue("premise: the clear left a hit's meta with its photo removed", listOf(clusters, den).any { File(dir, "${hashOf(it)}.meta").isFile && !cache.hasSource(it) })
+        val u = ArtCache(dir).usage()
+        assertEquals("only the photo left counts", 1, u[null]?.photos)
+        assertNull("the cleared source counts none", u[Sources.DEEZER])
+    }
+
+    @Test
+    fun aWholeCacheCountsEveryPhoto() {
+        hit(clusters, "Clusters", Sources.DEEZER)
+        hit(den, "Den", Sources.DEEZER)
+        hit(garnet, "Garnet", Sources.THE_AUDIO_DB)
+        val u = cache.usage()
+        assertEquals(3, u[null]?.photos)
+        assertEquals(2, u[Sources.DEEZER]?.photos)
+        assertEquals(1, u[Sources.THE_AUDIO_DB]?.photos)
     }
 
     @Test

@@ -379,7 +379,8 @@ class ArtCache(private val dir: File) {
         val keep = picked()
         for (f in files(".meta")) {
             val p = load(f)
-            if (p.getProperty("state") == "hit" && p.getProperty("key")?.startsWith(ArtPicks.PREFIX) == false) sources[f.name.substringBefore('.')] = p.getProperty("source", "")
+            val key = p.getProperty("key") ?: continue
+            if (p.getProperty("state") == "hit" && !key.startsWith(ArtPicks.PREFIX) && src(key).isFile) sources[f.name.substringBefore('.')] = p.getProperty("source", "")
         }
         val photos = HashMap<String?, Int>()
         for (s in sources.values) {
