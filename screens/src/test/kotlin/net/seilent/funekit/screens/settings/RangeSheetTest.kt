@@ -146,14 +146,14 @@ class RangeSheetTest {
         }
         val notes = listOf(
             "720x1280, A105 board, page scale",
-            "funeOS player/ui/settings.cpp listed_rows :377-390, build :495-500, draw_row :1929-1944, v0.4.4",
-            "funeOS player/ui/app.cpp value_menu :13209-13232, player/ui/overlay.cpp :367-392, player/ui/settings.cpp lift_focus :788-801, v0.4.4",
+            "funeOS player/ui/settings.cpp listed_rows :386-401, build :515-520, draw_row :1994-2009, v0.4.5",
+            "funeOS player/ui/app.cpp value_menu :14550-14573, player/ui/overlay.cpp :332-357, player/ui/settings.cpp lift_focus :810-824, v0.4.5",
         )
         val tiles = listOf(
             render.tile(FOLDER, "accent-display", "the display pivot at A105 defaults, the accent swatch at hue 350", notes, rows, emptyList(), a105.stdPpu),
             render.tile(FOLDER, "accent-sheet", "the accent value sheet, off then hues 0 to 350, focus and mark on 350", notes, open, emptyList(), a105.stdPpu),
         )
-        render.write(Sheet(FOLDER, "accent", listOf("Kit settings accent row and swatch sheet (funeOS v0.4.4)."), tiles))
+        render.write(Sheet(FOLDER, "accent", listOf("Kit settings accent row and swatch sheet (funeOS v0.4.5)."), tiles))
         render.index(
             FOLDER,
             listOf(
@@ -170,7 +170,7 @@ class RangeSheetTest {
     fun theBalanceHudAtLeftFourAndAHalfAndAtCenter() {
         val notes = listOf(
             "720x1280, A105 board, page scale",
-            "funeOS player/ui/app.cpp half_db :288-292, adjust_cols :17821-17830, player/ui/settings.cpp balance_text :85-91, listed_rows :332-354, v0.4.4",
+            "funeOS player/ui/app.cpp half_db :291-295, adjust_cols :19310-19319, player/ui/settings.cpp balance_text :88-94, listed_rows :338-363, v0.4.5",
         )
         val tiles = listOf(LEFT_HALVES to "left", 0 to CENTER).map { (b, name) ->
             val m = model(output(b), 0)
@@ -187,8 +187,8 @@ class RangeSheetTest {
             }
             render.tile(FOLDER, "balance-$name", "the balance hud at ${balanceText(b)} over the output pivot", notes, img, emptyList(), a105.stdPpu)
         }
-        assertEquals("v0.4.4 left of center", "l 4.5 db", balanceText(LEFT_HALVES))
-        render.write(Sheet(FOLDER, "balance", listOf("Kit settings balance edit in the adjust HUD (funeOS v0.4.4)."), tiles))
+        assertEquals("v0.4.5 left of center", "l 4.5 db", balanceText(LEFT_HALVES))
+        render.write(Sheet(FOLDER, "balance", listOf("Kit settings balance edit in the adjust HUD (funeOS v0.4.5)."), tiles))
     }
 
     private companion object {

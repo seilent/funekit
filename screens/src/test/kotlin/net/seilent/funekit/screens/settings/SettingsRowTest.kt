@@ -224,7 +224,7 @@ class SettingsRowTest {
             val m = model()
             draw(m, s)
             m.pivots = listOf(SettingPivot(LIBRARY, library()))
-            assertEquals("ppu ${s.ppu}: funeOS player/ui/settings.cpp SettingsPage::measure :555-580, build :519-526, v0.4.4", want.dropLast(1), m.tops(0).toList())
+            assertEquals("ppu ${s.ppu}: funeOS player/ui/settings.cpp SettingsPage::measure :577-602, build :541-548, v0.4.5", want.dropLast(1), m.tops(0).toList())
             assertEquals("ppu ${s.ppu} content", want.last(), m.content(0))
         }
     }
@@ -235,7 +235,7 @@ class SettingsRowTest {
         d.m.pivots = listOf(SettingPivot(LIBRARY, library().map { it.copy(sub = null) }))
         assertEquals("premise: the status word splits rescan library", listOf("rescan", "library"), d.ink(d.m.rows(0)[1]).lines)
         val pitch = px(Tok.settingsPitch, a105.ppu)
-        assertEquals("funeOS player/ui/settings.cpp SettingsPage::measure :557-563, v0.4.4", List(LIB_ROWS) { pitch }, d.m.heights(0).toList())
+        assertEquals("funeOS player/ui/settings.cpp SettingsPage::measure :579-585, v0.4.5", List(LIB_ROWS) { pitch }, d.m.heights(0).toList())
     }
 
     @Test
@@ -246,12 +246,12 @@ class SettingsRowTest {
         m.cancel(0L)
         val dim = Tok.type_settingsSub_alphaDim
         val lit = Tok.type_settingsSub_alpha
-        assertEquals("the focused row's sub (funeOS player/ui/settings.cpp SettingsPage::sub_alpha :750-753, v0.4.4)", lit, m.look(0, RESUME_ROW, LATER).sub, 1e-4f)
+        assertEquals("the focused row's sub (funeOS player/ui/settings.cpp SettingsPage::sub_alpha :772-775, v0.4.5)", lit, m.look(0, RESUME_ROW, LATER).sub, 1e-4f)
         assertEquals("another row's sub", dim, m.look(0, PLAY_ROW, LATER).sub, 1e-4f)
         m.down(PLAY_ROW, LATER)
         val half = LATER + (Tok.motion_focusAlpha / 2).toLong()
         val mid = (dim + lit) / 2
-        assertEquals("the row taking the focus, halfway (funeOS player/ui/settings.cpp SettingsPage::focus_mix :755-762, v0.4.4)", mid, m.look(0, PLAY_ROW, half).sub, 1e-4f)
+        assertEquals("the row taking the focus, halfway (funeOS player/ui/settings.cpp SettingsPage::focus_mix :777-784, v0.4.5)", mid, m.look(0, PLAY_ROW, half).sub, 1e-4f)
         assertEquals("the row leaving it, halfway", mid, m.look(0, RESUME_ROW, half).sub, 1e-4f)
         assertEquals("a row out of the move", dim, m.look(0, 0, half).sub, 1e-4f)
         assertEquals("the move's end", lit, m.look(0, PLAY_ROW, LATER + Tok.motion_focusAlpha.toLong()).sub, 1e-4f)
@@ -268,7 +268,7 @@ class SettingsRowTest {
         val growth = A105_SUB_ROW - px(Tok.settingsPitch, a105.ppu)
         m.pivots = listOf(SettingPivot(LIBRARY, subbed()))
         val grown = tops.mapIndexed { i, t -> t + growth * SUB_ROWS.count { it < i } }
-        assertEquals("each row measured again at the landing (funeOS player/ui/settings.cpp SettingsPage::build :495-513, v0.4.4)", grown, m.tops(0).toList())
+        assertEquals("each row measured again at the landing (funeOS player/ui/settings.cpp SettingsPage::build :515-535, v0.4.5)", grown, m.tops(0).toList())
         assertEquals("the focused key keeps the focus", FOCUS_ROW, m.focusRow(0))
         assertEquals("k$FOCUS_ROW", m.pane.key)
         assertEquals("the scroll range grows by the growth", limit + growth * SUB_ROWS.size, m.limit(0))
@@ -288,7 +288,7 @@ class SettingsRowTest {
         m.cancel(0L)
         assertTrue("premise: the offset cuts the focused sub row", tops[first] < CUT_OFF && tops[first] + heights[first] > CUT_OFF)
         m.afterScroll(CUT_OFF, LATER)
-        assertEquals("the first row wholly in view (funeOS player/ui/settings.cpp SettingsPage::clamp_focus_to_view :812-836, v0.4.4)", first + 1, m.focusRow(0))
+        assertEquals("the first row wholly in view (funeOS player/ui/settings.cpp SettingsPage::clamp_focus_to_view :835-859, v0.4.5)", first + 1, m.focusRow(0))
         val last = SUB_ROWS.last()
         m.down(last + 1, LATER)
         m.cancel(LATER)
@@ -311,7 +311,7 @@ class SettingsRowTest {
         val h = m.heights(1)[SHOW_ROW]
         assertTrue("premise: the row's top shows and its sub is below the view", top < m.view && top + d.ink(m.rows(1)[SHOW_ROW]).size.subY >= m.view)
         assertTrue(m.switchTo(1, LATER))
-        assertEquals("the row's full height shows (funeOS player/ui/settings.cpp SettingsPage::show_pivot :628-630, v0.4.4)", top + h - m.view, m.pane(1).px)
+        assertEquals("the row's full height shows (funeOS player/ui/settings.cpp SettingsPage::show_pivot :650-652, v0.4.5)", top + h - m.view, m.pane(1).px)
     }
 
     @Test
@@ -320,7 +320,7 @@ class SettingsRowTest {
             val m = model()
             draw(m, s)
             m.pivots = listOf(SettingPivot(EFFECTS, listOf(correctionEq(), SettingRow("crossfeed", "crossfeed", "off", SettingKind.Choice, sub = "blends left and right on the jack"))))
-            assertEquals("ppu ${s.ppu}: funeOS player/ui/settings.cpp SettingsPage::measure :573, v0.4.4", want, m.heights(0)[0])
+            assertEquals("ppu ${s.ppu}: funeOS player/ui/settings.cpp SettingsPage::measure :595, v0.4.5", want, m.heights(0)[0])
             assertEquals("ppu ${s.ppu}: the next row starts below it", want, m.tops(0)[1])
         }
     }
@@ -328,7 +328,7 @@ class SettingsRowTest {
     @Test
     fun aTallRowWithNoSubKeepsTheSettingsPitch() {
         val m = shown(listOf(correctionEq(null)))
-        assertEquals("funeOS player/ui/settings.cpp SettingsPage::measure :562-563, v0.4.4", px(Tok.settingsPitch, a105.ppu), m.heights(0)[0])
+        assertEquals("funeOS player/ui/settings.cpp SettingsPage::measure :584-585, v0.4.5", px(Tok.settingsPitch, a105.ppu), m.heights(0)[0])
     }
 
     @Test
@@ -337,7 +337,7 @@ class SettingsRowTest {
         val d = draw(one, window(ONE_OVER_H))
         one.pivots = listOf(SettingPivot(LIBRARY, plain(SLACK_ROWS)))
         assertEquals("premise: the pivot is 1 px over its view", 1, one.content(0) - one.view)
-        assertEquals("no scroll range (funeOS player/ui/settings.cpp SettingsPage::overflow :549-553, v0.4.4)", 0, one.base(0))
+        assertEquals("no scroll range (funeOS player/ui/settings.cpp SettingsPage::overflow :571-575, v0.4.5)", 0, one.base(0))
         assertEquals(0, one.limit(0))
         assertEquals("the list lays every row out", one.content(0), one.listHeight(0))
         assertNull("no thumb", d.thumbAt(0, 0))

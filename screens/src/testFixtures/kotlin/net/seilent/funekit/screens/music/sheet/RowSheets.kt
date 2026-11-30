@@ -20,7 +20,7 @@ class RowSheets(val sc: MusicScenes) {
     val hubSheets = listOf(
         HubSheet("sheet-500-albums", HUB_ALBUMS, ALBUM_STEPS, OLD_ALBUM, ALBUM_PANEL, "two knob steps on ALBUMS from 2600 to cell 2, this fixture's album there; the sheet opened at 3040"),
         HubSheet("sheet-500-songs", HUB_SONGS, SONG_STEPS, OLD_SONG_ITEMS, SONG_SHORT, "three knob steps on SONGS from 2600 to row 3; the sheet opened at 3160"),
-        HubSheet("sheet-500-genres", HUB_GENRES, 1, GENRE_ITEMS, GENRE_PANEL, "one knob step on GENRES from 2600 to row 1, the second genre (funeOS v0.4.4 draws the genre list with no dividers); the sheet opened at 2920"),
+        HubSheet("sheet-500-genres", HUB_GENRES, 1, GENRE_ITEMS, GENRE_PANEL, "one knob step on GENRES from 2600 to row 1, the second genre (funeOS v0.4.5 draws the genre list with no dividers); the sheet opened at 2920"),
         HubSheet("sheet-500-playlists", HUB_PLAYLISTS, 1, OLD_PLAYLIST, PLAYLIST_PANEL, "one knob step on PLAYLISTS from 2600 to row 1, FAVORITES with this fixture's favorites; the sheet opened at 2920"),
         HubSheet("sheet-500-folders", HUB_FOLDERS, 1, OLD_FOLDER, FOLDER_PANEL, "one knob step on FOLDERS from 2600 to row 1, the first folder; the sheet opened at 2920"),
     )

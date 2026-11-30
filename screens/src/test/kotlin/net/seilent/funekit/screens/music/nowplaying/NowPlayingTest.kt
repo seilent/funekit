@@ -240,7 +240,7 @@ class NowPlayingTest {
         assertEquals("premise: the times read the player", npTime(HOLD_POS), npTimes(a105, m, AT, 0L).left)
         m.keySeek(1, HOLD_TO, HOLD_DUR)
         val t = npTimes(a105, m, AT, 0L)
-        assertEquals("the times follow the ramp's target (funeOS player/ui/nowplaying.cpp NowPlaying::ticks_at :1345-1367, v0.4.4)", npTime(HOLD_TO), t.left)
+        assertEquals("the times follow the ramp's target (funeOS player/ui/nowplaying.cpp NowPlaying::ticks_at :1370-1384, v0.4.5)", npTime(HOLD_TO), t.left)
         assertEquals(npRemaining(HOLD_DUR, HOLD_TO), t.right)
         assertEquals((HOLD_TO * a105.bar.w / HOLD_DUR).toInt(), t.fill)
         m.keySeek(0, 0, 0)
@@ -271,7 +271,7 @@ class NowPlayingTest {
         assertEquals("premise: a library row's info reads its track", 1L, npInfoTrack(lib))
         val m = NowPlayingModel()
         service(m)
-        assertNull("no info off the library for a service row (funeOS player/ui/app.cpp App::sheet_target :14595-14603, v0.4.4)", npInfoTrack(m))
+        assertNull("no info off the library for a service row (funeOS player/ui/app.cpp App::sheet_target :15962-15971, v0.4.5)", npInfoTrack(m))
     }
 
     private fun titleDown(m: NowPlayingModel, now: Long) = m.down(a105, Tok.npTextX + TITLE_DX, a105.s.board.npTitleY - TITLE_DY, now)
@@ -811,7 +811,7 @@ class NowPlayingTest {
         assertFalse("a seek band down seeks", artAt(m, 100f, 300f))
         val v = phoneShown()
         assertFalse("the variant's title", artAt(v, 100f, 330f))
-        assertFalse("the variant's seek band (funeOS player/ui/nowplaying.cpp NowPlaying::backdrop_pressed :2388-2405, v0.4.4)", artAt(v, 100f, 300f))
+        assertFalse("the variant's seek band (funeOS player/ui/nowplaying.cpp NowPlaying::backdrop_pressed :2479-2496, v0.4.5)", artAt(v, 100f, 300f))
         assertTrue("the variant's art square", artAt(v, artCx, artCy))
     }
 
@@ -828,7 +828,7 @@ class NowPlayingTest {
             val y1 = cy + half - INSET_U
             for ((x, y) in listOf(x0 to y0, x1 to y0, x0 to y1, x1 to y1)) {
                 assertTrue("premise: $name ($x, $y) is in the mark box", g.markHit(x, y))
-                assertFalse("$name ($x, $y): the mark answers before the title in funeOS player/ui/nowplaying.cpp NowPlaying::backdrop_pressed :2398-2403, v0.4.4", g.titleHit(x, y))
+                assertFalse("$name ($x, $y): the mark answers before the title in funeOS player/ui/nowplaying.cpp NowPlaying::backdrop_pressed :2489-2494, v0.4.5", g.titleHit(x, y))
                 assertEquals("$name ($x, $y) is off the rings", -1, g.ringHit(x, y, NP_RINGS))
             }
         }

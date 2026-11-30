@@ -233,7 +233,7 @@ class ScrobbleTest {
         val s = scrobbler()
         s.addLog(0xA1, listOf(entry(1).copy(sentTo = Accounts.LAST_FM_SENT)), ZoneOffset.UTC)
         s.flush()
-        assertTrue("funeOS player/app/scrobsend.cpp ScrobSend::sent_to :531-539, v0.4.4", net.sent(LFM).isEmpty())
+        assertTrue("funeOS player/app/scrobsend.cpp ScrobSend::sent_to :540-548, v0.4.5", net.sent(LFM).isEmpty())
         assertEquals(listOf("Track 1"), lbTracks())
         assertEquals(0, s.pending())
     }

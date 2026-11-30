@@ -31,7 +31,7 @@ class RescanSheetTest {
             val d = rescanDraw(s, sc.measurer, sc.fonts, sc.density, sc.covers, sc.accent)
             val c = settingsChrome(chromeOf(sc.measurer, sc.fonts, s, sc.density, RESCAN_HEADER, emptyList(), sc.covers, Roles.settingsItem.case, Roles.settingsItem.weight), HeaderLook.Page)
             val bands = groundBands(s.heightPx, false)
-            sc.reviewTile(FOLDER, dev, "rescan-page-${sc.boards.getValue(dev)}", s, listOf("the rescan page $AT ms in with $FOUND songs found (funeOS player/ui/app.cpp render_rescan :14397-14408, v0.4.4)")) {
+            sc.reviewTile(FOLDER, dev, "rescan-page-${sc.boards.getValue(dev)}", s, listOf("the rescan page $AT ms in with $FOUND songs found (funeOS player/ui/app.cpp render_rescan :15757-15768, v0.4.5)")) {
                 pageGround(bands, sc.accent)
                 rescanContent(d, m.step, m.dots)
                 chrome(c, AT)

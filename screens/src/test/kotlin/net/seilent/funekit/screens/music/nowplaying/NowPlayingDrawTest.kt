@@ -341,7 +341,7 @@ class NowPlayingDrawTest {
         assertSame("the shown track's settled cover shows", x, own.shownArt)
         own.changed(NpShown.of(listOf(song(2))), 0)
         assertSame("premise: the previous track's cover is still held", x, own.art)
-        assertNull("a track change shows no cover until its own settles (funeOS player/ui/nowplaying.cpp NowPlaying::render :1639-1653, v0.4.4)", own.shownArt)
+        assertNull("a track change shows no cover until its own settles (funeOS player/ui/nowplaying.cpp NowPlaying::render :1717-1731, v0.4.5)", own.shownArt)
         own.artFor = 2
         assertSame("the new track's settled cover shows", x, own.shownArt)
         own.art = null
@@ -357,7 +357,7 @@ class NowPlayingDrawTest {
         m.artFor = NpShown.of(a).track
         m.feed(b)
         m.changed(NpShown.of(b), 0)
-        assertSame("the phone art shows between the feed's pass and the art's (funeOS player/ui/nowplaying.cpp NowPlaying::render :1587-1589, v0.4.4)", x, m.shownArt)
+        assertSame("the phone art shows between the feed's pass and the art's (funeOS player/ui/nowplaying.cpp NowPlaying::render :1665-1667, v0.4.5)", x, m.shownArt)
         m.artPhone = false
         assertNull("the own art held into the variant shows none", m.shownArt)
 
@@ -366,7 +366,7 @@ class NowPlayingDrawTest {
         m.feed(PlayerState(queueSize = 1, index = 0, track = 3))
         assertFalse("premise: the own feed", m.variant)
         assertEquals("premise: the phone's track still shows", NpShown.of(b).track, m.shown.track)
-        assertNull("the phone's art shows none off the variant (funeOS player/ui/nowplaying.cpp NowPlaying::render :1640, v0.4.4)", m.shownArt)
+        assertNull("the phone's art shows none off the variant (funeOS player/ui/nowplaying.cpp NowPlaying::render :1718, v0.4.5)", m.shownArt)
         m.sync(NpShown.of(listOf(song(3))), 0)
         m.art = y
         m.artFor = 3

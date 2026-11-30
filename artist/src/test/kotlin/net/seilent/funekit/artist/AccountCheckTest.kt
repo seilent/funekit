@@ -806,7 +806,7 @@ class AccountCheckTest {
         store(s, *tracks(2, u).toTypedArray())
         s.flush()
         val want = if (svc == Accounts.LAST_FM) listOf("Song 2") else listOf("Song 1", "Song 2")
-        assertEquals("funeOS player/link/proto.txt ScrobDone :1046-1050, v0.4.4", want, sent(svc))
+        assertEquals("funeOS player/link/proto.txt ScrobDone :1073-1077, v0.4.5", want, sent(svc))
     }
 
     @Test

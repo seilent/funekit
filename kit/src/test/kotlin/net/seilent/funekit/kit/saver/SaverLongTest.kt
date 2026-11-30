@@ -6,7 +6,7 @@ import kotlin.math.abs
 
 class SaverLongTest {
     private val four = buildString {
-        while (utf8(this.toString()).size + 30 <= 4096) append("夜に駆ける夜に駆ける夜に駆ける、")
+        while (utf8(this.toString()).size + 30 <= 4096) append("夢に見せる夢に見せる夢に見せる、")
     }
 
     @Test

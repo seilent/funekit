@@ -215,8 +215,8 @@ class LyricRowsTest {
     }
 
     private val slideText = listOf(
-        "Light on the water", "Every road leads back home", FOUR, "Under a paper moon", FIVE, "Say my name again", "Lights out",
-        "Across the quiet field", "Nothing left to lose", "", "Hold on until the morning", "Under the last light",
+        "Frost on the glade", "Every wave sings once more", FOUR, "Under a broad dome", FIVE, "Sew my head again", "Sparks off",
+        "Behind the still grove", "Nothing lost to rest", "", "Hang on until the evening", "Under the last glint",
     )
 
     private class Wrapped(private val texts: List<String>) : LyricInk {
@@ -306,9 +306,9 @@ class LyricRowsTest {
         const val FRAME = 16
         const val BIG_WORDS = 3
         const val NEXT_WORDS = 5
-        const val FOUR = "We kept on running through the rain until the city lights went out"
-        const val FIVE = "$FOUR and the morning came slow over the quiet field where nothing was left"
-        const val SLIDE_LINES = "funeOS player/app/slidecases.h slide_case :10-16, player/tests/screens_test.cpp test_lyrics_slide :22151-22156, v0.4.4"
+        const val FOUR = "We held on dancing towards the rain until the mill flares were low"
+        const val FIVE = "$FOUR and the evening came slow over the still grove where nothing was lost"
+        const val SLIDE_LINES = "funeOS player/app/slidecases.h slide_case :10-16, v0.4.5"
         val SCALES = listOf(1f, 2f, 3f)
     }
 }

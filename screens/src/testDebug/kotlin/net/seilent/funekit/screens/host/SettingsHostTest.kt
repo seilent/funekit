@@ -455,7 +455,7 @@ class SettingsHostTest {
         val app = app(SettingsPage(SettingsId(LED), Rows(pivot(choice("a"))), HeaderLook.Page))
         frames(1)
         val c = app.host.types.settings.chromes.getValue(SettingsId(LED))
-        assertEquals("the row case (funeOS player/ui/app.cpp kRowCases :66, App::start :524-532, v0.4.4)", LED.uppercase(), c.header.text)
+        assertEquals("the row case (funeOS player/ui/app.cpp kRowCases :67, App::start :525-533, v0.4.5)", LED.uppercase(), c.header.text)
         assertEquals("the row weight", FontWeight.Bold, weightOf(c))
     }
 
@@ -469,7 +469,7 @@ class SettingsHostTest {
         val chromes = app.host.types.settings.chromes
         for ((id, word) in listOf(ID to SETTINGS, SettingsId(DEFAULT) to DEFAULT)) {
             val c = chromes.getValue(id)
-            assertEquals("the page header case (funeOS player/ui/rows.cpp Chrome::header_style :402-408, v0.4.4)", word, c.header.text)
+            assertEquals("the page header case (funeOS player/ui/rows.cpp Chrome::header_style :402-408, v0.4.5)", word, c.header.text)
             assertEquals("the page header weight", FontWeight.Light, weightOf(c))
         }
     }
@@ -1691,7 +1691,7 @@ class SettingsHostTest {
         val d = rule.runOnIdle { app.host.types.settings.drawOf(m) }
         assertEquals("premise: PLAY THROUGH's sub sits at 348", PLAY_SUB_TOP, m.tops(0)[PLAY_ROW] + d.ink(m.rows(0)[PLAY_ROW]).size.subY)
         press(onRow(m, PAD_TAP))
-        assertEquals("a tap in PLAY THROUGH's bottom pad hits its row (funeOS player/ui/settings.cpp SettingsPage::row_at :803-810, v0.4.4)", listOf(PLAY), rows.opens)
+        assertEquals("a tap in PLAY THROUGH's bottom pad hits its row (funeOS player/ui/settings.cpp SettingsPage::row_at :826-833, v0.4.5)", listOf(PLAY), rows.opens)
         assertEquals("and opens its value sheet", OverKind.Sheet, app.stack.overlay?.kind)
         assertEquals(PLAY_WORDS, app.menu.items)
         rule.runOnIdle { app.stack.close() }
@@ -1714,7 +1714,7 @@ class SettingsHostTest {
         press(onRow(m, top + TAP_IN), 1)
         assertEquals("premise: the info row reaches the app unopened", listOf("k$CUT_ROW"), rows.opens)
         assertNull("no value sheet", app.stack.overlay)
-        assertEquals("an into aim at the up (funeOS player/ui/settings.cpp SettingsPage::ensure_visible :773-786, v0.4.4)", AimKind.Into, m.aimKind)
+        assertEquals("an into aim at the up (funeOS player/ui/settings.cpp SettingsPage::ensure_visible :795-808, v0.4.5)", AimKind.Into, m.aimKind)
         assertEquals("to the row's top plus its full height less the view", top + h - m.view, m.aim)
         frames(OPEN_FRAMES)
         assertEquals(top + h - m.view, m.pane.px)
@@ -1761,14 +1761,14 @@ class SettingsHostTest {
         val (_, m) = open(app)
         assertTrue("premise: the tap is past the one line sub row's end", TALL_TAP >= A105_SUB_ROW)
         press(onRow(m, TALL_TAP))
-        assertEquals("the reserved band is the row's (funeOS player/ui/settings.cpp SettingsPage::measure :573, row_at :803-810, v0.4.4)", listOf(EAR), rows.opens)
+        assertEquals("the reserved band is the row's (funeOS player/ui/settings.cpp SettingsPage::measure :595, row_at :826-833, v0.4.5)", listOf(EAR), rows.opens)
     }
 
     @Test
     fun aDragOnAPivotOnePixelOverItsViewLeavesItsRowsInPlace() {
         val (over, rest) = dragBy(ONE_OVER_H)
         assertEquals("premise: the pivot is 1 px over its view", 1, over)
-        assertEquals("a drag by a row leaves the first row's top in place (funeOS player/ui/settings.cpp SettingsPage::overflow :549-553, v0.4.4)", 0, rest)
+        assertEquals("a drag by a row leaves the first row's top in place (funeOS player/ui/settings.cpp SettingsPage::overflow :571-575, v0.4.5)", 0, rest)
     }
 
     @Test

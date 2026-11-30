@@ -18,7 +18,7 @@ class LockLineTest {
         l.set("first", ltr, false, 0L)
         l.cut()
         l.set("second", ltr, false, AT)
-        assertEquals("the old line until valueChange (funeOS player/ui/lock.cpp LockPage::render :182, v0.4.4)", "first", l.shown(AT + d / 2).text)
+        assertEquals("the old line until valueChange (funeOS player/ui/lock.cpp LockPage::render :184, v0.4.5)", "first", l.shown(AT + d / 2).text)
         assertEquals(lerp(1f, Tok.motion_valueDip, 0.5f), l.alpha(AT + d / 2), EPS)
         assertEquals("second", l.shown(AT + d + d / 2).text)
         assertEquals(lerp(Tok.motion_valueDip, 1f, 0.5f), l.alpha(AT + d + d / 2), EPS)
@@ -54,7 +54,7 @@ class LockLineTest {
         assertTrue("premise: the line leaving fades", l.moving(AT + 1))
         val later = AT + d * 3
         l.set("", Bidi.DIRECTION_RIGHT_TO_LEFT, true, later)
-        assertFalse("an empty line restarts only on a change of text (funeOS player/ui/lock.cpp LockPage::set_lyric :59-60, v0.4.4)", l.moving(later + 1))
+        assertFalse("an empty line restarts only on a change of text (funeOS player/ui/lock.cpp LockPage::set_lyric :61-62, v0.4.5)", l.moving(later + 1))
     }
 
     @Test
@@ -63,7 +63,7 @@ class LockLineTest {
         l.set("first", ltr, false, 0L)
         l.set("second", ltr, false, AT)
         l.cut()
-        assertEquals("a show cuts the fade (funeOS player/ui/lock.cpp LockPage::show :23, v0.4.4)", "second", l.shown(AT + 1).text)
+        assertEquals("a show cuts the fade (funeOS player/ui/lock.cpp LockPage::show :25, v0.4.5)", "second", l.shown(AT + 1).text)
         assertEquals(1f, l.alpha(AT + 1), 0f)
         assertFalse(l.moving(AT + 1))
     }

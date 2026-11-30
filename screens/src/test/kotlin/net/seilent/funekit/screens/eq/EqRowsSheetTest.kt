@@ -197,7 +197,7 @@ class EqRowsSheetTest {
         val tiles = boards.flatMap { (dev, board) ->
             kinds.map { (kind, caption, at) -> tile(dev, board, kind, caption, at.first, at.second) }
         }
-        render.write(Sheet(FOLDER, "rows", listOf("Kit EQ pane rows on the eq host (funeOS v0.4.4 eqpane.cpp draw_row)."), tiles))
+        render.write(Sheet(FOLDER, "rows", listOf("Kit EQ pane rows on the eq host (funeOS v0.4.5 eqpane.cpp draw_row)."), tiles))
         render.index(
             FOLDER,
             listOf(
@@ -220,7 +220,7 @@ class EqRowsSheetTest {
                 askTile(dev, board, "eq-update-long", long, true, "the update ask with a 64 byte name, its lead in two lines"),
             )
         }
-        render.write(Sheet(FOLDER, "update", listOf("Kit EQ update preset row and its ask on the eq host (funeOS v0.4.4 eqpane.cpp, open_eq_update, fw_dialog)."), tiles))
+        render.write(Sheet(FOLDER, "update", listOf("Kit EQ update preset row and its ask on the eq host (funeOS v0.4.5 eqpane.cpp, open_eq_update, fw_dialog)."), tiles))
     }
 
     private companion object {
@@ -242,11 +242,11 @@ class EqRowsSheetTest {
         const val PEAK_GAIN = 30
         const val PEAK_Q = 71
         const val NOW = 5000L
-        const val NOTE_DRAW = "funeOS player/ui/eqpane.cpp draw_row :613-685, v0.4.4"
-        const val NOTE_TEXT = "funeOS player/ui/eqstore.cpp band text :497-514, v0.4.4; the values are the test's"
-        const val NOTE_UPDATE = "funeOS player/ui/eqpane.cpp build :166-172, v0.4.4: update preset after save preset, its value the origin's name"
+        const val NOTE_DRAW = "funeOS player/ui/eqpane.cpp draw_row :605-677, v0.4.5"
+        const val NOTE_TEXT = "funeOS player/ui/eqstore.cpp band text :514-531, v0.4.5; the values are the test's"
+        const val NOTE_UPDATE = "funeOS player/ui/eqpane.cpp build :158-164, v0.4.5: update preset after save preset, its value the origin's name"
         const val NOTE_ROW = "the page with no ask"
-        const val NOTE_ASK = "funeOS player/ui/app.cpp open_eq_update :8544-8554 and fw_dialog :13448-13474, v0.4.4: the name as a mixed case lead in at most two lines, keep preset focused"
+        const val NOTE_ASK = "funeOS player/ui/app.cpp open_eq_update :8969-8977, v0.4.5: the name as a mixed case lead in at most two lines, keep preset focused"
         const val UPDATE_ASK = "update preset?"
         const val UPDATE = "update preset"
         const val KEEP = "keep preset"

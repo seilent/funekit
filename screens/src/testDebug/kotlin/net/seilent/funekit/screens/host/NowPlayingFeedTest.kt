@@ -352,7 +352,7 @@ class NowPlayingFeedTest {
         assertTrue("premise: b drew while its read was held", held.isNotEmpty())
         for (d in held) {
             assertSame("premise: a's cover is held", first, d.art)
-            assertNull("no cover draws under the new track until its own lands (funeOS player/ui/nowplaying.cpp NowPlaying::render :1639-1653, v0.4.4)", d.shown)
+            assertNull("no cover draws under the new track until its own lands (funeOS player/ui/nowplaying.cpp NowPlaying::render :1717-1731, v0.4.5)", d.shown)
         }
         gate.release(b)
         rule.waitUntil(WAIT_MS) { np.artFor == rb.id }
@@ -384,7 +384,7 @@ class NowPlayingFeedTest {
         val after = rule.runOnIdle { drawn.drop(drawn.indexOfFirst { it.shown?.asAndroidBitmap() === arts[0] }) }
         assertTrue("premise: the probe drew both sessions", after.size >= 2)
         assertTrue(
-            "no draw from the first phone art on shows the Bluetooth glyph (funeOS player/ui/nowplaying.cpp NowPlaying::render :1587-1589, :1626-1627, v0.4.4)",
+            "no draw from the first phone art on shows the Bluetooth glyph (funeOS player/ui/nowplaying.cpp NowPlaying::render :1665-1667, :1704-1705, v0.4.5)",
             after.none { it.shown == null },
         )
         assertSame(arts[1], after.last().shown?.asAndroidBitmap())
@@ -756,7 +756,7 @@ class NowPlayingFeedTest {
     @Test
     fun aServiceEntryPlaysAsTheQueueSays() {
         val st = PlayerState(queueSize = 1, index = 0, service = 9L, playing = true)
-        assertEquals("funeOS player/ui/nowplaying.cpp NowPlaying::status_play :1810-1817, v0.4.4", Play.Playing, playOf(NpFeed.Own(st)))
+        assertEquals("funeOS player/ui/nowplaying.cpp NowPlaying::status_play :1891-1898, v0.4.5", Play.Playing, playOf(NpFeed.Own(st)))
         assertEquals(Play.Paused, playOf(NpFeed.Own(st.copy(playing = false))))
         assertEquals("an empty queue plays nothing", Play.None, playOf(NpFeed.Own(PlayerState())))
     }
@@ -775,7 +775,7 @@ class NowPlayingFeedTest {
         val np = NowPlayingModel()
         lateCover(np)
         val fade = Tok.motion_t7Fade.toLong()
-        assertEquals("the late cover starts its fade at its first draw (funeOS player/ui/nowplaying.cpp NowPlaying::art_in :374-389, v0.4.4)", 0f, rule.runOnIdle { np.artIn(FADE_AT) }, 0f)
+        assertEquals("the late cover starts its fade at its first draw (funeOS player/ui/nowplaying.cpp NowPlaying::art_in :379-394, v0.4.5)", 0f, rule.runOnIdle { np.artIn(FADE_AT) }, 0f)
         val half = fade / 2
         assertEquals(Curves.easeOut.at(half.toFloat() / fade), rule.runOnIdle { np.artIn(FADE_AT + half) }, 1e-4f)
         assertEquals(1f, rule.runOnIdle { np.artIn(FADE_AT + fade) }, 0f)

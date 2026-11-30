@@ -17,7 +17,7 @@ class LrcCaseFileTest {
         u("[ar:Someone]\n[ti:Song]\n[00:01.50]one\r\n[00:03.00][00:10.25]chorus  \n[00:05.123]five\n[01:02]bare\n[00:07:40]colon\nno stamp\n[00:08.00]\n"),
         b(0xEF, 0xBB, 0xBF) + u("[00:01.00]café\n"),
         "[00:01.00]café crème\n".toByteArray(Charsets.ISO_8859_1),
-        u("[00:01.00]旅の歌\n[00:02.00]夜に駆ける\n[00:03.00]사랑해\n[00:04.00]Привет\n"),
+        u("[00:01.00]旅の歌\n[00:02.00]夢に見せる\n[00:03.00]사랑해\n[00:04.00]Привет\n"),
         u("[00:01.00]\ud83c\udfa4\ud83c\udfb6 emoji\n[00:02.00]\ud83d\udc69\u200d\ud83d\udc69\u200d\ud83d\udc67 joined\n"),
         u("[00:01.00]e\u0301 combining\n[00:02.00]\u05e9\u05dc\u05d5\u05dd rtl\n"),
         u("[00:01.00] \u3000全角\u3000\t\n[00:02.00]\u00a0nbsp\u00a0\n"),

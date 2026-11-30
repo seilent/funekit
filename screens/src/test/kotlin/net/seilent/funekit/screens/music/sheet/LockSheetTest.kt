@@ -151,7 +151,7 @@ class LockSheetTest {
     @Test
     fun lockScenes() {
         val tiles = boards.flatMap { dev ->
-            val rest = rig(dev).let { r -> tile(dev, "lock-500", r, T0, "the lock at rest 500 ms after the wake (funeOS player/app/main.cpp run_shot :5553-5581, v0.4.4)") }
+            val rest = rig(dev).let { r -> tile(dev, "lock-500", r, T0, "the lock at rest 500 ms after the wake (funeOS player/app/main.cpp run_shot :5857-5885, v0.4.5)") }
             val dragged = rig(dev).let { r ->
                 val end = drag(r, DRAG_MOVES, DRAG_U, null)
                 tile(dev, "lock-500-drag-120", r, end + STEP, "a down at (120 u, H - 30 u) and two moves 120 u up, the finger held, now playing under the band")

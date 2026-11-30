@@ -107,7 +107,7 @@ class SubSheetTest {
             render.tile(FOLDER, "subs-effects", "correction eq reserving both two line blocks, crossfeed and tube, focus on correction eq", notes, shot(a105, effects(), EFFECTS, 0), emptyList(), a105.stdPpu),
             render.tile(FOLDER, "subs-long", "a sub longer than the row, on one line clipped at the right edge", notes, shot(a105, long(), LIBRARY, 0), emptyList(), a105.stdPpu),
         )
-        render.write(Sheet(FOLDER, "subs", listOf("Kit settings rows with sub lines (funeOS v0.4.4)."), tiles))
+        render.write(Sheet(FOLDER, "subs", listOf("Kit settings rows with sub lines (funeOS v0.4.5)."), tiles))
         render.index(
             FOLDER,
             listOf(
@@ -129,7 +129,7 @@ class SubSheetTest {
         const val LIBRARY = 2
         const val RESUME_ROW = 3
         const val NOW = 5000L
-        const val NOTE = "funeOS player/ui/settings.cpp SettingsPage::draw_row :1929-1970, measure :555-580, v0.4.4"
+        const val NOTE = "funeOS player/ui/settings.cpp SettingsPage::draw_row :1994-2035, measure :577-602, v0.4.5"
         const val LONG_SUB = "a sub line that runs on past the right edge of the row in a window narrower than the device"
         val PIVOTS = listOf("output", "effects", "library", "display", "screens", "power", "connect", "system")
     }

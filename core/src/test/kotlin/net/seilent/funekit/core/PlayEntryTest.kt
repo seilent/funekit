@@ -56,7 +56,7 @@ class PlayEntryTest {
         assertNull("the positional form leaves no services sent", positional().sentTo)
         assertNull(PlayEntry(1).sentTo)
         val e = positional().copy(sentTo = SENT_BOTH)
-        assertEquals("funeOS player/link/proto.txt PlayEntry 19 sentTo :1017, v0.4.4", SENT_BOTH, e.sentTo)
+        assertEquals("funeOS player/link/proto.txt PlayEntry 19 sentTo :1044, v0.4.5", SENT_BOTH, e.sentTo)
         assertNotEquals(positional(), e)
     }
 

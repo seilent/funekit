@@ -160,7 +160,7 @@ class LockScreenTest {
         val st = lock()
         assertTrue("a key on the lock is taken", rule.runOnIdle { st.volume(1) })
         frames(2)
-        assertEquals("funeOS player/ui/app.cpp App::open_volume :23022-23050, v0.4.4", 1, level.steps)
+        assertEquals("funeOS player/ui/app.cpp App::open_volume :25017-25046, v0.4.5", 1, level.steps)
         assertTrue(rule.runOnIdle { st.hud.visible(now()) })
         assertEquals("the plate shows the stepped level", START_PCT + 1, st.hud.percent)
     }
@@ -174,7 +174,7 @@ class LockScreenTest {
         assertTrue("premise: the plate shows", rule.runOnIdle { st.hud.visible(now()) })
         rule.onRoot().performTouchInput { down(Offset(X, Y0)) }
         frames(1)
-        assertFalse("a down closes the plate at once (funeOS player/ui/app.cpp App::vol_touch :17237-17246, v0.4.4)", rule.runOnIdle { st.hud.visible(now()) })
+        assertFalse("a down closes the plate at once (funeOS player/ui/app.cpp App::vol_touch :18718-18727, v0.4.5)", rule.runOnIdle { st.hud.visible(now()) })
         assertTrue("and drags the lock", st.drag.dragging)
         assertEquals(1, downs)
         rule.onRoot().performTouchInput { up() }
@@ -192,7 +192,7 @@ class LockScreenTest {
         assertTrue("premise: the lock is dragged", st.drag.dragging && st.drag.offset(now()) > 0)
         rule.runOnUiThread { st.volume(1) }
         frames(1)
-        assertFalse("a key mid drag rests it (funeOS player/ui/app.cpp App::cancel_touch :15157-15158, v0.4.4)", st.drag.dragging)
+        assertFalse("a key mid drag rests it (funeOS player/ui/app.cpp App::cancel_touch :16548-16549, v0.4.5)", st.drag.dragging)
         assertEquals(0, st.drag.offset(now()))
         assertEquals(0, opens)
         rule.onRoot().performTouchInput { up() }
@@ -201,7 +201,7 @@ class LockScreenTest {
         assertTrue("premise: the commit eases", st.drag.committing && st.drag.moving(now()))
         assertFalse("premise: the down closed the plate", rule.runOnIdle { st.hud.visible(now()) })
         rule.runOnUiThread { st.volume(1) }
-        assertEquals("a key mid commit ease ends the lock (funeOS player/ui/app.cpp App::cancel_touch :15155-15156, v0.4.4)", 1, opens)
+        assertEquals("a key mid commit ease ends the lock (funeOS player/ui/app.cpp App::cancel_touch :16546-16547, v0.4.5)", 1, opens)
         frames(2)
         assertEquals("the step still applies", 2, level.steps)
     }
@@ -219,7 +219,7 @@ class LockScreenTest {
         assertEquals("none mid ease", 0, opens)
         rule.mainClock.advanceTimeBy(Tok.motion_lockCommit.toLong() + FRAME * 3)
         frames(2)
-        assertEquals("once at the landing (funeOS player/ui/app.cpp App::draw_lock :11732-11733, v0.4.4)", 1, opens)
+        assertEquals("once at the landing (funeOS player/ui/app.cpp App::draw_lock :12580-12581, v0.4.5)", 1, opens)
         frames(4)
         assertEquals(1, opens)
         rule.runOnUiThread { st.rest() }
@@ -250,7 +250,7 @@ class LockScreenTest {
         assertTrue("premise: the lock is dragged", st.drag.dragging)
         rule.onRoot().performTouchInput { cancel() }
         frames(1)
-        assertFalse("a cancel rests the drag (funeOS player/ui/app.cpp App::cancel_touch :15157-15158, v0.4.4)", st.drag.dragging)
+        assertFalse("a cancel rests the drag (funeOS player/ui/app.cpp App::cancel_touch :16548-16549, v0.4.5)", st.drag.dragging)
         assertEquals(0, st.drag.offset(now()))
         assertFalse(st.drag.committing)
     }
@@ -267,7 +267,7 @@ class LockScreenTest {
         assertEquals(first, st.clock)
         rule.mainClock.advanceTimeBy(FRAME * 4)
         frames(1)
-        assertEquals("the clock at the next wall second (funeOS player/ui/app.cpp App::wake_step :21458-21459, v0.4.4)", clockText(), st.clock)
+        assertEquals("the clock at the next wall second (funeOS player/ui/app.cpp App::wake_step :23338-23339, v0.4.5)", clockText(), st.clock)
         assertTrue("premise: the clock text moved", st.clock != first)
     }
 
@@ -281,7 +281,7 @@ class LockScreenTest {
         rule.mainClock.advanceTimeBy(LINE_MS - HALF_LINE + FRAME * 3)
         frames(1)
         assertEquals("premise: before the next wall second", WALL0 / MS_S, wall() / MS_S)
-        assertEquals("the line at its time (funeOS player/ui/app.cpp App::saver_line_due :7936-7942, v0.4.4)", "two", st.line.text.text)
+        assertEquals("the line at its time (funeOS player/ui/app.cpp App::saver_line_due :8351-8357, v0.4.5)", "two", st.line.text.text)
     }
 
     @Test
@@ -299,7 +299,7 @@ class LockScreenTest {
         assertTrue("premise: the phone's lyrics name a line", np.lyrics.index(lyricAt(np, now())) >= 0)
         val st = lock(np)
         assertTrue("premise: the phone is the variant", np.variant)
-        assertEquals("no line for a phone track (funeOS player/ui/app.cpp App::lock_text :11456, v0.4.4)", "", st.line.text.text)
+        assertEquals("no line for a phone track (funeOS player/ui/app.cpp App::lock_text :12304, v0.4.5)", "", st.line.text.text)
     }
 
     @Test
@@ -311,7 +311,7 @@ class LockScreenTest {
         assertEquals("", st.clock)
         rule.runOnUiThread { owner.reg.currentState = Lifecycle.State.STARTED }
         frames(2)
-        assertEquals("the start reads once (funeOS player/ui/app.cpp App::lock_show :11407-11420, v0.4.4)", 1, reads)
+        assertEquals("the start reads once (funeOS player/ui/app.cpp App::lock_show :12255-12268, v0.4.5)", 1, reads)
         assertEquals(clockText(), st.clock)
     }
 
@@ -327,8 +327,8 @@ class LockScreenTest {
         assertEquals("premise: no read while stopped", "one", st.line.text.text)
         rule.runOnUiThread { owner.reg.currentState = Lifecycle.State.STARTED }
         frames(1)
-        assertEquals("the line at the start (funeOS player/ui/app.cpp App::lock_show :11415, v0.4.4)", "two", st.line.shown(now()).text)
-        assertFalse("a show cuts the fade (funeOS player/ui/lock.cpp LockPage::show :23, v0.4.4)", st.line.moving(now()))
+        assertEquals("the line at the start (funeOS player/ui/app.cpp App::lock_show :12263, v0.4.5)", "two", st.line.shown(now()).text)
+        assertFalse("a show cuts the fade (funeOS player/ui/lock.cpp LockPage::show :25, v0.4.5)", st.line.moving(now()))
         assertEquals(1f, st.line.alpha(now()), 0f)
     }
 
@@ -344,7 +344,7 @@ class LockScreenTest {
             val band = b.getPixel(W / 2, off + off / 2)
             val sliver = b.getPixel(W / 2, off / 2)
             if (under) {
-                assertEquals("color.bg behind the band (funeOS player/ui/app.cpp App::draw_lock :11679-11737, v0.4.4)", Ink.bg.toArgb(), band)
+                assertEquals("color.bg behind the band (funeOS player/ui/app.cpp App::draw_lock :12527-12585, v0.4.5)", Ink.bg.toArgb(), band)
                 assertEquals("an opaque sliver over color.bg", OPAQUE, android.graphics.Color.alpha(sliver))
             } else {
                 assertEquals("a clear band", 0, android.graphics.Color.alpha(band))
@@ -361,7 +361,7 @@ class LockScreenTest {
         frames(1)
         assertTrue("premise: the plate shows", rule.runOnIdle { st.hud.visible(now()) })
         rule.runOnUiThread { st.screenOff() }
-        assertFalse("the plate is cut (funeOS player/ui/app.cpp App::screen_off :23603-23605, v0.4.4)", st.hud.visible(now()))
+        assertFalse("the plate is cut (funeOS player/ui/app.cpp App::screen_off :25599-25601, v0.4.5)", st.hud.visible(now()))
         frames(1)
         rule.onRoot().performTouchInput {
             down(Offset(X, Y0))
@@ -370,7 +370,7 @@ class LockScreenTest {
         frames(1)
         assertTrue("premise: the lock is dragged", st.drag.dragging)
         rule.runOnUiThread { st.screenOff() }
-        assertFalse("the drag rests (funeOS player/ui/app.cpp App::screen_off :23619-23622, v0.4.4)", st.drag.dragging)
+        assertFalse("the drag rests (funeOS player/ui/app.cpp App::screen_off :25615-25618, v0.4.5)", st.drag.dragging)
         assertEquals(0, st.drag.offset(now()))
         rule.onRoot().performTouchInput { up() }
     }

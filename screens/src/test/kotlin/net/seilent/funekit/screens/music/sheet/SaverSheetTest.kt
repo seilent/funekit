@@ -283,9 +283,9 @@ class SaverSheetTest {
         const val ACCENT = "ÉLODIE ÅBERG"
         const val QJ = "Quinn Jaqueline"
         const val NEXT_TITLE = "1 Next Title Long Enough To Clip At The Right Edge"
-        const val SHEET_TITLE = "The saver kinds of funeOS v0.4.4's shot list, the generator kinds at their recorded seeds and the templates pinned"
+        const val SHEET_TITLE = "The saver kinds of funeOS v0.4.5's shot list, the generator kinds at their recorded seeds and the templates pinned"
         const val GROUND = "ground color.bg; the shot library's strings at position 0"
-        const val ILUDE_GROUND = "art: the shot library's cover600.jpg, a #3050a0 to #e0a030 vertical gradient (funeOS v0.4.4 player/dev/pb-walklib.sh:20); ground: its cover blur under now playing at rest, as saver_np_ops draws it; each region's ref is the ground at its center"
+        const val ILUDE_GROUND = "art: the shot library's cover600.jpg, a #3050a0 to #e0a030 vertical gradient (funeOS v0.4.5 player/dev/pb-walklib.sh:20); ground: its cover blur under now playing at rest, as saver_np_ops draws it; each region's ref is the ground at its center"
         const val NP_REST = "now playing at rest shows only its status row, back ring, art, bar, rings, mark and text lines over the cover blur, idle and with its focus shown as funeOS np_source draws it, so every funeOS mark outside them is a difference"
         const val PHOTO = "funeOS draws its photo backdrop under the lanes; the kit sheet draws color.bg, so only the lane regions are read"
     }

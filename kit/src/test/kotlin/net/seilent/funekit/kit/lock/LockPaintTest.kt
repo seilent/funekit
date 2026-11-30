@@ -81,7 +81,7 @@ class LockPaintTest {
             val b = image(s) { lockPaint(l, ink(s), null, false) }
             val cx = l.left + l.artX + l.artSide / 2
             val cy = l.artY + l.artSide / 2
-            assertEquals("color.tile at the art square (funeOS player/ui/lock.cpp LockPage::render :164-166, v0.4.4)", Ink.tile.toArgb(), b.getPixel(cx, cy))
+            assertEquals("color.tile at the art square (funeOS player/ui/lock.cpp LockPage::render :166-168, v0.4.5)", Ink.tile.toArgb(), b.getPixel(cx, cy))
             assertEquals("the square ends at lockArt", Ink.black.toArgb(), b.getPixel(l.left + l.artX + l.artSide + 1, cy))
         }
     }
@@ -95,7 +95,7 @@ class LockPaintTest {
             val c = Offset(l.left + l.artX + side / 2f, l.artY + side / 2f)
             val alone = image(s) { glyph(Glyphs.bluetooth, c, l.btGlyph.toFloat(), Ink.white, 1f) }
             for (y in l.artY until l.artY + side) for (x in l.left + l.artX until l.left + l.artX + side) {
-                assertEquals("the glyph alone in the square (funeOS player/ui/lock.cpp LockPage::render :154-159, v0.4.4) at $x,$y", alone.getPixel(x, y), drawn.getPixel(x, y))
+                assertEquals("the glyph alone in the square (funeOS player/ui/lock.cpp LockPage::render :156-161, v0.4.5) at $x,$y", alone.getPixel(x, y), drawn.getPixel(x, y))
             }
             assertTrue("premise: the glyph draws ink", (l.artY until l.artY + side).any { y -> lit(alone, c.x.toInt(), y) })
         }
@@ -110,7 +110,7 @@ class LockPaintTest {
             val cols = columns(rtl, band, l.lineBase + PAD)
             assertTrue("premise: the line draws", cols.isNotEmpty())
             val right = l.left + l.textX1
-            assertTrue("right aligned at canvasW - edge (funeOS player/ui/lock.cpp LockPage::render :188, v0.4.4): last ink ${cols.max()} against $right", cols.max() in right - SLACK..right + PAD)
+            assertTrue("right aligned at canvasW - edge (funeOS player/ui/lock.cpp LockPage::render :190, v0.4.5): last ink ${cols.max()} against $right", cols.max() in right - SLACK..right + PAD)
             val ltr = image(s) { lockPaint(l, ink(s, line = "line"), null, false) }
             val left = columns(ltr, band, l.lineBase + PAD)
             assertTrue("a left to right line starts at edge: first ink ${left.min()}", left.min() in l.left + l.lineX0 - PAD..l.left + l.lineX0 + SLACK)
@@ -125,7 +125,7 @@ class LockPaintTest {
             val square = l.left + l.artX + l.artSide
             val cols = columns(b, l.titleBase - s.heightPx / BAND, l.titleBase + PAD).filter { it > square }
             assertTrue("premise: the title draws", cols.isNotEmpty())
-            assertTrue("no ink past canvasW - edge (funeOS player/ui/lock.cpp LockPage::render :169, v0.4.4): ${cols.max()}", cols.max() < l.left + l.textX1)
+            assertTrue("no ink past canvasW - edge (funeOS player/ui/lock.cpp LockPage::render :171, v0.4.5): ${cols.max()}", cols.max() < l.left + l.textX1)
             assertTrue("no ink left of lockTextX: ${cols.min()}", cols.min() >= l.left + l.textX0)
         }
     }
@@ -138,7 +138,7 @@ class LockPaintTest {
         val off = image(s) { lockPaint(l, ink(s), null, false) }
         val y0 = l.clockBase - s.heightPx / BAND
         assertTrue("premise: a clock draws in its band", columns(on, y0, l.clockBase + PAD).isNotEmpty())
-        assertTrue("an empty clock text draws none (funeOS player/ui/lock.cpp LockPage::render :147, v0.4.4)", columns(off, y0, l.clockBase + PAD).isEmpty())
+        assertTrue("an empty clock text draws none (funeOS player/ui/lock.cpp LockPage::render :149, v0.4.5)", columns(off, y0, l.clockBase + PAD).isEmpty())
         val cols = columns(on, y0, l.clockBase + PAD)
         assertTrue("the clock ends at canvasW - edge: ${cols.max()}", cols.max() in l.left + l.textX1 - SLACK..l.left + l.textX1 + PAD)
     }

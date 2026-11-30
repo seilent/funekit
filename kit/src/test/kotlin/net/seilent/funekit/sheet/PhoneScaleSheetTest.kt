@@ -332,7 +332,7 @@ class PhoneScaleSheetTest {
         private const val KEPT_TITLE = "dialogTitle is a kept block drawn at the page base's STANDARD px (FALLBACK)"
         private const val ARTISTS_NOTE = "the kit artists page has 4 rows"
         private const val TOAST_NOTE = "the toast sits on the 66 px gesture handle, as it does on the fit base"
-        private const val STUB_NOTE = "token stub: gridTile squares at gridX plus gridTile and gridGap steps, rows at tileRowPitch from page.contentTop as funeOS v0.4.4 lays out its portrait grid (player/ui/hub.cpp Hub::build :679-691 through grid_lay, player/ui/hub.h:28-39; cells tileCellH tall, the caption space under the square); no captions"
+        private const val STUB_NOTE = "token stub: gridTile squares at gridX plus gridTile and gridGap steps, rows at tileRowPitch from page.contentTop as funeOS v0.4.5 lays out its portrait grid (player/ui/hub.cpp Hub::build :679-691 through grid_lay, player/ui/hub.h:28-39; cells tileCellH tall, the caption space under the square); no captions"
         private const val FALLBACKS = "FALLBACK rows drawn here: the physical rule on every page base tile (pages.png p2160-songs: the A105 reference at 407.94 ppi, a page keeps the A105 size unless it is 10 % smaller, never under half of it); the kept blocks on the page base, the header word (pages.png p2160-songs, p2160-artists), dialogTitle (overlays.png p2160-dialog) and the ALBUMS grid (albums.png)."
     }
 }

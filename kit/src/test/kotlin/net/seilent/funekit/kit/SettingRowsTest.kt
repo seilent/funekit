@@ -139,7 +139,7 @@ class SettingRowsTest {
     @Test
     fun theCorrectionEqRowSizesForTwoLinesWithOneLineDrawn() {
         val a = measure(a105).size(listOf("correction eq"), listOf("off"), true, false, tall = true)
-        assertEquals("A105: two title lines 120 + gap 3 + sub 40 + pad 36, as funeOS `block` for EarEq (ui/settings.cpp:573)", 199, a.px)
+        assertEquals("A105: two title lines 120 + gap 3 + sub 40 + pad 36, as funeOS `block` for EarEq (ui/settings.cpp:595)", 199, a.px)
         assertEquals(43, a.pad)
         assertEquals(69, a.band)
         assertEquals(115, a.subY)
@@ -170,13 +170,13 @@ class SettingRowsTest {
         val ink = ink(m, "resume", "position", LONG_SUB)
         val sub = requireNotNull(ink.sub)
         assertTrue("premise: the sub runs past the room left of HUB_EDGE", penPx(ink.titleX64) + sub.width > ink.right)
-        assertEquals("the row keeps the one line height (funeOS player/ui/settings.cpp SettingsPage::measure :555-580, v0.4.4)", A105_SUB_ROW, ink.size.px)
+        assertEquals("the row keeps the one line height (funeOS player/ui/settings.cpp SettingsPage::measure :577-602, v0.4.5)", A105_SUB_ROW, ink.size.px)
         val box = ink.size.subY + Metrics.ascent(m.subPx) + Metrics.descent(m.subPx)
         assertEquals("premise: the sub box bottom", A105_SUB_BOX, box)
         assertEquals("the sub lays out on one line", listOf(1), sub.runs.map { it.layout.lineCount })
         val bmp = drawn(a105.widthPx, ink.size.px) { settingSub(ink, 1f) }
         assertTrue("premise: the sub draws", bmp.inked(0 until ink.right, ink.size.subY until box))
-        assertFalse("no pixel right of the clip (funeOS player/ui/settings.cpp SettingsPage::draw_row :1955-1961, player/ui/rows.cpp draw_clipped :121-129, v0.4.4)", bmp.inked(ink.right until bmp.width, 0 until bmp.height))
+        assertFalse("no pixel right of the clip (funeOS player/ui/settings.cpp SettingsPage::draw_row :2020-2026, player/ui/rows.cpp draw_clipped :121-129, v0.4.5)", bmp.inked(ink.right until bmp.width, 0 until bmp.height))
         val end = ceil(ink.subBase + sub.inkBottom).toInt()
         assertTrue("premise: the row has room under the sub's ink", end < bmp.height)
         assertFalse("no ink under the sub's own ink bottom, where a second line would draw", bmp.inked(0 until bmp.width, end until bmp.height))

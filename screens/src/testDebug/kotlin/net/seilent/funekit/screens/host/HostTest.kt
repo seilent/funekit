@@ -2353,7 +2353,7 @@ class HostTest {
         skip(r.f, 1)
         heldRead(r)
         frames(BLUR_FRAMES)
-        assertSame("the shown cover's ground holds while the new cover reads (funeOS player/ui/app.cpp App::cover_tick :21859, v0.4.4)", first, app.host.npBackdrop.shown)
+        assertSame("the shown cover's ground holds while the new cover reads (funeOS player/ui/app.cpp App::cover_tick :23806, v0.4.5)", first, app.host.npBackdrop.shown)
         assertNull("the square draws no cover meanwhile", rule.runOnIdle { app.music.np.shownArt })
         r.gate.release(r.bArt)
         artAfter(app, art)
@@ -3613,7 +3613,7 @@ class HostTest {
     fun aHeldNextOnThePlateStepsTheRampAndSeeks() {
         val (app, p) = holdApp()
         heldNext(app)
-        assertEquals("the hold's first step seeks a tick step on (funeOS player/ui/app.cpp App::seek_start :15464-15494, seek_tick :15496-15576, v0.4.4)", HOLD_POS + 1000, p.seeks.firstOrNull())
+        assertEquals("the hold's first step seeks a tick step on (funeOS player/ui/app.cpp App::seek_start :16855-16885, seek_tick :16887-16967, v0.4.5)", HOLD_POS + 1000, p.seeks.firstOrNull())
         frames(HOLD_FRAMES)
         assertTrue("the ramp seeks on at the tick rate, ${p.seeks}", p.seeks.size >= 2 && p.seeks.zipWithNext().all { (a, b) -> b > a })
         assertTrue("the readout leads the last seek, ${app.host.hud.seekLeft}", secs(app.host.hud.seekLeft) * 1000 >= p.seeks.last())
@@ -3642,7 +3642,7 @@ class HostTest {
         assertEquals("premise: no seek state", Play.None, app.host.npStatus?.state?.play)
         heldNext(app)
         frames(CUT_FRAMES)
-        assertEquals("funeOS player/ui/nowplaying.cpp status_play, player/ui/rows.cpp draw_status :1275-1284, v0.4.4", Play.SeekForward, app.host.npStatus?.state?.play)
+        assertEquals("funeOS player/ui/nowplaying.cpp status_play, player/ui/rows.cpp draw_status :1349-1358, v0.4.5", Play.SeekForward, app.host.npStatus?.state?.play)
         rule.onRoot().performTouchInput { up() }
         frames(OPEN_FRAMES)
         assertEquals("the end clears the seek state", Play.None, app.host.npStatus?.state?.play)
@@ -3654,7 +3654,7 @@ class HostTest {
         var down = true
         rule.runOnIdle { app.host.seekKey(1) { down } }
         frames(OPEN_FRAMES)
-        assertEquals("a held key on a settled now playing opens the plate (funeOS player/ui/app.cpp App::seek_start :15475-15480, v0.4.4)", OverKind.Volume, app.stack.overlay?.kind)
+        assertEquals("a held key on a settled now playing opens the plate (funeOS player/ui/app.cpp App::seek_start :16866-16871, v0.4.5)", OverKind.Volume, app.stack.overlay?.kind)
         assertTrue("the key hold seeks, ${p.seeks}", p.seeks.isNotEmpty())
         down = false
         frames(OPEN_FRAMES)
@@ -3681,7 +3681,7 @@ class HostTest {
         frames(TICK_FRAMES)
         val wake = app.music.np.idleWake()
         assertTrue(
-            "the tick stamps the idle later than the glyph down, $wake against ${down + NowPlayingModel.IDLE} (funeOS player/ui/app.cpp App::seek_tick :15505-15506, v0.4.4)",
+            "the tick stamps the idle later than the glyph down, $wake against ${down + NowPlayingModel.IDLE} (funeOS player/ui/app.cpp App::seek_tick :16896-16897, v0.4.5)",
             wake > down + NowPlayingModel.IDLE + Tok.seekHoldMs.toLong() - FRAME_MS,
         )
         rule.onRoot().performTouchInput { up() }
@@ -3702,7 +3702,7 @@ class HostTest {
         heldNext(app)
         rule.onRoot().performTouchInput { up() }
         frames(OPEN_FRAMES)
-        assertEquals("a held glyph on the phone's track skips nothing (funeOS player/ui/app.cpp App::vol_glyph_hold :15455-15462, v0.4.4)", 0, skips)
+        assertEquals("a held glyph on the phone's track skips nothing (funeOS player/ui/app.cpp App::vol_glyph_hold :16846-16853, v0.4.5)", 0, skips)
         assertEquals("and seeks nothing", emptyList<Long>(), p.seeks)
     }
 
@@ -3851,7 +3851,7 @@ class HostTest {
     fun aCoverLandingAtRestFades() {
         val app = lateCoverAtRest()
         assertTrue(
-            "the resting page starts the late cover's fade (funeOS player/ui/nowplaying.cpp NowPlaying::art_tile :418-427, NowPlaying::art_in :374-389, v0.4.4)",
+            "the resting page starts the late cover's fade (funeOS player/ui/nowplaying.cpp NowPlaying::art_tile :421-430, NowPlaying::art_in :379-394, v0.4.5)",
             app.music.np.artStart >= 0,
         )
         val mid = rule.runOnIdle { app.music.np.artIn(app.music.np.artStart + Tok.motion_t7Fade.toLong() / 2) }
@@ -3864,7 +3864,7 @@ class HostTest {
     fun aCoverLandingOnASleepingPageWakesItsFade() {
         val app = lateCoverAtRest(asleep = true)
         assertTrue(
-            "the late cover wakes the sleeping page into its fade (funeOS player/ui/nowplaying.cpp NowPlaying::art_tile :418-427, NowPlaying::art_in :374-389, v0.4.4)",
+            "the late cover wakes the sleeping page into its fade (funeOS player/ui/nowplaying.cpp NowPlaying::art_tile :421-430, NowPlaying::art_in :379-394, v0.4.5)",
             app.music.np.artStart >= 0,
         )
         frames(ART_FADE_FRAMES)
@@ -3911,7 +3911,7 @@ class HostTest {
         frames(CUT_FRAMES)
         artAfter(app, old)
         frames(TICK_FRAMES)
-        assertEquals("a read of the shown track at a new scale takes no second fade (funeOS player/ui/nowplaying.cpp NowPlaying::art_in :374-389, v0.4.4)", start, app.music.np.artStart)
+        assertEquals("a read of the shown track at a new scale takes no second fade (funeOS player/ui/nowplaying.cpp NowPlaying::art_in :379-394, v0.4.5)", start, app.music.np.artStart)
         assertFalse("no fade waits", app.music.np.artPending)
     }
 
@@ -3930,7 +3930,7 @@ class HostTest {
         heldRead(r)
         assertEquals("premise: b shows", r.b.id, rule.runOnIdle { app.music.np.shown.track })
         val tile = Ink.tile.toArgb()
-        assertEquals("the resting square draws the tile while the new cover reads (funeOS player/ui/nowplaying.cpp NowPlaying::render :1639-1653, v0.4.4)", tile, center(shot()))
+        assertEquals("the resting square draws the tile while the new cover reads (funeOS player/ui/nowplaying.cpp NowPlaying::render :1717-1731, v0.4.5)", tile, center(shot()))
         assertEquals("the side paint draws the tile while the new cover reads", tile, sideCenter(app))
         r.gate.release(r.bArt)
         artSettled(app)
@@ -3963,7 +3963,7 @@ class HostTest {
     fun anOpenOverThePreviousTracksCoverFadesTheNewCoverIn() {
         val app = openOverHeldRead(refs())
         assertTrue(
-            "an open over the previous track's cover fades the new one in (funeOS player/ui/app.cpp App::np_slice :32195-32200, player/ui/nowplaying.h NowPlaying::hold_art :307-311, v0.4.4)",
+            "an open over the previous track's cover fades the new one in (funeOS player/ui/app.cpp App::np_slice :34946-34951, player/ui/nowplaying.h NowPlaying::hold_art :314-318, v0.4.5)",
             app.music.np.artStart >= 0,
         )
         frames(ART_FADE_FRAMES)
@@ -3980,7 +3980,7 @@ class HostTest {
         val part = (Color.red(c) - Color.red(tile)).toFloat() / (Color.red(Color.RED) - Color.red(tile))
         assertTrue("the square is part way from the tile to the cover mid fade, $part", part > PART && part < 1f - PART)
         assertEquals(
-            "the fading cover draws over the tile, never the ground (funeOS player/ui/nowplaying.cpp NowPlaying::render :1644-1645, v0.4.4)",
+            "the fading cover draws over the tile, never the ground (funeOS player/ui/nowplaying.cpp NowPlaying::render :1722-1723, v0.4.5)",
             Color.green(tile) * (1f - part),
             Color.green(c).toFloat(),
             CHANNEL,
@@ -4001,7 +4001,7 @@ class HostTest {
         r.gate.release(r.bArt)
         artSettled(app)
         frames(TICK_FRAMES)
-        assertTrue("a cover read after a change at rest draws with no fade (funeOS player/ui/nowplaying.cpp NowPlaying::art_in :374-389, v0.4.4)", app.music.np.artStart < 0)
+        assertTrue("a cover read after a change at rest draws with no fade (funeOS player/ui/nowplaying.cpp NowPlaying::art_in :379-394, v0.4.5)", app.music.np.artStart < 0)
         assertFalse("no fade waits", app.music.np.artPending)
     }
 
@@ -4086,7 +4086,7 @@ class HostTest {
         assertNotSame("premise: the song art shows", pic, app.host.npBackdrop.shown)
         app.artHold = { true }
         npHold(aboveColumn)
-        assertEquals("funeOS player/ui/app.cpp App::art_sheet :14842-14850, v0.4.4", 0, app.artAsks)
+        assertEquals("funeOS player/ui/app.cpp App::art_sheet :16224-16232, v0.4.5", 0, app.artAsks)
         assertNotNull("the release is the lyrics tap", app.host.fieldSheet)
     }
 
@@ -4147,7 +4147,7 @@ class HostTest {
         rule.runOnIdle { blur.scheduler.advanceUntilIdle() }
         frames(BLUR_FRAMES)
         assertTrue("premise: the cover shows", app.host.npBackdrop.shown!!.whole)
-        assertEquals("funeOS player/ui/app.cpp App::show_cover :21820-21830, v0.4.4", 1, app.songArts)
+        assertEquals("funeOS player/ui/app.cpp App::show_cover :23767-23777, v0.4.5", 1, app.songArts)
         val first = app.host.npBackdrop.shown
         val shorter = scale(Window(W, H_SHORT, SDK, none, none, none, none, none), Nav.None, Surface.NowPlaying)
         rule.runOnIdle {

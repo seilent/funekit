@@ -595,7 +595,7 @@ class MotionSheetTest {
                 jumpCase("t14-fade-songs-off", "the same cross fade under ACCENT OFF at the series times", songsEnter, false, false, series("t14", T14_OFF, "-songs"), T14_SONGS, KitPages.jumpAvail, null),
                 jumpCase("jump-held", "the focused cell of the jump grid over the songs hub held, as main.cpp rowpress jump held: the down 1000 ms after the open on the focused cell, shot 150 ms later", songsEnter, false, false, mapOf(JUMP_PRESS + HELD_SHOT to JUMP_HELD), T14_SONGS, KitPages.jumpAvail, null, JUMP_PRESS),
                 jumpCase("t14-close-songs", "the jump grid closing 600 ms after the open over the songs hub with its # divider focused, as main.cpp t14x:120:songs", songsEnter, true, false, mapOf(CLOSE_AT + T14X to "t14x-120-songs"), T14_SONGS, KitPages.jumpAvail, null),
-                pressCase("f3-tap", "a tap on the first song row: down at 0, up at 50 (main.cpp rowpress tap); the tap plays the song and opens now playing with T7, as funeOS v0.4.4 hub_play goes through play_open; a plain T7 push stands in for the play open, its hold not modelled, since the T7 quads record no region", TAP_UP, true, mapOf(TAP_SHOT to "rowpress-0-hubsongs-tap")),
+                pressCase("f3-tap", "a tap on the first song row: down at 0, up at 50 (main.cpp rowpress tap); the tap plays the song and opens now playing with T7, as funeOS v0.4.5 hub_play goes through play_open; a plain T7 push stands in for the play open, its hold not modelled, since the T7 quads record no region", TAP_UP, true, mapOf(TAP_SHOT to "rowpress-0-hubsongs-tap")),
                 pressCase("f3-down", "the first song row down with no up (main.cpp rowpress down), shot at 50", -1L, false, mapOf(DOWN_SHOT to "rowpress-0-hubsongs-down")),
                 pressCase("f3-up", "the same row with the up at 150 (main.cpp rowpress up), shot at 650, 500 ms into the T7 of the play open", UP_AT, false, mapOf(UP_SHOT to "rowpress-0-hubsongs-up")),
                 pressCase("f3-held", "the first song row held with no up (main.cpp rowpress held), shot at 150", -1L, false, mapOf(HELD_SHOT to "rowpress-0-hubsongs-held")),
@@ -773,13 +773,13 @@ class MotionSheetTest {
         private const val WATERMARK = "fune"
         private const val POWER = "power"
         private val POWER_ITEMS = listOf("screen off", "power off")
-        private const val T2_ROWS = "the rows zoom in as one layer and fade in from 17 ms, as funeOS v0.4.4 draws them on every board"
+        private const val T2_ROWS = "the rows zoom in as one layer and fade in from 17 ms, as funeOS v0.4.5 draws them on every board"
         private const val T5_GRID = "funeOS t5 leaves the ALBUMS grid; the kit has no grid page, so the songs rows stand in"
         private const val MOVE_QUIET = "page moves and pivot switches draw funeOS content the kit has no page or part for (the ALBUMS grid, the artist page, the artist row thumb strips)"
         private const val OVERLAY_QUIET = "the page or home under the overlay shows funeOS fixture rows and home items the kit page does not draw"
         private const val PAGE_TEXT = "the shade takes the whole band from the page content top down as funeOS song row text (titles the kit page does not draw), white at the page alpha through the grid, since the kit has no funeOS text boxes to narrow it; at that alpha the text reaches this region's half contrast, so a region over a part of a row with no text is excluded too"
         private const val FADE_QUIET = "below full alpha the grid cross fades over the funeOS page under it"
-        private const val PLAY_QUIET = "after the up funeOS v0.4.4 opens now playing with T7 (play_open): the hub turns out on the NpLeave pane and now playing turns in, drawn through quads that record no region"
+        private const val PLAY_QUIET = "after the up funeOS v0.4.5 opens now playing with T7 (play_open): the hub turns out on the NpLeave pane and now playing turns in, drawn through quads that record no region"
         private const val PRESS_QUIET = "the funeOS songs hub shows a seventh song row below the kit page's last row"
         private const val JUMP_LOUD = "the opaque jump grid covers the page, so every funeOS mark on it is a kit element"
         private const val T14_THUMB = "funeOS draws the songs hub list thumb under the cross fading grid thumb (+45 on the thumb column in t14-150-songs and t14x-120-songs); the jump scenes draw no page list thumb under the grid, so the kit has +25 and +17"

@@ -30,7 +30,7 @@ class LockDragTest {
     fun aSlowDragPastHalfTheHeightCommitsAndEasesToTheTop() {
         val lock = LockDrag(H)
         val up = drag(lock, H * 0.6f / PPU, SLOW_STEPS, SLOW_STEP_MS)
-        assertTrue("funeOS player/ui/lock.cpp LockPage::up :259, v0.4.4", lock.committing)
+        assertTrue("funeOS player/ui/lock.cpp LockPage::up :261, v0.4.5", lock.committing)
         assertTrue(lock.moving(up + 1))
         assertEquals(H, lock.offset(up + ease))
         assertFalse(lock.moving(up + ease))
@@ -54,7 +54,7 @@ class LockDragTest {
     fun aShortFastUpSwipeCommits() {
         val lock = LockDrag(H)
         drag(lock, SWIPE_U, FAST_STEPS, FAST_STEP_MS)
-        assertTrue("past gesture.swipe 45 u at or past flingMin 50 u/s (funeOS player/ui/lock.cpp LockPage::up :256-257, v0.4.4)", lock.committing)
+        assertTrue("past gesture.swipe 45 u at or past flingMin 50 u/s (funeOS player/ui/lock.cpp LockPage::up :258-259, v0.4.5)", lock.committing)
     }
 
     @Test
@@ -94,7 +94,7 @@ class LockDragTest {
         val up = drag(lock, dy, SLOW_STEPS, SLOW_STEP_MS)
         val from = Y0_U * PPU - (Y0_U - dy) * PPU
         val want = lerp(from, H.toFloat(), Curves.expOut6.at(CURVE_MS.toFloat() / ease)).roundToInt()
-        assertEquals("ExpOut6 over motion.lockCommit (funeOS player/ui/lock.cpp LockPage::up :261, v0.4.4)", want, lock.offset(up + CURVE_MS))
+        assertEquals("ExpOut6 over motion.lockCommit (funeOS player/ui/lock.cpp LockPage::up :263, v0.4.5)", want, lock.offset(up + CURVE_MS))
     }
 
     @Test

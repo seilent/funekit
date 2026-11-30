@@ -96,7 +96,7 @@ class NpFeedsTest {
         assertTrue("the feeds keep the now playing feed's answer", f.feed is NpFeed.Own)
         grounded(f, ids[0])
         val l = rule.runOnIdle { f.backdrop.layers(NOW) }
-        assertEquals("the cover blur under no photo (funeOS player/ui/app.cpp App::cover_view :21763-21764, v0.4.4)", listOf(true to 1f), l.map { it.picture.whole to it.alpha })
+        assertEquals("the cover blur under no photo (funeOS player/ui/app.cpp App::cover_view :23661-23662, v0.4.5)", listOf(true to 1f), l.map { it.picture.whole to it.alpha })
         val pic = NpPicture(ImageBitmap(PNG_SIDE, PNG_SIDE))
         photo.value = pic
         rule.waitForIdle()
@@ -114,7 +114,7 @@ class NpFeedsTest {
         rule.waitForIdle()
         grounded(f, ids[1])
         assertNotSame("premise: the new cover is blurred", first, f.backdrop.shown)
-        assertFalse("every change cut (funeOS player/ui/lock.cpp LockPage::set_ground :45-53, v0.4.4)", rule.runOnIdle { f.backdrop.fading(NOW) })
+        assertFalse("every change cut (funeOS player/ui/lock.cpp LockPage::set_ground :47-55, v0.4.5)", rule.runOnIdle { f.backdrop.fading(NOW) })
         assertEquals(listOf(1f), rule.runOnIdle { f.backdrop.layers(NOW) }.map { it.alpha })
     }
 
@@ -134,7 +134,7 @@ class NpFeedsTest {
         rule.waitUntil(WAIT_MS) { b in gate.entered }
         rule.waitForIdle()
         assertFalse("premise: b's read is held", b in gate.ended)
-        assertSame("the shown ground holds while the new cover reads (funeOS player/ui/app.cpp App::cover_tick :21859, v0.4.4)", first, f.backdrop.shown)
+        assertSame("the shown ground holds while the new cover reads (funeOS player/ui/app.cpp App::cover_tick :23806, v0.4.5)", first, f.backdrop.shown)
         assertNull("the square draws no cover meanwhile", rule.runOnIdle { f.np.shownArt })
         gate.release(b)
         grounded(f, rb.id)
@@ -148,7 +148,7 @@ class NpFeedsTest {
         scheduler.runCurrent()
         rule.waitForIdle()
         assertFalse("premise: lyrics mode is off", f.np.lyrics.mode)
-        assertTrue("every track's lyrics read (funeOS player/ui/app.cpp App::want_lyrics :7463-7503, v0.4.4)", f.np.lyrics.lines.isNotEmpty())
+        assertTrue("every track's lyrics read (funeOS player/ui/app.cpp App::want_lyrics :7741-7781, v0.4.5)", f.np.lyrics.lines.isNotEmpty())
     }
 
     private companion object {

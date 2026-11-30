@@ -173,7 +173,7 @@ class ScrobbleQueueTest {
         val q = queue(dir)
         q.addLog(0xA1, listOf(entry(1, sentTo = 1), entry(2, sentTo = 2), entry(3, sentTo = 3), entry(4, sentTo = FUTURE_BIT), entry(5), entry(6, exposed = true, sentTo = 1)), lastFm, utc, now)
         val want = listOf(1, 2, 3, FUTURE_BIT, 0, 1)
-        assertEquals("the unit's bits kept whole (funeOS player/link/proto.txt PlayEntry 19 sentTo :1017, v0.4.4)", want, q.after(Accounts.LAST_FM).map { it.sentTo })
+        assertEquals("the unit's bits kept whole (funeOS player/link/proto.txt PlayEntry 19 sentTo :1044, v0.4.5)", want, q.after(Accounts.LAST_FM).map { it.sentTo })
         assertEquals(want, queue(dir).after(Accounts.LAST_FM).map { it.sentTo })
         val marks = File(dir, ScrobbleQueue.QUEUE).readLines().filter { it.startsWith("x\t") || it.startsWith("s\t") }
         assertEquals("no marker with no bits, and x before s", listOf("s\t1\t1", "s\t2\t2", "s\t3\t3", "s\t4\t$FUTURE_BIT", "x\t6\t0", "s\t6\t1"), marks)
