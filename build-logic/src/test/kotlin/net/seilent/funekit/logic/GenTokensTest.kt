@@ -222,7 +222,7 @@ class GenTokensTest {
         assertEquals(446, Gen.tokens(vendored).board.size)
         assertEquals(30, Gen.glyphs(vendored).list.size)
         assertEquals("funeOS v0.4.4", Gen.source(vendored).from)
-        assertEquals("422ccdeb61de61739a342aaed460e63da33bac62", Gen.source(vendored).commit)
+        assertEquals("fa4b0f1cd2773e65db73bc0861b080ecc1b57193", Gen.source(vendored).commit)
     }
 
     @Test

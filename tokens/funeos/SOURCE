@@ -1,5 +1,5 @@
 from funeOS v0.4.4
-commit 422ccdeb61de61739a342aaed460e63da33bac62
+commit fa4b0f1cd2773e65db73bc0861b080ecc1b57193
 9fd92cdd91f2c949273243366da7d1e89c0c5c3b7de9952a6f06d829b9c6d5ee player/gfx/glyph.cpp
 4ae57e0967b544ea53d663e91d5144935651af58b6941d751533c4d9af69699d player/ui/pagemove.cpp
 32cde6ba6ed86998cc28b596725ca0d37bc5c783288198d161eb39bad2d18b1d player/ui/pagemove.h
