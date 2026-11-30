@@ -77,6 +77,32 @@ class TypedEntryTest {
     }
 
     @Test
+    fun aDecimalCommaTypesAPointWhereThePointIsTaken() {
+        val st = field(number("1", ".", 2))
+        assertEquals("a decimal comma types a point", "1.", typed(st, ","))
+        assertEquals("1.5", typed(st, "5"))
+    }
+
+    @Test
+    fun aCommaWithNoPointKeyIsRefused() {
+        val st = field(number("1", "", 0))
+        assertEquals("a comma with no point key is refused", "1", typed(st, ","))
+    }
+
+    @Test
+    fun aSecondCommaAfterAPointIsRefused() {
+        val st = field(number("1", ".", 2))
+        assertEquals("1.", typed(st, "."))
+        assertEquals("a comma after a point is refused", "1.", typed(st, ","))
+    }
+
+    @Test
+    fun aTextAskKeepsItsComma() {
+        val st = field(TypedAsk(TITLE, "Den", true, ".", "", 0, 1, NAME_MAX, { null }, {}))
+        assertEquals("a text ask keeps its comma, a point in its extras or not", "Den,", typed(st, ","))
+    }
+
+    @Test
     fun noDigitPastTheDecimals() {
         val st = field(number("-3.", "-.", 1))
         assertEquals("-3.5", typed(st, "5"))

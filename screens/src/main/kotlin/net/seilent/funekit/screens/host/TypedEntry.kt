@@ -61,6 +61,7 @@ internal fun byteCut(s: String, max: Int): String {
 
 internal class TypedCap(private val ask: TypedAsk) : InputTransformation {
     override fun TextFieldBuffer.transformInput() {
+        if (!ask.text && '.' in ask.extras) for (i in 0 until length) if (charAt(i) == ',') replace(i, i + 1, ".")
         if (!ask.takes(asCharSequence())) revertAllChanges()
         if (selection != TextRange(length)) placeCursorAtEnd()
     }
