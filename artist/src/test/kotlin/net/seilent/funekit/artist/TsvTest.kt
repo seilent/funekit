@@ -14,4 +14,12 @@ class TsvTest {
         assertFalse('\n' in e)
         assertEquals(f, Tsv.unescape(e))
     }
+
+    @Test
+    fun aCarriageReturnInAFieldStaysOnItsLine() {
+        val f = "glass\rorchard"
+        assertEquals("the escaped field holds no carriage return", "glass\\rorchard", Tsv.escape(f))
+        assertEquals("the field reads back", f, Tsv.unescape(Tsv.escape(f)))
+        assertEquals("paper\\rcomet", Tsv.unescape("paper\\\\rcomet"))
+    }
 }

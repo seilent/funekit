@@ -1,7 +1,7 @@
 package net.seilent.funekit.artist
 
 object Tsv {
-    fun escape(s: String) = s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n")
+    fun escape(s: String) = s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "\\r")
 
     fun unescape(s: String) = buildString {
         var i = 0
@@ -12,6 +12,7 @@ object Tsv {
                     when (s[i + 1]) {
                         't' -> '\t'
                         'n' -> '\n'
+                        'r' -> '\r'
                         else -> s[i + 1]
                     },
                 )
