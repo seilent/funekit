@@ -10,7 +10,12 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.channels.Channel
 import net.seilent.funekit.kit.saver.SaverLay
 import net.seilent.funekit.kit.saver.SaverScenes
+import net.seilent.funekit.kit.saver.SaverStage
 import net.seilent.funekit.kit.saver.SaverTiles
+import net.seilent.funekit.kit.saver.SaverZoom
+import net.seilent.funekit.kit.saver.t16Page
+import net.seilent.funekit.kit.saver.t16Parts
+import net.seilent.funekit.kit.saver.t16Scale
 
 internal const val HOLD_CAP_MS = 500L
 
@@ -43,23 +48,55 @@ internal class SaverRun {
     var ground: SaverGround? = null
     var hiding by mutableStateOf(false)
         private set
+    var t16At by mutableLongStateOf(-1L)
+    var zoom: SaverZoom? by mutableStateOf(null, referentialEqualityPolicy())
+        private set
     private val eaten = HashSet<Int>()
 
-    fun show(now: Long, seed: Long) {
+    fun show(now: Long, seed: Long, staged: Boolean = false) {
         val s = scenes ?: return
+        wakeLand()
         s.show(now, seed)
         hiding = false
-        full = false
+        t16At = if (staged) now else -1
+        full = staged
         up = true
     }
 
-    fun wake(now: Long) {
+    fun wake(now: Long, np: Boolean) {
         val s = scenes
         if (!up || s == null || hiding) return
-        s.hide(now)
-        hiding = true
+        val t16 = t16At
+        t16At = -1
+        if (!np) {
+            s.hide(now)
+            hiding = true
+            full = false
+            landedAt = now
+            poke()
+            return
+        }
+        val st = s.stage(now)
+        val w = when {
+            t16 >= 0 -> SaverZoom(now, SaverStage.Out, -1, t16Parts(now - t16), t16Scale(now - t16), t16Page(now - t16))
+            st == SaverStage.In || st == SaverStage.Hold -> {
+                val turned = s.fromScale > 0
+                if (turned) SaverZoom(now, st, s.npZoom(), fromScale = s.fromScale, fromPage = s.fromPage, fromAt = s.fromAt) else SaverZoom(now, st, s.npZoom())
+            }
+            st == SaverStage.Out -> SaverZoom(now, st, -1, s.npParts(now), t16Scale(now - s.outAt()), t16Page(now - s.outAt()))
+            else -> SaverZoom(now, st, now)
+        }
+        land(now)
+        if (st == SaverStage.Hold && t16 < 0 && now >= w.end()) return
+        zoom = w
+        full = true
+        poke()
+    }
+
+    fun wakeLand() {
+        if (zoom == null) return
+        zoom = null
         full = false
-        landedAt = now
         poke()
     }
 
@@ -80,6 +117,7 @@ internal class SaverRun {
     }
 
     fun faded() {
+        t16At = -1
         scenes?.land()
         tiles?.drop()
         ground?.drop()
@@ -89,6 +127,8 @@ internal class SaverRun {
     }
 
     fun land(now: Long) {
+        wakeLand()
+        t16At = -1
         if (!up) return
         scenes?.land()
         tiles?.drop()
@@ -99,12 +139,13 @@ internal class SaverRun {
         landedAt = now
     }
 
-    fun key(e: KeyEvent, now: Long, plate: Boolean): Boolean {
+    fun key(e: KeyEvent, now: Long, plate: Boolean, np: Boolean): Boolean {
         val code = e.keyCode
         if (e.action == KeyEvent.ACTION_UP) return eaten.remove(code)
         if (e.action != KeyEvent.ACTION_DOWN) return false
         if (e.repeatCount > 0 && code in eaten) return true
         eaten -= code
+        if (e.repeatCount == 0) wakeLand()
         if (!up) return false
         if (hiding) {
             land(now)
@@ -114,11 +155,11 @@ internal class SaverRun {
         return when (saverAct(code, e.repeatCount)) {
             SaverAct.Pass -> false
             SaverAct.WakePass -> {
-                wake(now)
+                wake(now, np)
                 false
             }
             SaverAct.WakeEat -> {
-                wake(now)
+                wake(now, np)
                 eaten += code
                 true
             }

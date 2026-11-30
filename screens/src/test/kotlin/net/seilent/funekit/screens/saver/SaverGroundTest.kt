@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import net.seilent.funekit.gen.Tok
@@ -15,6 +16,7 @@ import net.seilent.funekit.screens.music.nowplaying.NpFocus
 import net.seilent.funekit.screens.music.nowplaying.NpPicture
 import net.seilent.funekit.screens.music.nowplaying.npBackdrop
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -71,6 +73,19 @@ class SaverGroundTest {
         same("the picture fading out", d, g, 2 * fade + fade / 2)
         g.drop()
         same("after a drop", d, g, 2 * fade + fade / 2)
+    }
+
+    @Test
+    fun theInterludeGroundsOnBlackWithNoPictureAndOnItsPictureWithOne() {
+        val d = NpBackdrop()
+        d.size(SIDE, SIDE)
+        val g = SaverGround()
+        val black = paint { with(g) { ground(d, 0, true) } }
+        assertEquals("the interlude with no picture is black", listOf(Ink.black.toArgb()), black.distinct())
+        val bg = paint { with(g) { ground(d, 0) } }
+        assertEquals("a scene with no picture is color.bg", listOf(Ink.bg.toArgb()), bg.distinct())
+        d.set(NpPicture(bands(SIDE, SIDE)), 0)
+        assertArrayEquals("the interlude over a picture fading in grounds as a scene", paint { with(g) { ground(d, fade / 2) } }, paint { with(g) { ground(d, fade / 2, true) } })
     }
 
     private companion object {

@@ -50,8 +50,8 @@ internal class SaverGround : NpLayerTo {
         for (s in sources) s.drop()
     }
 
-    fun DrawScope.ground(backdrop: NpBackdrop, now: Long) {
-        drawRect(Ink.bg)
+    fun DrawScope.ground(backdrop: NpBackdrop, now: Long, black: Boolean = false) {
+        drawRect(if (black && backdrop.shown == null && !backdrop.fading(now)) Ink.black else Ink.bg)
         n = 0
         scope = this
         backdrop.each(now, this@SaverGround)

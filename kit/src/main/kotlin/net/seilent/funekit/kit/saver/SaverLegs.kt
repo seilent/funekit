@@ -6,6 +6,7 @@ import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.motion.Curves
 import net.seilent.funekit.kit.np.NP_OPAQUE
 import net.seilent.funekit.kit.np.NpParts
+import net.seilent.funekit.kit.np.NpWakeBand
 import kotlin.math.asin
 import kotlin.math.max
 import kotlin.math.min
@@ -34,6 +35,8 @@ private val legRingsMs = msOf(Tok.motion_npWakeRings)
 private val nextMs = msOf(Tok.motion_npWakeNext)
 private val zoom = fx(Tok.motion_saverZoom)
 private val pageZoom = fx(Tok.motion_npT16PageZoom)
+private val wakeZoom = fx(Tok.motion_npWakeScale)
+private val titleZoom = fx(Tok.motion_npWakeTitleScale)
 
 private fun ramp(e: Long, dur: Long): Int =
     if (dur > 0) NP_OPAQUE - (e * NP_OPAQUE / dur).coerceIn(0L, NP_OPAQUE.toLong()).toInt() else if (e > 0) 0 else NP_OPAQUE
@@ -104,3 +107,73 @@ fun wakeParts(e: Long): NpParts = NpParts(
     rings = wakeLeg(SaverLeg.Rings, e),
     status = if (e >= wakeMs) NP_OPAQUE else 0,
 )
+
+fun legOf(b: NpWakeBand): SaverLeg = when (b) {
+    NpWakeBand.Top -> SaverLeg.Back
+    NpWakeBand.Rings -> SaverLeg.Rings
+    NpWakeBand.Next -> SaverLeg.Next
+    NpWakeBand.Text -> SaverLeg.Lines
+    NpWakeBand.Art, NpWakeBand.Times, NpWakeBand.Title -> SaverLeg.Content
+}
+
+class SaverZoom(
+    val t0: Long,
+    val stage: SaverStage,
+    val zoomAt: Long,
+    val from: NpParts = NpParts(),
+    val fromScale: Long = ONE,
+    val fromPage: Long = ONE,
+    val fromAt: Long = -1,
+) {
+    private val held: Boolean get() = stage == SaverStage.In || stage == SaverStage.Hold
+    private val out: Boolean get() = t0 >= 0 && stage == SaverStage.Out
+
+    val back: Boolean get() = out || fromAt >= 0
+
+    fun alpha(b: NpWakeBand, now: Long): Int {
+        val g = legOf(b)
+        if (held) return wakeLeg(g, now - zoomAt)
+        if (stage == SaverStage.Out) {
+            val up = if (fadeMs > 0) (now - t0) * NP_OPAQUE / fadeMs else NP_OPAQUE.toLong()
+            val title = b == NpWakeBand.Title || b == NpWakeBand.Next
+            val f = when {
+                g == SaverLeg.Back -> from.back
+                g == SaverLeg.Rings -> from.rings
+                title -> from.title
+                else -> from.content
+            }
+            return min(NP_OPAQUE.toLong(), f + max(up, 0L)).toInt()
+        }
+        return wakeLeg(g, now - t0)
+    }
+
+    fun scale(b: NpWakeBand, now: Long): Long {
+        if (Tok.motion_npWakeZoom != "zoom") return ONE
+        val title = b == NpWakeBand.Title || b == NpWakeBand.Next
+        val page = !title && b != NpWakeBand.Art
+        if (out) {
+            val e = now - t0
+            val k = if (e <= 0) 0L else if (fadeMs <= 0 || e >= fadeMs) ONE else e * ONE / fadeMs
+            val s0 = if (page) fromPage else fromScale
+            return s0 - fxMul(s0 - ONE, k)
+        }
+        val from = !title && fromAt >= 0
+        val at = if (from) fromAt else zoomAt
+        if (at < 0) return ONE
+        val p = if (now <= at) 0L else if (now - at >= wakeMs) ONE else (now - at) * ONE / wakeMs
+        val s0 = when {
+            from && page -> fromPage
+            from -> fromScale
+            title -> titleZoom
+            else -> wakeZoom
+        }
+        return s0 - fxMul(s0 - ONE, easeOut(p))
+    }
+
+    fun end(): Long {
+        val z = max(wakeMs, legsMs)
+        if (held) return max(zoomAt + z, if (fromAt >= 0) fromAt + wakeMs else -1)
+        if (stage == SaverStage.Out) return t0 + fadeMs
+        return t0 + z
+    }
+}

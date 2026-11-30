@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
@@ -123,9 +124,11 @@ import net.seilent.funekit.kit.StatusInk
 import net.seilent.funekit.kit.rememberStatusInk
 import net.seilent.funekit.kit.saver.SaverLay
 import net.seilent.funekit.kit.saver.SaverScenes
+import net.seilent.funekit.kit.saver.SaverStage
 import net.seilent.funekit.kit.saver.SaverText
 import net.seilent.funekit.kit.saver.SaverTiles
 import net.seilent.funekit.kit.saver.saverLanes
+import net.seilent.funekit.kit.saver.t16Parts
 import net.seilent.funekit.kit.statusRow
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.stack.MovePaint
@@ -240,9 +243,12 @@ import net.seilent.funekit.screens.saver.SaverGate
 import net.seilent.funekit.screens.saver.SaverGround
 import net.seilent.funekit.screens.saver.SaverRun
 import net.seilent.funekit.screens.saver.gateArms
+import net.seilent.funekit.screens.saver.iludeOps
 import net.seilent.funekit.screens.saver.keeps
+import net.seilent.funekit.screens.saver.npZoomOps
 import net.seilent.funekit.screens.saver.offRefuses
 import net.seilent.funekit.screens.saver.saverDue
+import net.seilent.funekit.screens.saver.wakeOps
 import net.seilent.funekit.screens.settings.AimKind
 import net.seilent.funekit.screens.settings.ArtBrowseLayer
 import net.seilent.funekit.screens.settings.ArtBrowseModel
@@ -751,7 +757,7 @@ class MusicHost<S : Any> internal constructor(
     }
 
     fun side(s: S): PagePaint? {
-        if (entryOf(s)?.page == MusicPage.NowPlaying) return NpPaint(npGeo, np, npHalves.zip(npHalfInks), { np.shownArt }, env.accent, hideFocus = { npHides }, status = { npStatusShown }, accentOff = env.accentOff)
+        if (entryOf(s)?.page == MusicPage.NowPlaying) return npPaint()
         return types.side(modelOf(s))
     }
 
@@ -772,6 +778,7 @@ class MusicHost<S : Any> internal constructor(
 
     fun down() {
         if (saver.hiding) saver.land(now())
+        saver.wakeLand()
         hubOf(stack.top)?.stopAim()
         rowsOf(stack.top)?.takeIf { it.aimKind != AimKind.Lift && it.aimKind != AimKind.Drop }?.stopAim()
     }
@@ -3056,13 +3063,18 @@ class MusicHost<S : Any> internal constructor(
         }
     }
 
-    val saverShown: Boolean get() = saver.up
+    val saverShown: Boolean get() = saver.up || saver.zoom != null
 
     internal val npCovered: Boolean get() = saver.full
 
-    internal fun npStripShown(): Boolean = stack.top?.let(::isNp) == true && !saver.up
+    internal fun npStripShown(): Boolean = stack.top?.let(::isNp) == true && !saverShown
 
-    fun saverKey(e: KeyEvent): Boolean = saver.key(e, now(), stack.overlay?.kind == OverKind.Volume)
+    private fun npPaint(hides: () -> Boolean = { npHides }): NpPaint =
+        NpPaint(npGeo, np, npHalves.zip(npHalfInks), { np.shownArt }, env.accent, hideFocus = hides, status = { npStatusShown }, accentOff = env.accentOff)
+
+    private val saverNp: Boolean get() = stack.top?.let(::isNp) == true && !np.lyricsShown()
+
+    fun saverKey(e: KeyEvent): Boolean = saver.key(e, now(), stack.overlay?.kind == OverKind.Volume, saverNp)
 
     fun saverLand() = saver.land(now())
 
@@ -3100,7 +3112,7 @@ class MusicHost<S : Any> internal constructor(
                 withTimeoutOrNull(if (t < from) from - t else due - t) { snapshotFlow { saverInputs(c) }.drop(1).first() }
                 continue
             }
-            saver.show(t, due)
+            saver.show(t, due, Tok.motion_saverFadeForm == "staged" && !backdrop.fading(t) && np.lyrics.dim(t) == 0L)
             snapshotFlow { saver.up }.first { !it }
         }
     }
@@ -3163,7 +3175,10 @@ class MusicHost<S : Any> internal constructor(
             }
         }
         LaunchedEffect(this) {
-            snapshotFlow { r.up && !r.hiding && !gateArms(gate.value) }.collect { if (it) r.wake(now()) }
+            snapshotFlow { r.up && !r.hiding && !gateArms(gate.value) }.collect { if (it) r.wake(now(), false) }
+        }
+        LaunchedEffect(this) {
+            snapshotFlow { r.zoom != null && !(stack.phase == Phase.Rest && stack.top?.let(::isNp) == true) }.collect { if (it) r.wakeLand() }
         }
         LaunchedEffect(this, idle) {
             val c = idle ?: return@LaunchedEffect
@@ -3176,10 +3191,10 @@ class MusicHost<S : Any> internal constructor(
             onDispose { view.keepScreenOn = false }
         }
         BackHandler(enabled = r.up && !r.hiding && stack.overlay?.kind != OverKind.Volume) {
-            r.wake(now())
+            r.wake(now(), saverNp)
             stack.backed()
         }
-        if (!r.up) return
+        if (!saverShown) return
         val window = LocalActivity.current?.window
         DisposableEffect(window) {
             val was = window?.attributes?.preferredRefreshRate
@@ -3191,31 +3206,64 @@ class MusicHost<S : Any> internal constructor(
             while (true) {
                 if (idle?.away == true || stack.overlay?.kind == OverKind.Volume) snapshotFlow { idle?.away != true && stack.overlay?.kind != OverKind.Volume }.first { it }
                 val t = withFrameMillis { now() }
+                val z = r.zoom
+                if (z != null) {
+                    r.tick = t
+                    if (t >= z.end()) {
+                        r.wakeLand()
+                        break
+                    }
+                    continue
+                }
                 e.step(t)
                 r.npReady(t, np.artFor == np.shown.track)
                 r.tick = t
+                if (r.t16At >= 0 && t - r.t16At >= Tok.motion_saverFade.toLong()) r.t16At = -1
                 if (!e.visible(t)) {
                     r.faded()
                     break
                 }
-                r.full = !r.hiding && e.progress(t) >= 1f
-                if (!r.full || backdrop.fading(t)) continue
+                r.full = !r.hiding && (r.t16At >= 0 || e.progress(t) >= 1f)
+                if (!r.full || backdrop.fading(t) || r.t16At >= 0 || e.npShown(t)) continue
                 val w = r.wakeAt(t)
                 if (w < 0) r.frames.receive() else if (w > t) withTimeoutOrNull(w - t, await)
             }
         }
         val b = backdrop
-        Canvas(Modifier.offset { IntOffset(s.left - env.page.left, 0) }.pxSize(s.widthPx, s.heightPx).graphicsLayer { alpha = e.progress(r.tick) }) {
+        val paint = remember(npGeo, npHalves, npHalfInks, env.accent, env.accentOff) { npPaint { false } }
+        Canvas(
+            Modifier.offset { IntOffset(s.left - env.page.left, 0) }.pxSize(s.widthPx, s.heightPx)
+                .graphicsLayer { alpha = if (r.zoom != null || r.t16At >= 0) 1f else e.progress(r.tick) },
+        ) {
             val t = r.tick
-            with(ground) { ground(b, t) }
-            saverLanes(e, t, null)
+            val z = r.zoom
+            val t16 = r.t16At
+            if (z != null) {
+                with(ground) { ground(b, t) }
+                wakeOps(paint, z, t)
+                return@Canvas
+            }
+            if (t16 >= 0) {
+                with(ground) { ground(b, t) }
+                npZoomOps(paint, t16Parts(t - t16), t - t16, t)
+                return@Canvas
+            }
+            val st = e.stage(t)
+            with(ground) { ground(b, t, st != SaverStage.Scene && st != SaverStage.Whoosh && st != SaverStage.Gap) }
+            if (!iludeOps(paint, e, st, t, null)) saverLanes(e, t, null)
         }
     }
 
     @Composable
     fun SaverInput() {
         val r = saver
-        if ((!r.up || r.hiding) && !r.waking) return
+        val eats by remember(r) {
+            derivedStateOf {
+                val z = r.zoom
+                z != null && z.stage != SaverStage.In && z.stage != SaverStage.Hold && z.stage != SaverStage.Out && r.tick < z.t0 + Tok.input_saverWakeEatMs.toLong()
+            }
+        }
+        if ((!r.up || r.hiding) && !r.waking && !eats) return
         val s = env.np
         val solo = remember { Tap({}, {}, {}, solo = true) }
         Box(
@@ -3225,8 +3273,10 @@ class MusicHost<S : Any> internal constructor(
                     r.waking = true
                     try {
                         d.consume()
-                        if (stack.overlay?.kind == OverKind.Volume) stack.cut()
-                        r.wake(now())
+                        if (r.up && !r.hiding) {
+                            if (stack.overlay?.kind == OverKind.Volume) stack.cut()
+                            r.wake(now(), saverNp)
+                        }
                         while (true) {
                             val ev = awaitPointerEvent(PointerEventPass.Initial)
                             ev.changes.forEach { it.consume() }
@@ -3238,7 +3288,7 @@ class MusicHost<S : Any> internal constructor(
                 }
             },
         ) {
-            if (!r.hiding) {
+            if ((r.up && !r.hiding) || eats) {
                 Box(Modifier.fillMaxSize().tapTarget(env.a, solo, SAVER_OVER))
                 BlockBelow(env.a, SAVER_OVER)
             }

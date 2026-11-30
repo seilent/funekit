@@ -23,6 +23,7 @@ import net.seilent.funekit.kit.motion.MoveKind
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay
 import net.seilent.funekit.kit.saver.SaverStage
+import net.seilent.funekit.kit.saver.t16Parts
 import net.seilent.funekit.scale
 import net.seilent.funekit.screens.host.IdleClock
 import net.seilent.funekit.screens.host.MusicEntry
@@ -220,11 +221,11 @@ class SaverHostTest {
         assertFalse("next passes", key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT))
         assertTrue("volume and next keep it", shown() && !rule.runOnIdle { app.host.saver.hiding })
         assertTrue("a key wakes and is eaten", key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
-        assertTrue("a key wakes it", rule.runOnIdle { app.host.saver.hiding })
+        assertTrue("a key wakes it into now playing", rule.runOnIdle { app.host.saver.zoom != null && !app.host.saver.up })
         assertTrue("its up is eaten with its down", key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
         assertFalse("a second up is not eaten", key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
-        idleFor(FADE_MS)
-        until("the fade out ends") { !app.host.saverShown }
+        idleFor(WAKE_MS)
+        until("the wake ends") { app.host.saver.zoom == null }
     }
 
     @Test
@@ -235,9 +236,9 @@ class SaverHostTest {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         frames(1)
         assertEquals("Back counts one back", backs + 1, rule.runOnIdle { app.stack.backs })
-        assertTrue("Back wakes the saver", rule.runOnIdle { app.host.saver.hiding })
-        idleFor(FADE_MS)
-        until("the fade out ends") { !app.host.saverShown }
+        assertTrue("Back wakes the saver into now playing", rule.runOnIdle { app.host.saver.zoom != null && !app.host.saver.up })
+        idleFor(WAKE_MS)
+        until("the wake ends") { app.host.saver.zoom == null }
         assertTrue("now playing stays on top", rule.runOnIdle { app.stack.top?.let(app.host::isNp) == true })
     }
 
@@ -265,9 +266,9 @@ class SaverHostTest {
         showNow()
         rule.onRoot().performTouchInput { down(center) }
         frames(1)
-        assertTrue("a down wakes it and holds the gesture", rule.runOnIdle { app.host.saver.hiding && app.host.saver.waking })
-        idleFor(FADE_MS)
-        until("the fade out ends under the finger") { !app.host.saverShown }
+        assertTrue("a down wakes it and holds the gesture", rule.runOnIdle { app.host.saver.zoom != null && app.host.saver.waking })
+        idleFor(WAKE_MS)
+        until("the wake ends under the finger") { app.host.saver.zoom == null }
         rule.onRoot().performTouchInput { up() }
         frames(1)
         assertFalse("the up ends the waking gesture", rule.runOnIdle { app.host.saver.waking })
@@ -275,27 +276,119 @@ class SaverHostTest {
     }
 
     @Test
-    fun inputDuringTheFadeOutLandsItAndGoesOn() {
+    fun inputDuringTheWakeLandsItAndGoesOn() {
         launch()
         showNow()
         assertTrue("the waking key is eaten", key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
-        assertTrue("a key wakes the saver", rule.runOnIdle { app.host.saver.hiding })
+        assertTrue("premise: the key wakes it into now playing", rule.runOnIdle { app.host.saver.zoom != null })
         frames(1)
-        assertFalse("a key in the fade out goes on", key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT))
-        assertFalse("and lands it", shown())
+        assertFalse("a key in the wake goes on", key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT))
+        assertTrue("and lands it", rule.runOnIdle { app.host.saver.zoom == null && !app.host.saver.full })
         key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER)
         key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_LEFT)
         showNow()
+        idleFor(FADE_MS_STAGED)
+        until("the staged show ends") { app.host.saver.t16At < 0 }
         assertTrue("the waking key is eaten", key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
         key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue("premise: a wake from a scene", rule.runOnIdle { app.host.saver.zoom?.stage.let { it != null && it != SaverStage.In && it != SaverStage.Hold && it != SaverStage.Out } })
         frames(1)
-        assertTrue("premise: the fade out runs", rule.runOnIdle { app.host.saver.hiding })
+        rule.onRoot().performTouchInput { down(Offset(width / 2f, height / ART_THIRD)) }
+        frames(1)
+        assertTrue("a down in the wake's first 66 ms lands it", rule.runOnIdle { app.host.saver.zoom == null })
+        assertFalse("and is eaten", rule.runOnIdle { app.music.np.touching() })
+        rule.onRoot().performTouchInput { up() }
+        frames(1)
+        showNow()
+        idleFor(FADE_MS_STAGED)
+        until("the staged show ends again") { app.host.saver.t16At < 0 }
+        assertTrue("the waking key is eaten", key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER)
+        frames(EAT_FRAMES)
+        assertTrue("premise: the wake runs past its eat window", rule.runOnIdle { app.host.saver.zoom != null })
+        rule.onRoot().performTouchInput { down(Offset(width / 2f, height / ART_THIRD)) }
+        frames(1)
+        assertTrue("a later down lands it", rule.runOnIdle { app.host.saver.zoom == null })
+        assertTrue("and reaches now playing", rule.runOnIdle { app.music.np.touching() })
+        rule.onRoot().performTouchInput { up() }
+        frames(1)
+    }
+
+    @Test
+    fun saverOffFadesItOutAndInputDuringTheFadeLandsIt() {
+        launch()
+        showNow()
+        rule.runOnIdle { gate.value = SaverGate(mode = SaverMode.Off) }
+        frames(1)
+        assertTrue("saver off fades it out", rule.runOnIdle { app.host.saver.hiding && app.host.saver.zoom == null })
+        assertFalse("a key in the fade out goes on", key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT))
+        assertFalse("and lands it", shown())
+        key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_LEFT)
+        rule.runOnIdle { gate.value = SaverGate() }
+        showNow()
+        rule.runOnIdle { gate.value = SaverGate(mode = SaverMode.Off) }
+        frames(1)
+        assertTrue("premise: the fade out runs", rule.runOnIdle { app.host.saver.hiding && app.host.saver.zoom == null })
         rule.onRoot().performTouchInput { down(Offset(width / 2f, height / ART_THIRD)) }
         frames(1)
         assertFalse("a down in the fade out lands it", shown())
         assertTrue("and reaches now playing", rule.runOnIdle { app.music.np.touching() })
         rule.onRoot().performTouchInput { up() }
         frames(1)
+    }
+
+    @Test
+    fun aStagedShowZoomsNowPlayingOutAndAWakeInItTurnsBack() {
+        launch()
+        showNow()
+        val t16 = rule.runOnIdle { app.host.saver.t16At }
+        assertTrue("the show from now playing is staged", t16 >= 0)
+        assertTrue("now playing is covered from the staged show's start", rule.runOnIdle { app.host.saver.full })
+        idleFor(FADE_MS_STAGED)
+        frames(1)
+        assertEquals("the staged show ends with its fade", -1L, rule.runOnIdle { app.host.saver.t16At })
+        assertTrue("the saver is up after it", shown())
+        rule.runOnIdle { app.host.saverLand() }
+        showNow()
+        val at = rule.runOnIdle { app.host.saver.t16At }
+        idleFor(T16_HALF)
+        rule.onRoot().performTouchInput { down(center) }
+        frames(1)
+        val w = rule.runOnIdle { checkNotNull(app.host.saver.zoom) { "premise: the touch wakes it into now playing" } }
+        assertEquals("a wake in the staged show turns back from its out", SaverStage.Out, w.stage)
+        assertEquals("from the parts it shows", t16Parts(w.t0 - at), w.from)
+        assertEquals("the turn back ends with a fade", w.t0 + FADE_MS_STAGED, w.end())
+        rule.onRoot().performTouchInput { up() }
+        frames(1)
+    }
+
+    @Test
+    fun aWakeOnNowPlayingZoomsIntoItAndEndsWithItsLegs() {
+        launch()
+        showNow()
+        idleFor(FADE_MS_STAGED)
+        until("the staged show ends") { app.host.saver.t16At < 0 }
+        rule.onRoot().performTouchInput { down(center) }
+        frames(1)
+        val w = rule.runOnIdle { checkNotNull(app.host.saver.zoom) { "premise: the touch wakes it into now playing" } }
+        assertTrue("the saver lands at the wake", !rule.runOnIdle { app.host.saver.up })
+        assertTrue("its frames still show while the wake draws", shown())
+        assertTrue("now playing stays covered while the wake draws", rule.runOnIdle { app.host.saver.full })
+        assertEquals("a wake from a scene zooms in from its touch", w.t0, w.zoomAt)
+        rule.onRoot().performTouchInput { up() }
+        idleFor(w.end() - rule.runOnIdle { now() } - EARLY_MS)
+        assertTrue("the wake still draws before its end", rule.runOnIdle { app.host.saver.zoom != null })
+        until("the wake ends with its legs") { app.host.saver.zoom == null }
+        assertFalse("now playing shows after the wake", rule.runOnIdle { app.host.saver.full })
+        assertFalse("and no saver frame shows", shown())
+        showNow()
+        rule.onRoot().performTouchInput { down(center) }
+        frames(1)
+        rule.onRoot().performTouchInput { up() }
+        assertTrue("premise: a second wake runs", rule.runOnIdle { app.host.saver.zoom != null })
+        rule.runOnIdle { app.stack.push(TestScreen.Music(MusicEntry(app.stack.entry(), MusicPage.Hub)), MoveKind.T3) }
+        frames(2)
+        assertTrue("a turn off now playing lands the wake", rule.runOnIdle { app.host.saver.zoom == null })
     }
 
     @Test
@@ -311,7 +404,7 @@ class SaverHostTest {
         rule.onRoot().performTouchInput { down(center) }
         frames(2)
         assertNull("the down closes the plate within two frames", rule.runOnIdle { app.stack.overlay })
-        assertTrue("and wakes the saver", rule.runOnIdle { app.host.saver.hiding })
+        assertTrue("and wakes the saver", rule.runOnIdle { app.host.saver.zoom != null && !app.host.saver.up })
         rule.onRoot().performTouchInput { up() }
         frames(1)
     }
@@ -478,6 +571,39 @@ class SaverHostTest {
     }
 
     @Test
+    fun aWakeInTheInterludeKeepsItsZoomAndOneInItsHoldLandsAtOnce() {
+        launch()
+        showNow()
+        idleFor(FADE_MS)
+        until("the fade lands") { app.host.saver.full }
+        val e = rule.runOnIdle { checkNotNull(app.host.saver.scenes) }
+        until("premise: a scene runs") { e.stage(now()) == SaverStage.Scene }
+        runBlocking { fake.player.next() }
+        until("now playing lights in the interlude") { e.startAt >= 0 && e.lightAt >= e.startAt }
+        val zoom = rule.runOnIdle { e.npZoom() }
+        rule.onRoot().performTouchInput { down(center) }
+        frames(1)
+        val w = rule.runOnIdle { checkNotNull(app.host.saver.zoom) { "premise: a touch in the zoom wakes it into now playing" } }
+        assertEquals("a wake in the interlude's zoom keeps its stage", SaverStage.In, w.stage)
+        assertEquals("and its zoom", zoom, w.zoomAt)
+        rule.onRoot().performTouchInput { up() }
+        idleFor(WAKE_MS)
+        until("the wake ends") { app.host.saver.zoom == null }
+        showNow()
+        idleFor(FADE_MS)
+        until("the fade lands again") { app.host.saver.full }
+        until("premise: a scene runs again") { e.stage(now()) == SaverStage.Scene }
+        runBlocking { fake.player.next() }
+        until("now playing lights in the second interlude") { e.startAt >= 0 && e.lightAt >= e.startAt }
+        idleFor(WAKE_MS + LATE_MS)
+        assertEquals("premise: the interlude holds", SaverStage.Hold, rule.runOnIdle { e.stage(now()) })
+        rule.onRoot().performTouchInput { down(center) }
+        assertTrue("a wake in the hold at rest lands at once", rule.runOnIdle { app.host.saver.zoom == null && !app.host.saverShown && !app.host.saver.full })
+        rule.onRoot().performTouchInput { up() }
+        frames(1)
+    }
+
+    @Test
     fun noClockShowsNoSaverAndHoldsNoScreen() {
         launch(clock = null, g = SaverGate(keepOn = KeepOn(KeepCharge.Any), plugged = PLUGGED_USB))
         idleFor(LONG_MS)
@@ -504,5 +630,10 @@ class SaverHostTest {
         const val PLUGGED_USB = 2
         const val SAVER_HZ_ASKED = 60f
         val FADE_MS = Tok.motion_saver.toLong()
+        val FADE_MS_STAGED = Tok.motion_saverFade.toLong()
+        val WAKE_MS = Tok.motion_npWake.toLong()
+        val T16_HALF = Tok.motion_saverFade.toLong() / 2
+        const val EAT_FRAMES = 6
+        const val LATE_MS = 200L
     }
 }
