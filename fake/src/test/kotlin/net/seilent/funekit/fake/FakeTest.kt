@@ -21,10 +21,15 @@ import net.seilent.funekit.api.Expired
 import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.LibraryView
 import net.seilent.funekit.api.Listing
+import net.seilent.funekit.api.Refused
+import net.seilent.funekit.api.Renamed
 import net.seilent.funekit.api.ScanProgress
 import net.seilent.funekit.api.TrackInfo
+import net.seilent.funekit.api.TrackSet
 import net.seilent.funekit.api.allRows
 import net.seilent.funekit.api.engine.Dac
+import net.seilent.funekit.api.engine.EQ_CUSTOM
+import net.seilent.funekit.api.engine.EqAnswer
 import net.seilent.funekit.api.engine.Format
 import net.seilent.funekit.api.engine.Output
 import net.seilent.funekit.api.engine.Outputs
@@ -612,6 +617,48 @@ class FakeTest {
     }
 
     @Test
+    fun aPlaylistRenameChecksFunesNamesAndFoldsAscii() = runTest {
+        val f = fake()
+        val view = f.library.view()
+        val lists = view.allRows(Listing.Playlists)
+        val late = lists.single { it.title == "Late Night" }.id
+        val held = lists.single { it.title == "お気に入り" }.id
+        assertTrue(f.playlists.renames)
+        assertEquals("another list in another ascii case", Renamed.NameTaken, f.playlists.rename(late, "COMMUTE"))
+        assertEquals("an m3u8 list in Playlists takes no favorites name", Renamed.NameTaken, f.playlists.rename(late, "Favorites"))
+        assertEquals(Renamed.NameNotAllowed, f.playlists.rename(late, "lpt9"))
+        assertEquals(Renamed.NameNotAllowed, f.playlists.rename(late, "a\uD800"))
+        assertTrue(runCatching { f.playlists.rename(held, "Room Mix") }.exceptionOrNull() is Refused)
+        assertEquals(Renamed.Gone, f.playlists.rename(-1, "Room Mix"))
+        val r = f.playlists.revision.value
+        assertEquals(Renamed.Done, f.playlists.rename(late, "Late Night"))
+        assertEquals("an unchanged name moves no revision", r, f.playlists.revision.value)
+        assertEquals("folds are ascii only", Renamed.Done, f.playlists.rename(late, "ｃｏｍｍｕｔｅ"))
+        assertEquals(r + 1, f.playlists.revision.value)
+        val mine = checkNotNull(f.playlists.create(TrackSet.Ids(listOf(id("Night Bus")))))
+        assertEquals("a user list stands for an m3u8 list in Playlists", Renamed.NameTaken, f.playlists.rename(mine, "favorites"))
+        assertEquals(listOf("Commute", "playlist 1", "お気に入り", "ｃｏｍｍｕｔｅ"), view.allRows(Listing.Playlists).map { it.title })
+    }
+
+    @Test
+    fun anEqRenameRepublishesEveryStage() = runTest {
+        val f = Fake(backgroundScope, { now() }, FakeSet.Main, 40, 5_000, eqCap = 3)
+        assertEquals(EqAnswer.Done, f.eq.import(ROOM, AUTOEQ).answer)
+        assertEquals(EqAnswer.Done, f.correction.pick(ROOM).answer)
+        assertEquals(EqAnswer.Done, f.correction.preamp(-40).answer)
+        assertEquals(ROOM, f.correction.view.value.origin)
+        val r = f.eq.rename(ROOM, MIX)
+        assertEquals(EqAnswer.Done, r.answer)
+        assertEquals(MIX, r.name)
+        assertEquals(MIX, f.eq.view.value.key)
+        assertEquals(listOf(MIX), f.eq.view.value.presets)
+        val c = f.correction.view.value
+        assertEquals(EQ_CUSTOM, c.key)
+        assertEquals(listOf(MIX), c.presets)
+        assertEquals("the other stage's origin moves with the key", MIX, c.origin)
+    }
+
+    @Test
     fun playlistsMergeByFoldedBytesWithTheTreeListBeforeAUserListOfItsName() {
         val store = Store(FakeSet.Main)
         store.updatePlaylists { docs, r ->
@@ -631,5 +678,11 @@ class FakeTest {
             shown.map { it.first },
         )
         assertEquals("the user list follows the tree list of its name", shown.indexOfFirst { it.second == tree } + 1, shown.indexOfFirst { it.second == 100L })
+    }
+
+    private companion object {
+        const val ROOM = "Room One"
+        const val MIX = "Room Mix"
+        const val AUTOEQ = "Preamp: -3 dB\nFilter 1: ON PK Fc 1000 Hz Gain 2 dB Q 1.41"
     }
 }

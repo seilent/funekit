@@ -6,13 +6,18 @@ import kotlinx.coroutines.sync.withLock
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.Playlists
 import net.seilent.funekit.api.Refused
+import net.seilent.funekit.api.Renamed
 import net.seilent.funekit.api.Stale
 import net.seilent.funekit.api.TrackSet
+import net.seilent.funekit.core.AutoEq
+import net.seilent.funekit.core.PlaylistName
 
 class FakePlaylists internal constructor(private val store: Store, private val library: FakeLibrary) : Playlists {
     private val lock = Mutex()
 
     override val revision: StateFlow<Long> = store.playlistsRevision
+
+    override val renames: Boolean get() = true
 
     internal var deleted: suspend (Listing) -> Unit = {}
 
@@ -69,6 +74,24 @@ class FakePlaylists internal constructor(private val store: Store, private val l
         if (gone) deleted(Listing.PlaylistTracks(id))
     }
 
+    override suspend fun rename(id: Long, name: String): Renamed = lock.withLock {
+        library.present()
+        val doc = store.playlists.firstOrNull { it.id == id } ?: return@withLock Renamed.Gone
+        if (!doc.writable) throw Refused()
+        if (name == doc.name) return@withLock Renamed.Done
+        if (!PlaylistName.ok(name)) return@withLock Renamed.NameNotAllowed
+        val folded = AutoEq.foldKey(name)
+        if (store.playlists.any { it.id != id && AutoEq.foldKey(it.name) == folded } || favorites(doc, name)) return@withLock Renamed.NameTaken
+        store.updatePlaylists { docs, _ -> docs.map { if (it.id == id) it.copy(name = name) else it } }
+        Renamed.Done
+    }
+
+    private fun favorites(doc: PlaylistDoc, name: String): Boolean {
+        val source = doc.source ?: return AutoEq.foldKey(name) == FAVORITES
+        val folder = source.substringBeforeLast('/', "").substringAfterLast('/')
+        return AutoEq.foldKey(folder) == FAVORITES_FOLDER && AutoEq.foldKey(name + "." + source.substringAfterLast('.')) == FAVORITES_FILE
+    }
+
     private fun writable(id: Long) {
         if (store.playlists.firstOrNull { it.id == id }?.writable == false) throw Refused()
     }
@@ -85,5 +108,8 @@ class FakePlaylists internal constructor(private val store: Store, private val l
 
     private companion object {
         const val NAME = "playlist"
+        const val FAVORITES = "favorites"
+        const val FAVORITES_FILE = "favorites.m3u8"
+        const val FAVORITES_FOLDER = "playlists"
     }
 }

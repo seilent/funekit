@@ -691,6 +691,37 @@ abstract class ApiContract : SeamContract() {
     }
 
     @Test
+    fun eqRenameMovesTheKeyAndAnswersTaken() = runTest {
+        val s = open(Edge.Main)
+        if (!s.caps.eqRename) return@runTest
+        val eq = eqOf(s)
+        val c = correctionOf(s)
+        imports(s, ROOM)
+        imports(s, OTHER)
+        assertEquals(EqAnswer.Done, eq.pick(ROOM).answer)
+        s.until(eq.view) { it.key == ROOM }
+        if (c != null) {
+            assertEquals(EqAnswer.Done, c.pick(ROOM).answer)
+            s.until(c.view) { it.key == ROOM }
+        }
+        val before = still(eq.view.value)
+        assertEquals(EqAnswer.Taken, eq.rename(ROOM, OTHER.uppercase()).answer)
+        for (bad in listOf("", "a/b", ".dot", "Custom", "X ParametricEQ")) assertEquals(bad, EqAnswer.Refused, eq.rename(ROOM, bad).answer)
+        assertEquals(EqAnswer.Refused, eq.rename(NONE, RENAMED).answer)
+        assertEquals(before, still(eq.view.value))
+        assertEquals(EqAnswer.Done, eq.rename(ROOM, RENAMED).answer)
+        val v = s.until(eq.view) { it.key == RENAMED }
+        assertEquals("the renamed preset takes its sorted place", listOf(RENAMED, OTHER), v.presets)
+        assertEquals(before.shown, v.shown)
+        if (c != null) s.until(c.view) { it.key == RENAMED && ROOM !in it.presets }
+        if (!s.caps.eqStages) return@runTest
+        assertEquals(EqAnswer.Done, eq.preamp(-40).answer)
+        assertEquals(RENAMED, s.until(eq.view) { it.key == EQ_CUSTOM && it.shown?.preamp10 == -40 }.origin)
+        assertEquals(EqAnswer.Done, eq.rename(RENAMED, ROOM).answer)
+        assertEquals("the origin moves with the key", ROOM, s.until(eq.view) { ROOM in it.presets }.origin)
+    }
+
+    @Test
     fun scrobbleSwitchesShowInTheView() = runTest {
         val s = open(Edge.Main)
         val scrobbling = checkNotNull(s.scrobbling)
@@ -733,6 +764,7 @@ abstract class ApiContract : SeamContract() {
         const val ROOM_2 = "Room One 2"
         const val OTHER = "Other"
         const val NONE = "none"
+        const val RENAMED = "A Room"
         const val AUTOEQ = "Preamp: -3 dB\nFilter 1: ON PK Fc 1000 Hz Gain 2 dB Q 1.41"
         const val PRESET_1 = "Preset 1"
         const val PRESET_2 = "Preset 2"

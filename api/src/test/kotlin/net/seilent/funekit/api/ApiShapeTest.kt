@@ -48,9 +48,10 @@ class ApiShapeTest {
         assertEquals("Card", listOf("Present", "Out", "Error", "Held"), Card.entries.map { it.name })
         assertEquals("EqFilterType", listOf("Off", "Peak", "LowShelf", "HighShelf"), EqFilterType.entries.map { it.name })
         assertEquals("EqPart", listOf("Type", "Freq", "Gain", "Q"), EqPart.entries.map { it.name })
-        assertEquals("EqAnswer", listOf("Done", "Refused", "NoSpace", "Failed", "Fitting"), EqAnswer.entries.map { it.name })
+        assertEquals("EqAnswer", listOf("Done", "Refused", "NoSpace", "Failed", "Fitting", "Taken"), EqAnswer.entries.map { it.name })
         assertEquals("PlayThrough", listOf("Off", "Folders", "Albums", "Playlist", "Library"), PlayThrough.entries.map { it.name })
         assertEquals("ResumeMode", listOf("Off", "Track", "Position"), ResumeMode.entries.map { it.name })
+        assertEquals("Renamed", listOf("Done", "NameTaken", "NameNotAllowed", "Gone"), Renamed.entries.map { it.name })
     }
 
     @Test

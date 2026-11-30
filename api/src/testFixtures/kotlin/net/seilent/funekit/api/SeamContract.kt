@@ -41,6 +41,8 @@ data class Caps(
     val firstIndex: Boolean = false,
     val trackRefs: Boolean = false,
     val eqStages: Boolean = false,
+    val renames: Boolean = false,
+    val eqRename: Boolean = false,
 )
 
 class Subject(
@@ -1097,6 +1099,40 @@ abstract class SeamContract {
     }
 
     @Test
+    fun playlistRenameKeepsItsTracksAndChecksItsName() = runTest {
+        val s = open(Edge.Main)
+        if (!s.caps.renames) return@runTest
+        assertTrue(s.playlists.renames)
+        val view = s.library.view()
+        val (a, b) = songs(s, 2)
+        var r = s.playlists.revision.value
+        val one = checkNotNull(s.playlists.create(TrackSet.Ids(listOf(a, b))))
+        r = s.until(s.playlists.revision) { it > r }
+        val two = checkNotNull(s.playlists.create(TrackSet.Ids(listOf(b))))
+        r = s.until(s.playlists.revision) { it > r }
+        val gone = checkNotNull(s.playlists.create(TrackSet.Ids(listOf(a))))
+        r = s.until(s.playlists.revision) { it > r }
+        s.playlists.delete(gone)
+        r = s.until(s.playlists.revision) { it > r }
+        val before = view.allRows(Listing.Playlists)
+        assertEquals(Renamed.NameTaken, s.playlists.rename(one, before.single { it.id == two }.title.uppercase()))
+        for (bad in listOf("", "a/b", " lead", "trail.", "con", "COM1.txt", "a".repeat(NAME_BYTES + 1))) {
+            assertEquals(bad, Renamed.NameNotAllowed, s.playlists.rename(one, bad))
+        }
+        assertEquals(Renamed.Gone, s.playlists.rename(gone, MIX))
+        assertEquals("a refusal moves no revision", r, s.playlists.revision.value)
+        assertEquals(before, view.allRows(Listing.Playlists))
+        assertEquals(Renamed.Done, s.playlists.rename(one, MIX))
+        r = s.until(s.playlists.revision) { it > r }
+        assertEquals(MIX, view.allRows(Listing.Playlists).single { it.id == one }.title)
+        assertEquals(listOf(a, b), view.allRows(Listing.PlaylistTracks(one)).map { it.id })
+        assertEquals(Renamed.NameTaken, s.playlists.rename(two, MIX.lowercase()))
+        assertEquals("a name in another case of the list itself renames", Renamed.Done, s.playlists.rename(one, MIX.uppercase()))
+        s.until(s.playlists.revision) { it > r }
+        assertEquals(MIX.uppercase(), view.allRows(Listing.Playlists).single { it.id == one }.title)
+    }
+
+    @Test
     fun playlistEditsTakeTheRevisionTheIndexWasReadAt() = runTest {
         val s = open(Edge.Main)
         val view = s.library.view()
@@ -2115,5 +2151,7 @@ abstract class SeamContract {
         const val SIDE = 4096
         const val SMALL = 4
         const val INFO_SONGS = 10
+        const val NAME_BYTES = 64
+        const val MIX = "Room Mix"
     }
 }

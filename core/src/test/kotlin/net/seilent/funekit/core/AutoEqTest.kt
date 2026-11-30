@@ -40,4 +40,12 @@ class AutoEqTest {
         assertFalse(AutoEq.validName("ア".repeat(21) + "ab"))
         assertEquals("sennheiser hd 650 \u00C9", AutoEq.foldKey("Sennheiser HD 650 \u00C9"))
     }
+
+    @Test
+    fun aLoneSurrogateIsNotAName() {
+        assertFalse("a high surrogate alone", AutoEq.validName("HD \uD834"))
+        assertFalse("a low surrogate alone", AutoEq.validName("\uDD1E HD"))
+        assertFalse("a low surrogate before its high", AutoEq.validName("HD \uDD1E\uD834"))
+        assertTrue("a pair", AutoEq.validName("HD \uD834\uDD1E"))
+    }
 }

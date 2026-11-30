@@ -23,4 +23,5 @@ interface Eq {
     suspend fun import(name: String, text: String): EqResult
     suspend fun update(name: String): EqResult = EqResult(EqAnswer.Refused)
     suspend fun export(key: String): EqResult = EqResult(EqAnswer.Refused)
+    suspend fun rename(key: String, name: String): EqResult = EqResult(EqAnswer.Refused)
 }

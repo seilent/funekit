@@ -8,7 +8,7 @@ enum class EqFilterType { Off, Peak, LowShelf, HighShelf }
 
 enum class EqPart { Type, Freq, Gain, Q }
 
-enum class EqAnswer { Done, Refused, NoSpace, Failed, Fitting }
+enum class EqAnswer { Done, Refused, NoSpace, Failed, Fitting, Taken }
 
 data class EqFilter(val type: EqFilterType, val milliHz: Int, val gain10: Int, val q100: Int)
 

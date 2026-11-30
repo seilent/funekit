@@ -15,6 +15,7 @@ import net.seilent.funekit.api.engine.EqFilter
 import net.seilent.funekit.api.engine.EqFilterType
 import net.seilent.funekit.api.engine.EqPart
 import net.seilent.funekit.api.engine.EqView
+import net.seilent.funekit.core.AutoEq
 
 class FakeEq internal constructor(private val book: Book) : Eq {
     internal class Book(cap: Int?) {
@@ -141,6 +142,20 @@ class FakeEq internal constructor(private val book: Book) : Eq {
         if (key != EQ_CUSTOM || origin != name || name !in presets) return@withLock REFUSED
         presets[name] = custom
         key = name
+        done(name)
+    }
+
+    override suspend fun rename(key: String, name: String): EqResult = lock.withLock {
+        val c = presets[key] ?: return@withLock REFUSED
+        if (name == key) return@withLock EqResult(EqAnswer.Done, name)
+        if (!AutoEq.validName(name)) return@withLock REFUSED
+        if (presets.keys.any { it != key && lower(it) == lower(name) }) return@withLock EqResult(EqAnswer.Taken)
+        presets.remove(key)
+        presets[name] = c
+        for (s in book.stages) {
+            if (s.key == key) s.key = name
+            if (s.origin == key) s.origin = name
+        }
         done(name)
     }
 

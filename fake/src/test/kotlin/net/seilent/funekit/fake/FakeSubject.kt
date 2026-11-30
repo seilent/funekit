@@ -29,7 +29,7 @@ internal fun TestScope.fakeSubject(edge: Edge, refs: Boolean = false, lyricsCarr
         loads = { f.library.pageLoads },
         imageSide = { pngSide(it) },
         wait = VIRTUAL,
-        caps = Caps(artRefs = !refs, outcomes = true, pinCap = f.pinCap, eqCap = f.eqCap, firstIndex = true, trackRefs = refs, eqStages = true),
+        caps = Caps(artRefs = !refs, outcomes = true, pinCap = f.pinCap, eqCap = f.eqCap, firstIndex = true, trackRefs = refs, eqStages = true, renames = true, eqRename = true),
         engine = EngineSubject(
             settings = f.settings,
             brokenTrack = tracks.first { it.broken }.id,
