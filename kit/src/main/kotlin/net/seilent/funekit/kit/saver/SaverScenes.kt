@@ -8,6 +8,7 @@ import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.gen.TokBoard
 import net.seilent.funekit.kit.motion.Curves
 import net.seilent.funekit.kit.motion.TableCurve
+import net.seilent.funekit.kit.np.NpParts
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -21,6 +22,7 @@ private const val TEN = 10
 private const val MINUTE = 60L
 private const val SECOND = 1000L
 private const val TWO = 2
+private const val ASK_HOLD_MS = 3000L
 
 internal class FxTween {
     private var start = 0L
@@ -89,6 +91,9 @@ class SaverScenes(
     internal val tileTouchMs = secsMs(fx(Tok.motion_saverTileTouch))
     internal val delayMin = ms(fx(Tok.motion_saverWordDelayMin)).toLong()
     internal val delayMax = ms(fx(Tok.motion_saverWordDelayMax)).toLong()
+    private val npHold = ms(fx(Tok.motion_saverNpHold)).toLong()
+    private val blackMin = ms(fx(Tok.motion_saverNpBlackMin)).toLong()
+    private val blackMax = ms(fx(Tok.motion_saverNpBlackMax)).toLong()
     private val wordFade = ms(fx(Tok.motion_saverWordFadeIn))
     private val lens = LongArray(SaverScene.entries.size) { secsMs(length(SaverScene.entries[it])) }
     private var wake = -1L
@@ -122,14 +127,30 @@ class SaverScenes(
     internal var scene = SaverScene.E
     internal var pin = -1
     internal var sceneAt = 0L
-    internal var endAt = -1L
     internal var gap = 0L
     internal var afterChange = false
-    internal var shownAt = -1L
+    var shownAt = -1L
+        internal set
     internal var firstAt = -1L
     internal var cutDue = -1L
-    internal var keyUntil = -1L
-    internal var startAt = -1L
+    var keyUntil = -1L
+        internal set
+    var startAt = -1L
+        internal set
+    var askFrom = -1L
+        internal set
+    internal var readyAt = -1L
+    var lightAt = -1L
+        internal set
+    internal var holdAt = -1L
+    internal var black = 0L
+    internal var ilude = false
+    var fromScale = 0L
+        internal set
+    var fromPage = 0L
+        internal set
+    var fromAt = -1L
+        internal set
     internal var timeLays = 0
     internal var trim = true
     internal var cjk = true
@@ -263,21 +284,112 @@ class SaverScenes(
         art = a
     }
 
-    fun whooshOut(now: Long) {
-        if (!shown || lanes.isEmpty()) return
-        if (now < sceneAt) {
-            build(lanes.any { it.first })
-            return
-        }
-        if (now >= sceneEnd()) return
-        endAt = now
-        afterChange = true
-        for (i in lanes.indices) {
-            val l = lanes[i]
-            l.out = min(l.out, now)
-            l.skip = l.skip || l.t0 >= now
+    fun trackStart(now: Long) {
+        if (!shown) return
+        step(now)
+        keyUntil = -1
+        if (cutDue >= 0) return
+        when (val st = stage(now)) {
+            SaverStage.Scene, SaverStage.Whoosh, SaverStage.Gap -> cut(now)
+            SaverStage.Cut -> {
+                readyAt = -1
+                lightAt = -1
+                holdAt = -1
+                askFrom = now
+            }
+            SaverStage.In -> askFrom = now
+            SaverStage.Hold -> {
+                holdAt = now
+                askFrom = now
+                clearLanes()
+                ilude = false
+            }
+            SaverStage.Out, SaverStage.Black -> {
+                val out = st == SaverStage.Out
+                fromScale = if (out) t16Scale(now - outAt()) else 0L
+                fromPage = if (out) t16Page(now - outAt()) else 0L
+                fromAt = now
+                val lit = now - litFor(npParts(now).content) + lightLeadMs
+                lightAt = lit
+                holdAt = lit
+                askFrom = now
+                clearLanes()
+                ilude = false
+            }
         }
     }
+
+    fun skip(now: Long, window: Long) {
+        if (!shown) return
+        step(now)
+        keyUntil = now + window
+        if (cutDue >= 0) return
+        when (stage(now)) {
+            SaverStage.Scene -> {
+                for (i in lanes.indices) {
+                    val l = lanes[i]
+                    l.skip = l.skip || l.t0 >= now
+                    l.out = min(l.out, now)
+                }
+                cutDue = now + whoosh
+                gen++
+            }
+            SaverStage.Whoosh -> {
+                cutDue = sceneEnd() + whoosh
+                gen++
+            }
+            SaverStage.Gap -> cut(now)
+            else -> Unit
+        }
+    }
+
+    private fun cut(now: Long) {
+        fromScale = 0
+        fromPage = 0
+        ilude = false
+        startAt = now
+        askFrom = now
+        readyAt = -1
+        lightAt = -1
+        holdAt = -1
+        black = rng.uniform(blackMin, blackMax)
+        afterChange = true
+        takeStrings()
+        clearLanes()
+        gen++
+    }
+
+    private fun clearLanes() {
+        lay?.drop()
+        lanes.clear()
+        tileSet?.retain(lanes)
+        if (!twin) keepGlyphs()
+    }
+
+    fun npReady(now: Long) {
+        if (startAt < 0 || readyAt >= 0 || (keyUntil >= 0 && now < keyUntil)) return
+        readyAt = now
+        lightAt = now
+        holdAt = now
+    }
+
+    fun npShown(now: Long): Boolean {
+        val s = stage(now)
+        return s == SaverStage.In || s == SaverStage.Hold || s == SaverStage.Out
+    }
+
+    fun npParts(now: Long): NpParts {
+        val s = stage(now)
+        if (s != SaverStage.In && s != SaverStage.Hold && s != SaverStage.Out) return NpParts(0, 0, 0, 0)
+        return if (s == SaverStage.Out) t16Parts(now - outAt()) else wakeParts(now - npZoom())
+    }
+
+    fun npZoom(): Long {
+        if (startAt < 0) return -1
+        return if (lightAt >= 0 && lightAt - lightLeadMs > startAt) lightAt - lightLeadMs else startAt
+    }
+
+    fun outAt(): Long = if (holdAt < 0) NEVER else holdAt + npHold
 
     fun pinNext(scene: SaverScene) {
         pin = scene.ordinal
@@ -598,7 +710,6 @@ class SaverScenes(
     internal fun begin(scene: Int, at: Long, first: Boolean) {
         this.scene = SaverScene.entries[scene]
         sceneAt = at
-        endAt = -1
         gap = rng.triangular(fx(Tok.motion_saverGapMin), fx(Tok.motion_saverGapMode), fx(Tok.motion_saverGapMax))
         build(first)
     }
@@ -671,20 +782,51 @@ class SaverScenes(
         return if (n >= scene.ordinal) n + 1 else n
     }
 
-    internal fun sceneEnd(): Long = if (endAt >= 0) endAt else sceneAt + lens[scene.ordinal]
+    internal fun sceneEnd(): Long = sceneAt + lens[scene.ordinal]
 
-    internal fun nextAt(): Long = sceneEnd() + whoosh + gap
+    internal fun nextAt(): Long {
+        if (startAt >= 0) return if (holdAt < 0) NEVER else outAt() + fadeMs + black
+        return sceneEnd() + whoosh + gap
+    }
 
-    fun stage(now: Long): SaverStage = when {
-        now < sceneAt -> SaverStage.Gap
-        now < sceneEnd() -> SaverStage.Scene
-        now < sceneEnd() + whoosh -> SaverStage.Whoosh
-        else -> SaverStage.Gap
+    fun stage(now: Long): SaverStage {
+        if (startAt >= 0) {
+            if (lightAt < 0 || now < lightAt) return SaverStage.Cut
+            if (now < npZoom() + legsMs) return SaverStage.In
+            if (now < outAt()) return SaverStage.Hold
+            if (now < outAt() + fadeMs) return SaverStage.Out
+            if (now < nextAt()) return SaverStage.Black
+        }
+        if (cutDue >= 0) return if (now < cutDue) SaverStage.Whoosh else SaverStage.Cut
+        return when {
+            now < sceneAt -> SaverStage.Gap
+            now < sceneEnd() -> SaverStage.Scene
+            now < sceneEnd() + whoosh -> SaverStage.Whoosh
+            else -> SaverStage.Gap
+        }
     }
 
     fun step(now: Long) {
         stepAt = now
         if (!visible(now) || hiding()) return
+        if (keyUntil >= 0 && now >= keyUntil) keyUntil = -1
+        if (cutDue >= 0 && now >= cutDue) {
+            val c = cutDue
+            cutDue = -1
+            cut(c)
+        }
+        if (startAt >= 0) {
+            if (holdAt >= 0 && !ilude && (now >= askFrom + ASK_HOLD_MS || now >= nextAt())) {
+                ilude = true
+                afterChange = false
+                val at = nextAt()
+                if (lay?.takeNext(this, at) != true) begin(draw(false), at, false)
+            }
+            if (ilude && now >= nextAt()) {
+                startAt = -1
+                ilude = false
+            }
+        }
         if (startAt < 0 && cutDue < 0) while (now >= sceneEnd() + whoosh) {
             val at = sceneEnd() + whoosh + gap
             val other = !afterChange
@@ -975,9 +1117,20 @@ class SaverScenes(
         wake = -1L
         take(cutDue, now)
         take(keyUntil, now)
-        take(sceneAt, now)
-        take(sceneEnd(), now)
-        take(sceneEnd() + whoosh, now)
+        if (startAt >= 0) {
+            take(lightAt, now)
+            if (lightAt >= 0) take(npZoom() + legsMs, now)
+            if (holdAt >= 0) {
+                take(outAt(), now)
+                take(outAt() + fadeMs, now)
+                take(nextAt(), now)
+                take(askFrom + ASK_HOLD_MS, now)
+            }
+        } else {
+            take(sceneAt, now)
+            take(sceneEnd(), now)
+            take(sceneEnd() + whoosh, now)
+        }
         for (i in lanes.indices) {
             val l = lanes[i]
             if (l.skip || l.spec.off == 0L) continue

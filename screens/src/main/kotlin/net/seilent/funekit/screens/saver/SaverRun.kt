@@ -12,6 +12,8 @@ import net.seilent.funekit.kit.saver.SaverLay
 import net.seilent.funekit.kit.saver.SaverScenes
 import net.seilent.funekit.kit.saver.SaverTiles
 
+internal const val HOLD_CAP_MS = 500L
+
 internal enum class SaverAct { Pass, WakePass, WakeEat }
 
 internal fun saverAct(code: Int, repeat: Int): SaverAct = when (code) {
@@ -63,6 +65,18 @@ internal class SaverRun {
 
     fun poke() {
         frames.trySend(Unit)
+    }
+
+    fun npReady(now: Long, art: Boolean) {
+        val s = scenes ?: return
+        if (s.startAt >= 0 && s.lightAt < 0 && (art || now >= s.askFrom + HOLD_CAP_MS)) s.npReady(now)
+    }
+
+    fun wakeAt(now: Long): Long {
+        val s = scenes ?: return -1
+        val w = s.wakeAt(now)
+        val cap = if (s.startAt >= 0 && s.lightAt < 0) s.askFrom + HOLD_CAP_MS else -1L
+        return if (cap > now && (w < 0 || cap < w)) cap else w
     }
 
     fun faded() {

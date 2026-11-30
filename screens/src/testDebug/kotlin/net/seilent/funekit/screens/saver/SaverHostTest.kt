@@ -459,7 +459,7 @@ class SaverHostTest {
     }
 
     @Test
-    fun aTrackChangeWhileShownWhooshesTheSceneOut() {
+    fun aTrackChangeWhileShownCutsToTheInterludeAndLightsNowPlayingOnceItsArtIsIn() {
         launch()
         showNow()
         idleFor(FADE_MS)
@@ -467,7 +467,13 @@ class SaverHostTest {
         val e = rule.runOnIdle { checkNotNull(app.host.saver.scenes) }
         until("premise: a scene runs") { e.stage(now()) == SaverStage.Scene }
         runBlocking { fake.player.next() }
-        until("the scene whooshes out") { e.stage(now()) == SaverStage.Whoosh }
+        until("the change cuts to the interlude") { e.startAt >= 0 }
+        val ask = rule.runOnIdle { e.askFrom }
+        frames(1)
+        rule.waitUntil("the next track's art read, relaunched by the frame after the change, lands", WAIT_MS) { rule.runOnIdle { app.music.np.artFor == app.music.np.shown.track } }
+        until("now playing lights") { e.lightAt >= 0 }
+        val light = rule.runOnIdle { e.lightAt }
+        assertTrue("now playing lights at the first frame its art is in, before the cap: $ask to $light", light >= ask && light < ask + HOLD_CAP_MS)
         assertTrue("the saver stays", shown())
     }
 

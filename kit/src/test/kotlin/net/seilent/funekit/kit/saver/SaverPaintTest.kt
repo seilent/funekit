@@ -181,11 +181,36 @@ class SaverPaintTest {
         draw(e, mid, null)
         assertTrue("premise: scene K's draw builds its glyph rasters", text.rasterCount() > 0)
         e.setTrack("Wooing", "Veneen", "Yule", false)
-        e.whooshOut(mid)
+        assertTrue("premise: a new track waits for the next scene", text.holds(GONE))
         e.step(e.nextAt())
         assertTrue("premise: the next scene lays the new track", e.lanes.any { !it.skip && 'E' in it.t.s.uppercase() })
         assertTrue("the next scene's glyphs stay", text.holds("E"))
         assertFalse("no glyph of the last track's strings stays", text.holds(GONE))
+    }
+
+    @Test
+    fun anInterludeCutFreesTheScenesTilesAndGlyphs() {
+        val e = a105(text).kit()
+        val red = art()
+        e.setArt(red)
+        val tiles = SaverTiles(e, Dispatchers.Unconfined)
+        val q = Queue()
+        val lay = SaverLay(e, q, tiles::ask)
+        e.setTrack(GONE, GONE, GONE, false)
+        e.show(0, 1)
+        e.shotScene(SaverScene.K, 0)
+        val late = e.sceneEnd() - LAY_LEAD
+        e.step(late)
+        q.drain()
+        draw(e, late, null)
+        assertTrue("premise: the next scene is laid", lay.laidLanes() != null)
+        assertTrue("premise: scene K holds its tiles", tiles.holds(red))
+        assertTrue("premise: scene K holds its glyph rasters", text.rasterCount() > 0)
+        e.trackStart(late)
+        assertTrue("the cut clears the lanes", e.lanes.isEmpty())
+        assertFalse("the cut frees the tiles", tiles.holds(red))
+        assertFalse("the cut frees the glyphs", text.holds(GONE))
+        assertEquals("the cut frees the glyph rasters", 0, text.rasterCount())
     }
 
     private fun only(e: SaverScenes, l: Lane) {
@@ -261,6 +286,7 @@ class SaverPaintTest {
     }
 
     private companion object {
+        const val LAY_LEAD = 1000L
         const val STEP = 50L
         const val ARTS = 3
         const val SCENE_MS = 100_000L

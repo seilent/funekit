@@ -6,7 +6,6 @@ FB-settings-spot pending a saved settings spot holds the pivot name, the focus r
 FB-nopress 2026-11-15 a settings row its supplier marks takes the focus on a down with no lit title and no glow
 FB-serviceheart pending a service row shows no heart: its heart state has no seam source
 FB-refusedline pending a list edit, heart or delete the seam refuses with a line shows that line over no second line: Refused carries one line and the link's read only answer comes without funeOS's check it on a computer, absent at v0.4.4
-FB-saver-whoosh pending a track change while the saver shows whooshes its scene out and the next scene starts after its gap with the new track, where funeOS shows its now playing interlude
 FB-saver-wake pending a touch fades the saver out over now playing, where funeOS zooms back into now playing
 FB-saver-keys pending next and previous keys skip through the session with the saver up, and fast forward, rewind and held keys wake it, where funeOS whooshes and cuts to its interlude and seeks with the saver up
 FB-saver-show pending the saver fades in over now playing, where funeOS zooms out of now playing into its first scene

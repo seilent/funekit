@@ -86,7 +86,7 @@ object Curves {
     val strip: Curve = TableCurve(ends = true, pop = false) {
         bezier(Tok.motion_strip_x1.toDouble(), Tok.motion_strip_y1.toDouble(), Tok.motion_strip_x2.toDouble(), Tok.motion_strip_y2.toDouble(), it)
     }
-    val sine: Curve = table { sin(it * PI / HALF) }
+    val sine: TableCurve = table { sin(it * PI / HALF) }
     val pop: Curve = TableCurve(ends = false, pop = true) { 1 - exp(-POP * it * ln(HALF)) }
     val bezierPop: Curve = Closed {
         val m = it - 1

@@ -3139,13 +3139,16 @@ class MusicHost<S : Any> internal constructor(
             snapshotFlow { Triple(np.shown, np.variant, np.shownArt) }.collect { (n, phone, art) ->
                 e.setTrack(n.title, n.artist, n.album, phone)
                 e.setArt(art)
-                if (seen != null && n.track != seen && r.up && !r.hiding) e.whooshOut(now())
+                if (seen != null && n.track != seen && r.up && !r.hiding) e.trackStart(now())
                 seen = n.track
                 r.poke()
             }
         }
         LaunchedEffect(backdrop) {
             snapshotFlow { backdrop.revision }.collect { r.poke() }
+        }
+        LaunchedEffect(this) {
+            snapshotFlow { np.artFor }.collect { r.poke() }
         }
         LaunchedEffect(this) {
             var was: Boolean? = null
@@ -3189,6 +3192,7 @@ class MusicHost<S : Any> internal constructor(
                 if (idle?.away == true || stack.overlay?.kind == OverKind.Volume) snapshotFlow { idle?.away != true && stack.overlay?.kind != OverKind.Volume }.first { it }
                 val t = withFrameMillis { now() }
                 e.step(t)
+                r.npReady(t, np.artFor == np.shown.track)
                 r.tick = t
                 if (!e.visible(t)) {
                     r.faded()
@@ -3196,7 +3200,7 @@ class MusicHost<S : Any> internal constructor(
                 }
                 r.full = !r.hiding && e.progress(t) >= 1f
                 if (!r.full || backdrop.fading(t)) continue
-                val w = e.wakeAt(t)
+                val w = r.wakeAt(t)
                 if (w < 0) r.frames.receive() else if (w > t) withTimeoutOrNull(w - t, await)
             }
         }

@@ -76,14 +76,19 @@ class SaverLay(private val s: SaverScenes, private val worker: Executor, private
     }
 
     internal fun ahead(e: SaverScenes, now: Long) {
-        if (!e.shown || e.lanes.isEmpty() || now < e.sceneEnd() - LEAD_MS) return
+        if (!e.shown || e.cutDue >= 0) return
+        if (e.startAt >= 0) {
+            if (e.holdAt < 0 || e.ilude) return
+        } else if (e.lanes.isEmpty() || now < e.sceneEnd() - LEAD_MS) {
+            return
+        }
         val at = e.nextAt()
         val a = asked
         if (a != null && !a.first && a.key == at && a.gen == e.gen && a.from == e.scene) return
         val t = twin()
         t.rng = e.rng.copy()
         t.scene = e.scene
-        val other = !e.afterChange
+        val other = e.startAt < 0 && !e.afterChange
         post(Laid(false, at, e.gen, e.scene, t)) { it.begin(it.draw(other), at, false) }
     }
 
@@ -94,7 +99,6 @@ class SaverLay(private val s: SaverScenes, private val worker: Executor, private
         e.take(t)
         e.scene = t.scene
         e.sceneAt = t.sceneAt + d
-        e.endAt = -1
         e.gap = t.gap
         e.firstAt = if (l.first) t.firstAt + d else e.firstAt
         e.lanes = t.lanes

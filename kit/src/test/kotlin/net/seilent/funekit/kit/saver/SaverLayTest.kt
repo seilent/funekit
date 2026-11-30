@@ -15,6 +15,11 @@ class SaverLayTest {
     }
 
     @Test
+    fun theLayAheadStartsItsLeadBeforeTheDueTime() {
+        assertEquals(due - LEAD_MS, SaverLay(a105().kit(), Queue()).aheadFrom(due))
+    }
+
+    @Test
     fun aFirstSceneLaidAheadEqualsTheOneLaidAtTheShow() {
         val (e, lay, q) = laid()
         lay.ahead(due - 1000, due)
