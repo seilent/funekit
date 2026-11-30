@@ -32,7 +32,6 @@ import net.seilent.funekit.kit.groundBands
 import net.seilent.funekit.kit.letterTile
 import net.seilent.funekit.kit.listRow
 import net.seilent.funekit.kit.pageGround
-import net.seilent.funekit.kit.pressFrame
 import net.seilent.funekit.kit.rowInk
 import net.seilent.funekit.kit.word
 import net.seilent.funekit.px
@@ -106,15 +105,10 @@ class KitSheetTest {
         val y0 = px(s.board.page_contentTop, s.ppu)
         val looks = listOf(Triple(Tok.letterTileBorder, Tok.letterTileBorderAlpha, false), Triple(Tok.letterTileBorderFocused, Tok.alpha_full, false), Triple(Tok.letterTileBorder, Tok.letterTileBorderAlpha, true))
         val ink = rowInk(measurer, fonts, RowModel(kind = RowKind.Divider, primary = "b"), s, unitDensity, false, null).primary
-        looks.forEachIndexed { i, (border, alpha, frame) ->
+        looks.forEachIndexed { i, (border, alpha, _) ->
             val t = Edges(x0 + i * step, y0, x0 + i * step + side, y0 + side)
             letterTile(t, px(border, s.ppu), alpha)
             rec.edges("letter$i", Kind.Tile, t, KitInk.white, alpha)
-            if (frame) {
-                pressFrame(t, s)
-                val parts = Rows.pressFrame(t, s)
-                rec.add("letter$i.frame", Kind.Tile, Box(parts.minOf { it.x0 }.toFloat(), parts.minOf { it.y0 }.toFloat(), parts.maxOf { it.x1 }.toFloat(), parts.maxOf { it.y1 }.toFloat()), KitInk.white, 1f)
-            }
             val x = Rows.letterRight(t, s) - ink.width
             val base = Rows.letterBaseline(t, s).toFloat()
             word(ink, x, base, KitInk.white, Roles.letterGlyph.alpha)
@@ -136,14 +130,14 @@ class KitSheetTest {
         }
         val letterTiles = listOf(v1, r1, a105).map { dev ->
             val (bmp, s, rec) = letters(dev)
-            render.tile(f, "${dev.id}-letters", dev.label, listOf("albcolLetter tiles: idle, focused, F15 press frame"), bmp, emptyList(), s.stdPpu, rec)
+            render.tile(f, "${dev.id}-letters", dev.label, listOf("albcolLetter tiles: idle, focused, pressed"), bmp, emptyList(), s.stdPpu, rec)
         }
-        render.write(Sheet(f, "letters", listOf("Letter tiles (funeOS ui/rows.cpp draw_letter_tile, draw_press_frame)."), letterTiles))
+        render.write(Sheet(f, "letters", listOf("Letter tiles (funeOS ui/rows.cpp draw_letter_tile)."), letterTiles))
         render.index(f, listOf(
             "# Kit rows and chrome", "",
             "- `kit/bt-headphones.png`: V1, R1 and A105, each `<board>-rowpress-0-btarc-held`, paired with the funeOS shot of that name",
             "- `kit/forms.png`: the other row forms",
-            "- `kit/letters.png`: letter tiles idle, focused and with the F15 press frame at V1, R1 and A105",
+            "- `kit/letters.png`: letter tiles idle, focused and pressed at V1, R1 and A105",
             "- the hub scenes (hub, rowpress-0-hubsongs-held, jump, toast, thumbfade, fling) are `app/build/sheets/music/` (HubSheetTest)",
             "- every tile has `<tile>.regions.json` beside it for `tools/inkband.py`",
         ))

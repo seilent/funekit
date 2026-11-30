@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import net.seilent.funekit.Scale
 import net.seilent.funekit.fx
 import net.seilent.funekit.gen.Glyph
 import net.seilent.funekit.gen.Tok
@@ -326,14 +325,6 @@ object GlowCache {
         val w = p + SIDES * grow
         GlowMask(image(out, w, w), -(w shr 1), -(w shr 1))
     }
-
-    fun frame(w: Int, h: Int, s: Scale): GlowMask? = keep("frame:$w:$h:${s.stdPpu}") {
-        if (w <= 0 || h <= 0) return@keep null
-        val g = px(Tok.pressGlow, s.stdPpu)
-        val src = raster(w, h) { Rows.pressFrame(Edges(0, 0, w, h), s).forEach { drawRect(Ink.white, Offset(it.x0.toFloat(), it.y0.toFloat()), Size(it.w.toFloat(), it.h.toFloat())) } }
-        val out = GlowMath.glow(src, w, h, g, 0)
-        GlowMask(image(out, w + SIDES * g, h + SIDES * g), -g, -g)
-    }
 }
 
 private fun DrawScope.centered(m: GlowMask, cx: Int, cy: Int, alpha: Float) {
@@ -352,15 +343,4 @@ fun DrawScope.ringPress(d: Int, stroke: Int, cx: Int, cy: Int, lit: Float, a: Fl
 fun DrawScope.glyphPress(g: Glyph, size: Int, cx: Int, cy: Int, lit: Float, ppu: Float, a: Float = 1f) {
     if (lit <= 0f || size <= 0) return
     GlowCache.glyph(g, size, px(Tok.pressGlowDilate, ppu), px(Tok.pressGlow, ppu))?.let { centered(it, cx, cy, lit * Tok.pressGlowAlpha * a) }
-}
-
-fun DrawScope.pressFrame(t: Edges, s: Scale, lit: Float, ringA: Float) {
-    if (t.w > 0 && t.h > 0 && lit > 0f) {
-        GlowCache.frame(t.w, t.h, s)?.let { m ->
-            clipRect(t.x0.toFloat(), t.y0.toFloat(), t.x1.toFloat(), t.y1.toFloat()) {
-                drawImage(m.image, Offset((t.x0 + m.x).toFloat(), (t.y0 + m.y).toFloat()), alpha = min(1f, Tok.pressGlowAlpha * lit))
-            }
-        }
-    }
-    if (ringA > 0f) Rows.pressFrame(t, s).forEach { drawRect(Ink.white, Offset(it.x0.toFloat(), it.y0.toFloat()), Size(it.w.toFloat(), it.h.toFloat()), ringA) }
 }

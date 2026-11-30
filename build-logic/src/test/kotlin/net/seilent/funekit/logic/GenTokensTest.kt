@@ -205,7 +205,7 @@ class GenTokensTest {
         Gen.checkFit(vendored, File(vendored, "../fit.txt"))
         val counts = Gen.classes(vendored).values.groupingBy { it }.eachCount()
         assertEquals(
-            mapOf("hr" to 354, "v1c" to 37, "free" to 31, "h" to 9, "step" to 7, "x" to 4, "v1h" to 2, "ppu" to 1, "ppuTop" to 1),
+            mapOf("hr" to 354, "v1c" to 41, "free" to 28, "h" to 9, "step" to 5, "x" to 4, "v1h" to 2, "ppu" to 1, "ppuTop" to 1),
             counts,
         )
         val free = setOf(
@@ -213,16 +213,16 @@ class GenTokensTest {
             "overlayAnchorScale", "vol.textY", "motion.t7EyeY", "motion.saverB3In", "motion.saverD3In", "motion.saverD6In",
             "motion.saverF3In", "motion.saverF5In", "saverA6Across", "saverA7Across", "saverA8Across", "saverB6Across",
             "saverD4Across", "saverF4Across", "saverK3Across", "saverR4Across", "saverJ6Across", "saverL5Across",
-            "npSeekBandX1", "npSeekBandBottom", "large.npLyricPitch", "large.npNextPitch", "large.npAlbumPitch",
+            "npSeekBandX1", "npSeekBandBottom",
         )
         assertEquals(free, Gen.classes(vendored).filterValues { it == "free" }.keys)
         assertEquals(setOf("u"), Gen.classes(vendored).filterValues { it == "ppu" }.keys)
         assertEquals(setOf("minTextPx"), Gen.classes(vendored).filterValues { it == "ppuTop" }.keys)
-        assertEquals(1747, Gen.tokens(vendored).names.size)
-        assertEquals(446, Gen.tokens(vendored).board.size)
-        assertEquals(30, Gen.glyphs(vendored).list.size)
-        assertEquals("funeOS v0.4.4", Gen.source(vendored).from)
-        assertEquals("fa4b0f1cd2773e65db73bc0861b080ecc1b57193", Gen.source(vendored).commit)
+        assertEquals(1938, Gen.tokens(vendored).names.size)
+        assertEquals(445, Gen.tokens(vendored).board.size)
+        assertEquals(31, Gen.glyphs(vendored).list.size)
+        assertEquals("funeOS v0.4.5", Gen.source(vendored).from)
+        assertEquals("3095b175df5291c6d3d99cb1dd8a56e6af9994fa", Gen.source(vendored).commit)
     }
 
     @Test

@@ -183,18 +183,20 @@ class VolumeHudTest {
     }
 
     @Test
-    fun aTapTiltsAtItsLevelAndReturnsSoonerThanAHold() {
+    fun aHeldUpReturnsAtOnceAndATapHoldsItsLevelFirst() {
+        val h = shown()
+        h.down(500, 120f, 56.5f)
+        h.up(600, 120f, 120f)
+        assertEquals(1f, h.tiltK(600), 0f)
+        assertEquals(0.5f, h.tiltK(650), 0.0001f)
+        assertEquals(0f, h.tiltK(700), 0f)
         val t = shown()
         t.down(500, 120f, 56.5f)
         assertEquals(1f, t.tiltK(550), 0f)
         t.up(600, 120f, 56.5f)
+        assertEquals(0.83f, t.tiltK(600), 0.0001f)
         assertEquals(0.83f, t.tiltK(699), 0.0001f)
         assertEquals(0.5f * 0.83f, t.tiltK(750), 0.0001f)
-        val h = shown()
-        h.down(500, 120f, 56.5f)
-        h.up(600, 120f, 120f)
-        assertEquals(1f, h.tiltK(799), 0f)
-        assertEquals(0.5f, h.tiltK(850), 0.0001f)
     }
 
     @Test

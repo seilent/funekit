@@ -154,7 +154,7 @@ class VolumeHud(var board: TokBoard.Board = TokBoard.v1, var w: Float = Tok.canv
     private fun progress(e: Long, d: Long): Float = if (d <= 0) 1f else (e.toFloat() / d).coerceIn(0f, 1f)
     private fun endAt(): Long = inAt + Tok.motion_volumeOpenEnd.toLong()
     private fun numberAt(): Long = max(endAt(), chgAt) + numShift + Tok.motion_volumeNumberHold.toLong()
-    private fun tiltHold(): Long = (if (tiltTap) Tok.motion_volumeTiltTapHold else Tok.motion_volumeTiltHold).toLong()
+    private fun tiltHold(): Long = if (tiltTap) Tok.motion_volumeTiltTapHold.toLong() else 0L
 
     private fun restFrom(now: Long) {
         fadeAt = if (held || keyHeld) -1 else max(endAt(), now) + Tok.motion_volumeRestHold.toLong()

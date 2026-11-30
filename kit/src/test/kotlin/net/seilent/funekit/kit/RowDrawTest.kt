@@ -143,33 +143,6 @@ class RowDrawTest {
     }
 
     @Test
-    fun theF15FrameIsWhiteAtItsEdges() {
-        val s = shot(720, 400) {
-            letterTile(Edges(300, 100, 480, 280), 3, 0.4f)
-            pressFrame(Edges(300, 100, 480, 280), a105)
-        }
-        near(bg, s.red(295, 190), 0)
-        near(0xFF, s.red(296, 190), 0)
-        near(0xFF, s.red(313, 190), 0)
-        near(bg, s.red(314, 190), 0)
-    }
-
-    @Test
-    fun aLitFrameGlowsInsideItsTileAndTheRingTakesItsAlpha() {
-        val t = Edges(300, 100, 480, 280)
-        val ring = Rows.pressFrame(t, a105)
-        val inner = ring.filter { it.h > it.w }.minBy { it.x0 }.x1
-        val top = ring.minOf { it.y0 }
-        val half = shot(720, 400) { pressFrame(t, a105, 0f, 0.5f) }
-        near(over(0.5f), half.red(305, 190), 1)
-        near(bg, half.red(inner + 1, 190), 0)
-        val lit = shot(720, 400) { pressFrame(t, a105, 1f, 1f) }
-        near(0xFF, lit.red(305, 190), 0)
-        assertTrue(lit.red(inner + 1, 190) > bg)
-        near(bg, lit.red(390, top - 2), 0)
-    }
-
-    @Test
     fun theRowRingIsIdleAtMidAlphaAndFocusedAtFull() {
         near(over(0.6f), row(RowModel(ring = true, primary = "Song")).red(116, 60))
         near(0xFF, row(RowModel(ring = true, primary = "Song"), focused = true).red(115, 60))

@@ -24,7 +24,6 @@ import net.seilent.funekit.kit.Word
 import net.seilent.funekit.kit.artTile
 import net.seilent.funekit.kit.boxInk
 import net.seilent.funekit.kit.letterTile
-import net.seilent.funekit.kit.pressFrame
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.stack.DrawRecord
 import net.seilent.funekit.kit.word
@@ -117,7 +116,6 @@ fun DrawScope.gridCell(
         val bw = g.letterBorder(focused)
         val ba = if (focused) Tok.alpha_full else Tok.letterTileBorderAlpha
         letterTile(t, bw, ba)
-        pressFrame(t, s, if (ring > 0f) lit else 0f, ring)
         val x = g.letterRight(t) - ink.title.width
         val base = g.letterBaseline(t).toFloat()
         clipRect(t.x0.toFloat(), t.y0.toFloat(), t.x1.toFloat(), t.y1.toFloat()) {
@@ -134,7 +132,6 @@ fun DrawScope.gridCell(
             listOf("top", "bottom", "left", "right").forEachIndexed { i, side ->
                 grid.edges("$name.tile.$side", KIND_BAR, strips[i], Ink.white, ba, strips.filterIndexed { j, _ -> j != i } + glyph)
             }
-            if (ring > 0f) grid.edges("$name.frame", KIND_TILE, t, Ink.white, ring)
         }
         rec?.word("$name.text", ink.title, x, base, Roles.letterGlyph.alpha)
         return

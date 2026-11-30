@@ -12,8 +12,8 @@ class BoardLoadTest {
 
     @Test
     fun everyBoardLoadsAndAnswersEveryMember() {
-        assertEquals(1747, names.size)
-        assertEquals(442, getters.size)
+        assertEquals(1938, names.size)
+        assertEquals(441, getters.size)
         for (b in listOf(TokBoard.v1, TokBoard.r1, TokBoard.a105, TokFit.at(480f, 4.5f), TokFit.at(320f, 3.275f))) {
             for (g in getters) assertTrue("${b.javaClass.simpleName} ${g.name}", g.invoke(b) != null)
         }
@@ -22,7 +22,7 @@ class BoardLoadTest {
     @Test
     fun theMovesObjectLoadsEveryTable() {
         val tables = Moves::class.java.declaredFields.filter { it.type == Keys::class.java }
-        assertEquals(69, tables.size)
+        assertEquals(78, tables.size)
         for (f in tables) {
             f.isAccessible = true
             val k = f.get(Moves) as Keys

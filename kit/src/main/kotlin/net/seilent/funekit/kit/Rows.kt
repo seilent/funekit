@@ -152,8 +152,6 @@ object Rows {
         return ringRects(Edges(t.x0 + inset, t.y0 + inset, t.x1 - inset, t.y1 - inset), w)
     }
 
-    fun pressFrame(t: Edges, s: Scale): List<Edges> = insetRing(t, Tok.boxInset, Tok.pressFrame, s.stdPpu)
-
     fun letterBorder(t: Edges, bw: Int): List<Edges> = listOf(
         Edges(t.x0, t.y0, t.x1, t.y0 + bw),
         Edges(t.x0, t.y1 - bw, t.x1, t.y1),
@@ -164,8 +162,6 @@ object Rows {
 
 private fun DrawScope.fill(e: Edges, color: Color, alpha: Float) =
     drawRect(color, Offset(e.x0.toFloat(), e.y0.toFloat()), Size(e.w.toFloat(), e.h.toFloat()), alpha)
-
-fun DrawScope.pressFrame(t: Edges, s: Scale) = Rows.pressFrame(t, s).forEach { fill(it, Ink.white, 1f) }
 
 fun DrawScope.letterTile(t: Edges, bw: Int, borderAlpha: Float) {
     fill(t, Ink.bg, 1f)

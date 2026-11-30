@@ -57,21 +57,6 @@ class RowsTest {
     }
 
     @Test
-    fun pressFrameRunsFromOnePointFourOutsideToFourPointEightInside() {
-        val t = Edges(300, 300, 450, 450)
-        fun frame(s: Scale, outside: Int, inside: Int) {
-            val f = Rows.pressFrame(t, s)
-            assertEquals(listOf(300 - outside, 300 - outside, 450 + outside, 300 + inside), edges(f[0]))
-            assertEquals(listOf(300 - outside, 450 - inside, 450 + outside, 450 + outside), edges(f[1]))
-            assertEquals(listOf(300 - outside, 300 + inside, 300 + inside, 450 - inside), edges(f[2]))
-            assertEquals(listOf(450 - inside, 300 + inside, 450 + outside, 450 - inside), edges(f[3]))
-        }
-        frame(v1, 1, 5)
-        frame(r1, 3, 10)
-        frame(a105, 4, 14)
-    }
-
-    @Test
     fun dividerTileAndLetterOnTheA105() {
         val t = Rows.divider(a105, 0, collection = false, label = 0f)
         assertEquals(listOf(60, 6, 168, 114), edges(t))

@@ -85,7 +85,7 @@ class MovesTest {
         assertEquals("0.498", (decls.getValue("kT4nInEye") as Moves.Decl.Fixed).value)
         assertEquals(64487, (decls.getValue("kPopPitch0") as Moves.Decl.Ratio).q)
         assertEquals(517734, (decls.getValue("kPopDrop0") as Moves.Decl.Ratio).q)
-        assertEquals(66, decls.values.count { it is Moves.Decl.Table && it.file == "pagemove.cpp" })
+        assertEquals(75, decls.values.count { it is Moves.Decl.Table && it.file == "pagemove.cpp" })
         assertEquals(3, decls.values.count { it is Moves.Decl.Table && it.file == "pagemove.h" })
         for (n in listOf("F", "key_fx", "nkeys", "kArriveGroup", "kLeaveGroup", "from", "delay", "leave_fade")) assertTrue(n, n !in decls)
     }

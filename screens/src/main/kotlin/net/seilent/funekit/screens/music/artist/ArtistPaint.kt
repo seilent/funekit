@@ -34,7 +34,6 @@ import net.seilent.funekit.kit.Metrics
 import net.seilent.funekit.kit.RowGlow
 import net.seilent.funekit.kit.RowInk
 import net.seilent.funekit.kit.RowModel
-import net.seilent.funekit.kit.Rows
 import net.seilent.funekit.kit.Tiles
 import net.seilent.funekit.kit.Word
 import net.seilent.funekit.kit.art.ArtKey
@@ -202,14 +201,12 @@ class ArtistDraw(
             val box = if (img == null && boxed) k.box else null
             artTile(t, img, box, boxRole, 0, look.lit, look.ring, s)
             val grid = rec as? GridRecord
-            val frame = if (look.lit > 0f) Rows.pressFrame(t, s) else emptyList()
             when {
-                img != null -> grid?.art("$n.art", t, img, 1f, frame, ART_PEAK)
+                img != null -> grid?.art("$n.art", t, img, 1f, peakOff = ART_PEAK)
                 box != null -> Tiles.line(t, s.stdPpu).let { ls -> ls.forEachIndexed { i, e -> grid?.edges("$n.line$i", KIND_BAR, e, Ink.white, Tok.boxLineAlpha, ls.filterIndexed { j, _ -> j != i }) } }
-                !boxed -> grid?.edges("$n.art", KIND_TILE, t, Ink.tile, 1f, frame)
+                !boxed -> grid?.edges("$n.art", KIND_TILE, t, Ink.tile, 1f)
             }
             box?.lines?.forEachIndexed { i, w -> rec?.word("$n.box$i", w, box.x(w), Tiles.base(t, i, box.lines.size, box.pitch, box.ppu).toFloat(), boxRole.alpha) }
-            frame.forEachIndexed { i, e -> grid?.edges("$n.frame$i", KIND_BAR, e, Ink.white, look.lit, frame.filterIndexed { j, _ -> j != i } + t) }
         }
         if (!hidden || m.hiddenRing) {
             val d = geo.rowRing

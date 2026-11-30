@@ -115,7 +115,7 @@ class ScaleSheetTest {
     @Test
     fun s3Extrapolation() {
         val f = "s3"
-        val q = "The 31 free tokens extrapolated along the R1 to A105 line above 426.67 u."
+        val q = "The 28 free tokens extrapolated along the R1 to A105 line above 426.67 u."
         val heights = listOf(a105 to Nav.None, p2160 to Nav.Gesture, d2340 to Nav.None, flip7 to Nav.Gesture)
         val tiles = heights.map { (dev, nav) ->
             tile(f, "nowplaying-${dev.id}", "now playing, phone track variant", dev, nav, Surface.NowPlaying,
@@ -128,11 +128,11 @@ class ScaleSheetTest {
         render.write(Sheet(f, "nowplaying", listOf(q, "The A105 tile is the 426.67 u reference.", cutoutRule, outlines), tiles))
         val free = File("../tokens/fit.txt").readLines().filter { it.endsWith(" free") }.map { it.substringBefore(' ') }
         assertTrue(free.size == FREE_TOKENS)
-        render.write(Sheet(f, "table", listOf(q, "Numbers for every free token; lockBtGlyph, vol.ringY, kb.keyH and the large.* lyrics pitches have no stub place."), listOf(table(f, free))))
+        render.write(Sheet(f, "table", listOf(q, "Numbers for every free token; lockBtGlyph, vol.ringY and kb.keyH have no stub place."), listOf(table(f, free))))
         render.index(f, listOf(
             "# Free token extrapolation", "",
             line(f, "nowplaying", "artist, album, from, art box and seek band at 426.67, 480, 520 and 560 u", q),
-            line(f, "table", "the 31 free tokens at V1, R1, A105 and 480, 520, 560 u", q),
+            line(f, "table", "the 28 free tokens at V1, R1, A105 and 480, 520, 560 u", q),
         ))
     }
 
@@ -363,6 +363,6 @@ class ScaleSheetTest {
         const val COVER_EDGE = 71
         const val COVER_CUTOUT = 839
         const val COVER_NAV = 934
-        const val FREE_TOKENS = 31
+        const val FREE_TOKENS = 28
     }
 }

@@ -40,6 +40,7 @@ npStatusBatteryNubH v1c
 saverFourthBaseline hr
 lockBtGlyph free
 lockArtY h
+toastLineX v1c
 kb.keyH free
 overlayAnchorScale free
 overlayRingY hr
@@ -48,6 +49,9 @@ overlayTitleBottom h
 homeGlowDilate v1c
 homeGlow v1c
 homeGlowAlpha v1c
+tileGlowDilate v1c
+tileGlow v1c
+tileGlowAlpha v1c
 vol.labelY hr
 vol.plusY hr
 vol.numberY hr
@@ -439,8 +443,3 @@ npSeekBandX1 free
 npSeekBandBottom free
 npLyricBottom h
 lockLyricBaseline h
-large.npLyricPitch free
-large.npNextPitch free
-large.npAlbumPitch free
-npNextCountLarge step
-npNextNavCountLarge step

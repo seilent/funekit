@@ -29,7 +29,6 @@ import net.seilent.funekit.kit.glyph
 import net.seilent.funekit.kit.letterTile
 import net.seilent.funekit.kit.nextCluster
 import net.seilent.funekit.kit.pen64
-import net.seilent.funekit.kit.pressFrame
 import net.seilent.funekit.kit.ring
 import net.seilent.funekit.kit.ringPress
 import net.seilent.funekit.kit.roleStyle
@@ -80,7 +79,6 @@ class AlbumColDraw(
             val bw = px(if (look.focused) Tok.letterTileBorderFocused else Tok.letterTileBorder, sp)
             val ba = if (look.focused) Tok.alpha_full else Tok.letterTileBorderAlpha
             letterTile(t, bw, ba)
-            pressFrame(t, s, if (look.ring > 0f) look.lit else 0f, look.ring)
             val w = letter(e.letter)
             val x = (t.x1 - px(Tok.letterInsetX, sp)) - w.width
             val base = (t.y1 - px(Tok.letterInsetBaseline, sp)).toFloat()
