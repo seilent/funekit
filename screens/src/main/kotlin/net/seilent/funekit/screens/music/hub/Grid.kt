@@ -99,8 +99,6 @@ fun DrawScope.gridCell(
     k: Int,
     ink: GridInk,
     focused: Boolean,
-    lit: Float,
-    ring: Float,
     art: ImageBitmap?,
     boxed: Boolean,
     accent: Color,
@@ -138,7 +136,7 @@ fun DrawScope.gridCell(
     }
     val box = if (art == null && boxed && !hidden) ink.box else null
     val border = if (focused) g.border else 0
-    if (!hidden) artTile(t, art, box, g.box, border, lit, ring, s)
+    if (!hidden) artTile(t, art, box, g.box, border, s)
     if (grid != null && !hidden) {
         val ring = if (border > 0) Rows.ringRects(t, border) else emptyList()
         when {

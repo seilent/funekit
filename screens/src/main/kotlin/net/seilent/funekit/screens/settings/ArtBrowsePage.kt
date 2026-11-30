@@ -263,7 +263,7 @@ fun DrawScope.browseItem(d: ArtBrowseDraw, m: ArtBrowseModel, v: BrowseView, ite
         }
         is BrowseItem.Tiles -> item.tiles.forEachIndexed { c, k ->
             val t = v.tiles.getOrNull(k) ?: return@forEachIndexed
-            gridCell(d.grid, c, d.ink(t.caption, c), m.focus == k, m.press.lit(k, now), m.press.ring(k, now), t.image, false, d.accent, rec, "$name.tile$k")
+            gridCell(d.grid, c, d.ink(t.caption, c), m.focus == k, t.image, false, d.accent, rec, "$name.tile$k")
         }
         is BrowseItem.Gap -> Unit
     }

@@ -91,7 +91,7 @@ class AlbumColDraw(
         val side = geo.side
         val t = Edges(0, 0, side, side)
         if (!e.hidden) {
-            artTile(t, e.art, if (e.art == null && e.boxed) k?.box else null, Roles.boxCaptionLib, 0, look.lit, look.ring, s)
+            artTile(t, e.art, if (e.art == null && e.boxed) k?.box else null, Roles.boxCaptionLib, 0, s)
             val grid = rec as? GridRecord
             if (e.art != null) grid?.art("$name.art", t, e.art, 1f, peakOff = ART_PEAK) else if (!e.boxed) grid?.edges("$name.art", KIND_TILE, t, Ink.tile, 1f)
             val c = Offset(geo.ringX.toFloat(), geo.ringDrop.toFloat())

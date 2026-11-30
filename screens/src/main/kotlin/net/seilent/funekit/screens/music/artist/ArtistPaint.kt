@@ -199,7 +199,7 @@ class ArtistDraw(
         if (!hidden) {
             val boxRole = Roles.boxCaptionLib
             val box = if (img == null && boxed) k.box else null
-            artTile(t, img, box, boxRole, 0, look.lit, look.ring, s)
+            artTile(t, img, box, boxRole, 0, s)
             val grid = rec as? GridRecord
             when {
                 img != null -> grid?.art("$n.art", t, img, 1f, peakOff = ART_PEAK)

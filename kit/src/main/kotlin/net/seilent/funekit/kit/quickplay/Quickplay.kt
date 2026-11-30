@@ -34,6 +34,7 @@ import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.Metrics
 import net.seilent.funekit.kit.PressSlots
+import net.seilent.funekit.kit.TileGlowAt
 import net.seilent.funekit.kit.Word
 import net.seilent.funekit.kit.art.ArtKey
 import net.seilent.funekit.kit.artTile
@@ -57,6 +58,9 @@ import net.seilent.funekit.kit.rolePx
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.stack.DrawRecord
 import net.seilent.funekit.kit.textWidth
+import net.seilent.funekit.kit.tileGlowOf
+import net.seilent.funekit.kit.tileGlowReach
+import net.seilent.funekit.kit.tileGlows
 import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.kit.touch.FuneList
 import net.seilent.funekit.kit.touch.ListTouch
@@ -565,6 +569,8 @@ fun DrawScope.quickplay(l: QpLayout, ink: QpInk, st: QuickplayState, boxes: QpBo
             ink.hint.forEachIndexed { i, w -> word(w, x, l.pxOf(l.hintTop(i) - off).toFloat(), Ink.white, Roles.qpHint.alpha) }
         }
         val b = px(Tok.focus_border, sp)
+        val glows = ArrayList<TileGlowAt>()
+        val holes = ArrayList<Edges>()
         for (i in 0 until if (st.waiting) 0 else l.count) {
             val r = l.rect(i, off)
             if (r.y0 >= s.heightPx || r.y1 + b <= 0) continue
@@ -572,8 +578,12 @@ fun DrawScope.quickplay(l: QpLayout, ink: QpInk, st: QuickplayState, boxes: QpBo
             val img = st.art(t.item.art, r.w)
             val border = if (active && look.shown && look.key && i == look.focus) b else 0
             val box = if (img == null && st.boxed(t.item.art, r.w)) boxes[i] else null
-            artTile(r, img, box, l.caption, border, look.lit.getOrElse(i) { 0f }, look.ring.getOrElse(i) { 0f }, s)
+            val level = if (look.ring.getOrElse(i) { 0f } > 0f) look.lit.getOrElse(i) { 0f } else 0f
+            if (img != null) holes += r
+            if (level > 0f) glows += tileGlowOf(r, box != null, level, s)
+            artTile(r, img, box, l.caption, border, s)
         }
+        tileGlows(glows, holes, s)
     }
 }
 
@@ -603,7 +613,7 @@ fun DrawScope.qpPanel(l: QpLayout, ink: QpInk, st: QuickplayState, boxes: QpBoxe
     val m = qpProjection(t, l.s.stdPpu).compose()
     layered(aq) {
         withTransform({ transform(m) }) {
-            clipRect(0f, 0f, l.panelPx.toFloat(), l.s.heightPx.toFloat()) { quickplay(l, ink, st, boxes, off, look, active) }
+            clipRect(0f, 0f, min(l.panelPx + tileGlowReach(l.s), l.s.widthPx).toFloat(), l.s.heightPx.toFloat()) { quickplay(l, ink, st, boxes, off, look, active) }
         }
     }
 }

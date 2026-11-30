@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import net.seilent.funekit.Scale
 import net.seilent.funekit.fx
 import net.seilent.funekit.gen.Glyph
 import net.seilent.funekit.gen.Tok
@@ -30,6 +31,10 @@ private const val ALPHA_SHIFT = 24
 private const val RGB = 0xFFFFFF
 private const val SQUARE = 4
 private const val FADE_TAIL = 2
+private const val CORE_PAD = 3
+private const val FULL = 255
+private const val MID = 2
+private const val TILE_MASKS = 8
 
 data class GlowText(val word: Word, val x64: Int, val base: Int, val px: Int)
 
@@ -282,6 +287,7 @@ fun DrawScope.pressGlow(g: Glow, texts: List<GlowText>, clip: Edges, ppu: Float,
 
 object GlowCache {
     private val map = HashMap<String, GlowMask>()
+    private val tiles = LinkedHashMap<String, GlowMask>()
     internal var builds = 0
         private set
 
@@ -316,6 +322,40 @@ object GlowCache {
         GlowMask(image(out, w, w), -(w shr 1), -(w shr 1))
     }
 
+    private fun tileWhole(w: Int, h: Int, src: Int, hole: Int, d: Int, g: Int): IntArray {
+        val sw = w + SIDES * d
+        val sh = h + SIDES * d
+        val cov = IntArray(sw * sh)
+        for (y in d + src until d + h - src) for (x in d + src until d + w - src) cov[y * sw + x] = FULL
+        val out = GlowMath.glow(GlowMath.dilate(cov, sw, sh, d), sw, sh, g, g)
+        val ow = sw + SIDES * g
+        val r = d + g
+        for (y in r + hole until r + h - hole) for (x in r + hole until r + w - hole) out[y * ow + x] = 0
+        return out
+    }
+
+    private fun expand(src: IntArray, sw: Int, sh: Int, w: Int, h: Int): IntArray {
+        fun from(v: Int, n: Int, grow: Int): Int = if (v < n / MID) v else if (v < n / MID + grow) n / MID else v - grow
+        val out = IntArray(w * h)
+        for (y in 0 until h) {
+            val sy = from(y, sh, h - sh)
+            for (x in 0 until w) out[y * w + x] = src[sy * sw + from(x, sw, w - sw)]
+        }
+        return out
+    }
+
+    fun tile(w: Int, h: Int, src: Int, hole: Int, d: Int, g: Int): GlowMask? {
+        val k = "$w:$h:$src:$hole:$d:$g"
+        tiles[k]?.let { return it }
+        if (w <= 0 || h <= 0) return null
+        val r = d + g
+        val n = SIDES * max(src + r, hole) + CORE_PAD
+        val cov = if (w < n || h < n) tileWhole(w, h, src, hole, d, g) else expand(tileWhole(n, n, src, hole, d, g), n + SIDES * r, n + SIDES * r, w + SIDES * r, h + SIDES * r)
+        if (tiles.size >= TILE_MASKS) tiles.remove(tiles.keys.first())
+        builds++
+        return GlowMask(image(cov, w + SIDES * r, h + SIDES * r), -r, -r).also { tiles[k] = it }
+    }
+
     fun glyph(g: Glyph, size: Int, dilate: Int, grow: Int): GlowMask? = keep("glow:${g.name}:$size:$dilate:$grow") {
         if (size <= 0) return@keep null
         val p = size + SIDES * dilate
@@ -343,4 +383,44 @@ fun DrawScope.ringPress(d: Int, stroke: Int, cx: Int, cy: Int, lit: Float, a: Fl
 fun DrawScope.glyphPress(g: Glyph, size: Int, cx: Int, cy: Int, lit: Float, ppu: Float, a: Float = 1f) {
     if (lit <= 0f || size <= 0) return
     GlowCache.glyph(g, size, px(Tok.pressGlowDilate, ppu), px(Tok.pressGlow, ppu))?.let { centered(it, cx, cy, lit * Tok.pressGlowAlpha * a) }
+}
+
+class TileGlowAt(val tile: Edges, val src: Int, val hole: Int, val level: Float)
+
+fun tileGlowReach(s: Scale): Int = px(s.board.tileGlowDilate, s.stdPpu) + px(s.board.tileGlow, s.stdPpu)
+
+fun tileGlowOf(tile: Edges, box: Boolean, level: Float, s: Scale): TileGlowAt {
+    if (!box) return TileGlowAt(tile, 0, 0, level)
+    return TileGlowAt(tile, px(Tok.boxInset - Tok.boxLine / MID, s.stdPpu), px(Tok.boxInset + Tok.boxLine / MID, s.stdPpu), level)
+}
+
+fun letterGlowOf(tile: Edges, border: Int, level: Float): TileGlowAt = TileGlowAt(tile, 0, border, level)
+
+private fun DrawScope.paintTileGlow(g: TileGlowAt, holes: List<Edges>, s: Scale) {
+    val t = g.tile
+    val a = s.board.tileGlowAlpha * g.level
+    if (t.w <= 0 || t.h <= 0 || a <= 0f) return
+    val r = tileGlowReach(s)
+    val m = GlowCache.tile(t.w, t.h, g.src, g.hole, px(s.board.tileGlowDilate, s.stdPpu), px(s.board.tileGlow, s.stdPpu)) ?: return
+    val box = Edges(t.x0 - r, t.y0 - r, t.x1 + r, t.y1 + r)
+    val cut = holes.map { it.and(box) }.filter { it.w > 0 && it.h > 0 }
+    val ys = (listOf(box.y0, box.y1) + cut.flatMap { listOf(it.y0, it.y1) }).distinct().sorted()
+    val at = Offset((t.x0 + m.x).toFloat(), (t.y0 + m.y).toFloat())
+    fun part(x0: Int, y0: Int, x1: Int, y1: Int) = clipRect(x0.toFloat(), y0.toFloat(), x1.toFloat(), y1.toFloat()) { drawImage(m.image, at, alpha = min(1f, a)) }
+    for (i in 0 until ys.size - 1) {
+        val y0 = ys[i]
+        val y1 = ys[i + 1]
+        var x = box.x0
+        for (q in cut.filter { it.y0 <= y0 && it.y1 >= y1 }.sortedBy { it.x0 }) {
+            if (x < q.x0) part(x, y0, q.x0, y1)
+            x = max(x, q.x1)
+        }
+        if (x < box.x1) part(x, y0, box.x1, y1)
+    }
+}
+
+fun DrawScope.tileGlow(tile: Edges, box: Boolean, holes: List<Edges>, level: Float, s: Scale) = paintTileGlow(tileGlowOf(tile, box, level, s), holes, s)
+
+fun DrawScope.tileGlows(glows: List<TileGlowAt>, holes: List<Edges>, s: Scale) {
+    for (g in glows) paintTileGlow(g, holes, s)
 }

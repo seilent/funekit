@@ -252,7 +252,7 @@ class HubDraw(
             val g = geo.grid
             for (i in cells.indices) {
                 val c = cells[i] ?: continue
-                gridCell(g, i, c, look.col == i, look.lit.getOrElse(i) { 0f }, look.rings.getOrElse(i) { 0f }, d.art[i], d.boxed[i], accent, rec, "$name.cell$i", d.hidden.getOrElse(i) { false })
+                gridCell(g, i, c, look.col == i, d.art[i], d.boxed[i], accent, rec, "$name.cell$i", d.hidden.getOrElse(i) { false })
             }
             return
         }

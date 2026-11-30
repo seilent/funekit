@@ -78,7 +78,7 @@ fun DrawScope.boxTile(t: Edges, ink: BoxInk, role: Role, ppu: Float) {
     }
 }
 
-fun DrawScope.artTile(t: Edges, art: ImageBitmap?, box: BoxInk?, role: Role, border: Int, lit: Float, ringA: Float, s: Scale) {
+fun DrawScope.artTile(t: Edges, art: ImageBitmap?, box: BoxInk?, role: Role, border: Int, s: Scale) {
     when {
         art != null -> drawImage(art, dstOffset = IntOffset(t.x0, t.y0), dstSize = IntSize(t.w, t.h))
         box != null -> boxTile(t, box, role, s.stdPpu)
