@@ -60,7 +60,7 @@ interface DrawRecord {
 
     fun quad(name: String, a: Float, t: M3, src: Edges?, block: () -> Unit) = block()
 
-    fun box(name: String, kind: Mark, r: Rect, alpha: Float, color: Color = Ink.white) {}
+    fun box(name: String, kind: Mark, r: Rect, alpha: Float, color: Color = Ink.white, masks: List<Rect> = emptyList()) {}
 }
 
 fun DrawScope.shifted(rec: DrawRecord?, dx: Float, dy: Float, block: DrawScope.() -> Unit) = translate(dx, dy) {

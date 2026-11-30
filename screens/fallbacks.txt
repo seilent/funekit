@@ -11,3 +11,6 @@ FB-saver-wake pending a touch fades the saver out over now playing, where funeOS
 FB-saver-keys pending next and previous keys skip through the session with the saver up, and fast forward, rewind and held keys wake it, where funeOS whooshes and cuts to its interlude and seeks with the saver up
 FB-saver-show pending the saver fades in over now playing, where funeOS zooms out of now playing into its first scene
 FB-saver-phone pending a phone session arms the saver only while it plays, where funeOS arms on an active phone source, paused too
+FB-entry-keys pending a typed entry's key area is Android's keyboard over the panel ground, the ground below the field with no soft keyboard
+FB-entry-fall pending the keyboard's hide after it rose runs the entry's back, so one back cancels as on funeOS
+FB-entry-reopen pending a store refusal after the entry closed toasts it and opens the entry again on the typed text

@@ -1,5 +1,6 @@
 package net.seilent.funekit.screens.music.nowplaying
 
+import net.seilent.funekit.screens.host.TypedAsk
 import net.seilent.funekit.screens.settings.FieldPress
 import net.seilent.funekit.screens.settings.FieldSheet
 
@@ -125,7 +126,35 @@ class OffsetSheet(val edit: OffsetEdit) : FieldSheet {
         const val TITLE = "lyrics"
         const val ITEM = "offset"
         const val LABEL = "offset ms"
+        const val ENTRY_MAX = 6
+        const val DIGITS = 5
+        const val UNIT = "ms"
+        const val RANGE = "-60000 to +60000 ms"
 
         fun text(ms: Int): String = (if (ms > 0) "+" else "") + ms + " MS"
     }
 }
+
+fun lyrOffsetParse(s: String): Int? {
+    val neg = s.startsWith('-')
+    val d = if (neg) s.substring(1) else s
+    if (d.isEmpty() || d.length > OffsetSheet.DIGITS || d.any { it !in '0'..'9' }) return null
+    val v = d.toInt()
+    if (v > OffsetSheet.MAX_MS) return null
+    return if (neg) -v else v
+}
+
+fun offsetAsk(start: Int, adjust: Boolean, set: (Int) -> Unit): TypedAsk = TypedAsk(
+    OffsetSheet.ITEM,
+    start.toString(),
+    false,
+    "-",
+    OffsetSheet.UNIT,
+    0,
+    1,
+    OffsetSheet.ENTRY_MAX,
+    { if (lyrOffsetParse(it) == null) OffsetSheet.RANGE else null },
+    { t -> lyrOffsetParse(t)?.let(set) },
+    reopen = true,
+    adjust = adjust,
+)

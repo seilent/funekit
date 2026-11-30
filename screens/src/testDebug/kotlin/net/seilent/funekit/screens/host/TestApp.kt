@@ -21,6 +21,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.text.rememberTextMeasurer
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,6 +82,7 @@ import net.seilent.funekit.screens.music.overlay.SheetTarget
 import net.seilent.funekit.screens.music.pivotBy
 import net.seilent.funekit.screens.music.pivotPan
 import net.seilent.funekit.screens.music.pivotSwitch
+import net.seilent.funekit.screens.music.search.ImeInsets
 import net.seilent.funekit.screens.saver.SaverGate
 import net.seilent.funekit.screens.settings.RescanId
 import net.seilent.funekit.screens.settings.RescanScreen
@@ -142,6 +145,8 @@ class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: Volu
     var songArts = 0
     var cancels = 0
     var idle: IdleClock? = null
+    var ime: ImeInsets? = null
+    var keys: SoftwareKeyboardController? = null
     var saverGate: MutableState<SaverGate>? = null
     var panUntil = Long.MIN_VALUE
 
@@ -301,6 +306,7 @@ class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: Volu
                 h.MusicPages(emptyMap(), status)
                 h.RescanPages(emptyMap())
                 h.MenuOverlayHost()
+                Entry(h)
                 h.ToastHost(false)
                 h.VolumeHost()
             }
@@ -334,7 +340,7 @@ class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: Volu
         val rest = stack.phase == Phase.Rest
         val turn = stack.turn
         val over = stack.overlay
-        val modal = over?.kind == OverKind.Sheet || over?.kind == OverKind.Dlg
+        val modal = over?.kind == OverKind.Sheet || over?.kind == OverKind.Dlg || over?.kind == OverKind.Keyboard
         val pages = listOfNotNull(stack.top, turn?.from, turn?.to).distinct().associateWith { p ->
             val visible = rest && p == stack.top && !stack.jumpSettled
             Shown(visible, !visible || modal)
@@ -400,12 +406,20 @@ class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: Volu
             h.MoveCanvas(!rest && turn != null, MoveStatus(statusInk, statusInk, accent, true))
             h.JumpHost({ null }) { _, _ -> }
             h.MenuOverlayHost()
+            Entry(h)
             saverGate?.let { h.SaverHost(it) }
             h.ToastHost(over?.kind == OverKind.Volume)
             h.VolumeHost()
             if (saverGate != null) h.SaverInput()
         }
     }
+}
+
+@Composable
+private fun TestApp.Entry(h: MusicHost<TestScreen>) {
+    val k = keys ?: LocalSoftwareKeyboardController.current
+    val i = ime
+    if (i == null) h.EntryHost(keyboard = k) else h.EntryHost(i, k)
 }
 
 object StillLevel : VolumeLevel {

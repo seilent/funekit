@@ -4,6 +4,8 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
@@ -12,6 +14,10 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -29,12 +35,26 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
+import androidx.compose.ui.platform.PlatformTextInputMethodRequest
+import androidx.compose.ui.platform.PlatformTextInputSession
+import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -87,6 +107,7 @@ import net.seilent.funekit.kit.motion.MoveKind
 import net.seilent.funekit.kit.motion.NpForm
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay
+import net.seilent.funekit.kit.motion.rememberOverlayFrame
 import net.seilent.funekit.kit.np.NpLayout
 import net.seilent.funekit.kit.npStatus
 import net.seilent.funekit.kit.overlay.VolumeHud
@@ -202,7 +223,10 @@ import net.seilent.funekit.screens.music.overlay.sheetItems
 import net.seilent.funekit.screens.music.overlay.sheetWords
 import net.seilent.funekit.screens.music.pivotBy
 import net.seilent.funekit.screens.music.queue.QueueModel
+import net.seilent.funekit.screens.music.search.ImeInsets
 import net.seilent.funekit.screens.music.search.SearchQuery
+import net.seilent.funekit.screens.music.search.rememberIme
+import net.seilent.funekit.screens.music.search.searchBytes
 import net.seilent.funekit.screens.saver.SaverGate
 import net.seilent.funekit.screens.saver.SaverGround
 import net.seilent.funekit.screens.saver.SaverRun
@@ -236,7 +260,11 @@ import java.util.concurrent.Executor
 import kotlin.reflect.KClass
 
 private const val OVER = 1
+private const val ENTRY = OVER + 1
 private const val SAVER_OVER = 3
+private const val DISCARD_ASK = "discard text?"
+private const val DISCARD = "discard"
+private const val KEEP_TEXT = "keep"
 private const val SAVER_HZ = 60f
 private const val LEAD_MS = 17L
 private const val MS_PER_S = 1000f
@@ -401,6 +429,8 @@ class MusicHost<S : Any> internal constructor(
     private var exitEpoch = 0
     private val backdrop = NpBackdrop()
     private var fieldRun by mutableStateOf<FieldRun?>(null)
+    internal var entry by mutableStateOf<TypedRun?>(null)
+        private set
     private val volSets = mutableListOf<Int>()
     private var settingsRead: Map<SettingsId, List<SettingPivot>> = emptyMap()
     private var eqRead: Map<EqId, List<RowPivot<EqLine>>> = emptyMap()
@@ -510,6 +540,7 @@ class MusicHost<S : Any> internal constructor(
             env.a.cancel()
             np.seekCancel()
             stack.overlay?.takeIf { it.kind == OverKind.Sheet || it.kind == OverKind.Dlg }?.let { frameMenu(menuHost.menu, env.page, menuHost.lift) { liftRow(stack.top) } }
+            entry?.takeIf { it.asking }?.let { frameMenu(it.menu, env.page, false) { null } }
         }
         if (splitAt !== split) {
             splitAt = split
@@ -844,6 +875,141 @@ class MusicHost<S : Any> internal constructor(
     }
 
     private fun holding(): Boolean = stack.overlay == null && stack.taken
+
+    fun typed(ask: TypedAsk): Boolean {
+        if (stack.overlay != null) stack.accept()
+        val o = Overlay(OverKind.Keyboard)
+        val r = TypedRun(ask, o)
+        o.back = {
+            entryBack(r)
+            true
+        }
+        val opens = stack.open(o) {
+            opened(true)
+            r.up = true
+        }
+        if (!opens) return false
+        entry?.let(::entryGone)
+        entry = r
+        return true
+    }
+
+    fun leaveEntry(then: () -> Unit, kept: () -> Unit = {}) {
+        val r = entry?.takeIf { !it.ended && (!it.up || stack.overlay === it.over) }
+        when {
+            r == null -> then()
+            r.asking -> {
+                val was = r.kept
+                r.leave = then
+                r.kept = kept
+                was?.invoke()
+            }
+            r.up && r.edited -> {
+                r.leave = then
+                r.kept = kept
+                entryAsk(r)
+            }
+            else -> {
+                entryCut(r)
+                then()
+            }
+        }
+    }
+
+    private fun entryStamp() {
+        idle?.stamp(now())
+    }
+
+    private fun entryDone(r: TypedRun) {
+        if (!r.live || stack.overlay !== r.over) return
+        entryStamp()
+        val t = r.text
+        if (searchBytes(t) < r.ask.min) return
+        val no = r.ask.refusal(t)
+        if (no != null) {
+            toast.show(now(), r.ask.title, no)
+            return
+        }
+        val edited = r.ask.edited(t)
+        entryClose(r)
+        if (r.ask.text || edited) r.ask.done(t)
+    }
+
+    private fun entryBack(r: TypedRun) {
+        if (r.ended || stack.overlay !== r.over) return
+        entryStamp()
+        when {
+            r.asking -> entryDismiss(r)
+            r.edited -> entryAsk(r)
+            else -> entryClose(r)
+        }
+    }
+
+    private fun entryAsk(r: TypedRun) {
+        val t = now()
+        r.asking = true
+        r.hides++
+        r.menu.open(MenuForm.Dlg, DISCARD_ASK, listOf(DISCARD, KEEP_TEXT), t, confirm = true)
+        r.menu.value(1, -1, false, t)
+        frameMenu(r.menu, env.page, false) { null }
+        r.dlg.open(t)
+    }
+
+    private fun entryKeep(r: TypedRun) {
+        if (!r.asking || r.ended) return
+        entryStamp()
+        val k = r.kept
+        r.asking = false
+        r.leave = null
+        r.kept = null
+        r.shows++
+        k?.invoke()
+    }
+
+    private fun entryDismiss(r: TypedRun) {
+        if (!r.asking || r.ended || r.dlg.closing) return
+        entryStamp()
+        r.dlg.close(now())
+    }
+
+    private fun entryGone(r: TypedRun) {
+        r.ended = true
+        if (entry === r) entry = null
+        val k = r.kept ?: return
+        r.leave = null
+        r.kept = null
+        k()
+    }
+
+    internal fun entryPick(i: Int) {
+        val r = entry?.takeIf { stack.overlay === it.over } ?: return
+        if (i == 0) entryDiscard(r) else entryKeep(r)
+    }
+
+    private fun entryDiscard(r: TypedRun) {
+        if (!r.asking || r.ended) return
+        val then = r.leave
+        r.asking = false
+        entryCut(r)
+        then?.invoke()
+    }
+
+    private fun entryCut(r: TypedRun) {
+        entryStamp()
+        r.ended = true
+        r.leave = null
+        r.kept = null
+        r.hides++
+        stack.cutOverlay(r.over)
+        if (r.ask.reopen) fieldReturn(r.ask.adjust)
+    }
+
+    private fun entryClose(r: TypedRun) {
+        r.ended = true
+        r.hides++
+        stack.close()
+        if (r.ask.reopen) fieldReturn(r.ask.adjust)
+    }
 
     fun closing(o: Overlay) {
         if (o === range?.first) rangeLeft()
@@ -1667,6 +1833,9 @@ class MusicHost<S : Any> internal constructor(
             snapshotFlow { stack.overlay }.collect { o -> if (o != null) toast.opened(o.kind, stack.top?.let(::isNp) == true, now()) }
         }
         LaunchedEffect(stack) {
+            snapshotFlow { stack.overlay }.collect { o -> entry?.takeIf { it.up && o !== it.over }?.let(::entryGone) }
+        }
+        LaunchedEffect(stack) {
             snapshotFlow { stack.overlay }.collect { o ->
                 val r = fieldRun ?: return@collect
                 if (o === r.over) {
@@ -1811,6 +1980,11 @@ class MusicHost<S : Any> internal constructor(
                     }
                     liftOver = null
                     liftModel = null
+                } else if (o.kind == OverKind.Keyboard) {
+                    if (liftOver != null && liftOver !== o) {
+                        liftOver = o
+                        o.landed = { liftLanded(o) }
+                    }
                 } else if (sm != null && o !== liftOver && panel >= 0 && o.moving(now())) {
                     liftOver = o
                     liftModel = sm
@@ -2099,6 +2273,119 @@ class MusicHost<S : Any> internal constructor(
             onHold = menuHost.hold,
             onScrim = menuHost.scrim,
         )
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Composable
+    fun EntryHost(ime: ImeInsets = rememberIme(), keyboard: SoftwareKeyboardController? = LocalSoftwareKeyboardController.current) {
+        val r = entry ?: return
+        val o = r.over
+        if (stack.overlay !== o) return
+        val s = env.page
+        val k = env.grid
+        val focus = remember(r) { FocusRequester() }
+        DisposableEffect(r, keyboard) { onDispose { keyboard?.hide() } }
+        BlockBelow(env.a, ENTRY)
+        BackHandler(enabled = !r.ended) {
+            stack.backed()
+            entryBack(r)
+        }
+        LaunchedEffect(r, r.shows) {
+            if (!r.live) return@LaunchedEffect
+            focus.requestFocus()
+            keyboard?.show()
+        }
+        LaunchedEffect(r, r.hides) {
+            if (r.hides > 0) keyboard?.hide()
+        }
+        LaunchedEffect(r) {
+            snapshotFlow { r.text }.drop(1).collect { entryStamp() }
+        }
+        LaunchedEffect(r, ime) {
+            snapshotFlow { Triple(r.live, idle?.away == true, ime.target()) }.collect { (live, away, b) ->
+                when {
+                    !live -> r.armed = false
+                    b > 0 -> if (!away) r.armed = true
+                    !r.armed -> Unit
+                    away -> {
+                        r.armed = false
+                        r.fell = true
+                    }
+                    else -> {
+                        r.armed = false
+                        stack.backed()
+                        entryBack(r)
+                    }
+                }
+            }
+        }
+        LaunchedEffect(r) {
+            snapshotFlow { idle?.away == true }.collect { away ->
+                if (!away && r.fell && r.live) {
+                    r.fell = false
+                    r.shows++
+                }
+            }
+        }
+        val form = remember(r) {
+            object : PlatformTextInputInterceptor {
+                override suspend fun interceptStartInputMethod(request: PlatformTextInputMethodRequest, nextHandler: PlatformTextInputSession): Nothing =
+                    nextHandler.startInputMethod(
+                        object : PlatformTextInputMethodRequest {
+                            override fun createInputConnection(outAttributes: EditorInfo): InputConnection =
+                                request.createInputConnection(outAttributes).also { editorForm(outAttributes, r.ask) }
+                        },
+                    )
+            }
+        }
+        val cap = remember(r) { TypedCap(r.ask) }
+        val paint = remember { Paint() }
+        val frame = rememberOverlayFrame(o, env.now, { t -> toast.moving(t) || (r.asking && r.dlg.moving(t)) }, toast::wakeAt, { Triple(toast.shows, r.asking, r.dlg.revision) }) { t ->
+            if (r.asking) {
+                r.dlg.rise(t)
+                if (r.dlg.done(t)) entryKeep(r)
+            }
+        }
+        val text = r.text
+        val ink = remember(r, text, k, env.density, env.fonts, env.covers) { entryInk(env.measurer, r.ask, text, k, env.fonts, env.density, env.covers) }
+        val dx = k.left - s.left
+        val field = entryField(k, dx)
+        Box(Modifier.pxSize(s.widthPx, s.heightPx)) {
+            Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) {
+                val t = frame.value
+                entryPanel(ink, k, dx, o.panelLook(t), env.accent, r.asking || toast.visible(t), paint)
+            }
+            Box(Modifier.pxAt(field).tapTarget(env.a, Tap({}, {}, { if (r.live) r.shows++ }), ENTRY))
+            InterceptPlatformTextInput(form) {
+                BasicTextField(
+                    r.state,
+                    Modifier.pxSize(1, 1).graphicsLayer { alpha = 0f }.semantics { hideFromAccessibility() }.focusRequester(focus),
+                    readOnly = !r.live,
+                    inputTransformation = cap,
+                    keyboardOptions = KeyboardOptions(keyboardType = if (r.ask.text) KeyboardType.Text else KeyboardType.Number, imeAction = ImeAction.Done),
+                    onKeyboardAction = KeyboardActionHandler { entryDone(r) },
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                )
+            }
+            if (r.asking) {
+                MenuOverlay(
+                    r.menu, r.dlg, s, env.a, env.now,
+                    onPick = { i ->
+                        entryPick(i)
+                        true
+                    },
+                    onClose = { entryDismiss(r) },
+                    layer = ENTRY,
+                    accent = env.accent,
+                    accentOff = env.accentOff,
+                    band = if (s.navOn) navGround else null,
+                    onScrim = {
+                        entryDismiss(r)
+                        true
+                    },
+                )
+            }
+        }
     }
 
     @Composable
@@ -2447,9 +2734,9 @@ class MusicHost<S : Any> internal constructor(
                 return@launch
             }
             r.reopen = true
+            if (adjust) r.sheet.press(r.held)
             fieldMenu(r, r.held)
             if (adjust) {
-                r.sheet.press(r.held)
                 fieldSync(r)
                 r.sheet.adjust(now())
             }

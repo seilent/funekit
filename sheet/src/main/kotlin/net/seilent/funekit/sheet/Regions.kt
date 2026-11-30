@@ -261,7 +261,7 @@ class Regions(
         add(name, Kind.Text, Box(x + wd.inkLeft, base + wd.inkTop, x + wd.inkRight, base + wd.inkBottom), color, alpha, line = line)
     }
 
-    override fun box(name: String, kind: Mark, r: Rect, alpha: Float, color: Color) {
+    override fun box(name: String, kind: Mark, r: Rect, alpha: Float, color: Color, masks: List<Rect>) {
         val k = when (kind) {
             Mark.Glyph -> Kind.Glyph
             Mark.Ring -> Kind.Ring
@@ -269,7 +269,7 @@ class Regions(
             Mark.Glow -> Kind.Glow
             Mark.Bar -> Kind.Bar
         }
-        add(name, k, Box(r.left, r.top, r.right, r.bottom), color, alpha)
+        add(name, k, Box(r.left, r.top, r.right, r.bottom), color, alpha, masks = masks.map { Box(it.left, it.top, it.right, it.bottom) })
     }
 
     override fun ring(name: String, c: Offset, d: Float, alpha: Float) {

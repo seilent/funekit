@@ -39,6 +39,8 @@ import net.seilent.funekit.kit.valueLines
 import net.seilent.funekit.kit.wideLine
 import net.seilent.funekit.kit.word
 import net.seilent.funekit.px
+import net.seilent.funekit.screens.host.ENTRY_MAX
+import net.seilent.funekit.screens.host.NAME_MAX
 import net.seilent.funekit.screens.music.nowplaying.AdjustCol
 import net.seilent.funekit.screens.music.nowplaying.AdjustHit
 import net.seilent.funekit.screens.music.nowplaying.AdjustHud
@@ -49,8 +51,6 @@ import net.seilent.funekit.screens.settings.RowPivot
 import net.seilent.funekit.screens.settings.SettingSheet
 
 private const val HALF = 2
-private const val ENTRY_MAX = 8
-private const val NAME_MAX = 64
 private const val ON = "on"
 private const val OFF = "off"
 private const val PARAMETRIC = "parametric"
