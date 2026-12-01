@@ -72,6 +72,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -278,10 +279,14 @@ class MovePaintTest {
         var peekX = 0f
         var word: Word? = null
         var key: KeyTile? = null
+        var peekBox: Edges? = null
         val where = mutableListOf<Pair<String, String?>>()
+        val looks = mutableListOf<Pair<String?, HomeMove>>()
         override val quickplay = true
 
         override fun frontPane(): Edges? = pane
+
+        override fun peekRect(): Edges? = peekBox
 
         override fun keyTile(): KeyTile? = key
 
@@ -310,6 +315,7 @@ class MovePaintTest {
         override fun DrawScope.home(look: HomeMove, now: Long, rec: DrawRecord?) {
             drawn += "home"
             this@Home.look = look
+            looks += track?.inQuad to look
             where += "home" to track?.inQuad
             drawRect(HOME_INK, alpha = look.items)
             rec?.word("home.word", g.chrome.header, 0f, 0f, look.items)
@@ -379,6 +385,7 @@ class MovePaintTest {
             drawn.clear()
             homeDrawn.clear()
             homePaint.where.clear()
+            homePaint.looks.clear()
             homePaint.track = rec
             val w = g.s.widthPx
             val h = g.s.heightPx
@@ -1092,22 +1099,164 @@ class MovePaintTest {
         assertTrue(r.drawn.any { it.name == "arrive" })
     }
 
-    @Test
-    fun aT8ToHomeTurnsHomeInOnItsOwnCamera() {
-        val r = Run()
+    private fun srcs(qs: List<Quad>): List<List<Int>> = qs.map { q -> requireNotNull(q.src).let { listOf(it.x0, it.y0, it.x1, it.y1) } }
+
+    private fun t8Home(r: Run): Track {
         r.stack.pages.add("np")
         r.stack.back { MoveKind.T8 }
         r.stack.frame(0L)
         assertTrue(r.paint.ctx.ends.npHome)
-        assertEquals(0.66f, r.move.at(Part.NpUnder, Prop.A, 300L), 1e-3f)
-        r.draw(100L)
-        assertTrue("home" !in r.homeDrawn)
-        val rec = r.draw(300L)
-        assertTrue("home" in r.homeDrawn)
-        assertEquals(listOf("peek" to NP_HOME, "home" to NP_HOME), r.homePaint.where)
-        assertEquals(0.66f, rec.quad(NP_HOME).a, 1e-3f)
-        assertFalse(requireNotNull(r.homePaint.look).watermark)
+        return r.draw(T8_AT)
+    }
+
+    private fun homeQuads(rec: Track): List<Quad> = rec.quads.filter { it.name.startsWith(NP_HOME) }
+
+    @Test
+    fun aT8ToHomeTurnsThePeekOnItsOwnHingeAndFadesTheSubtitlesIn() {
+        val r = Run()
+        val w = r.g.s.widthPx
+        val h = r.g.s.heightPx
+        val hy = px(r.g.s.board.pivotTop, r.g.s.stdPpu)
+        r.homePaint.peekBox = Edges(0, PEEK_Y0, PEEK_X1, PEEK_Y1)
+        assertTrue("premise: the pivot top $hy sits above the peek", hy < PEEK_Y0)
+        val rec = t8Home(r)
+        val why = "funeOS player/ui/app.cpp App::np_ends :34581-34611, np_home_render :35508-35536, v0.4.5"
+        val peek = rec.quad(NP_PEEK)
+        assertEquals(why, listOf(0, PEEK_Y0, PEEK_X1, PEEK_Y1), srcs(listOf(peek)).single())
+        assertEquals(r.move.at(Part.NpPeek, Prop.A, T8_AT), peek.a, 0f)
+        assertEquals("the peek turns about its left edge", Math.round(r.move.at(Part.NpPeek, Prop.X, T8_AT)).toFloat(), peek.t.map(0f, ((PEEK_Y0 + PEEK_Y1) / 2).toFloat()).x, 0.5f)
+        val homes = homeQuads(rec)
+        assertEquals(why, listOf(listOf(0, 0, w, hy), listOf(0, hy, w, PEEK_Y0), listOf(PEEK_X1, PEEK_Y0, w, PEEK_Y1), listOf(0, PEEK_Y1, w, h)), srcs(homes))
+        for (q in homes) assertEquals(r.move.at(Part.NpUnder, Prop.A, T8_AT), q.a, 0f)
+        val sub = rec.quad(NP_SUB)
+        assertEquals(r.move.at(Part.Sub, Prop.A, T8_AT), sub.a, 0f)
+        assertEquals(listOf("peek" to NP_PEEK) + homes.map { "home" to it.name } + listOf("home" to NP_SUB), r.homePaint.where)
         assertEquals(Tok.qpPeekAlpha, r.homePaint.peekA, 0f)
+        for ((q, look) in r.homePaint.looks.filter { it.first != NP_SUB }) {
+            assertEquals("$q draws the labels", 1f, look.items, 0f)
+            assertEquals("$q draws no subtitles", 0f, look.sub, 0f)
+            assertTrue("$q draws the watermark at its role alpha (funeOS player/ui/app.cpp np_home_render :35518-35525, v0.4.5)", look.watermark)
+        }
+        val last = r.homePaint.looks.single { it.first == NP_SUB }.second
+        assertEquals("the subtitles draw alone at their role alpha", 0f, last.items, 0f)
+        assertEquals(Roles.homeSubtitle.alpha, last.sub, 0f)
+        assertFalse(last.watermark)
+    }
+
+    @Test
+    fun aT8ToAHomeWithQuickplayOffDrawsNoPeek() {
+        val r = Run()
+        val w = r.g.s.widthPx
+        val h = r.g.s.heightPx
+        val hy = px(r.g.s.board.pivotTop, r.g.s.stdPpu)
+        r.homePaint.pane = Edges(0, 0, PEEK_X1, h)
+        val rec = t8Home(r)
+        assertTrue("no peek quad with Quickplay off (funeOS player/ui/app.cpp App::np_ends :34584, v0.4.5)", rec.quads.none { it.name == NP_PEEK })
+        assertTrue("peek" !in r.homeDrawn)
+        assertEquals(listOf(listOf(0, 0, w, hy), listOf(0, hy, w, h)), srcs(homeQuads(rec)))
+    }
+
+    private class RingPage(d: PagePaint, private val ring: Edges) : PagePaint by d {
+        var still = 0
+        var live = 0
+        override val nowPlaying = true
+
+        override fun npRing(): Edges = ring
+
+        override fun DrawScope.npStillRing(now: Long, rec: DrawRecord?) {
+            still++
+        }
+
+        override fun DrawScope.npPart(part: Part, now: Long, rec: DrawRecord?) {
+            if (part == Part.NpRing) live++
+        }
+    }
+
+    @Test
+    fun aT8DrawsTheBackRingApartFromNowPlayingsPlane() {
+        val pages = mutableListOf<RingPage>()
+        val r = Run(wraps = mapOf("np" to { d: PagePaint -> RingPage(d, Edges(RING_X0, RING_Y0, RING_X1, RING_Y1)).also { pages += it } }))
+        r.stack.pages.add("a")
+        r.stack.pages.add("np")
+        r.stack.back { MoveKind.T8 }
+        r.stack.frame(0L)
+        val rec = r.draw(RING_AT)
+        val ring = rec.quad(NP_RING)
+        assertEquals("the ring draws on its own quad (funeOS player/ui/app.cpp np_ring_render :34779-34801, ring_op :35571-35594, v0.4.5)", r.move.at(Part.NpRing, Prop.A, RING_AT), ring.a, 0f)
+        val cx = ((RING_X0 + RING_X1) / 2).toFloat()
+        val cy = ((RING_Y0 + RING_Y1) / 2).toFloat()
+        val out = rec.quad(NP_OUT).t.map(cx, cy)
+        val own = ring.t.map(cx, cy)
+        assertTrue("the ring leaves now playing's plane: $own against $out", abs(own.x - out.x) > 1f || abs(own.y - out.y) > 1f)
+        assertTrue(pages.any { it.still > 0 })
+        assertTrue("the T8 ring takes the still look", pages.all { it.live == 0 })
+        assertTrue("the ring is gone at kT8RingGone", r.draw(RING_GONE).quads.none { it.name == NP_RING })
+    }
+
+    private fun t8Into(nb: NpBands): Run {
+        val r = Run(wraps = mapOf("a" to { d: PagePaint -> LeavingPage(d, nb) }))
+        r.stack.pages.add("a")
+        r.stack.pages.add("np")
+        r.stack.back { MoveKind.T8 }
+        r.stack.frame(0L)
+        return r
+    }
+
+    @Test
+    fun aT8IntoTheArtistPageBringsItsHeadTurnedAndItsRowsFlat() {
+        val nb = NpBands(
+            NpLeave.Detail,
+            listOf(
+                Edges(0, 100, 720, 300) to Part.NpLHead, Edges(0, 300, 720, 400) to Part.NpLPivot, Edges(0, 350, 720, 380) to Part.NpLRow1,
+                Edges(0, 400, 720, 700) to Part.NpLRows,
+            ),
+        )
+        val r = t8Into(nb)
+        val h = r.g.s.heightPx
+        assertTrue(r.paint.ctx.ends.npArtist)
+        val why = "funeOS player/ui/app.cpp App::np_ends :34551-34574, v0.4.5"
+        assertEquals(why, listOf(Edges(0, 100, 720, 300) to Part.NpUnder, Edges(0, 300, 720, 400) to Part.NpUnder, Edges(0, 400, 720, 700) to Part.NpURows, Edges(0, 700, 720, h) to Part.NpURows).map { (e, p) -> listOf(e.x0, e.y0, e.x1, e.y1) to p }, r.paint.ctx.npBands.map { (e, p) -> listOf(e.x0, e.y0, e.x1, e.y1) to p })
+        val o = Offset(50f, 500f)
+        val turning = r.draw(300L).quads.filter { it.name.startsWith(NP_UNDER) }
+        assertEquals("only the head bands show while the head turns", listOf(NP_UNDER + Part.NpUnder.name + 0, NP_UNDER + Part.NpUnder.name + 1), turning.map { it.name })
+        for (q in turning) {
+            assertEquals(r.move.at(Part.NpUnder, Prop.A, 300L), q.a, 0f)
+            val m = q.t.map(o.x, o.y)
+            assertTrue("the head turns and slides", abs(m.x - o.x) > 1f || abs(m.y - o.y) > 1f)
+        }
+        val rest = r.draw(600L).quads.filter { it.name.startsWith(NP_UNDER + Part.NpURows.name) }
+        assertEquals("the rows and the fill band rest flat at A 1", 2, rest.size)
+        for (q in rest) {
+            assertEquals(1f, q.a, 0f)
+            assertEquals(o, q.t.map(o.x, o.y))
+        }
+        r.move.reverse(600L)
+        val back = r.draw(608L).quads.filter { it.name.startsWith(NP_UNDER) }
+        val head = back.filter { it.name.startsWith(NP_UNDER + Part.NpUnder.name) }
+        val rows = back.filter { it.name.startsWith(NP_UNDER + Part.NpURows.name) }
+        assertTrue("premise: the reversed head turns back while the rows still show", head.isNotEmpty() && head.all { q -> q.t.map(o.x, o.y).let { abs(it.x - o.x) > 1f || abs(it.y - o.y) > 1f } })
+        assertEquals("the rows still show 8 ms into the reversal (funeOS player/ui/pagemove.cpp PageMove::reverse :1515-1550, v0.4.5)", 2, rows.size)
+        for (q in rows) assertEquals("the rows stay flat while the head turns back", o, q.t.map(o.x, o.y))
+    }
+
+    @Test
+    fun aT8IntoAnAlbumPageTakesItsTurnAndRowKeys() {
+        val r = t8Into(NpBands(NpLeave.Album, listOf(Edges(0, 189, 720, 294) to Part.NpLArtist, Edges(0, 531, 720, 1280) to Part.NpLRows)))
+        assertFalse("an album page takes no artist form (funeOS player/ui/app.cpp App::np_ends :34551, v0.4.5)", r.paint.ctx.ends.npArtist)
+        assertTrue(r.paint.ctx.npBands.isEmpty())
+        assertEquals("the page turn keys", -78.46f, r.move.at(Part.NpUnder, Prop.R, 267), 0.002f)
+    }
+
+    @Test
+    fun aT8IntoAPageWithTooManyLeaveBandsTakesItsRows() {
+        val nine = NpBands(NpLeave.Detail, List(9) { Edges(0, it * 100, 720, it * 100 + 100) to Part.NpLRows })
+        val r = t8Into(nine)
+        assertTrue("premise: nine bands leave the screen bottom open", 900 < r.g.s.heightPx)
+        assertFalse("nine bands and the fill band pass the gate (funeOS player/ui/app.cpp App::np_ends :34574, app.h kNpLeaveBands :805, v0.4.5)", r.paint.ctx.ends.npArtist)
+        assertTrue(r.paint.ctx.npBands.isEmpty())
+        val eight = t8Into(NpBands(NpLeave.Detail, List(8) { Edges(0, it * 100, 720, it * 100 + 100) to Part.NpLRows }))
+        assertTrue("eight bands and the fill band take the artist form", eight.paint.ctx.ends.npArtist)
+        assertEquals(9, eight.paint.ctx.npBands.size)
     }
 
     @Test
@@ -2891,6 +3040,16 @@ class MovePaintTest {
     }
 
     companion object {
+        private const val T8_AT = 300L
+        private const val PEEK_Y0 = 200
+        private const val PEEK_X1 = 150
+        private const val PEEK_Y1 = 900
+        private const val RING_X0 = 20
+        private const val RING_Y0 = 30
+        private const val RING_X1 = 120
+        private const val RING_Y1 = 130
+        private const val RING_AT = 100L
+        private const val RING_GONE = 170L
         private const val FRAME = 16L
         private const val ROWS = 40
         private const val OFF = 7.3f

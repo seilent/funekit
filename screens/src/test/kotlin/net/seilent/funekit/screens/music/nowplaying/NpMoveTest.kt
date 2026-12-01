@@ -56,7 +56,6 @@ import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.Row
 import net.seilent.funekit.screens.posture.Fold
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -66,6 +65,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.lang.reflect.Proxy
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -307,11 +307,36 @@ class NpMoveTest {
     }
 
     @Test
-    fun t8TurnsTheStatusRowOutWithNowPlaying() {
-        val rowed = npRun(MoveKind.T8, npPaint(statusInk(HALF_BATTERY)))
-        val bare = npRun(MoveKind.T8, npPaint(null))
-        assertFalse("the row leaves with now playing", draw(bare, OUT_MS).sameAs(draw(rowed, OUT_MS)))
-        assertTrue("the row is gone with now playing", draw(bare, GONE_MS).sameAs(draw(rowed, GONE_MS)))
+    fun aT8BackRingDrawsUnpressedWithItsFocusShown() {
+        val g = NpLayout(s)
+        val density = Density(1f)
+        val fonts = createFontFamilyResolver(RuntimeEnvironment.getApplication())
+        val m = NowPlayingModel()
+        m.feed(PlayerState(queueSize = 1, index = 0, track = 1, playing = true))
+        m.sync(NpShown.of(listOf(Row(1, Kind.Song, "Song", "Artist", null, durationMs = 180000))), 0)
+        val inks = NpInks(NpMeasure(g, TextMeasurer(fonts, density, LayoutDirection.Ltr), fonts, density, null), m)
+        val paint = NpPaint(g, m, listOf(npFlat(g) to inks), { null }, Color.Red, { true })
+        m.down(g, 1f, 1f, 900L)
+        fun disc(block: DrawScope.() -> Unit): Int {
+            val img = ImageBitmap(720, 1280)
+            CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(img), Size(720f, 1280f), block)
+            return img.asAndroidBitmap().getPixel(g.backCx, g.backCy + g.backSize / 2 - g.backStroke - 2) ushr 24
+        }
+        assertTrue("premise: the held back ring draws its press disc", disc { with(paint) { npPart(Part.NpRing, 1000L, null) } } > 0)
+        assertEquals("the T8 ring draws no press over a held back", 0, disc { with(paint) { npStillRing(1000L, null) } })
+        fun backs(block: DrawScope.(DrawRecord) -> Unit): List<Float> {
+            val out = ArrayList<Float>()
+            val rec = Proxy.newProxyInstance(DrawRecord::class.java.classLoader, arrayOf(DrawRecord::class.java)) { _, f, a ->
+                if ((f.name == "ring" || f.name.startsWith("ring-")) && a[0] == "np.back") out += a[3] as Float
+                (a?.lastOrNull() as? Function0<*>)?.invoke()
+                null
+            } as DrawRecord
+            val img = ImageBitmap(720, 1280)
+            CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(img), Size(720f, 1280f)) { block(rec) }
+            return out
+        }
+        assertEquals("premise: the live ring with the focus hidden draws at alpha.mid", listOf(Tok.alpha_mid), backs { rec -> with(paint) { npPart(Part.NpRing, 1000L, rec) } })
+        assertEquals("the T8 ring draws unpressed with its focus shown (funeOS player/ui/app.cpp np_ring_render :34779-34801, v0.4.5)", listOf(Tok.alpha_full), backs { rec -> with(paint) { npStillRing(1000L, rec) } })
     }
 
     @Test
@@ -327,7 +352,5 @@ class NpMoveTest {
         const val LOW_BATTERY = 5
         const val STEP_MS = 617L
         const val REST_MS = 1000L
-        const val OUT_MS = 100L
-        const val GONE_MS = 217L
     }
 }

@@ -775,6 +775,18 @@ class HomeHostTest {
     }
 
     @Test
+    fun theHomePaintGivesThePeekRectAtRestCappedAtTheTextAndNoneWithQuickplayOff() {
+        launcher(qpSource(QpData.EMPTY))
+        val pk = requireNotNull(state.paint(false).peekRect()) { "the gate on gives a peek rect" }
+        val why = "the panel at qp_projection(0) grown 2, x0 0, x1 capped at homeTextX (funeOS player/ui/app.cpp App::np_ends :34584-34588, player/gfx/warp.cpp projected_bounds :898, v0.4.5)"
+        assertEquals(why, listOf(0, PEEK_Y0, px(Tok.homeTextX, home.stdPpu), PEEK_Y1), listOf(pk.x0, pk.y0, pk.x1, pk.y1))
+        assertEquals("premise: the cap binds on the A105", PEEK_X1, pk.x1)
+        rule.runOnUiThread { rig.quickplay = false }
+        settle()
+        assertNull("no peek rect with QUICKPLAY off", state.paint(false).peekRect())
+    }
+
+    @Test
     fun theHomePaintGivesTheKeyFocusedTileAndItsBorderReach() {
         val qp = front(songData(songs(TILES)))
         assertNull("no key focus gives no key tile", state.paint(false).keyTile())
@@ -1492,6 +1504,9 @@ class HomeHostTest {
 
     companion object {
         private const val SETTLE = 1000L
+        private const val PEEK_Y0 = 493
+        private const val PEEK_Y1 = 881
+        private const val PEEK_X1 = 156
         private const val MAX_FRAMES = 200
         private const val HOLD = 300L
         private const val TAP_MS = 50L

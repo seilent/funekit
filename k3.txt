@@ -3,3 +3,4 @@ stack1b
 stack2
 stack3
 stack4
+stack6

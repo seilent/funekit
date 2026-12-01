@@ -211,6 +211,17 @@ class MoveStatusTest {
     }
 
     @Test
+    fun aT8DrawsTheAppStatusRowFullFromItsFirstFrame() {
+        val (home, page) = scales(Phones.p2160Page)
+        val np = npScale(Phones.p2160Page)
+        val st = MoveStatus(ink(home), ink(page), Ink.white, true)
+        val t8 = NpRun(home, page, np, listOf(PAGE, NP), MoveKind.T8, null)
+        for (t in listOf(0L, FRAME)) {
+            assertEquals("the app row at 1 from the T8's t0 (funeOS player/ui/pagemove.cpp PageMove::t8_legs :780, v0.4.5)", 1f, pageRow(t8, st, t), ROW_SLACK)
+        }
+    }
+
+    @Test
     fun aMoveWithNowPlayingAsASideDrawsTheAppRowAtTheComplementOfNowPlayingsRow() {
         val (home, page) = scales(Phones.p2160Page)
         val np = npScale(Phones.p2160Page)
@@ -219,9 +230,7 @@ class MoveStatusTest {
         assertEquals("the page row holds before now playing's row steps in", 1f, pageRow(t7, st, T7_BEFORE), ROW_SLACK)
         assertEquals("no page row once now playing's row steps in", 0f, pageRow(t7, st, T7_STEP), 0f)
         val t8 = NpRun(home, page, np, listOf(PAGE, NP), MoveKind.T8, null)
-        assertEquals("no page row while now playing's row leaves whole", 0f, pageRow(t8, st, T8_HELD), 0f)
-        assertEquals("the page row against now playing's faint row", T8_FAINT_ROW, pageRow(t8, st, T8_FAINT), ROW_SLACK)
-        assertEquals("the page row once now playing's row is gone", 1f, pageRow(t8, st, T8_GONE), ROW_SLACK)
+        for (t in listOf(T8_HELD, T8_FAINT, T8_GONE)) assertEquals("the page row whole through the T8 at $t", 1f, pageRow(t8, st, t), ROW_SLACK)
         val queue = NpRun(home, page, np, listOf(NP), MoveKind.T3, QUEUE)
         for (t in 0L until WALK step FRAME) {
             assertEquals("one row leaving now playing at $t", 1f - queue.move.at(Part.Leave, Prop.A, t), pageRow(queue, st, t), ROW_SLACK)
@@ -263,7 +272,6 @@ class MoveStatusTest {
         private const val T7_STEP = 617L
         private const val T8_HELD = 100L
         private const val T8_FAINT = 210L
-        private const val T8_FAINT_ROW = 0.7f
         private const val T8_GONE = 230L
         private const val WALK = 1200L
         private const val ROW_SLACK = 2f / 255f

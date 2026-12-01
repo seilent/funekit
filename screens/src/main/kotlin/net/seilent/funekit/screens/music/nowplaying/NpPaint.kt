@@ -445,6 +445,8 @@ class NpPaint(
 
     override fun DrawScope.npPart(part: Part, now: Long, rec: DrawRecord?) = partAt(part, 1f, null, now, rec)
 
+    override fun DrawScope.npStillRing(now: Long, rec: DrawRecord?) = page(now, rec, { h -> h.g.ringRect }, still = true) { it intersect setOf(NpPart.Back) }
+
     fun DrawScope.npPartZoom(part: Part, a: Float, zoom: (NpLayout) -> NpZoom, now: Long, rec: DrawRecord?) {
         if (a > 0f) partAt(part, a, zoom, now, rec)
     }
@@ -454,6 +456,10 @@ class NpPaint(
     }
 
     private fun DrawScope.partAt(part: Part, a: Float, zoom: ((NpLayout) -> NpZoom)?, now: Long, rec: DrawRecord?) {
+        if (part == Part.NpOut) {
+            page(now, rec, null, zoom, a) { it - NpPart.Back - NpPart.Status }
+            return
+        }
         page(now, rec, { h -> if (part == Part.NpRing) h.g.ringRect else h.g.partRects(m.variant, false)[part] }, zoom, a) {
             if (part == Part.NpRing) it intersect setOf(NpPart.Back) else it - NpPart.Back
         }
@@ -479,6 +485,7 @@ class NpPaint(
         clip: ((NpHalf) -> NpRect?)? = null,
         zoom: ((NpLayout) -> NpZoom)? = null,
         a: Float = 1f,
+        still: Boolean = false,
         parts: (Set<NpPart>) -> Set<NpPart>,
     ) {
         for ((h, k) in halves) {
@@ -489,7 +496,7 @@ class NpPaint(
             npHalf(h) {
                 val draw: DrawScope.() -> Unit = {
                     val a = art()
-                    val f = npFrame(m, h.g, now, hideFocus())
+                    val f = npFrame(m, h.g, now, hideFocus()).let { if (still) NpFrame(it.text, NpBackLook(false, 0f), it.mark, it.rings, it.status, it.art) else it }
                     npParts(h.g, f, k.shownInk(now), k.shownTime(now), a, status(), accent, accentOff, m.variant, rec, shown)
                 }
                 val cut: DrawScope.() -> Unit = {

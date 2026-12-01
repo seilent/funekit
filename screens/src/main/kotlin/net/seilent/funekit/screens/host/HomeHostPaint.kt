@@ -10,6 +10,7 @@ import net.seilent.funekit.kit.home.HomeInk
 import net.seilent.funekit.kit.home.HomeLook
 import net.seilent.funekit.kit.home.HomeMenu
 import net.seilent.funekit.kit.home.homeMenu
+import net.seilent.funekit.kit.proj.qpProjection
 import net.seilent.funekit.kit.quickplay.QpBoxes
 import net.seilent.funekit.kit.quickplay.QpInk
 import net.seilent.funekit.kit.quickplay.QpLayout
@@ -26,6 +27,9 @@ import net.seilent.funekit.kit.stack.HomePaint
 import net.seilent.funekit.kit.stack.KeyTile
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.px
+import kotlin.math.min
+
+private const val PEEK_GROW = 2
 
 class LauncherHomePaint(
     private val geo: HomeGeo,
@@ -47,6 +51,14 @@ class LauncherHomePaint(
     override fun itemWord(item: Int): Word? = ink.names.getOrNull(item)
 
     override fun frontPane(): Edges = Edges(0, 0, qpLayout.panelPx, geo.s.heightPx)
+
+    override fun peekRect(): Edges? {
+        if (!quickplay) return null
+        val s = geo.s
+        val b = projectedBounds(frontPane(), qpProjection(0f, s.stdPpu), PEEK_GROW).and(Edges(0, 0, s.widthPx, s.heightPx))
+        val pk = Edges(0, b.y0, min(b.x1, px(Tok.homeTextX, s.stdPpu)), b.y1)
+        return if (pk.x1 <= pk.x0 || pk.y1 <= pk.y0) null else pk
+    }
 
     override fun keyTile(): KeyTile? {
         if (!qp.keyFocus) return null

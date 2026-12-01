@@ -573,6 +573,23 @@ class PageMoveTest {
     }
 
     @Test
+    fun aT8ReversedMidFlightRunsItsLegsBack() {
+        val m = started(MoveKind.T8, MoveEnds(npHome = true, pxU = 3f))
+        val x = m.at(Part.NpRing, Prop.X, 300)
+        m.reverse(300)
+        val why = "funeOS player/ui/pagemove.cpp PageMove::reverse :1515-1550, v0.4.5"
+        near(x.toDouble(), m.at(Part.NpRing, Prop.X, 300), "ring X where it stood $why")
+        near((x + 46.5) / 2, m.at(Part.NpRing, Prop.X, 375), "ring X halfway back")
+        near(46.5, m.at(Part.NpRing, Prop.X, 450), "ring X back at its first key")
+        near(0.0, m.at(Part.NpRing, Prop.A, 432), "ring A still gone")
+        near(1.0, m.at(Part.NpRing, Prop.A, 433), "ring A back")
+        near(0.16, m.at(Part.Sub, Prop.A, 300), "sub A where it stood")
+        near(0.0, m.at(Part.Sub, Prop.A, 316), "sub A out")
+        near(1.0, m.at(Part.NpPeek, Prop.A, 315), "peek A held")
+        near(0.0, m.at(Part.NpPeek, Prop.A, 316), "peek A out")
+    }
+
+    @Test
     fun aT4nTurnTurnsThePageOutAndHomeIn() {
         val m = started(MoveKind.T4n, MoveEnds(turn = true, homeU = 2f, peek1 = 0.6f))
         assertEquals(Moves.kT4nOut, m.swapAt.toInt())
