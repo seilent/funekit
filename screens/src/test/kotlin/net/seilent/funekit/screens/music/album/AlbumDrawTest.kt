@@ -8,6 +8,7 @@ import net.seilent.funekit.fake.FakeSet
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.RowModel
+import net.seilent.funekit.kit.art.ArtKey
 import net.seilent.funekit.kit.penFloor
 import net.seilent.funekit.kit.rowInk
 import net.seilent.funekit.px
@@ -90,8 +91,9 @@ class AlbumDrawTest {
     fun theBlockArtKeepsItsSourceAtEveryLiftButTheSwitchAtTheGridTile() {
         val m = loaded()
         val g = m.geo!!
-        m.art[g.large] = ImageBitmap(g.large, g.large)
-        m.art[g.grid] = ImageBitmap(g.grid, g.grid)
+        val ref = requireNotNull(m.head?.art)
+        m.art[ArtKey.Cover(ref, g.large)] = ImageBitmap(g.large, g.large)
+        m.art[ArtKey.Cover(ref, g.grid)] = ImageBitmap(g.grid, g.grid)
         var switches = 0
         var last = m.source(0)
         assertEquals(g.large, last)

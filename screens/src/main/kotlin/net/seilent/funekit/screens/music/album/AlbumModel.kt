@@ -193,7 +193,7 @@ class AlbumModel(entry: Long, val id: Long) : PageModel(entry, MusicPage.Album(i
     val rings = PressSlots()
     var playing by mutableStateOf<Long?>(null)
     var hidden by mutableStateOf(false)
-    val art = mutableStateMapOf<Int, ImageBitmap?>()
+    val art = mutableStateMapOf<ArtKey, ImageBitmap?>()
     var arts by mutableIntStateOf(0)
         private set
     var aim by mutableIntStateOf(-1)
@@ -271,7 +271,7 @@ class AlbumModel(entry: Long, val id: Long) : PageModel(entry, MusicPage.Album(i
 
     fun image(px: Int): ImageBitmap? {
         arts
-        return art[px]
+        return head?.art?.let { art[ArtKey.Cover(it, px)] }
     }
 
     fun block(liftPx: Int): AlbumBlock {
@@ -353,7 +353,9 @@ class AlbumModel(entry: Long, val id: Long) : PageModel(entry, MusicPage.Album(i
     }
 
     suspend fun loadArt(v: LibraryView, cache: Art, ref: ArtRef?, px: Int) {
-        if (ref == null || px in art) return
+        if (ref == null) return
+        val k = ArtKey.Cover(ref, px)
+        if (k in art) return
         val b = try {
             cache.cover(ref, px) { v.art(ref, px) }
         } catch (e: CancellationException) {
@@ -361,7 +363,7 @@ class AlbumModel(entry: Long, val id: Long) : PageModel(entry, MusicPage.Album(i
         } catch (e: Exception) {
             return
         }
-        art[px] = b?.asImageBitmap()
+        art[k] = b?.asImageBitmap()
         arts++
     }
 
