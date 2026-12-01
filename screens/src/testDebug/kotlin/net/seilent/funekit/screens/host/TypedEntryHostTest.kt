@@ -318,6 +318,24 @@ class TypedEntryHostTest {
     }
 
     @Test
+    fun aPickWhoseActOpensAnEntryAndAnswersTrueLeavesTheEntryUp() {
+        launch()
+        rule.runOnIdle {
+            app.host.openMenu(MenuForm.Sheet, "sheet", listOf("one"), false, -1, 0, false, {
+                app.host.typed(ask())
+                true
+            })
+        }
+        settle()
+        assertEquals("premise: a sheet is up", OverKind.Sheet, rule.runOnIdle { app.stack.overlay?.kind })
+        pick(0)
+        val up = rule.runOnIdle { app.stack.overlay }
+        assertEquals("the entry the pick opened is up", OverKind.Keyboard, up?.kind)
+        assertSame("it is the running entry's", rule.runOnIdle { app.host.entry?.over }, up)
+        assertFalse("and not closing", up!!.closing)
+    }
+
+    @Test
     fun anEntryAskedWhileAnOpenIsPendingOpensNothing() {
         launch()
         val opened = rule.runOnIdle {

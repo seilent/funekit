@@ -168,17 +168,23 @@ class PageStack<P : Any>(
         start(Turn(kind, top, page, popping = false, row = row, album = album), now, retarget = false)
     }
 
-    fun cutPush(page: P, kind: MoveKind, row: Int = -1, album: Long = -1L) = ask { now ->
-        if (!cuttable(overlay, now)) return@ask
-        overlay?.drop()
-        dropOverlay(show = false)
-        start(Turn(kind, top, page, popping = false, row = row, album = album), now, retarget = false)
+    fun cutPush(page: P, kind: MoveKind, row: Int = -1, album: Long = -1L) {
+        val o = overlay ?: opening
+        ask { now ->
+            if (o == null || overlay !== o || !cuttable(o, now)) return@ask
+            o.drop()
+            dropOverlay(show = false)
+            start(Turn(kind, top, page, popping = false, row = row, album = album), now, retarget = false)
+        }
     }
 
-    fun cut() = ask { now ->
-        if (!cuttable(overlay, now)) return@ask
-        overlay?.drop()
-        dropOverlay(show = false)
+    fun cut() {
+        val o = overlay ?: opening
+        ask { now ->
+            if (o == null || overlay !== o || !cuttable(o, now)) return@ask
+            o.drop()
+            dropOverlay(show = false)
+        }
     }
 
     private fun cuttable(o: Overlay?, now: Long): Boolean {
@@ -234,12 +240,18 @@ class PageStack<P : Any>(
         return true
     }
 
-    fun close() = ask(overlay?.takeIf { it.hud == null }) { now -> overlay?.let { closeOverlay(it, now) } }
+    fun close() {
+        val o = overlay ?: opening
+        ask(overlay?.takeIf { it.hud == null }) { now -> if (o != null && overlay === o) closeOverlay(o, now) }
+    }
 
-    fun accept() = ask(overlay?.takeIf { it.hud == null }) { now ->
-        val o = overlay ?: return@ask
-        snapshot(false, true)
-        closeOverlay(o, now)
+    fun accept() {
+        val o = overlay ?: opening
+        ask(overlay?.takeIf { it.hud == null }) { now ->
+            if (o == null || overlay !== o) return@ask
+            snapshot(false, true)
+            closeOverlay(o, now)
+        }
     }
 
     fun pick() = ask { if (overlay != null) snapshot(false, true) }
