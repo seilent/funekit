@@ -220,7 +220,7 @@ class VolumeParts(val board: TokBoard.Board, val ppu: Float, val w: Float = Tok.
     fun lineDx(line: VolumeLine): Int = (line.dx * ppu).roundToInt()
 
     fun plate(hud: VolumeHud, k: Float): DoubleArray =
-        tiltMatrix(hud.plate(), k.toDouble(), px(w, ppu) / HALF.toDouble(), px(hud.h, ppu) / HALF.toDouble(), (Tok.motion_volumeTiltEye * w * ppu).toDouble())
+        tiltMatrix(hud.poseAt(k), 1.0, px(w, ppu) / HALF.toDouble(), px(hud.h, ppu) / HALF.toDouble(), (Tok.motion_volumeTiltEye * w * ppu).toDouble())
 
     fun pausePx(): Int {
         val p = px(Tok.vol_pause, ppu)

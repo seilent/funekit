@@ -124,8 +124,14 @@ class VolumeHud(var board: TokBoard.Board = TokBoard.v1, var w: Float = Tok.canv
     private var at = Pos()
     private var tilt = false
     private var tiltTap = false
+    private var tiltFrom = 0f
+    private var tiltLift = 0f
     private var rx = 0.0
     private var ry = 0.0
+    private var frx = 0.0
+    private var fry = 0.0
+    private var tiltDown = -1L
+    private var inFrom = -1L
     private var upAt = -1L
     private var upFrom = -1L
     private var press = Hit.None
@@ -165,12 +171,29 @@ class VolumeHud(var board: TokBoard.Board = TokBoard.v1, var w: Float = Tok.canv
         heldAt = -1
     }
 
+    private fun tiltIn(now: Long, snap: Boolean) {
+        tiltFrom = if (snap) 1f else tiltK(now)
+        frx = rx
+        fry = ry
+        tilt = true
+        upAt = -1
+        tiltDown = now
+        inFrom = -1
+    }
+
     private fun tiltUp(now: Long, tap: Boolean) {
-        if (tilt && upAt < 0) {
-            upAt = now
-            upFrom = -1
-            tiltTap = tap
+        if (!tilt || upAt >= 0) return
+        val k = tiltK(now)
+        if (tiltFrom > 0f && tiltFrom < 1f) {
+            val p = poseAt(k)
+            rx = p.rx / k
+            ry = p.ry / k
         }
+        tiltFrom = 0f
+        tiltLift = k
+        upAt = now
+        upFrom = -1
+        tiltTap = tap
     }
 
     fun show(now: Long, percent: Int, playing: Boolean, artist: String, title: String) {
@@ -541,8 +564,7 @@ class VolumeHud(var board: TokBoard.Board = TokBoard.v1, var w: Float = Tok.canv
         y0 = y
         ly = y
         if (press != Hit.None) {
-            tilt = true
-            upAt = -1
+            tiltIn(now, true)
             tiltAt(x, y)
         }
         bump()
@@ -583,11 +605,8 @@ class VolumeHud(var board: TokBoard.Board = TokBoard.v1, var w: Float = Tok.canv
         val slid = seeking
         val a = slide(x, y, percent, pos)
         if (seeking && !slid && seekDir == 0 && seekIn >= 0 && seekOut < 0) seekOut = now
-        if (drag != Drag.Tap && (!tilt || upAt >= 0)) {
-            tilt = true
-            upAt = -1
-        }
-        if (tilt) tiltAt(x, y)
+        if (drag != Drag.Tap && (!tilt || upAt >= 0)) tiltIn(now, false)
+        if (tilt && upAt < 0) tiltAt(x, y)
         val lit = exitLit
         val pressed = press != Hit.None && pressUp < 0
         exitLit = lit && drag == Drag.Tap
@@ -811,20 +830,29 @@ class VolumeHud(var board: TokBoard.Board = TokBoard.v1, var w: Float = Tok.canv
 
     fun tiltK(now: Long): Float {
         if (!tilt) return 0f
-        if (upAt < 0) return 1f
+        if (upAt < 0) {
+            val e = now - (if (inFrom >= 0) inFrom else tiltDown) + Tok.motion_volumeTiltInLead.toLong()
+            return lerp(tiltFrom, 1f, Curves.easeOut.at(progress(e, Tok.motion_volumeTiltIn.toLong())))
+        }
         val start = if (upFrom >= 0) upFrom else upAt
-        val k = 1f - progress(now - start - tiltHold(), Tok.motion_volumeTiltReturn.toLong())
+        val k = tiltLift * (1f - progress(now - start - tiltHold(), Tok.motion_volumeTiltReturn.toLong()))
         return if (tiltTap) k * Tok.motion_volumeTiltTapLevel else k
     }
 
     fun tiltFrame(now: Long) {
         if (tilt && upAt >= 0 && upFrom < 0) upFrom = max(upAt, now - tiltHold())
+        if (tilt && upAt < 0 && inFrom < 0) inFrom = now
     }
 
-    fun pose(now: Long): TiltPose {
-        val q = tiltK(now).toDouble()
-        return TiltPose(rx * q, ry * q)
+    internal fun poseAt(k: Float): TiltPose {
+        val q = k.toDouble()
+        if (tiltFrom <= 0f || tiltFrom >= 1f) return TiltPose(rx * q, ry * q)
+        val k0 = tiltFrom.toDouble()
+        val e = (q - k0) / (1 - k0)
+        return TiltPose(frx * k0 * (1 - e) + rx * e, fry * k0 * (1 - e) + ry * e)
     }
+
+    fun pose(now: Long): TiltPose = poseAt(tiltK(now))
 
     fun plate(): TiltPose = TiltPose(rx, ry)
 
@@ -860,7 +888,7 @@ class VolumeHud(var board: TokBoard.Board = TokBoard.v1, var w: Float = Tok.canv
             (backAt >= 0 && now < backAt + back) || (pressEnd == Up.Cancelled && now < pressEnd()) ||
             (numCut >= 0 && now < numCut + Tok.motion_volumeNumberFade.toLong()) || seekLegs
         return now < endAt() || legs || exitPress.moving(now.toFloat()) || (crossAt >= 0 && now < crossAt + crossMs()) ||
-            (tilt && upAt >= 0 && tiltK(now) > 0f)
+            (tilt && upAt >= 0 && tiltK(now) > 0f) || (tilt && upAt < 0 && tiltK(now) < 1f)
     }
 
     override fun wakeAt(now: Long): Long? {

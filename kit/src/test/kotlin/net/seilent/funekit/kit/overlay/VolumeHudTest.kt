@@ -199,6 +199,82 @@ class VolumeHudTest {
         assertEquals(0.5f * 0.83f, t.tiltK(750), 0.0001f)
     }
 
+    private fun returning(): VolumeHud {
+        val h = shown()
+        h.down(500, 120f, 56.5f)
+        h.up(600, 120f, 120f)
+        assertEquals("premise: the plate returns from 1 at the up", 0.4f, h.tiltK(660), 0.0001f)
+        return h
+    }
+
+    @Test
+    fun aDragOffTheControlsEasesTheTiltInOverTheTiltInLessItsLead() {
+        val h = shown()
+        h.down(500, 120f, 230f)
+        assertEquals("premise: a down off the controls tilts nothing", 0f, h.tiltK(500), 0f)
+        h.move(510, 120f, 200f, 50, VolumeHud.Pos())
+        h.tiltFrame(526)
+        val why = "funeOS player/ui/hud.cpp VolumeHud::tilt_k :797-809, v0.4.5"
+        assertEquals(why, 0.3111f, h.tiltK(526), 0.0001f)
+        assertEquals(why, 0.8236f, h.tiltK(567), 0.0001f)
+        assertEquals(why, 1f, h.tiltK(609), 0f)
+    }
+
+    @Test
+    fun aDragBegunOnAReturningPlateEasesOnFromWhereItStands() {
+        val h = returning()
+        val k0 = h.tiltK(660)
+        val stood = h.pose(660)
+        h.down(650, 120f, 230f)
+        h.move(660, 120f, 200f, 50, VolumeHud.Pos())
+        assertEquals("the ease starts at the returning level (funeOS player/ui/hud.cpp VolumeHud::tilt_in :755-764, v0.4.5)", 0.4f + 0.6f * 0.3111f, h.tiltK(660), 0.0001f)
+        val from = h.poseAt(k0)
+        assertEquals(stood.rx, from.rx, 1e-9)
+        assertEquals(stood.ry, from.ry, 1e-9)
+        h.tiltFrame(676)
+        assertEquals(1f, h.tiltK(759), 1e-6f)
+    }
+
+    @Test
+    fun aMoveInTheSlopLeavesAReturningPlateOnItsCourse() {
+        val h = returning()
+        val course = h.pose(670)
+        h.down(650, 120f, 230f)
+        h.move(655, 125f, 232f, 50, VolumeHud.Pos())
+        val now = h.pose(670)
+        assertEquals("a move in the slop leaves the return's pose (funeOS player/ui/hud.cpp VolumeHud::event :533-536, v0.4.5)", course.rx, now.rx, 1e-9)
+        assertEquals(course.ry, now.ry, 1e-9)
+        assertEquals(0.3f, h.tiltK(670), 0.0001f)
+    }
+
+    @Test
+    fun anUpInTheEaseReturnsFromTheEasedPose() {
+        val h = returning()
+        h.down(650, 120f, 230f)
+        h.move(660, 120f, 200f, 50, VolumeHud.Pos())
+        h.tiltFrame(676)
+        val k = h.tiltK(690)
+        assertTrue("premise: the up comes mid ease at $k", k > 0.4f && k < 1f)
+        val eased = h.pose(690)
+        h.up(690, 120f, 200f)
+        val why = "an up mid ease returns from the eased pose (funeOS player/ui/hud.cpp VolumeHud::tilt_up :766-782, v0.4.5)"
+        assertEquals(why, k, h.tiltK(690), 0.0001f)
+        assertEquals(why, eased.rx, h.pose(690).rx, 1e-6)
+        assertEquals(why, eased.ry, h.pose(690).ry, 1e-6)
+        assertEquals(k * 0.5f, h.tiltK(740), 0.0001f)
+    }
+
+    @Test
+    fun theTiltEaseKeepsTheFrameLoopRunning() {
+        val h = shown()
+        h.down(500, 120f, 230f)
+        h.move(510, 120f, 200f, 50, VolumeHud.Pos())
+        h.tiltFrame(526)
+        assertTrue("premise: the ease is under way", h.tiltK(560) < 1f)
+        assertTrue("the ease keeps the frame loop running (funeOS player/ui/hud.cpp VolumeHud::moving :977, v0.4.5)", h.moving(560))
+        assertFalse("premise: nothing else moves once the ease is done", h.moving(700))
+    }
+
     @Test
     fun aTrackChangeCrossFadesTheLines() {
         val h = shown()
