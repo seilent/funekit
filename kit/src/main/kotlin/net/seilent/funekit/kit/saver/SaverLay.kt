@@ -3,7 +3,13 @@ package net.seilent.funekit.kit.saver
 import androidx.compose.ui.graphics.ImageBitmap
 import java.util.concurrent.Executor
 
-data class SaverTile(val art: ImageBitmap, val w: Int, val h: Int, val angle: Int, val dx: Int = 0, val dy: Int = 0)
+class SaverSlot(val pixels: IntArray, val side: Int)
+
+data class SaverTile(val art: ImageBitmap?, val w: Int, val h: Int, val angle: Int, val dx: Int = 0, val dy: Int = 0, val slot: SaverSlot? = null) {
+    init {
+        require((art == null) != (slot == null))
+    }
+}
 
 internal class Laid(
     val first: Boolean,

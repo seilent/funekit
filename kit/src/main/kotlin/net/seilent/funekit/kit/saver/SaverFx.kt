@@ -25,6 +25,7 @@ internal const val FX_PER_64 = 1024L
 internal const val COPIES = 255
 internal const val FAR = 1e18
 internal const val A256 = 256L
+internal const val TOP_ALPHA = 255
 
 internal fun ms(t: Long): Int = (t shr BITS).toInt()
 

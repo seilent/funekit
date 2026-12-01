@@ -260,6 +260,39 @@ class SaverRasterTest {
         }
     }
 
+    private fun premultiplied(p: Int): Double = (p shr RED and BYTE) * (p ushr ALPHA_SHIFT) / BYTE.toDouble()
+
+    @Test
+    fun anAreaPhaseIsTheAreaCutAtItsShift() {
+        val slot = SaverSlot(IntArray(AREA_SLOT * AREA_SLOT) { if (it % AREA_SLOT / STRIPE % 2 == 0) WHITE else BLACK }, AREA_SLOT)
+        assertEquals("premise: a slot half again its tile is an area cut", Cut.Area, cutForm(AREA_SLOT, SIDE, SIDE, 0, true))
+        val e = a105(text).kit()
+        for ((dx, dy) in listOf(1 to 0, -1 to 0, 0 to 1)) {
+            val tiles = SaverTiles(e, Dispatchers.Unconfined)
+            val t = SaverTile(null, SIDE, SIDE, 0, dx, dy, slot)
+            tiles.ask(t)
+            for (j in 0 until PHASES) {
+                val r = requireNotNull(tiles.of(t, j)) { "the ($dx, $dy) slot tile has its phase $j" }
+                val qx = wrap(j * dx, PHASES)
+                val qy = wrap(j * dy, PHASES)
+                val w = SIDE + if (qx != 0) 1 else 0
+                val h = SIDE + if (qy != 0) 1 else 0
+                assertEquals("the ($dx, $dy) phase $j starts at the pen's column", 0, r.x)
+                assertEquals("the ($dx, $dy) phase $j starts the tile's height above the pen", -SIDE, r.y)
+                assertEquals("the ($dx, $dy) phase $j is the tile's width plus a column when shifted", w, r.bitmap.width)
+                assertEquals("the ($dx, $dy) phase $j is the tile's height plus a row when shifted", h, r.bitmap.height)
+                val want = IntArray(w * h)
+                areaInto(slot.pixels, AREA_SLOT, AREA_SLOT, SIDE, SIDE, (qx * ONE / PHASES).toInt(), (qy * ONE / PHASES).toInt()) { y, row -> row.copyInto(want, y * w) }
+                val got = pixels(r.bitmap)
+                for (i in want.indices) {
+                    val at = "(${i % w}, ${i / w})"
+                    assertTrue("the ($dx, $dy) phase $j pixel $at covers as the area cut: ${want[i] ushr ALPHA_SHIFT} against ${got[i] ushr ALPHA_SHIFT}", abs((want[i] ushr ALPHA_SHIFT) - (got[i] ushr ALPHA_SHIFT)) <= TOL)
+                    assertTrue("the ($dx, $dy) phase $j pixel $at is the area cut's red", abs(premultiplied(want[i]) - premultiplied(got[i])) <= TOL)
+                }
+            }
+        }
+    }
+
     @Test
     fun aTurnedTileIsASquareAboutTheArtsCenterBesideThePenAsFuneos() {
         val art = corner(SIDE * 2)
@@ -355,6 +388,7 @@ class SaverRasterTest {
         const val PX = 96
         const val GLYPH = "R"
         const val SIDE = 40
+        const val AREA_SLOT = 60
         const val SQUARE = 57
         const val SQUARE_MID = 28.5
         const val AT_45_X = 0

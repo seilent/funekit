@@ -1,6 +1,8 @@
 package net.seilent.funekit.kit.saver
 
 import android.graphics.Bitmap
+import android.graphics.Paint
+import android.graphics.RectF
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
@@ -23,7 +25,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.lang.management.ManagementFactory
 import java.lang.reflect.Proxy
+import kotlin.math.abs
 import kotlin.math.hypot
 
 @RunWith(RobolectricTestRunner::class)
@@ -285,6 +289,101 @@ class SaverPaintTest {
         }
     }
 
+    private val mx = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+
+    private fun allocated(): Long = mx.getThreadAllocatedBytes(Thread.currentThread().id)
+
+    private fun checker(side: Int): SaverSlot = SaverSlot(IntArray(side * side) { if ((it % side + it / side) % 2 == 0) WHITE else BLACK }, side)
+
+    private fun pixels(b: Bitmap): IntArray = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
+
+    private fun filtered(src: Bitmap, w: Int, h: Int): IntArray {
+        val ref = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(ref).drawBitmap(src, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        return pixels(ref)
+    }
+
+    private fun near(what: String, want: IntArray, got: IntArray) {
+        assertEquals("$what: the size", want.size, got.size)
+        for (i in want.indices) for (sh in listOf(ALPHA_SHIFT, RED_SHIFT)) {
+            val a = want[i] ushr sh and OPAQUE
+            val b = got[i] ushr sh and OPAQUE
+            assertTrue("$what: pixel $i channel $sh is $b, want $a", abs(a - b) <= TOL)
+        }
+    }
+
+    @Test
+    fun aSlotTileIsCutByItsFormFromTheSlotsPixels() {
+        val slot = checker(CHECKER)
+        assertEquals("premise: a slot three times its tile is boxed first", Cut.BoxArea, cutForm(CHECKER, LANE, LANE, 0, true))
+        val tiles = SaverTiles(a105(text).kit(), Dispatchers.Unconfined)
+        val t = SaverTile(null, LANE, LANE, 0, 1, 0, slot)
+        tiles.ask(t)
+        var read = 0
+        for (j in 0 until PHASES) {
+            val px = pixels(requireNotNull(tiles.of(t, j)) { "the slot tile has its phase $j" }.bitmap)
+            for (p in px) {
+                if (p ushr ALPHA_SHIFT != OPAQUE) continue
+                read++
+                val red = p shr RED_SHIFT and OPAQUE
+                assertTrue("the phase $j inside pixel is the checker's area mean, red $red", red in MEAN_LO..MEAN_HI)
+            }
+        }
+        assertTrue("premise: the phases have inside pixels", read >= PHASES * LANE * (LANE - 1))
+    }
+
+    @Test
+    fun aBoxUpSlotIsShrunkToFourFifthsThenCutByTheFilteredPass() {
+        val slot = checker(BOXUP_SLOT)
+        assertEquals("premise: a slot under 23 / 20 of its tile is a BoxUp cut", Cut.BoxUp, cutForm(BOXUP_SLOT, BOXUP_LANE, BOXUP_LANE, 0, true))
+        val (bw, bh) = requireNotNull(boxOf(Cut.BoxUp, BOXUP_LANE, BOXUP_LANE))
+        assertEquals("premise: the BoxUp box is four fifths of the lane", BOXUP_BOX, bw)
+        val box = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+        areaInto(slot.pixels, BOXUP_SLOT, BOXUP_SLOT, bw, bh, 0, 0) { y, row -> box.setPixels(row, 0, bw, 0, y, bw, 1) }
+        val tiles = SaverTiles(a105(text).kit(), Dispatchers.Unconfined)
+        val t = SaverTile(null, BOXUP_LANE, BOXUP_LANE, 0, 1, 0, slot)
+        tiles.ask(t)
+        val r = requireNotNull(tiles.of(t, 0)) { "the BoxUp tile has its phase 0" }
+        near("the BoxUp phase 0 is one filtered pass of its box", filtered(box, BOXUP_LANE, BOXUP_LANE), pixels(r.bitmap))
+    }
+
+    @Test
+    fun aSlotSmallerThanItsLaneIsCutByTheFilteredPass() {
+        val slot = checker(SMALL_SLOT)
+        assertEquals("premise: a slot under its lane is a Tile cut", Cut.Tile, cutForm(SMALL_SLOT, LANE, LANE, 0, true))
+        val tiles = SaverTiles(a105(text).kit(), Dispatchers.Unconfined)
+        val t = SaverTile(null, LANE, LANE, 0, 1, 0, slot)
+        tiles.ask(t)
+        for (j in 0 until PHASES) {
+            val r = requireNotNull(tiles.of(t, j)) { "the small slot's tile has its phase $j" }
+            assertEquals("the phase $j is the lane's height", LANE, r.bitmap.height)
+        }
+        val src = Bitmap.createBitmap(slot.pixels, SMALL_SLOT, SMALL_SLOT, Bitmap.Config.ARGB_8888)
+        near("the small slot's phase 0 is one filtered pass of the slot", filtered(src, LANE, LANE), pixels(requireNotNull(tiles.of(t, 0)).bitmap))
+    }
+
+    @Test
+    fun aSecondSlotBuildAllocatesLessThanTheSlotsArray() {
+        val row = IntArray(LANE + 1)
+        repeat(2) { Bitmap.createBitmap(LANE + 1, LANE, Bitmap.Config.ARGB_8888).setPixels(row, 0, LANE + 1, 0, 0, LANE + 1, 1) }
+        val raster0 = allocated()
+        val b = Bitmap.createBitmap(LANE + 1, LANE, Bitmap.Config.ARGB_8888)
+        for (y in 0 until LANE) b.setPixels(row, 0, LANE + 1, 0, y, LANE + 1, 1)
+        val raster = allocated() - raster0
+        assertTrue("premise: a phase raster's bitmap and rows allocate $raster bytes on the thread, under its pixels", raster < (LANE + 1L) * LANE * ARGB)
+        val slot = checker(CHECKER)
+        val tiles = SaverTiles(a105(text).kit(), Dispatchers.Unconfined)
+        val first = SaverTile(null, LANE, LANE, 0, 1, 0, slot)
+        tiles.ask(first)
+        requireNotNull(tiles.of(first, 0)) { "premise: the first slot tile is built" }
+        val second = SaverTile(null, LANE, LANE, 0, -1, 0, slot)
+        val before = allocated()
+        tiles.ask(second)
+        val spent = allocated() - before
+        requireNotNull(tiles.of(second, 0)) { "premise: the second slot tile is built" }
+        assertTrue("the second slot build allocates $spent bytes, under the slot array's", spent < CHECKER.toLong() * CHECKER * ARGB)
+    }
+
     private companion object {
         const val LAY_LEAD = 1000L
         const val STEP = 50L
@@ -297,5 +396,18 @@ class SaverPaintTest {
         const val HALVES = 2
         const val OPAQUE = 0xFF
         const val ALPHA_SHIFT = 24
+        const val RED_SHIFT = 16
+        const val WHITE = -1
+        const val BLACK = -0x1000000
+        const val CHECKER = 120
+        const val LANE = 40
+        const val MEAN_LO = 100
+        const val MEAN_HI = 156
+        const val BOXUP_SLOT = 110
+        const val BOXUP_LANE = 100
+        const val BOXUP_BOX = 80
+        const val SMALL_SLOT = 30
+        const val TOL = 1
+        const val ARGB = 4
     }
 }

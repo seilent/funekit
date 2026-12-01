@@ -23,7 +23,6 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-private const val TOP_ALPHA = 255
 private const val TWO = 2
 
 internal class SaverInk {
@@ -101,9 +100,40 @@ class SaverTiles(private val s: SaverScenes, work: CoroutineContext, private val
     }
 
     private fun build(t: SaverTile): Array<SaverRaster> {
-        val src = full(t.art)
+        val slot = t.slot ?: return phases(full(requireNotNull(t.art)), t)
+        val n = slot.side
+        return when (val form = cutForm(n, t.w, t.h, t.angle, true)) {
+            Cut.Area -> areaPhases(slot.pixels, n, n, t)
+            Cut.BoxArea -> {
+                val (bw, bh) = requireNotNull(boxOf(form, t.w, t.h))
+                val box = IntArray(bw * bh)
+                areaInto(slot.pixels, n, n, bw, bh, 0, 0) { y, row -> row.copyInto(box, y * bw) }
+                areaPhases(box, bw, bh, t)
+            }
+            Cut.BoxUp, Cut.BoxTurn -> {
+                val (bw, bh) = requireNotNull(boxOf(form, t.w, t.h))
+                val box = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+                areaInto(slot.pixels, n, n, bw, bh, 0, 0) { y, row -> box.setPixels(row, 0, bw, 0, y, bw, 1) }
+                phases(box, t).also { box.recycle() }
+            }
+            Cut.Tile -> Bitmap.createBitmap(slot.pixels, n, n, Bitmap.Config.ARGB_8888).let { b -> phases(b, t).also { b.recycle() } }
+        }
+    }
+
+    private fun phases(src: Bitmap, t: SaverTile): Array<SaverRaster> {
         synchronized(made) { builds++ }
         return Array(PHASES) { j -> phase(src, t, wrap(j * t.dx, PHASES), wrap(j * t.dy, PHASES)) }
+    }
+
+    private fun areaPhases(src: IntArray, sw: Int, sh: Int, t: SaverTile): Array<SaverRaster> {
+        synchronized(made) { builds++ }
+        return Array(PHASES) { j -> areaPhase(src, sw, sh, t, wrap(j * t.dx, PHASES), wrap(j * t.dy, PHASES)) }
+    }
+
+    private fun areaPhase(src: IntArray, sw: Int, sh: Int, t: SaverTile, qx: Int, qy: Int): SaverRaster {
+        val b = Bitmap.createBitmap(t.w + (if (qx != 0) 1 else 0), t.h + (if (qy != 0) 1 else 0), Bitmap.Config.ARGB_8888)
+        areaInto(src, sw, sh, t.w, t.h, (qx * ONE / PHASES).toInt(), (qy * ONE / PHASES).toInt()) { y, row -> b.setPixels(row, 0, b.width, 0, y, b.width, 1) }
+        return SaverRaster(b, 0, -t.h)
     }
 
     private fun phase(src: Bitmap, t: SaverTile, qx: Int, qy: Int): SaverRaster {
