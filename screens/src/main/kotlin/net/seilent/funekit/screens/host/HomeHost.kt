@@ -430,6 +430,7 @@ class HomeState internal constructor(
 
     fun show(front: Boolean) {
         if (!panLayers(front)) return
+        qp.press.drop()
         qp.pan.show(front, now())
         poke()
     }
