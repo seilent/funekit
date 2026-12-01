@@ -11,6 +11,7 @@ import kotlinx.coroutines.channels.Channel
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.saver.SaverLay
 import net.seilent.funekit.kit.saver.SaverScenes
+import net.seilent.funekit.kit.saver.SaverSlot
 import net.seilent.funekit.kit.saver.SaverStage
 import net.seilent.funekit.kit.saver.SaverTiles
 import net.seilent.funekit.kit.saver.SaverZoom
@@ -36,6 +37,9 @@ internal fun keyDir(code: Int): Int = if (code == KeyEvent.KEYCODE_MEDIA_NEXT ||
 internal class SaverRun {
     var up by mutableStateOf(false)
         private set
+    var soon by mutableStateOf(false)
+    var slot: SaverSlot? = null
+    var slotFailed = false
     var full by mutableStateOf(false)
     var waking by mutableStateOf(false)
     var playStart by mutableLongStateOf(Long.MIN_VALUE)

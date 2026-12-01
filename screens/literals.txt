@@ -110,3 +110,4 @@ screens/src/main/kotlin/net/seilent/funekit/screens/settings/ArtBrowsePage.kt HE
 screens/src/main/kotlin/net/seilent/funekit/screens/settings/ArtBrowsePage.kt TILE_DROP 5f FB FB-browse-head a browse section's first tile row sits 5 u under its heading's baseline
 screens/src/main/kotlin/net/seilent/funekit/screens/settings/ArtPickPage.kt PICK_X 75f FB FB-pick-x the pick label's x in u
 screens/src/main/kotlin/net/seilent/funekit/screens/settings/ArtPickPage.kt HALF 2 fx the pick photo and its side bands are centred on the frame, the bands each half its width
+screens/src/main/kotlin/net/seilent/funekit/screens/saver/SaverSlotRead.kt OPAQUE 0x1000000 fos player/lib/art.cpp:1032-1037 the art slot keeps a cover's red, green and blue only, so every slot pixel is opaque (funeOS lib/art.cpp SaverSink::put)
