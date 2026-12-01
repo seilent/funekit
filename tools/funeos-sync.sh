@@ -7,6 +7,7 @@ cd "$root"
 usage() {
     echo "usage: tools/funeos-sync.sh ui <funeos-sha> --audit <file> --name <release name> [--origin] [--accept]" >&2
     echo "       tools/funeos-sync.sh lrc <funeos-sha> --source <file>" >&2
+    echo "       tools/funeos-sync.sh cites <funeos-sha>" >&2
     exit 2
 }
 
@@ -47,6 +48,30 @@ if [ "$mode" = lrc ]; then
     fi
     [ "$differ" -eq 0 ] && echo "funeos-sync: lrc sources at $full equal $source"
     exit "$differ"
+fi
+
+if [ "$mode" = cites ]; then
+    [ $# -eq 0 ] || usage
+    cites=$(awk 'NF >= 5 && $4 == "fos" { print $5 }' kit/literals.txt screens/literals.txt | LC_ALL=C sort -u)
+    {
+        echo "commit $full"
+        for c in $cites; do
+            p=${c%%:*}
+            r=${c#*:}
+            a=${r%-*}
+            b=${r#*-}
+            git -C "$funeos" cat-file -e "$full:$p" 2>/dev/null || { echo "funeos-sync: $p is not at $full" >&2; exit 1; }
+            n=$(git -C "$funeos" show "$full:$p" | awk 'END { print NR }')
+            if [ "$a" -lt 1 ] || [ "$b" -lt "$a" ] || [ "$b" -gt "$n" ]; then
+                echo "funeos-sync: $c runs past $p's $n lines at $full" >&2
+                exit 1
+            fi
+            echo "$c $(git -C "$funeos" show "$full:$p" | sed -n "${a},${b}p" | sha256sum | cut -d' ' -f1)"
+        done
+    } > "$tmp/CITES"
+    cp "$tmp/CITES" tokens/funeos/CITES
+    echo "funeos-sync: wrote tokens/funeos/CITES at $full, $(($(wc -l < tokens/funeos/CITES) - 1)) cites"
+    exit 0
 fi
 
 [ "$mode" = ui ] || { echo "funeos-sync: unknown set $mode" >&2; exit 2; }

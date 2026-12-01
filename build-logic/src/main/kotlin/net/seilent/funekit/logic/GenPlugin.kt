@@ -93,6 +93,26 @@ abstract class CheckSourceTask : DefaultTask() {
 }
 
 @CacheableTask
+abstract class CheckCitesTask : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val root: DirectoryProperty
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val literals: ConfigurableFileCollection
+
+    @get:OutputFile
+    abstract val stamp: RegularFileProperty
+
+    @TaskAction
+    fun run() {
+        gen { Cites.check(root.get().asFile, literals.files.sortedBy { it.path }) }
+        stamp.get().asFile.writeText("ok\n")
+    }
+}
+
+@CacheableTask
 abstract class CheckTokTokTask : DefaultTask() {
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -326,8 +346,14 @@ class GenPlugin : Plugin<Project> {
             this.fit.set(fit)
             stamp.set(checks.map { it.file("checkTokFit") })
         }
+        val checkCites = project.tasks.register("checkCites", CheckCitesTask::class.java) {
+            group = "verification"
+            this.root.set(root)
+            literals.from(project.rootDir.resolve("kit/literals.txt"), project.rootDir.resolve("screens/literals.txt"))
+            stamp.set(checks.map { it.file("checkCites") })
+        }
         project.tasks.matching { it.name == "check" }.configureEach {
-            dependsOn(checkTokPin, checkTokTok, checkTokFit)
+            dependsOn(checkTokPin, checkTokTok, checkTokFit, checkCites)
         }
     }
 }
