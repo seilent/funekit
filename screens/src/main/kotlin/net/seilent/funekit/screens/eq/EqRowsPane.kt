@@ -516,11 +516,9 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
 
     private fun rename(p: EqPivot, key: String, name: String, start: String, acts: EqActs, g: Int = gen(p.name)): Boolean {
         if (!rows.hasEntry(p.slot)) return false
-        val t0 = p.target
         return rows.entry(
             EqEntry(RENAME, start, true, "", "", 0, 1, NAME_MAX, { rows.renameRefusal(p.slot, key, it) }, { text ->
-                val q = pivotOf(p.slot)
-                if (text != name && q != null && q.target == t0 && gen(p.name) == g) {
+                if (text != name && pivotOf(p.slot) != null && gen(p.name) == g) {
                     send(acts, p.name, false, { rows.rename(p.slot, key, text) }) { r ->
                         when (r) {
                             EqOutcome.NameTaken -> {

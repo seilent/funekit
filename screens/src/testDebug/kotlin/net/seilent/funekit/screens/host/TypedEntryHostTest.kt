@@ -43,6 +43,7 @@ import net.seilent.funekit.px
 import net.seilent.funekit.scale
 import net.seilent.funekit.screens.eq.EqChoice
 import net.seilent.funekit.screens.eq.EqId
+import net.seilent.funekit.screens.eq.EqKind
 import net.seilent.funekit.screens.eq.EqModel
 import net.seilent.funekit.screens.eq.EqOutcome
 import net.seilent.funekit.screens.eq.EqPage
@@ -992,6 +993,85 @@ class TypedEntryHostTest {
         done()
         settle()
         assertTrue("a moved target drops the typed value", rows.sends.none { it.startsWith("preamp") })
+    }
+
+    @Test
+    fun aRenameDoneAfterANewTargetRenamesThePresetItOpenedOn() {
+        val rows = TestEqRows(outputs(target = 1L)).also { presets(it) }
+        val (_, m) = eqApp(rows)
+        tapRow(m, RENAME)
+        val r = run()
+        type(r, TYPED)
+        rule.runOnIdle {
+            rows.currentOf = { _, _ -> "custom" }
+            rows.land { ps -> ps.map { it.copy(target = 2L) } }
+        }
+        frames(OPEN_FRAMES)
+        assertEquals("premise: the new target moved the current preset", "custom", rule.runOnIdle { rows.current(HP_SLOT, EqKind.Profile) })
+        assertEquals("premise: the pivot holds the new target", 2L, rule.runOnIdle { rows.pivots.value.single().target })
+        assertSame("premise: the entry is still up", r.over, rule.runOnIdle { app.stack.overlay })
+        assertTrue("premise: the entry is live", rule.runOnIdle { r.live })
+        assertEquals("premise: with the typed text", TYPED, rule.runOnIdle { r.text })
+        done()
+        settle()
+        assertEquals("the rename goes to the preset the entry opened on", listOf("rename $HP_SLOT $PRESET_KEY $TYPED"), rows.sends)
+    }
+
+    @Test
+    fun aNewTargetUnderTheDiscardAskLeavesItUpAndTheKeptEntryRenamesItsPreset() {
+        val rows = TestEqRows(outputs(target = 1L)).also { presets(it) }
+        val (_, m) = eqApp(rows)
+        tapRow(m, RENAME)
+        val r = run()
+        type(r, TYPED)
+        back()
+        discardAsked(r)
+        rule.runOnIdle {
+            rows.currentOf = { _, _ -> "custom" }
+            rows.land { ps -> ps.map { it.copy(target = 2L) } }
+        }
+        frames(OPEN_FRAMES)
+        assertEquals("premise: the new target moved the current preset", "custom", rule.runOnIdle { rows.current(HP_SLOT, EqKind.Profile) })
+        assertEquals("premise: the pivot holds the new target", 2L, rule.runOnIdle { rows.pivots.value.single().target })
+        assertTrue("a new target leaves the ask up", rule.runOnIdle { r.asking && !r.dlg.closing })
+        assertSame("over the entry", r.over, rule.runOnIdle { app.stack.overlay })
+        rule.runOnIdle { app.host.entryPick(1) }
+        frames(1)
+        assertTrue("premise: keep returns to the field", rule.runOnIdle { r.live })
+        assertEquals("premise: keep holds the typed text", TYPED, rule.runOnIdle { r.text })
+        done()
+        settle()
+        assertEquals("the kept entry renames its preset", listOf("rename $HP_SLOT $PRESET_KEY $TYPED"), rows.sends)
+    }
+
+    @Test
+    fun aStoreReopenedRenameRenamesItsPresetAfterANewTarget() {
+        val rows = TestEqRows(outputs(target = 1L)).also {
+            presets(it)
+            it.answer = EqOutcome.NameTaken
+        }
+        val (_, m) = eqApp(rows)
+        tapRow(m, RENAME)
+        val r = run()
+        type(r, TYPED)
+        done()
+        settle()
+        assertEquals("premise: the store is asked", listOf("rename $HP_SLOT $PRESET_KEY $TYPED"), rows.sends)
+        val again = run()
+        assertNotSame("premise: a new entry opens", r, again)
+        rule.runOnIdle { rows.answer = EqOutcome.Done }
+        rule.runOnIdle {
+            rows.currentOf = { _, _ -> "custom" }
+            rows.land { ps -> ps.map { it.copy(target = 2L) } }
+        }
+        frames(OPEN_FRAMES)
+        assertEquals("premise: the new target moved the current preset", "custom", rule.runOnIdle { rows.current(HP_SLOT, EqKind.Profile) })
+        assertEquals("premise: the pivot holds the new target", 2L, rule.runOnIdle { rows.pivots.value.single().target })
+        type(again, ROOM)
+        assertTrue("premise: under the name taken toast", rule.runOnIdle { app.toast.visible(now()) && app.toast.title == "name taken" })
+        done()
+        settle()
+        assertEquals("the reopened entry renames its preset", listOf("rename $HP_SLOT $PRESET_KEY $TYPED", "rename $HP_SLOT $PRESET_KEY $ROOM"), rows.sends)
     }
 
     @Test
