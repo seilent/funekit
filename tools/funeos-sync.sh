@@ -53,9 +53,11 @@ fi
 if [ "$mode" = cites ]; then
     [ $# -eq 0 ] || usage
     cites=$(awk 'NF >= 5 && $4 == "fos" { print $5 }' kit/literals.txt screens/literals.txt | LC_ALL=C sort -u)
+    form='^[A-Za-z0-9_./-]+:[1-9][0-9]*(-[1-9][0-9]*)?$'
     {
         echo "commit $full"
         for c in $cites; do
+            [[ $c =~ $form ]] || { echo "funeos-sync: $c is not a cite, <path>:<line> or <path>:<a>-<b>" >&2; exit 1; }
             p=${c%%:*}
             r=${c#*:}
             a=${r%-*}

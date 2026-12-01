@@ -82,4 +82,16 @@ if run lrc HEAD --source core/src/test/resources/lrc/SOURCE; then fail "a change
 [ "$rc" -eq 1 ] || fail "a changed lrc source exits $rc, not 1"
 grep -q "player/lib/lrc.cpp at .* pins" "$tmp/out" || fail "a changed lrc source is not named"
 
+mkdir -p "$kit/kit" "$kit/screens"
+: > "$kit/screens/literals.txt"
+printf 'kit/src/A.kt a 3 fos player/ui/tokens.txt:2-3\n' > "$kit/kit/literals.txt"
+run cites HEAD || fail "a well formed cite exits $?: $(cat "$tmp/out")"
+grep -qE "^player/ui/tokens.txt:2-3 [0-9a-f]{64}$" "$kit/tokens/funeos/CITES" || fail "a well formed cite has no CITES row"
+for bad in 'player/ui/tokens.txt:2-3p' 'player/ui/tokens.txt:x' 'player/ui/tokens.txt:2-' 'player/ui/tokens.txt:0' 'player/ui/tokens.txt'; do
+    printf 'kit/src/A.kt a 3 fos %s\n' "$bad" > "$kit/kit/literals.txt"
+    if run cites HEAD; then fail "the malformed cite $bad exits 0"; else rc=$?; fi
+    [ "$rc" -eq 1 ] || fail "the malformed cite $bad exits $rc, not 1"
+    grep -qF "funeos-sync: $bad is not a cite" "$tmp/out" || fail "the malformed cite $bad is not named: $(cat "$tmp/out")"
+done
+
 echo "funeos-sync-test: ok"
