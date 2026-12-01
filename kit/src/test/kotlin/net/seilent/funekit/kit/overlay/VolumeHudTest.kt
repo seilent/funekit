@@ -165,12 +165,7 @@ class VolumeHudTest {
     }
 
     @Test
-    fun thePressIsHeldGoesAtAnActedUpHoldsAnIdleUpAndFadesACancel() {
-        val h = shown()
-        h.down(500, 120f, 56.5f)
-        assertEquals(1f, h.pressK(600), 0f)
-        assertEquals(Act.Plus, h.up(600, 120f, 56.5f))
-        assertEquals(0f, h.pressK(600), 0f)
+    fun thePressIsHeldHoldsAnIdleUpAndFadesACancel() {
         val i = shown()
         i.down(500, 120f, 56.5f)
         i.up(600, 120f, 120f)
@@ -197,6 +192,19 @@ class VolumeHudTest {
         assertEquals(0.83f, t.tiltK(600), 0.0001f)
         assertEquals(0.83f, t.tiltK(699), 0.0001f)
         assertEquals(0.5f * 0.83f, t.tiltK(750), 0.0001f)
+    }
+
+    @Test
+    fun theTapGlowHoldsThroughTheTapHoldAndCutsWithTheReturn() {
+        val h = shown()
+        h.down(500, 120f, 56.5f)
+        assertEquals(1f, h.pressK(600), 0f)
+        assertEquals(Act.Plus, h.up(600, 120f, 56.5f))
+        val why = "an acted up keeps the glow through motion.volumeTiltTapHold (funeOS player/ui/hud.cpp VolumeHud::press_k :980-995, press_end :997-1004, v0.4.5)"
+        assertEquals(why, 1f, h.pressK(600), 0f)
+        assertEquals(why, 1f, h.pressK(699), 0f)
+        assertEquals(why, 0f, h.pressK(700), 0f)
+        assertEquals(700L, h.wakeAt(600))
     }
 
     private fun returning(): VolumeHud {

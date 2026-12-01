@@ -862,16 +862,20 @@ class VolumeHud(var board: TokBoard.Board = TokBoard.v1, var w: Float = Tok.canv
         if (press == Hit.None) return 0f
         if (pressUp < 0) return 1f
         return when (pressEnd) {
-            Up.Acted -> 0f
-            Up.Idle -> if (now < pressEnd()) 1f else 0f
+            Up.Acted, Up.Idle -> if (now < pressEnd()) 1f else 0f
             Up.Cancelled -> 1f - progress(now - pressUp, Tok.motion_volumePressOff.toLong())
             Up.Held -> 1f
         }
     }
 
     private fun pressEnd(): Long {
-        if (press == Hit.None || pressUp < 0 || pressEnd == Up.Acted) return -1
-        return pressUp + (if (pressEnd == Up.Idle) Tok.motion_touchReturnDelay else Tok.motion_volumePressOff).toLong()
+        if (press == Hit.None || pressUp < 0) return -1
+        val d = when (pressEnd) {
+            Up.Idle -> Tok.motion_touchReturnDelay
+            Up.Acted -> Tok.motion_volumeTiltTapHold
+            else -> Tok.motion_volumePressOff
+        }
+        return pressUp + d.toLong()
     }
 
     fun moving(now: Long): Boolean {
