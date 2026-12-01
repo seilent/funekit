@@ -502,6 +502,77 @@ class PageMoveTest {
     }
 
     @Test
+    fun t8TurnsTheBackRingOutOnItsOwnPathAndDropsItAt167() {
+        val why = "funeOS player/ui/pagemove.cpp kT8Ring :233-241, PageMove::t8_legs :781-788, v0.4.5"
+        for (e in listOf(MoveEnds(pxU = 3f), MoveEnds(npHome = true, pxU = 3f), MoveEnds(npForm = NpForm.Front, pxU = 3f))) {
+            val m = started(MoveKind.T8, e)
+            near(46.5, m.at(Part.NpRing, Prop.X, 0), "ring X $why")
+            near(-0.6, m.at(Part.NpRing, Prop.X, 100), "ring X")
+            near(84.9, m.at(Part.NpRing, Prop.Y, 100), "ring Y")
+            near(0.814, m.at(Part.NpRing, Prop.S, 133), "ring S")
+            near(0.0, m.at(Part.NpRing, Prop.R, 33), "ring R")
+            near(11.8, m.at(Part.NpRing, Prop.R, 50), "ring R keyed")
+            near(1.0, m.at(Part.NpRing, Prop.A, 166), "ring A before it goes")
+            near(0.0, m.at(Part.NpRing, Prop.A, 167), "ring A gone at kT8RingGone")
+        }
+    }
+
+    @Test
+    fun t8ToHomeBringsTheSubtitlesInAfterTheLabels() {
+        val m = started(MoveKind.T8, MoveEnds(npHome = true, pxU = 3f))
+        val why = "funeOS player/ui/pagemove.cpp PageMove::t8_legs :813, kT8SubDelay :248, v0.4.5"
+        near(0.0, m.at(Part.Sub, Prop.A, 283), "sub A before its delay $why")
+        near(0.0, m.at(Part.Sub, Prop.A, 284), "sub A at its delay")
+        near(0.5, m.at(Part.Sub, Prop.A, 334), "sub A halfway")
+        near(1.0, m.at(Part.Sub, Prop.A, 384), "sub A in")
+        assertTrue("the labels fade in first", m.at(Part.NpUnder, Prop.A, 284) > 0f)
+    }
+
+    @Test
+    fun t8ToHomeSlidesThePeekInOnItsOwnTurn() {
+        val m = started(MoveKind.T8, MoveEnds(npHome = true, pxU = 3f))
+        val why = "funeOS player/ui/pagemove.cpp kT8HomePeek :242-248, PageMove::t8_legs :814-816, v0.4.5"
+        near(0.0, m.at(Part.NpPeek, Prop.A, 283), "peek A $why")
+        near(1.0, m.at(Part.NpPeek, Prop.A, 284), "peek A in")
+        near(154.5, m.at(Part.NpPeek, Prop.X, 284), "peek X")
+        near(0.0, m.at(Part.NpPeek, Prop.X, 617), "peek X landed")
+        near(-67.0, m.at(Part.NpPeek, Prop.R, 300), "peek R")
+        near(0.0, m.at(Part.NpPeek, Prop.R, 534), "peek R landed")
+    }
+
+    @Test
+    fun t8IntoTheArtistPageTurnsItsHeadAndRestsItsRowsFlat() {
+        val m = started(MoveKind.T8, MoveEnds(npArtist = true, pxU = 3f))
+        val why = "funeOS player/ui/pagemove.cpp kT8Artist :249-256, PageMove::t8_legs :820-823, :841-846, v0.4.5"
+        near(-51.3, m.at(Part.NpUnder, Prop.R, 267), "head R $why")
+        near(0.0, m.at(Part.NpUnder, Prop.R, 584), "head R landed")
+        near(-99.0, m.at(Part.NpUnder, Prop.X, 267), "head X")
+        near(0.4, m.at(Part.NpUnder, Prop.A, 267), "head A")
+        near(0.85, m.at(Part.NpUnder, Prop.A, 442), "head A eased")
+        near(1.0, m.at(Part.NpUnder, Prop.A, 617), "head A in")
+        near(0.0, m.at(Part.NpURows, Prop.A, 583), "rows A before the rest")
+        near(1.0, m.at(Part.NpURows, Prop.A, 584), "rows A at kT8ArtistRest")
+    }
+
+    @Test
+    fun t8CutBringsTheSubtitlesAndThePeekInAtTheInk() {
+        val m = started(MoveKind.T8, MoveEnds(npCut = true))
+        for (p in listOf(Part.Sub, Part.NpPeek)) {
+            near(0.0, m.at(p, Prop.A, 266), "$p cut before (funeOS player/ui/pagemove.cpp PageMove::t8_legs :789-794, v0.4.5)")
+            near(1.0, m.at(p, Prop.A, 267), "$p cut")
+        }
+    }
+
+    @Test
+    fun t8DropsTheStatusRowAtItsFirstFrame() {
+        for (e in listOf(MoveEnds(), MoveEnds(npHome = true), MoveEnds(npForm = NpForm.Front), MoveEnds(npCut = true), MoveEnds(npArtist = true))) {
+            val m = started(MoveKind.T8, e)
+            near(0.0, m.at(Part.NpStatus, Prop.A, 0), "status A at t0 (funeOS player/ui/pagemove.cpp PageMove::t8_legs :780, v0.4.5)")
+            near(0.0, m.at(Part.NpStatus, Prop.A, 16), "status A at the first frame")
+        }
+    }
+
+    @Test
     fun aT4nTurnTurnsThePageOutAndHomeIn() {
         val m = started(MoveKind.T4n, MoveEnds(turn = true, homeU = 2f, peek1 = 0.6f))
         assertEquals(Moves.kT4nOut, m.swapAt.toInt())

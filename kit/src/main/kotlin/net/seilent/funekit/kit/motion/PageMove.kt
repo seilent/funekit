@@ -176,6 +176,7 @@ data class MoveEnds(
     val npLeave: NpLeave = NpLeave.Pane,
     val npCut: Boolean = false,
     val npHome: Boolean = false,
+    val npArtist: Boolean = false,
     val turn: Boolean = false,
     val plug: Boolean = false,
     val npQueue: Boolean = false,
@@ -1092,8 +1093,14 @@ class PageMove {
         ramp(Part.NpOut, Prop.R, 0f, Tok.motion_t8OutAngle, ms(Tok.motion_t8OutDelay), ms(Tok.motion_t8Out), Curves.powIn15)
         ramp(Part.NpOut, Prop.A, 1f, Moves.kT8OutFaintA, Moves.kT8OutFaint, Moves.kT8OutFaintEnd - Moves.kT8OutFaint, Curves.linear)
         append(MoveLeg(Part.NpOut, Prop.A, Moves.kT8OutFaintA, 0f, out, 0))
+        step(Part.NpStatus, Prop.A, 0f, 0f, 0)
+        keys(Part.NpRing, Prop.X, Moves.kT8RingX.scaled(e.pxU))
+        keys(Part.NpRing, Prop.Y, Moves.kT8RingY.scaled(e.pxU))
+        keys(Part.NpRing, Prop.S, Moves.kT8RingS)
+        keys(Part.NpRing, Prop.R, Moves.kT8RingR)
+        step(Part.NpRing, Prop.A, 1f, 0f, Moves.kT8RingGone)
         if (e.npCut) {
-            for (p in npUnderGroup) step(p, Prop.A, 0f, 1f, inAt)
+            for (p in npUnderGroup + Part.Sub + Part.NpPeek) step(p, Prop.A, 0f, 1f, inAt)
             return
         }
         if (e.npForm == NpForm.Front) {
@@ -1111,15 +1118,29 @@ class PageMove {
             ramp(Part.NpUnder, Prop.X, Moves.kT8HomeX * e.pxU, 0f, inAt, Moves.kT8HomeSlide, Curves.linear)
             set(Part.NpUnder, Prop.PX, Moves.kT8HomeHinge * e.pxU)
             ramp(Part.NpUnder, Prop.A, 0f, 1f, inAt, Moves.kT8HomeFade, Curves.linear)
+            ramp(Part.Sub, Prop.A, 0f, 1f, inAt + Moves.kT8SubDelay, Moves.kT8Sub, Curves.linear)
+            keys(Part.NpPeek, Prop.X, Moves.kT8HomePeekX.scaled(e.pxU), Curves.linear, inAt)
+            keys(Part.NpPeek, Prop.R, Moves.kT8HomePeekR, Curves.linear, inAt)
+            step(Part.NpPeek, Prop.A, 0f, 1f, inAt + Moves.kT8HomePeekIn)
             return
         }
-        keys(Part.NpUnder, Prop.R, Moves.kT8Turn, Curves.linear, inAt)
+        if (e.npArtist) {
+            keys(Part.NpUnder, Prop.R, Moves.kT8ArtistR, Curves.linear, inAt)
+            keys(Part.NpUnder, Prop.X, Moves.kT8ArtistX.scaled(e.pxU), Curves.linear, inAt)
+        } else {
+            keys(Part.NpUnder, Prop.R, Moves.kT8Turn, Curves.linear, inAt)
+        }
         val rows = listOf(
             Part.NpUnder to Moves.kT8Head, Part.NpUHeader to Moves.kT8Header, Part.NpURow0 to Moves.kT8Row0,
             Part.NpURow1 to Moves.kT8Row1, Part.NpURow2 to Moves.kT8Row2, Part.NpURow3 to Moves.kT8Row3,
             Part.NpURows to Moves.kT8Rows, Part.NpUArtist to Moves.kT8Artist,
         )
         for ((p, k) in rows) stepKeys(p, Prop.A, k, inAt)
+        if (!e.npArtist) return
+        val a = Moves.kT8ArtistA
+        step(Part.NpUnder, Prop.A, 0f, a.v[0], inAt + a.t[0])
+        append(MoveLeg(Part.NpUnder, Prop.A, a.v[0], a.v[1], inAt + a.t[0], a.t[1] - a.t[0], Curves.easeOut))
+        step(Part.NpURows, Prop.A, 0f, 1f, inAt + Moves.kT8ArtistRest)
     }
 
     private fun turnLegs(e: MoveEnds) {
