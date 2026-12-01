@@ -45,7 +45,9 @@ import net.seilent.funekit.kit.pen64
 import net.seilent.funekit.kit.penPx
 import net.seilent.funekit.kit.pxAt
 import net.seilent.funekit.kit.pxSize
+import net.seilent.funekit.kit.rememberLook
 import net.seilent.funekit.kit.roleStyle
+import net.seilent.funekit.kit.tileGlowOf
 import net.seilent.funekit.kit.stack.DrawRecord
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PageLayer
@@ -66,13 +68,17 @@ import net.seilent.funekit.screens.music.PageModel
 import net.seilent.funekit.screens.music.hub.GridCell
 import net.seilent.funekit.screens.music.hub.GridInk
 import net.seilent.funekit.screens.music.hub.HubGrid
+import net.seilent.funekit.screens.music.hub.TileLights
+import net.seilent.funekit.screens.music.hub.glowing
 import net.seilent.funekit.screens.music.hub.gridCell
 import net.seilent.funekit.screens.music.hub.gridInk
 import net.seilent.funekit.screens.music.hub.statusLine
+import net.seilent.funekit.screens.music.hub.tileLights
 import net.seilent.funekit.screens.music.search.SearchField
 import net.seilent.funekit.screens.music.search.SearchQuery
 import net.seilent.funekit.screens.music.search.rememberIme
 import kotlin.math.max
+import kotlin.math.min
 
 const val LOADING = "loading"
 const val NO_IMAGES = "no images"
@@ -235,6 +241,32 @@ class ArtBrowseDraw(
         if (typed.first != t) typed = t to fieldOf(t)
         return typed.second
     }
+
+    internal fun glowsAt(m: ArtBrowseModel, now: Long, top: Int, name: String): TileLights? {
+        if (!m.press.glowing(now)) return null
+        val v = m.view
+        val items = browseItems(v, grid.cols)
+        if (browseLine(v, items) != null) return null
+        val first = min(m.list.firstVisibleItemIndex, items.size)
+        var i = max(0, first - 1)
+        var y = top - m.list.firstVisibleItemScrollOffset - (if (i < first) height(items[i]) else 0)
+        val l = TileLights()
+        while (i < items.size && y < top + view) {
+            val item = items[i]
+            if (item is BrowseItem.Tiles) {
+                for ((c, k) in item.tiles.withIndex()) {
+                    val t = v.tiles.getOrNull(k) ?: continue
+                    val tile = grid.tileAt(c, y)
+                    if (t.image != null) l.holes += tile
+                    val level = if (m.press.ring(k, now) > 0f) m.press.lit(k, now) else 0f
+                    if (level > 0f) l.add(tileGlowOf(tile, false, level, s), "$name.item$i.tile$k.glow", top)
+                }
+            }
+            y += height(item)
+            i++
+        }
+        return l.takeIf { it.glows.isNotEmpty() }
+    }
 }
 
 fun artBrowseDraw(s: Scale, measurer: TextMeasurer, fonts: FontFamily.Resolver, density: Density, covers: Covers?, accent: Color, accentOff: Boolean, header: String): ArtBrowseDraw {
@@ -286,6 +318,7 @@ fun DrawScope.browseContent(d: ArtBrowseDraw, m: ArtBrowseModel, now: Long, rec:
             y += d.height(item)
         }
     }
+    d.glowsAt(m, now, d.top, name)?.let { tileLights(it, d.bottom, d.s, rec) }
 }
 
 fun DrawScope.browseField(d: ArtBrowseDraw, text: String, rec: DrawRecord? = null, name: String = "") {
@@ -388,7 +421,7 @@ fun ArtBrowseLayer(
     )
     val fieldTap = Tap(onPress = {}, onCancel = {}, onTap = { if (live) m.openField() })
     val ime = rememberIme()
-    PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx)) {
+    PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx)) { covered ->
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { pageGround(bands, draw.accent) }
         if (line != null) {
             Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { statusLine(s, draw.line(line), null, "") }
@@ -406,6 +439,8 @@ fun ArtBrowseLayer(
                             }
                         }
                     }
+                    val lights = rememberLook(m, draw, covered = covered) { draw.glowsAt(m, frame, 0, "") }
+                    Canvas(Modifier.pxSize(s.widthPx, draw.view).graphicsLayer { translationY = -t.over }) { lights.value?.let { tileLights(it, draw.view, s, null) } }
                 }
             }
         }

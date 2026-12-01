@@ -55,6 +55,7 @@ import net.seilent.funekit.kit.touch.tapTarget
 import net.seilent.funekit.px
 import net.seilent.funekit.api.Row
 import net.seilent.funekit.screens.music.MusicSource
+import net.seilent.funekit.screens.music.hub.tileLights
 import net.seilent.funekit.screens.music.lists.quiet
 import net.seilent.funekit.screens.music.overlay.SheetTarget
 import net.seilent.funekit.screens.music.pivotChromeAt
@@ -355,6 +356,16 @@ fun ArtistLayer(
                     }
                 }
             }
+        }
+        if (p == ARTIST_ALBUMS) {
+            val lights = rememberLook(m, draw, hideFocus, covered = covered) { draw.restGlows(frame, hideFocus) }
+            Canvas(
+                Modifier.pxSize(s.widthPx, s.heightPx).graphicsLayer {
+                    alpha = if (switching) 0f else 1f
+                    translationX = m.dragX(frame, s.ppu).toFloat()
+                    translationY = -t.over
+                },
+            ) { lights.value?.let { tileLights(it, geo.bottom, s, null) } }
         }
         val at = m.switchAt
         if (switching && at != null) {

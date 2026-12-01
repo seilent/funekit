@@ -694,6 +694,14 @@ fun HubLayer(
                     drawRect(Ink.white, Offset((g.x(k) - w).toFloat(), (y - w).toFloat()), Size((g.tile + w + w).toFloat(), w.toFloat()))
                 }
             }
+            val lights = rememberLook(m, draw, p, focusShown, covered = covered) { draw.restGlows(p, frame, focusShown) }
+            Canvas(
+                Modifier.pxSize(s.widthPx, s.heightPx).graphicsLayer {
+                    alpha = if (switching) 0f else 1f
+                    translationX = m.dragX(frame, s.ppu).toFloat()
+                    translationY = -t.over
+                },
+            ) { lights.value?.let { tileLights(it, geo.bottom, s, null) } }
         }
         if (text.isNotEmpty() && !switching) Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { statusLine(s, draw.line(text), null, "") }
         val found = m.found(p)

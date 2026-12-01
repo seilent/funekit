@@ -1,5 +1,9 @@
 package net.seilent.funekit.screens.music.artist
 
+import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.runBlocking
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
@@ -7,6 +11,7 @@ import net.seilent.funekit.api.Listing
 import net.seilent.funekit.fake.FakeSet
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Ink
+import net.seilent.funekit.kit.art.ArtKey
 import net.seilent.funekit.kit.rolePx
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.word
@@ -44,10 +49,12 @@ class ArtistDrawTest {
     private val sc = MusicScenes(FakeSet.Demo)
     private val s = sc.pageScale(sc.a105)
 
-    private fun loaded(): ArtistModel = runBlocking {
+    private fun loaded(art: Boolean = false): ArtistModel = runBlocking {
         val v = sc.fake.library.view()
         val n = v.page(Listing.Artists, 0, 0).total
-        val id = v.page(Listing.Artists, 0, n).rows.first { v.page(Listing.ArtistAlbums(it.id), 0, 0).total > 2 }.id
+        val id = v.page(Listing.Artists, 0, n).rows.first {
+            v.page(Listing.ArtistAlbums(it.id), 0, 0).total > 2 && (!art || v.page(Listing.ArtistAlbums(it.id), 0, ART_ROWS).rows.all { r -> r.art != null })
+        }.id
         val m = ArtistModel(0L, id)
         m.geometry(ArtistGeo(s))
         m.load(v)
@@ -163,6 +170,35 @@ class ArtistDrawTest {
     }
 
     @Test
+    fun aPressedArtistAlbumTileGlowsAndSkipsTheRowAbovesArt() {
+        val m = loaded(art = true)
+        val pn = m.panes[ARTIST_ALBUMS]
+        val chrome = artistChrome(sc.measurer, sc.fonts, s, sc.density, null)
+        val d = artistDraw(m, s, sc.measurer, sc.fonts, sc.density, null, chrome, Ink.white, true)
+        val g = d.geo
+        for (i in 0 until ART_ROWS) m.art[ArtKey.Cover(requireNotNull(pn.row(i)?.art), g.side)] = grey(g.side)
+        val at = REST + Tok.motion_pressGlow.toLong()
+        fun shot() = sc.draw(sc.a105) { with(d) { content(ARTIST_ALBUMS, at, false, false, null, "artist") } }
+        val idle = shot()
+        pn.press.down(1, REST)
+        val look = m.look(ARTIST_ALBUMS, 1, at, false)
+        assertTrue("premise: the tile is pressed with its ring up", look.ring > 0f && look.lit > 0f)
+        val pressed = shot()
+        val t = pn.track
+        val top = g.rowTop(t, 1)
+        val above = g.rowTop(t, 0)
+        val mid = top + g.side / 2
+        assertTrue("premise: the pressed tile's middle shows", mid < g.bottom)
+        val x = g.artX - EDGE_IN
+        assertTrue("the glow lights left of the pressed tile (funeOS player/ui/detail.cpp ArtistPage::draw_album_row :620-630, v0.4.5)", Color.red(pressed.getPixel(x, mid)) > Color.red(idle.getPixel(x, mid)))
+        for (y in above until above + g.side) for (cx in g.artX until g.artX + g.side) {
+            assertEquals("the row above's art px $cx $y stays as drawn", idle.getPixel(cx, y), pressed.getPixel(cx, y))
+        }
+    }
+
+    private fun grey(n: Int): ImageBitmap = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GRAY) }.asImageBitmap()
+
+    @Test
     fun theHeaderMorphSideIsTheChromeHeaderInItsCaseAndWeight() {
         val m = loaded()
         val chrome = artistChrome(sc.measurer, sc.fonts, s, sc.density, null)
@@ -212,5 +248,7 @@ class ArtistDrawTest {
         private const val TEXT_SPILL = 2
         private const val FRAME = 16L
         private const val FRAMES = 100
+        private const val ART_ROWS = 2
+        private const val EDGE_IN = 2
     }
 }

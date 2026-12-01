@@ -11,15 +11,19 @@ import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Band
 import net.seilent.funekit.kit.Chrome
 import net.seilent.funekit.kit.Edges
+import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.Layout
+import net.seilent.funekit.kit.PressSlots
 import net.seilent.funekit.kit.RowGlow
 import net.seilent.funekit.kit.RowInk
 import net.seilent.funekit.kit.RowKind
 import net.seilent.funekit.kit.RowModel
 import net.seilent.funekit.kit.RowWord
 import net.seilent.funekit.kit.Rows
+import net.seilent.funekit.kit.TileGlowAt
 import net.seilent.funekit.kit.Word
 import net.seilent.funekit.kit.art.ArtKey
+import net.seilent.funekit.kit.letterGlowOf
 import net.seilent.funekit.kit.listRow
 import net.seilent.funekit.kit.listRowWord
 import net.seilent.funekit.kit.pageGround
@@ -30,6 +34,9 @@ import net.seilent.funekit.kit.stack.TileHide
 import net.seilent.funekit.kit.stack.WordSide
 import net.seilent.funekit.kit.stack.clipped
 import net.seilent.funekit.kit.stack.shifted
+import net.seilent.funekit.kit.tileGlowOf
+import net.seilent.funekit.kit.tileGlowReach
+import net.seilent.funekit.kit.tileGlows
 import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.px
 import net.seilent.funekit.api.ArtRef
@@ -301,9 +308,42 @@ class HubDraw(
                 shifted(rec, 0f, y.toFloat()) { row(p, r, look(r), rec, "$name.row$r", focusShown) }
             }
         }
+        glowsAt(p, off, now, name, look)?.let { tileLights(it, geo.bottom, s, rec) }
         val found = m.found(p)
         if (found.isNotEmpty()) statusLine(s, line(found), rec, "$name.found", foundBase(m, p).toFloat())
     }
+
+    internal fun glowsAt(p: Int, off: Int, now: Long, name: String, look: (Int) -> HubLook): TileLights? {
+        val pn = m.panes[p]
+        val map = pn.map ?: return null
+        if (!pn.press.glowing(now) || !m.grid(p) || map.count == 0 || m.carded || scanShown(m.scanning, scanSongs(m.generation, m.songs))) return null
+        val t = pn.track
+        val g = geo.grid
+        val l = TileLights()
+        for (r in t.drawFirst..minOf(map.count - 1, t.rowAt(off + geo.view - 1))) {
+            if (!m.gridRow(p, r)) continue
+            val lk = look(r)
+            val y = geo.top + t.topOf(r) - off
+            val top = if (y >= geo.clipTop) geo.clipTop - geo.edge else geo.clipTop
+            val d = data(p, r)
+            for (k in d.cells.indices) {
+                val c = d.cells[k] ?: continue
+                val tile = g.tileAt(k, y)
+                val level = if (lk.rings.getOrElse(k) { 0f } > 0f) lk.lit.getOrElse(k) { 0f } else 0f
+                if (c.letter >= 0) {
+                    if (level > 0f) l.add(letterGlowOf(tile, g.letterBorder(lk.col == k), level), "$name.row$r.cell$k.glow", top)
+                    continue
+                }
+                if (d.hidden.getOrElse(k) { false }) continue
+                val art = d.art[k]
+                if (art != null) l.holes += tile
+                if (level > 0f) l.add(tileGlowOf(tile, art == null && d.boxed[k], level, s), "$name.row$r.cell$k.glow", top)
+            }
+        }
+        return l.takeIf { it.glows.isNotEmpty() }
+    }
+
+    internal fun restGlows(p: Int, now: Long, focusShown: Boolean): TileLights? = glowsAt(p, m.panes[p].track.q, now, "") { r -> m.look(p, r, now, focusShown) }
 
     fun foundBase(m: HubModel, p: Int): Int = lineBase(s) + m.panes[p].track.topOf(1) - m.panes[p].track.q
 }
@@ -388,5 +428,44 @@ class HubPaint(
         val r = hubThumbAt(m, geo, p, scroll) ?: return
         drawThumb(r, fade)
         rec?.thumbParts("$name.thumb", r, Tok.scrollbar_alpha * fade, bands, accent)
+    }
+}
+
+private const val KIND_GLOW = "glow"
+
+internal class TileLights {
+    val glows = ArrayList<TileGlowAt>()
+    val names = ArrayList<String>()
+    val tops = ArrayList<Int>()
+    val holes = ArrayList<Edges>()
+
+    fun add(g: TileGlowAt, name: String, top: Int) {
+        glows += g
+        names += name
+        tops += top
+    }
+}
+
+internal fun PressSlots.glowing(now: Long): Boolean = glowing(on.item, now) || glowing(back.item, now)
+
+private fun PressSlots.glowing(item: Int, now: Long): Boolean = item >= 0 && ring(item, now) > 0f && lit(item, now) > 0f
+
+internal fun DrawScope.tileLights(l: TileLights, bottom: Int, s: Scale, rec: DrawRecord?) {
+    val reach = tileGlowReach(s)
+    val grid = rec as? GridRecord
+    for (i in l.glows.indices) {
+        val g = l.glows[i]
+        val e = g.tile
+        clipped(rec, 0f, l.tops[i].toFloat(), size.width, bottom.toFloat()) {
+            tileGlows(listOf(g), l.holes, s)
+            val o = Edges(e.x0 - reach, e.y0 - reach, e.x1 + reach, e.y1 + reach)
+            val n = Edges(e.x0 + g.hole, e.y0 + g.hole, e.x1 - g.hole, e.y1 - g.hole)
+            listOf(
+                Edges(o.x0, o.y0, o.x1, n.y0),
+                Edges(o.x0, n.y1, o.x1, o.y1),
+                Edges(o.x0, n.y0, n.x0, n.y1),
+                Edges(n.x1, n.y0, o.x1, n.y1),
+            ).forEachIndexed { k, b -> grid?.edges("${l.names[i]}.$k", KIND_GLOW, b, Ink.white, g.level) }
+        }
     }
 }

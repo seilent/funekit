@@ -117,6 +117,64 @@ class HubDrawTest {
     }
 
     @Test
+    fun aPressedGridTileGlowsOverTheGutterAndNotTheNextTilesArt() {
+        val (m, d) = hub(HUB_ALBUMS)
+        val g = d.geo.grid
+        val pn = m.pane
+        val t = pn.track
+        fun art(r: Int, c: Int) = m.cellAt(r, c)?.ref?.let { m.art[ArtKey.Cover(it, g.tile)] } != null
+        val (r, k) = (0 until ROWS).filter { m.gridRow(HUB_ALBUMS, it) }.firstNotNullOf { r -> (0 until pn.map!!.cells(r) - 1).firstOrNull { art(r, it) && art(r, it + 1) }?.let { r to it } }
+        fun shot() = sc.draw(dev) { with(d) { content(HUB_ALBUMS, PRESSED_AT, true, null, "page") { i -> m.look(HUB_ALBUMS, i, PRESSED_AT, true) } } }
+        val idle = shot()
+        pn.press.down(pn.item(r, k), 0L)
+        val look = m.look(HUB_ALBUMS, r, PRESSED_AT, true)
+        assertTrue("premise: the tile is pressed with its ring up", look.rings[k] > 0f && look.lit[k] > 0f)
+        val pressed = shot()
+        val y = d.geo.top + t.topOf(r) - t.q
+        val tile = g.tileAt(k, y)
+        val next = g.tileAt(k + 1, y)
+        val gutter = (tile.x1 until next.x0).sumOf { x -> (tile.y0 until tile.y1).count { cy -> red(pressed, x, cy) > red(idle, x, cy) } }
+        assertTrue("the glow lights the gutter beside the pressed tile (funeOS player/ui/hub.cpp Hub::draw_grid_row :976-987, v0.4.5), $gutter", gutter > 0)
+        for (e in listOf(tile, next)) for (cy in e.y0 until e.y1) for (x in e.x0 until e.x1) {
+            assertEquals("art px $x $cy stays as drawn", idle.getPixel(x, cy), pressed.getPixel(x, cy))
+        }
+    }
+
+    @Test
+    fun aPressedLetterTileGlowsAroundIt() {
+        val (m, d) = hub(HUB_ALBUMS)
+        val g = d.geo.grid
+        val pn = m.pane
+        val t = pn.track
+        val (r, k) = (0 until ROWS).filter { m.gridRow(HUB_ALBUMS, it) }.firstNotNullOf { r -> (0 until pn.map!!.cells(r)).firstOrNull { (m.cellAt(r, it)?.letter ?: -1) >= 0 }?.let { r to it } }
+        fun shot() = sc.draw(dev) { with(d) { content(HUB_ALBUMS, PRESSED_AT, true, null, "page") { i -> m.look(HUB_ALBUMS, i, PRESSED_AT, true) } } }
+        val idle = shot()
+        pn.press.down(pn.item(r, k), 0L)
+        val pressed = shot()
+        val e = g.tileAt(k, d.geo.top + t.topOf(r) - t.q)
+        val mid = (e.y0 + e.y1) / 2
+        assertTrue("the glow lights left of the pressed letter tile (funeOS player/ui/hub.cpp Hub::draw_grid_row :962-966, v0.4.5)", red(pressed, e.x0 - EDGE_IN, mid) > red(idle, e.x0 - EDGE_IN, mid))
+    }
+
+    @Test
+    fun aScrolledListKeepsTheGlowOnItsTile() {
+        val (m, d) = hub(HUB_ALBUMS)
+        val g = d.geo.grid
+        val pn = m.pane
+        val t = pn.track
+        t.at(g.pitch + SCROLL_PAST)
+        assertEquals("premise: the list scrolls past its first row", g.pitch + SCROLL_PAST, t.q)
+        val r = t.rowAt(t.q) + 1
+        assertTrue("premise: the row is a grid row", m.gridRow(HUB_ALBUMS, r))
+        val k = (0 until pn.map!!.cells(r)).first { m.cellAt(r, it) != null }
+        pn.press.down(pn.item(r, k), 0L)
+        val b = sc.draw(dev) { d.restGlows(HUB_ALBUMS, PRESSED_AT, true)?.let { tileLights(it, d.geo.bottom, s, null) } }
+        val tile = g.tileAt(k, d.geo.top + t.topOf(r) - t.q)
+        val mid = (tile.y0 + tile.y1) / 2
+        assertTrue("the rest glow sits beside its tile in the scrolled list", red(b, tile.x0 - EDGE_IN, mid) > GROUND)
+    }
+
+    @Test
     fun theThumbStripStopsBeforeTheWidthLessEdge() {
         val (m, d) = hub(HUB_ARTISTS)
         val pn = m.pane
@@ -228,6 +286,8 @@ class HubDrawTest {
         private const val FRAME_MS = 16L
         private const val ART_ROW = 2
         private const val PRESSED_AT = 100L
+        private const val SCROLL_PAST = 40
+        private const val EDGE_IN = 2
         private const val GROUND = 17
         private const val SWITCH_AT = 5000L
         private const val TOP = 360

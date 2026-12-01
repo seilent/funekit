@@ -58,6 +58,7 @@ import net.seilent.funekit.screens.host.MusicEntry
 import net.seilent.funekit.screens.host.PageThumb
 import net.seilent.funekit.screens.host.albumPushKind
 import net.seilent.funekit.screens.host.colPushKind
+import net.seilent.funekit.screens.host.displayLead
 import net.seilent.funekit.screens.host.hubRowAt
 import net.seilent.funekit.screens.host.isNp
 import net.seilent.funekit.screens.host.musicEntry
@@ -416,7 +417,7 @@ class S4Rig(val sc: MusicScenes, val dev: Dev, nav: Nav = Nav.None, val accentOf
     }
 
     fun openJump() {
-        st.open(Overlay(OverKind.Jump), hides = false, covers = false)
+        st.open(Overlay(OverKind.Jump).also { it.lead = displayLead(null) }, hides = false, covers = false)
     }
 
     fun pickJump() {

@@ -26,6 +26,7 @@ import net.seilent.funekit.kit.art.ArtKey
 import net.seilent.funekit.kit.artTile
 import net.seilent.funekit.kit.boxInk
 import net.seilent.funekit.kit.glyph
+import net.seilent.funekit.kit.letterGlowOf
 import net.seilent.funekit.kit.letterTile
 import net.seilent.funekit.kit.nextCluster
 import net.seilent.funekit.kit.pen64
@@ -37,8 +38,10 @@ import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PagePaint
 import net.seilent.funekit.kit.stack.TileHide
 import net.seilent.funekit.kit.stack.WordSide
+import net.seilent.funekit.kit.stack.restRows
 import net.seilent.funekit.kit.stack.shifted
 import net.seilent.funekit.kit.textWidth
+import net.seilent.funekit.kit.tileGlowOf
 import net.seilent.funekit.kit.word
 import net.seilent.funekit.kit.wrapRanges
 import net.seilent.funekit.px
@@ -46,6 +49,10 @@ import net.seilent.funekit.screens.music.album.albumTile
 import net.seilent.funekit.screens.music.hub.ART_PEAK
 import net.seilent.funekit.screens.music.hub.GridRecord
 import net.seilent.funekit.screens.music.hub.KIND_TILE
+import net.seilent.funekit.screens.music.hub.TileLights
+import net.seilent.funekit.screens.music.hub.glowing
+import net.seilent.funekit.screens.music.hub.tileLights
+import kotlin.math.min
 import net.seilent.funekit.kit.thumb as drawThumb
 
 class ColInk(val title: List<Word>, val artist: Word, val tracks: List<Word>, val box: BoxInk?)
@@ -121,6 +128,34 @@ class AlbumColDraw(
         }
     }
 
+    internal fun glowsAt(off: Int, now: Long, focusShown: Boolean, name: String): TileLights? {
+        val n = m.count
+        if (n == 0 || !m.press.glowing(now)) return null
+        val t = m.track
+        val sp = s.stdPpu
+        val side = geo.side
+        val l = TileLights()
+        for (r in t.rowAt(off)..min(n - 1, t.rowAt(off + geo.view - 1))) {
+            val e = m.entry(r)
+            val y = geo.boxTop + t.topOf(r) - off
+            val look = m.look(r, now, focusShown)
+            val level = if (look.ring > 0f) look.lit else 0f
+            if (e.letter >= 0) {
+                val lt = geo.letterTile()
+                val bw = px(if (look.focused) Tok.letterTileBorderFocused else Tok.letterTileBorder, sp)
+                if (level > 0f) l.add(letterGlowOf(Edges(lt.x0, lt.y0 + y, lt.x1, lt.y1 + y), bw, level), "$name.row$r.glow", geo.clipTop)
+                continue
+            }
+            if (e.row == null || e.hidden) continue
+            val tile = Edges(0, y, side, y + side)
+            if (e.art != null) l.holes += tile
+            if (level > 0f) l.add(tileGlowOf(tile, e.art == null && e.boxed, level, s), "$name.row$r.art.glow", geo.clipTop)
+        }
+        return l.takeIf { it.glows.isNotEmpty() }
+    }
+
+    internal fun restGlows(now: Long, focusShown: Boolean): TileLights? = glowsAt(m.track.q, now, focusShown, "")
+
     fun tileArt(album: Long): ImageBitmap? {
         val n = m.count
         for (r in 0 until n) {
@@ -193,6 +228,11 @@ class AlbumColPaint(
         val e = m.entry(i)
         val look = m.look(i, now, true)
         shifted(rec, 0f, y.toFloat()) { with(d) { row(e, look, ink(e), rec, "$name.row$i") } }
+    }
+
+    override fun DrawScope.rest(now: Long, rec: DrawRecord?, name: String) {
+        restRows(this@AlbumColPaint, now, rec, name)
+        d.glowsAt(m.track.q, now, true, name)?.let { tileLights(it, geo.bottom, d.s, rec) }
     }
 
     override fun wordSide(pivot: Boolean): WordSide? = if (pivot) null else d.headerSide

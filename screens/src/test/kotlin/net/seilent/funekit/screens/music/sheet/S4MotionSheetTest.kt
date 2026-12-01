@@ -7,6 +7,7 @@ import net.seilent.funekit.fake.FakeSet
 import net.seilent.funekit.kit.stack.Phase
 import net.seilent.funekit.screens.host.MusicEntry
 import net.seilent.funekit.screens.music.HUB_ALBUMS
+import net.seilent.funekit.screens.music.albcol.AlbumColModel
 import net.seilent.funekit.screens.music.album.AlbumModel
 import net.seilent.funekit.screens.music.artist.ARTIST_ALBUMS
 import net.seilent.funekit.screens.music.artist.ARTIST_SONGS
@@ -78,6 +79,16 @@ class S4MotionSheetTest {
         return acts(KNOB to { rig.hubKnob(0, 1, KNOB) }, SELECT to { rig.hubSelect(SELECT) })
     }
 
+    private fun colTo(rig: S4Rig): MutableList<Pair<Long, () -> Unit>> {
+        rig.start(HUB_ALBUMS)
+        return acts(KNOB to { rig.openJump() }, PICK to { rig.pickJump() })
+    }
+
+    private fun colPressTo(rig: S4Rig): MutableList<Pair<Long, () -> Unit>> {
+        rig.start(HUB_ALBUMS)
+        return acts(KNOB to { rig.openJump() }, COL_UP to { rig.pickJump() })
+    }
+
     private val muka: (S4Rig) -> Unit = { it.hubPickTitle(MUKA, KNOB, top = false) }
 
     private fun series(name: String, ms: List<Int>, from: Long, back: Boolean = false, rules: (Int) -> List<Pair<String, String>> = { emptyList() }, funeos: (Int) -> Boolean = { false }): List<Shot> =
@@ -128,14 +139,10 @@ class S4MotionSheetTest {
         write("t4m", "T4m from album detail back to the ALBUMS grid (funeOS t4m and t4mtile).",
             scene(a, off, series("t4m", listOf(67, 183, 350, 467, 583), BACK, rules = ::t4mRules), FIRST_ALBUM) { r -> albumTo(r).also { it += BACK to { r.back() } } } +
                 scene(a, off, series("t4mtile", listOf(67, 183, 350, 467, 583), BACK, rules = ::t4mRules), FIRST_ALBUM + TILE_BACK) { r -> albumTo(r).also { it += BACK to { r.back() } } })
-        fun col(r: S4Rig): MutableList<Pair<Long, () -> Unit>> {
-            r.start(HUB_ALBUMS)
-            return acts(KNOB to { r.openJump() }, PICK to { r.pickJump() })
-        }
         write("t3c", "T3c from the ALBUMS jump pick to the column page and back (funeOS t3c).",
-            scene(a, off, series("t3c", listOf(100, 300, 500, 550, 617), PICK), COL_NOTE) { col(it) } +
-                scene(a, off, series("t3c", listOf(100, 300, 350, 383, 467), PICK + COL_BACK, true), COL_NOTE) { r -> col(r).also { it += PICK + COL_BACK to { r.back() } } })
-        fun colAlbum(r: S4Rig) = col(r).also {
+            scene(a, off, series("t3c", listOf(100, 300, 500, 550, 617), PICK), COL_NOTE) { colTo(it) } +
+                scene(a, off, series("t3c", listOf(100, 300, 350, 383, 467), PICK + COL_BACK, true), COL_NOTE) { r -> colTo(r).also { it += PICK + COL_BACK to { r.back() } } })
+        fun colAlbum(r: S4Rig) = colTo(r).also {
             it += COL_KNOB to { r.colKnob(COL_KNOB) }
             it += COL_SELECT to { r.pageSelect(COL_SELECT) }
         }
@@ -194,6 +201,7 @@ class S4MotionSheetTest {
         note: String,
         setup: (S4Rig) -> MutableList<Pair<Long, () -> Unit>>,
         down: (S4Rig) -> Unit,
+        lifts: Boolean = true,
         lift: (S4Rig, Long) -> Unit,
     ): List<Tile> {
         val restShot = if (rest) scene(dev, look, listOf(Shot("$name-rest", at)), note, setup) else emptyList()
@@ -204,6 +212,7 @@ class S4MotionSheetTest {
                 it += upAt to { lift(r, upAt) }
             }
         }
+        if (!lifts) return restShot + held
         return restShot + held + lifted(Shot("$name-tap", at + TAP_SHOT), at + TAP_UP) + lifted(Shot("$name-up", at + if (rest) RING_UP_SHOT else ROW_UP_SHOT), at + UP_UP)
     }
 
@@ -257,6 +266,27 @@ class S4MotionSheetTest {
                     r.pageSelect(t)
                 }
             })
+        val colAt = COL_UP + COL_PRESS
+        fun colPress(item: String, line: String, letter: Boolean, ring: Boolean, lift: (S4Rig, AlbumColModel, Long) -> Unit) =
+            write("rowpress-$item", line, boards.flatMap { (d, l) ->
+                pressTiles(d, l, "rowpress-0-$item", colAt, false, COL_NOTE, ::colPressTo, { r ->
+                    val m = r.model(top(r)) as AlbumColModel
+                    val t = m.track
+                    val row = (t.rowAt(t.q)..t.rowAt(t.q + m.geo!!.view - 1)).first { (m.letterAt(it) >= 0) == letter && (letter || m.row(it) != null) }
+                    m.focus.set(row, m.count, colAt, true)
+                    m.ringRow = if (ring) row else -1
+                    m.press.down(row, colAt)
+                }, !letter) { r, t ->
+                    val m = r.model(top(r)) as AlbumColModel
+                    m.press.tap(t)
+                    lift(r, m, t)
+                }
+            })
+        colPress("albcol", "A press on the column's first album tile (funeOS rowpress:0:albcol); its tap and up push album detail with T3a.", false, false) { r, _, t -> r.pageSelect(t) }
+        colPress("albcolletter", "A press on the column's first letter tile (funeOS rowpress:0:albcolletter), its down and held tiles: its tap and up open the jump grid, which the rig does not draw, so no tile stands for them.", true, false) { r, _, _ -> r.openJump() }
+        colPress("albcolring", "A press on the ring of the column's first album (funeOS rowpress:0:albcolring); its tap and up open now playing with T7.", false, true) { r, m, t ->
+            r.play(Listing.AlbumTracks(requireNotNull(m.row(m.focus.row)).id), m.gen, 0, t)
+        }
         for ((name, ring) in listOf("artist0" to RING_PLAY, "artist2" to RING_SHUFFLE)) {
             write("ringpress-$name", "A press on the artist page ring $ring (funeOS ringpress:0:$name); its tap and up open now playing with T7.",
                 boards.flatMap { (d, l) ->
@@ -272,6 +302,7 @@ class S4MotionSheetTest {
     companion object {
         private const val FOLDER = "musics4"
         private const val KNOB = 2600L
+        private const val COL_UP = 3650L
         private const val SELECT = 2920L
         private const val ARTIST_SELECT = 2800L
         private const val BACK = 4920L
@@ -289,6 +320,7 @@ class S4MotionSheetTest {
         private const val X_SHOT = 50L
         private const val ADD_SELECT = 200L
         private const val PRESS_WAIT = 1000L
+        private const val COL_PRESS = 1950L
         private const val SONGS_WAIT = 400L
         private const val DOWN_SHOT = 50L
         private const val HELD_SHOT = 150L
@@ -330,7 +362,7 @@ class S4MotionSheetTest {
         private const val MUKA_NOTE = "48 Muka (albums The Xx Yy of 1997, two title lines, and NN Word of 1998) stands in by shape for funeOS's first # artist 81 Mali"
         private const val FIRST_ALBUM = "the first # album of the Demo order stands in for funeOS's"
         private const val COL_NOTE = "the column page opens on the first present ALBUMS letter, the grid's focus at the pick"
-        private const val TERRACE_NOTE = "ヨルノオト and its coverless テラス盤 stand in for funeOS's ヨアソビ and テスト盤"
+        private const val TERRACE_NOTE = "ヨルノオト and its coverless テラス盤 stand in for funeOS's ヨミビト and テスト盤"
         private const val PAGE_LOUD = "the album, column or artist page at rest shows only its header, block and rows on the plain ground"
         private const val MOVE_QUIET = "a move frame: the moving layers are kit parts that record their own regions and funeOS ink between them is part of the move"
     }

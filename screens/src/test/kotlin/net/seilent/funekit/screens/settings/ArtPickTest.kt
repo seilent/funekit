@@ -1,8 +1,12 @@
 package net.seilent.funekit.screens.settings
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.text.TextMeasurer
@@ -125,6 +129,35 @@ class ArtPickTest {
         assertEquals(NO_IMAGES, browseLine(BrowseView(listOf(A), ended = true), emptyList()))
     }
 
+    @Test
+    fun aPressedBrowseTileGlowsBesideItAndKeepsItsArt() {
+        val none = Insets(0, 0, 0, 0)
+        val s = scale(Window(W, H, SDK, none, none, none, none, none), Nav.None, Surface.Page)
+        val fonts = createFontFamilyResolver(RuntimeEnvironment.getApplication())
+        val density = Density(1f)
+        val d = artBrowseDraw(s, TextMeasurer(fonts, density, LayoutDirection.Ltr), fonts, density, null, Ink.white, false, A)
+        val g = d.grid
+        assertTrue("premise: a browse row holds two tiles", g.cols >= 2)
+        val art = Bitmap.createBitmap(g.tile, g.tile, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GRAY) }.asImageBitmap()
+        val m = ArtBrowseModel(0L, ArtBrowseId(A)).also { it.view = BrowseView(listOf(A), List(g.cols) { PickTile(A, CAPTION, art) }, ended = true) }
+        val items = browseItems(m.view, g.cols)
+        val row = items.indexOfFirst { it is BrowseItem.Tiles }
+        val e = g.tileAt(1, d.top + items.take(row).sumOf { d.height(it) })
+        fun shot(): PixelMap {
+            val img = ImageBitmap(s.widthPx, s.heightPx)
+            CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(img), Size(s.widthPx.toFloat(), s.heightPx.toFloat())) { browseContent(d, m, PRESSED_AT) }
+            return img.toPixelMap()
+        }
+        val idle = shot()
+        m.press.down(1, 0L)
+        assertTrue("premise: the tile is pressed with its ring up", m.press.ring(1, PRESSED_AT) > 0f && m.press.lit(1, PRESSED_AT) > 0f)
+        val pressed = shot()
+        val mid = (e.y0 + e.y1) / 2
+        val x = e.x0 - EDGE_IN
+        assertTrue("the glow lights the gutter beside the pressed browse tile (FB-browse-glow)", pressed[x, mid].red > idle[x, mid].red)
+        assertEquals("the pressed tile's own art stays as drawn", idle[(e.x0 + e.x1) / 2, mid], pressed[(e.x0 + e.x1) / 2, mid])
+    }
+
     private companion object {
         const val W = 720
         const val H = 1280
@@ -136,6 +169,8 @@ class ArtPickTest {
         const val STEP = 20f
         const val FAR = 1000f
         const val COLS = 3
+        const val PRESSED_AT = 100L
+        const val EDGE_IN = 2
         const val SOURCE = "commons"
         const val OTHER = "deezer"
         const val A = "commons"

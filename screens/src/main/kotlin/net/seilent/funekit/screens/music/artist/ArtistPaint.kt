@@ -64,6 +64,7 @@ import net.seilent.funekit.kit.stack.WordSide
 import net.seilent.funekit.kit.stack.clipped
 import net.seilent.funekit.kit.stack.shifted
 import net.seilent.funekit.kit.textWidth
+import net.seilent.funekit.kit.tileGlowOf
 import net.seilent.funekit.kit.thumb as drawThumb
 import net.seilent.funekit.kit.word
 import net.seilent.funekit.kit.wrapRanges
@@ -77,6 +78,9 @@ import net.seilent.funekit.screens.music.hub.GridRecord
 import net.seilent.funekit.screens.music.hub.HUB_ARTISTS
 import net.seilent.funekit.screens.music.hub.KIND_BAR
 import net.seilent.funekit.screens.music.hub.KIND_TILE
+import net.seilent.funekit.screens.music.hub.TileLights
+import net.seilent.funekit.screens.music.hub.glowing
+import net.seilent.funekit.screens.music.hub.tileLights
 import net.seilent.funekit.screens.music.morphSide
 import net.seilent.funekit.screens.music.pivots
 
@@ -275,7 +279,30 @@ class ArtistDraw(
                 shifted(rec, 0f, geo.rowTop(t, r).toFloat()) { row(p, r, m.look(p, r, now, hideFocus), rec, "$n.row$r", shown && !covered) }
             }
         }
+        if (p == ARTIST_ALBUMS) albumGlowsAt(t.q, now, hideFocus, n)?.let { tileLights(it, geo.bottom, s, rec) }
     }
+
+    internal fun albumGlowsAt(off: Int, now: Long, hideFocus: Boolean, n: String): TileLights? {
+        val pn = m.panes[ARTIST_ALBUMS]
+        if (pn.count == 0 || !pn.press.glowing(now)) return null
+        val t = pn.track
+        val side = geo.side
+        val l = TileLights()
+        for (r in t.rowAt(off)..min(pn.count - 1, t.rowAt(off + geo.view - 1))) {
+            val a = pn.row(r) ?: continue
+            if (a.id == m.hiddenAlbum) continue
+            val y = geo.boxTop + t.topOf(r) - off
+            val tile = Edges(geo.artX, y, geo.artX + side, y + side)
+            val key = a.art?.let { ArtKey.Cover(it, side) }
+            val img = key?.let { m.art[it] }
+            if (img != null) l.holes += tile
+            val look = m.look(ARTIST_ALBUMS, r, now, hideFocus)
+            if (look.ring > 0f && look.lit > 0f) l.add(tileGlowOf(tile, key == null || (key in m.art && img == null), look.lit, s), "$n.row$r.art.glow", geo.clipTop)
+        }
+        return l.takeIf { it.glows.isNotEmpty() }
+    }
+
+    internal fun restGlows(now: Long, hideFocus: Boolean): TileLights? = albumGlowsAt(m.panes[ARTIST_ALBUMS].track.q, now, hideFocus, "")
 
     fun leaveBands(): NpBands {
         val w = s.widthPx
