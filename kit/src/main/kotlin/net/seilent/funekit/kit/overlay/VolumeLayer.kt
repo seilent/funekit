@@ -83,6 +83,8 @@ private val FLAT = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
 
 enum class VolumePart { GlowPrev, GlowRing, GlowNext, GlowPlus, GlowMinus, Disc, Readout, Seek, Prev, Next, Ring, Play, Pause, Plus, Minus, Label, Number }
 
+internal fun VolumePart.tilts(): Boolean = this != VolumePart.Number && this != VolumePart.Seek
+
 data class VolumePlace(val scale: Float, val x: Float, val y: Float) {
     fun matrix(): DoubleArray = doubleArrayOf(scale.toDouble(), 0.0, x.toDouble(), 0.0, scale.toDouble(), y.toDouble(), 0.0, 0.0, 1.0)
 }
@@ -334,7 +336,7 @@ private fun VolumeParts.record(rec: DrawRecord, p: VolumePart, ink: VolumeInk, d
     val (place, a) = d.parts[p.ordinal]
     if (a <= 0f) return
     val pts = partPoints(p, ink) ?: return
-    val box = screenBox(pts, d.plate?.toDoubleArray() ?: place.matrix())
+    val box = screenBox(pts, d.plate?.takeIf { p.tilts() }?.toDoubleArray() ?: place.matrix())
     val mark = { rec.box("volume.${p.name.lowercase()}", markOf(p), box, a) }
     val pressed = pressOf(p)?.let { d.parts[it.ordinal].alpha > 0f } == true
     when {
@@ -507,10 +509,17 @@ fun DrawScope.volumePlate(v: VolumeParts, ink: VolumeInk, glow: Glow, d: VolumeD
     if (plate != null) {
         val m = Matrix().apply { setValues(plate.map { it.toFloat() }.toFloatArray()) }
         val nc = drawContext.canvas.nativeCanvas
-        nc.save()
-        nc.concat(m)
-        for (p in VolumePart.entries) volumePart(v, ink, p, d.parts[p.ordinal].alpha)
-        nc.restore()
+        for (p in VolumePart.entries) {
+            val a = d.parts[p.ordinal].alpha
+            if (!p.tilts()) {
+                volumePart(v, ink, p, a)
+                continue
+            }
+            nc.save()
+            nc.concat(m)
+            volumePart(v, ink, p, a)
+            nc.restore()
+        }
     } else {
         for (p in VolumePart.entries) {
             val (f, a) = d.parts[p.ordinal]

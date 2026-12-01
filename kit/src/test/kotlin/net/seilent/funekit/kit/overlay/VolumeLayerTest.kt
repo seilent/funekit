@@ -398,6 +398,53 @@ class VolumeLayerTest {
         assertEquals(l.group * Tok.overlayDim, v.alpha(VolumePart.Readout, l, h), 1e-6f)
     }
 
+    private fun tiltedOff(seek: Boolean): VolumeHud {
+        val h = shown(true)
+        h.down(1_000L, 120f, 230f)
+        h.move(1_010L, 200f, 300f, 50, VolumeHud.Pos())
+        if (seek) h.seekShow(1, 216000, 377000, 1_010L, false)
+        assertEquals("premise: the plate stands tilted", 1f, h.tiltK(1_200L), 0f)
+        return h
+    }
+
+    private fun flatOnly(seek: Boolean): VolumeHud = shown(true).also {
+        it.down(1_000L, 120f, 230f)
+        if (seek) it.seekShow(1, 216000, 377000, 1_010L, false)
+    }
+
+    @Test
+    fun theNumberAndTheHoldSeekReadoutStayFlatOnATiltedPlate() {
+        val h = tiltedOff(true)
+        val ink = ink(h)
+        val flatPix = pixels(flatOnly(true), ink, 1_200L)
+        val tiltPix = pixels(h, ink, 1_200L)
+        for (p in listOf(VolumePart.Number, VolumePart.Seek)) {
+            val b = v.partBox(p, ink)!!
+            val corners = listOf(Offset(b[0].toFloat(), b[1].toFloat()), Offset(b[2].toFloat(), b[1].toFloat()), Offset(b[0].toFloat(), b[3].toFloat()), Offset(b[2].toFloat(), b[3].toFloat()))
+            val turned = screenBox(corners, v.plate(h, 1f))
+            assertTrue("premise: the plate would move the $p box", abs(turned.left - b[0]) > 2f || abs(turned.top - b[1]) > 2f)
+            assertArrayEquals("$p draws at its flat place (funeOS player/ui/hud.cpp plate_tilts :171, ops :1504-1510, v0.4.5)", inkBox(flatPix, b[0], b[1], b[2], b[3]), inkBox(tiltPix, b[0], b[1], b[2], b[3]))
+        }
+    }
+
+    @Test
+    fun aTiltedPlateRecordsTheNumberAndTheSeekReadoutAtTheirFlatBoxes() {
+        val h = tiltedOff(true)
+        val ink = ink(h)
+        val dev = Dev("240x320", "funeOS V1 board", W, H, listOf(Nav.None))
+        val regions = Regions("v1", W, H, scale(dev.window(Nav.None), Nav.None, Surface.NowPlaying))
+        pixels(h, ink, 1_200L, regions)
+        for ((p, n) in listOf(VolumePart.Number to "volume.number", VolumePart.Seek to "volume.seek")) {
+            val want = screenBox(v.partPoints(p, ink)!!, VolumePlace(1f, 0f, 0f).matrix())
+            val got = regions.regions.single { it.name == n }.box
+            val why = "$n records its flat box (funeOS player/ui/hud.cpp VolumeHud::corners :870, v0.4.5)"
+            assertEquals(why, want.left, got.x0, 1e-3f)
+            assertEquals(why, want.top, got.y0, 1e-3f)
+            assertEquals(why, want.right, got.x1, 1e-3f)
+            assertEquals(why, want.bottom, got.y1, 1e-3f)
+        }
+    }
+
     companion object {
         private const val W = 240
         private const val H = 320
