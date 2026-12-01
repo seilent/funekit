@@ -1,5 +1,6 @@
 package net.seilent.funekit.screens.saver
 
+import android.graphics.Bitmap
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -11,21 +12,29 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import net.seilent.funekit.Insets
 import net.seilent.funekit.Nav
 import net.seilent.funekit.Surface
 import net.seilent.funekit.Window
+import net.seilent.funekit.api.ArtRef
+import net.seilent.funekit.api.Library
+import net.seilent.funekit.api.LibraryView
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.fake.FakeSet
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.motion.MoveKind
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay
+import net.seilent.funekit.kit.saver.SaverScenes
+import net.seilent.funekit.kit.saver.SaverSlot
 import net.seilent.funekit.kit.saver.SaverStage
 import net.seilent.funekit.kit.saver.t16Parts
 import net.seilent.funekit.scale
 import net.seilent.funekit.screens.host.IdleClock
+import net.seilent.funekit.screens.host.PhoneSession
 import net.seilent.funekit.screens.host.MusicEntry
 import net.seilent.funekit.screens.host.StillLevel
 import net.seilent.funekit.screens.host.TestApp
@@ -33,10 +42,14 @@ import net.seilent.funekit.screens.host.TestScreen
 import net.seilent.funekit.screens.host.npHasTrack
 import net.seilent.funekit.screens.music.MusicPage
 import net.seilent.funekit.screens.music.MusicSource
+import net.seilent.funekit.screens.music.nowplaying.PhoneRepeat
+import net.seilent.funekit.screens.music.nowplaying.PhoneTrack
 import net.seilent.funekit.screens.music.testFake
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -44,6 +57,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -56,7 +71,8 @@ class SaverHostTest {
     private val window = Window(W, H, SDK, none, none, none, none, none)
     private val page = scale(window, Nav.None, Surface.Page)
     private val np = scale(window, Nav.None, Surface.NowPlaying)
-    private val fake = testFake(FakeSet.Demo)
+    private val scheduler = TestCoroutineScheduler()
+    private val fake = testFake(FakeSet.Demo, scheduler)
     private val idle = IdleClock(0L)
     private val gate = mutableStateOf(SaverGate())
     private lateinit var app: TestApp
@@ -82,10 +98,10 @@ class SaverHostTest {
         return i
     }
 
-    private fun launch(clock: IdleClock? = idle, g: SaverGate = SaverGate(), song: Int = 0) {
+    private fun launch(clock: IdleClock? = idle, g: SaverGate = SaverGate(), song: Int = 0, lib: Library = fake.library) {
         runBlocking { fake.player.play(Listing.Songs, fake.library.generation.value, song, 0) }
         gate.value = g
-        val src = MusicSource(fake.library, fake.player, fake.quickplay, fake.favorites, fake.playlists, fake.lyrics)
+        val src = MusicSource(lib, fake.player, fake.quickplay, fake.favorites, fake.playlists, fake.lyrics)
         app = TestApp(page, np, src, StillLevel) { now() }.also {
             it.idle = clock
             it.saverGate = gate
@@ -666,6 +682,234 @@ class SaverHostTest {
         assertFalse(rule.runOnIdle { app.host.keepScreenOn })
     }
 
+    private class Arts(private val l: Library) : Library by l {
+        @Volatile
+        var side = -1
+        val reads = AtomicInteger()
+        @Volatile
+        var answer: (ByteArray?) -> ByteArray? = { it }
+        @Volatile
+        var hold: CompletableDeferred<Unit>? = null
+
+        override fun view(): LibraryView = Seen(l.view())
+
+        override fun view(generation: Long): LibraryView = Seen(l.view(generation))
+
+        private inner class Seen(private val v: LibraryView) : LibraryView by v {
+            override suspend fun art(ref: ArtRef, maxSide: Int): ByteArray? {
+                val got = v.art(ref, maxSide)
+                if (maxSide != side) return got
+                reads.incrementAndGet()
+                hold?.await()
+                return answer(got)
+            }
+        }
+    }
+
+    private fun scenes(): SaverScenes = rule.runOnIdle { checkNotNull(app.host.saver.scenes) }
+
+    private fun slotLaunch(song: Int = 0): Arts {
+        val arts = Arts(fake.library)
+        launch(song = song, lib = arts)
+        arts.side = scenes().slotSide
+        return arts
+    }
+
+    private fun slotLines(): List<String> = rule.runOnIdle { app.logs.filter { it.startsWith("saver slot") } }
+
+    private fun rescan() {
+        val gen = fake.library.generation.value
+        val track = fake.player.state.value.track
+        runBlocking { fake.library.rescan() }
+        scheduler.runCurrent()
+        assertEquals("premise: the rescan moves the generation one step", gen + 1, fake.library.generation.value)
+        assertEquals("premise: the rescan keeps the track", track, fake.player.state.value.track)
+    }
+
+    private fun slot(): SaverSlot? = rule.runOnIdle { app.host.saver.slot }
+
+    private fun failed(): Boolean = rule.runOnIdle { app.host.saver.slotFailed }
+
+    private fun lands(what: String, ok: () -> Boolean) {
+        frames(2)
+        rule.waitUntil(what, WAIT_MS) { rule.runOnIdle(ok) }
+    }
+
+    private fun slotted(arts: Arts, n: Int) = lands("the slot read $n lands") { arts.reads.get() >= n && app.host.saver.slot != null }
+
+    private fun nextTrack() {
+        val was = rule.runOnIdle { app.music.np.shown.track }
+        runBlocking { fake.player.next() }
+        until("premise: the next track shows") { app.music.np.shown.track != was }
+    }
+
+    @Test
+    fun theSlotIsReadAtTheSlotSideALeadBeforeTheStart() {
+        val arts = slotLaunch()
+        val from = stamped()
+        toDue(from, LEAD_MS + EARLY_MS)
+        frames(1)
+        assertEquals("no slot read before a lead ahead of the start", 0, arts.reads.get())
+        idleFor(EARLY_MS * 2)
+        slotted(arts, 1)
+        assertTrue("the read lands within the lead, before the show", rule.runOnIdle { now() } < from + START_MS && !app.host.saverShown)
+        assertEquals("one slot read at the slot side", 1, arts.reads.get())
+        toDue(from, 0)
+        until("the saver shows") { app.host.saverShown }
+        assertNotNull("the shown saver keeps the slot", slot())
+        assertEquals("still one slot read", 1, arts.reads.get())
+    }
+
+    @Test
+    fun aSlotReadWithinTheLeadLandsBeforeTheShow() {
+        val arts = slotLaunch()
+        val from = stamped()
+        toDue(from, LEAD_MS - EARLY_MS)
+        slotted(arts, 1)
+        assertFalse("premise: the read lands before the show", shown())
+        val read = slot()
+        toDue(from, 0)
+        until("the saver shows") { app.host.saverShown }
+        assertSame("the show starts with the slot read in its lead", read, slot())
+    }
+
+    @Test
+    fun aLandDropsTheSlotAndTheNextShowReadsItAgain() {
+        val arts = slotLaunch()
+        showNow()
+        slotted(arts, 1)
+        rule.runOnIdle { app.host.saver.land(now()) }
+        until("the land drops the slot") { app.host.saver.slot == null }
+        showNow()
+        slotted(arts, 2)
+        assertEquals("the next show reads the slot again", 2, arts.reads.get())
+    }
+
+    @Test
+    fun aTrackChangeWhileShownReadsTheNewTracksSlot() {
+        val arts = slotLaunch()
+        showNow()
+        slotted(arts, 1)
+        val first = slot()
+        nextTrack()
+        lands("the new track's slot is read") { arts.reads.get() >= 2 && app.host.saver.slot != null && app.host.saver.slot !== first }
+    }
+
+    @Test
+    fun anInputWithinTheLeadDropsTheSlot() {
+        val arts = slotLaunch()
+        val from = stamped()
+        toDue(from, LEAD_MS - EARLY_MS)
+        slotted(arts, 1)
+        rule.runOnIdle { idle.touch(MotionEvent.ACTION_DOWN, now()) }
+        until("a finger down within the lead drops the slot") { app.host.saver.slot == null }
+        assertFalse("the held saver is not due soon", rule.runOnIdle { app.host.saver.soon })
+        rule.runOnIdle { idle.touch(MotionEvent.ACTION_UP, now()) }
+        frames(READ_FRAMES)
+        assertFalse("the input moves the due time past the lead", rule.runOnIdle { app.host.saver.soon })
+        assertNull(slot())
+    }
+
+    @Test
+    fun aCancelledArmWithinTheLeadDropsTheSlot() {
+        val arts = slotLaunch()
+        val from = stamped()
+        toDue(from, LEAD_MS - EARLY_MS)
+        slotted(arts, 1)
+        assertTrue("premise: the saver is due soon", rule.runOnIdle { app.host.saver.soon })
+        rule.runOnIdle { app.saverGate = null }
+        frames(READ_FRAMES)
+        assertFalse("the cancelled arm is not due soon", rule.runOnIdle { app.host.saver.soon })
+        assertNull("its scenes and their slot are gone", rule.runOnIdle { app.host.saver.scenes })
+    }
+
+    @Test
+    fun aTrackWithNoCoverMakesNoReadAndNoLine() {
+        val i = runBlocking { fake.library.view().page(Listing.Songs, 0, ALL_SONGS).rows.indexOfFirst { it.art == null } }
+        assertTrue("premise: the songs hold a track with no cover", i >= 0)
+        val arts = slotLaunch(i)
+        showNow()
+        frames(READ_FRAMES)
+        assertEquals("a track with no cover is not read", 0, arts.reads.get())
+        assertEquals("and logs no slot line", emptyList<String>(), slotLines())
+        assertNull(slot())
+    }
+
+    @Test
+    fun aMissingPictureCutsTheShownArtAndLogsNothing() {
+        val arts = slotLaunch()
+        arts.answer = { null }
+        showNow()
+        lands("the slot is read") { arts.reads.get() >= 1 }
+        frames(READ_FRAMES)
+        assertEquals("a missing picture logs no slot line", emptyList<String>(), slotLines())
+        assertNull("no slot", slot())
+        assertFalse("and no failed mark, so the lanes cut the shown art", failed())
+    }
+
+    @Test
+    fun aThrownSlotReadLogsItsLineAndMarksItsKeyUntilItChanges() {
+        val arts = slotLaunch()
+        arts.answer = { throw IOException("card read") }
+        showNow()
+        lands("the failed read is marked") { app.host.saver.slotFailed }
+        frames(READ_FRAMES)
+        assertEquals("one read", 1, arts.reads.get())
+        assertEquals("one failed line", 1, slotLines().count { "failed" in it })
+        nextTrack()
+        lands("the next track reads again") { arts.reads.get() >= 2 }
+    }
+
+    @Test
+    fun anUndecodableCoverLogsItsLineAndMarksItsKey() {
+        val arts = slotLaunch()
+        arts.answer = { ByteArray(JUNK) { b -> b.toByte() } }
+        showNow()
+        lands("the undecodable read is marked") { app.host.saver.slotFailed }
+        assertTrue("its line names the cover undecodable", slotLines().any { "failed: undecodable" in it })
+    }
+
+    @Test
+    fun thePhoneVariantsSlotIsItsBitmapAndReadsNoLibrary() {
+        val arts = slotLaunch()
+        val art = Bitmap.createBitmap(PHONE_ART, PHONE_ART, Bitmap.Config.ARGB_8888)
+        val track = PhoneTrack("Radio", "Wooing", "Veneen", "Yule", true, false, LONG_TRACK_MS, 0L, 0L, 1f, false, PhoneRepeat.Off, 0, 0, art)
+        runBlocking { fake.player.pause() }
+        rule.runOnIdle { app.phone.value = PhoneSession(track, {}) {} }
+        frames(OPEN_FRAMES)
+        assertTrue("premise: the session shows as the variant", rule.runOnIdle { app.music.np.variant })
+        showNow()
+        lands("the phone slot is set") { app.host.saver.slot != null }
+        assertEquals("the phone slot is the session picture's side", PHONE_ART, slot()?.side)
+        assertEquals("the variant reads no library slot", 0, arts.reads.get())
+    }
+
+    @Test
+    fun aRescanWhileShownReadsTheSlotAgainAndKeepsItMeanwhile() {
+        val arts = slotLaunch()
+        showNow()
+        slotted(arts, 1)
+        val hold = CompletableDeferred<Unit>()
+        arts.hold = hold
+        rescan()
+        lands("the rescan reads the slot again") { arts.reads.get() >= 2 }
+        assertNotNull("the slot is held while the read is out", slot())
+        hold.complete(Unit)
+        lands("the held read lands") { slotLines().size >= 2 }
+        assertNotNull(slot())
+    }
+
+    @Test
+    fun aRescanWithAnUnchangedCoverKeepsTheSlotsIdentity() {
+        val arts = slotLaunch()
+        showNow()
+        slotted(arts, 1)
+        val first = slot()
+        rescan()
+        lands("the rescan reads the slot again") { arts.reads.get() >= 2 && slotLines().size >= 2 }
+        assertSame("an equal read keeps the slot, so no lane recuts", first, slot())
+    }
+
     private companion object {
         const val W = 720
         const val H = 1280
@@ -693,5 +937,10 @@ class SaverHostTest {
         const val EAT_FRAMES = 6
         const val PLATE_FRAMES = 3
         const val LATE_MS = 200L
+        const val LEAD_MS = 1_500L
+        const val READ_FRAMES = 20
+        const val ALL_SONGS = 1000
+        const val JUNK = 64
+        const val PHONE_ART = 300
     }
 }

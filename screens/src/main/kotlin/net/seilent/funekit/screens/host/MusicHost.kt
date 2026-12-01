@@ -242,6 +242,7 @@ import net.seilent.funekit.screens.music.search.searchBytes
 import net.seilent.funekit.screens.saver.SaverGate
 import net.seilent.funekit.screens.saver.SaverGround
 import net.seilent.funekit.screens.saver.SaverRun
+import net.seilent.funekit.screens.saver.SaverSlotFeed
 import net.seilent.funekit.screens.saver.gateArms
 import net.seilent.funekit.screens.saver.iludeOps
 import net.seilent.funekit.screens.saver.keeps
@@ -3087,26 +3088,34 @@ class MusicHost<S : Any> internal constructor(
     )
 
     private suspend fun saverArm(c: IdleClock) {
-        while (true) {
-            val g = saver.gate?.value
-            if (!saverArmed(c, g) || g == null) {
-                snapshotFlow { saverArmed(c, saver.gate?.value) }.first { it }
-                continue
+        try {
+            while (true) {
+                val g = saver.gate?.value
+                if (!saverArmed(c, g) || g == null) {
+                    saver.soon = false
+                    snapshotFlow { saverArmed(c, saver.gate?.value) }.first { it }
+                    continue
+                }
+                val due = saverDue(c.last, c.returned, saver.playStart, saver.landedAt)
+                val t = now()
+                if (offRefuses(g, c.last, due, keepScreenOn)) {
+                    saver.soon = false
+                    snapshotFlow { saverInputs(c) }.drop(1).first()
+                    continue
+                }
+                val from = saver.lay?.aheadFrom(due) ?: due
+                if (t < due) {
+                    saver.soon = t >= from
+                    if (t >= from) saver.lay?.ahead(t, due)
+                    withTimeoutOrNull(if (t < from) from - t else due - t) { snapshotFlow { saverInputs(c) }.drop(1).first() }
+                    continue
+                }
+                saver.show(t, due, Tok.motion_saverFadeForm == "staged" && !backdrop.fading(t) && np.lyrics.dim(t) == 0L)
+                saver.soon = false
+                snapshotFlow { saver.up }.first { !it }
             }
-            val due = saverDue(c.last, c.returned, saver.playStart, saver.landedAt)
-            val t = now()
-            if (offRefuses(g, c.last, due, keepScreenOn)) {
-                snapshotFlow { saverInputs(c) }.drop(1).first()
-                continue
-            }
-            val from = saver.lay?.aheadFrom(due) ?: due
-            if (t < due) {
-                if (t >= from) saver.lay?.ahead(t, due)
-                withTimeoutOrNull(if (t < from) from - t else due - t) { snapshotFlow { saverInputs(c) }.drop(1).first() }
-                continue
-            }
-            saver.show(t, due, Tok.motion_saverFadeForm == "staged" && !backdrop.fading(t) && np.lyrics.dim(t) == 0L)
-            snapshotFlow { saver.up }.first { !it }
+        } finally {
+            saver.soon = false
         }
     }
 
@@ -3153,6 +3162,13 @@ class MusicHost<S : Any> internal constructor(
                 r.poke()
             }
         }
+        var generation by remember(src) { mutableLongStateOf(0L) }
+        LaunchedEffect(src) {
+            val lib = src?.library ?: return@LaunchedEffect
+            lib.generation.collect { generation = it }
+        }
+        val phone by app.phone.collectAsState()
+        SaverSlotFeed(e, r.up || r.soon, np.shown.track, np.shown.art, generation, phone?.track?.art, np.variant, src, app::log, r)
         LaunchedEffect(backdrop) {
             snapshotFlow { backdrop.revision }.collect { r.poke() }
         }

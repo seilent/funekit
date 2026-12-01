@@ -164,7 +164,7 @@ class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: Volu
     var idle: IdleClock? = null
     var ime: ImeInsets? = null
     var keys: SoftwareKeyboardController? = null
-    var saverGate: MutableState<SaverGate>? = null
+    var saverGate: MutableState<SaverGate>? by mutableStateOf(null)
     var panUntil = Long.MIN_VALUE
 
     init {
