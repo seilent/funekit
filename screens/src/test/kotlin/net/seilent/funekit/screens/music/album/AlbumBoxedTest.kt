@@ -8,6 +8,7 @@ import net.seilent.funekit.fake.FakeSet
 import net.seilent.funekit.kit.art.Art
 import net.seilent.funekit.kit.art.ArtKey
 import net.seilent.funekit.screens.music.sheet.MusicScenes
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -65,6 +66,67 @@ class AlbumBoxedTest {
         m.head = b
         m.loadArt(v, art, b.art, g.large)
         assertTrue("the new head's load is kept beside the old one", ArtKey.Cover(requireNotNull(b.art), g.large) in m.art)
+    }
+
+    @Test
+    fun anAlbumPageWithNoRefIsBoxed() {
+        val bare = head(COBALT).copy(art = null)
+        assertEquals(true, model(bare).boxed(bare))
+    }
+
+    @Test
+    fun anAlbumPageStillLoadingHasNoAnswer() {
+        val a = head(COBALT)
+        assertNull(model(a).boxed(a))
+    }
+
+    @Test
+    fun anAlbumPageWhoseLoadsAnsweredNullIsBoxed() {
+        val a = head(COBALT)
+        val m = model(a)
+        val g = requireNotNull(m.geo)
+        val ref = requireNotNull(a.art)
+        m.art[ArtKey.Cover(ref, g.large)] = null
+        assertEquals("its large load answered null", true, m.boxed(a))
+        m.art[ArtKey.Cover(ref, g.grid)] = null
+        assertEquals("both its loads answered null", true, m.boxed(a))
+    }
+
+    @Test
+    fun anAlbumPageWithAPictureAtOneSizeIsNotBoxed() {
+        val a = head(COBALT)
+        val m = model(a)
+        val g = requireNotNull(m.geo)
+        val ref = requireNotNull(a.art)
+        m.art[ArtKey.Cover(ref, g.large)] = null
+        m.art[ArtKey.Cover(ref, g.grid)] = ImageBitmap(g.grid, g.grid)
+        assertEquals(false, m.boxed(a))
+    }
+
+    @Test
+    fun anAlbumPageReadsOnlyItsHeadsLoads() {
+        val a = head(COBALT)
+        val b = head(AMBER)
+        val m = model(b)
+        m.art[ArtKey.Cover(requireNotNull(a.art), requireNotNull(m.geo).large)] = null
+        assertNull(m.boxed(b))
+    }
+
+    @Test
+    fun anAlbumPageJudgesItsOwnHead() {
+        val a = head(COBALT)
+        val m = model(a)
+        val g = requireNotNull(m.geo)
+        m.art[ArtKey.Cover(requireNotNull(a.art), g.large)] = ImageBitmap(g.large, g.large)
+        assertEquals(false, m.boxed(a.copy(art = null)))
+    }
+
+    @Test
+    fun anAlbumPageWithNoHeadYetJudgesThePassedHead() {
+        val a = head(COBALT)
+        val m = model(null)
+        assertEquals(true, m.boxed(a.copy(art = null)))
+        assertNull(m.boxed(a))
     }
 
     companion object {

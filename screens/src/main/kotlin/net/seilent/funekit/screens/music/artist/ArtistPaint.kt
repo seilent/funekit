@@ -199,7 +199,7 @@ class ArtistDraw(
         val hidden = a.id == m.hiddenAlbum
         val key = a.art?.let { ArtKey.Cover(it, side) }
         val img = key?.let { m.art[it] }
-        val boxed = key == null || (key in m.art && img == null)
+        val boxed = m.boxed(a.art, side) == true
         if (!hidden) {
             val boxRole = Roles.boxCaptionLib
             val box = if (img == null && boxed) k.box else null
@@ -297,7 +297,7 @@ class ArtistDraw(
             val img = key?.let { m.art[it] }
             if (img != null) l.holes += tile
             val look = m.look(ARTIST_ALBUMS, r, now, hideFocus)
-            if (look.ring > 0f && look.lit > 0f) l.add(tileGlowOf(tile, key == null || (key in m.art && img == null), look.lit, s), "$n.row$r.art.glow", geo.clipTop)
+            if (look.ring > 0f && look.lit > 0f) l.add(tileGlowOf(tile, m.boxed(a.art, side) == true, look.lit, s), "$n.row$r.art.glow", geo.clipTop)
         }
         return l.takeIf { it.glows.isNotEmpty() }
     }

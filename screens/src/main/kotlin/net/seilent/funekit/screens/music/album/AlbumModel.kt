@@ -274,6 +274,14 @@ class AlbumModel(entry: Long, val id: Long) : PageModel(entry, MusicPage.Album(i
         return head?.art?.let { art[ArtKey.Cover(it, px)] }
     }
 
+    override fun boxed(head: Row): Boolean? {
+        val ref = (this.head ?: head).art ?: return true
+        val g = geo ?: return null
+        val got = listOf(g.large, g.grid).map { ArtKey.Cover(ref, it) }.filter { it in art }
+        if (got.isEmpty()) return null
+        return got.all { art[it] == null }
+    }
+
     fun block(liftPx: Int): AlbumBlock {
         val g = geo ?: return AlbumBlock(0L, null, gone)
         val side = g.side(g.liftU(liftPx))

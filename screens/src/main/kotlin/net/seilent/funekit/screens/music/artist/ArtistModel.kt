@@ -355,6 +355,17 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
         return e.y0 >= g.clipTop && e.y1 <= g.bottom
     }
 
+    fun boxed(ref: ArtRef?, side: Int): Boolean? {
+        if (ref == null) return true
+        val k = ArtKey.Cover(ref, side)
+        return if (k in art) art[k] == null else null
+    }
+
+    override fun boxed(head: Row): Boolean? {
+        val g = geo ?: return super.boxed(head)
+        return boxed(head.art, g.side)
+    }
+
     fun animating(now: Long): Boolean {
         val pn = pane
         return switching(now) || motion.active(now) || pn.focus.animating(now) || pn.press.staleIn(pn.track.drawFirst, pn.track.rowAt(pn.track.q + pn.track.view - 1), 1, now) ||

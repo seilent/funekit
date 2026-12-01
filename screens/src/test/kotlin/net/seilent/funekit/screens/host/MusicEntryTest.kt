@@ -24,8 +24,11 @@ import org.junit.Test
 class MusicEntryTest {
     private class Cells(e: Long, p: PageId) : PageModel(e, p) {
         var shown = setOf<Long>()
+        var drawn = mapOf<Long, Boolean>()
 
         override fun cell(album: Long): Boolean = album in shown
+
+        override fun boxed(head: Row): Boolean? = if (head.art == null) true else drawn[head.id]
     }
 
     private val models = PageModels { e, p -> Cells(e, p) }
@@ -35,10 +38,15 @@ class MusicEntryTest {
 
     private fun kind(from: MusicEntry, to: MusicEntry?) = musicPopKind(Turn(MoveKind.None, from, to, popping = true), { it }, models, home::contains)
 
-    private fun top(page: MusicPage, shown: Set<Long> = emptySet(), pivot: Int = 0): MusicEntry {
-        val m = models.enter(ENTRY, page) as Cells
+    private fun cells(entry: Long, page: MusicPage, shown: Set<Long> = emptySet(), drawn: Map<Long, Boolean> = emptyMap()): Cells {
+        val m = models.enter(entry, page) as Cells
         m.shown = shown
-        m.pivot = pivot
+        m.drawn = drawn
+        return m
+    }
+
+    private fun top(page: MusicPage, shown: Set<Long> = emptySet(), pivot: Int = 0, drawn: Map<Long, Boolean> = emptyMap()): MusicEntry {
+        cells(ENTRY, page, shown, drawn).pivot = pivot
         return MusicEntry(ENTRY, page)
     }
 
@@ -127,23 +135,77 @@ class MusicEntryTest {
         val artist = MusicEntry(UNDER, MusicPage.Artist(ARTIST))
         models.enter(UNDER, artist.page)
         val from = PushFrom(UNDER, 0, ALBUMS_WORD)
-        assertEquals(MoveKind.T4z, musicPop(MusicEntry(ENTRY, MusicPage.Album(ALBUM), from, false, bare), artist, models[UNDER]))
-        assertEquals(MoveKind.T4m, musicPop(MusicEntry(ENTRY, MusicPage.Album(ALBUM), from, false, covered), artist, models[UNDER]))
-        assertEquals(MoveKind.T4m, musicPop(MusicEntry(ENTRY, MusicPage.Album(ALBUM), from, false, null), artist, models[UNDER]))
+        val own = models.enter(ENTRY, MusicPage.Album(ALBUM))
+        assertEquals(MoveKind.T4z, musicPop(MusicEntry(ENTRY, MusicPage.Album(ALBUM), from, false, bare), artist, models[UNDER], own))
+        assertEquals(MoveKind.T4m, musicPop(MusicEntry(ENTRY, MusicPage.Album(ALBUM), from, false, covered), artist, models[UNDER], own))
+        assertEquals(MoveKind.T4m, musicPop(MusicEntry(ENTRY, MusicPage.Album(ALBUM), from, false, null), artist, models[UNDER], own))
         (models[UNDER] as Cells).shown = setOf(ALBUM)
-        assertEquals(MoveKind.T4a, musicPop(MusicEntry(ENTRY, MusicPage.Album(ALBUM), from, true, covered), artist, models[UNDER]))
+        assertEquals(MoveKind.T4a, musicPop(MusicEntry(ENTRY, MusicPage.Album(ALBUM), from, true, covered), artist, models[UNDER], own))
     }
 
     @Test
     fun aTileEntryOverAPageWithNoLoadedCellPopsT4mFromTheArtistAndT4FromTheColumn() {
         val artist = MusicEntry(UNDER, MusicPage.Artist(ARTIST))
         models.enter(UNDER, artist.page)
-        assertEquals(MoveKind.T4m, musicPop(MusicEntry(ENTRY, MusicPage.Album(ALBUM), PushFrom(UNDER, 0, ALBUMS_WORD), true, covered), artist, models[UNDER]))
+        val own = models.enter(ENTRY, MusicPage.Album(ALBUM))
+        assertEquals(MoveKind.T4m, musicPop(MusicEntry(ENTRY, MusicPage.Album(ALBUM), PushFrom(UNDER, 0, ALBUMS_WORD), true, covered), artist, models[UNDER], own))
         val col = MusicEntry(UNDER, MusicPage.AlbumCol(LETTER))
         models.enter(UNDER, col.page)
-        assertEquals(MoveKind.T4, musicPop(MusicEntry(ENTRY, MusicPage.Album(ALBUM), PushFrom(UNDER, -1, ""), true, covered), col, models[UNDER]))
+        assertEquals(MoveKind.T4, musicPop(MusicEntry(ENTRY, MusicPage.Album(ALBUM), PushFrom(UNDER, -1, ""), true, covered), col, models[UNDER], own))
         (models[UNDER] as Cells).shown = setOf(ALBUM)
-        assertEquals(MoveKind.T4a, musicPop(MusicEntry(ENTRY, MusicPage.Album(ALBUM), PushFrom(UNDER, -1, ""), true, covered), col, models[UNDER]))
+        assertEquals(MoveKind.T4a, musicPop(MusicEntry(ENTRY, MusicPage.Album(ALBUM), PushFrom(UNDER, -1, ""), true, covered), col, models[UNDER], own))
+    }
+
+    @Test
+    fun aCoveredHeadTheArtistPageDrewBoxedPushesT3zAndOneStillLoadingKeepsT3aOrT3() {
+        val artist = MusicPage.Artist(ARTIST)
+        assertEquals(MoveKind.T3z, albumPushKind(top(artist, setOf(ALBUM), drawn = mapOf(ALBUM to true)), models, covered, false))
+        assertEquals(MoveKind.T3a, albumPushKind(top(artist, setOf(ALBUM)), models, covered, false))
+        assertEquals(MoveKind.T3a, albumPushKind(top(artist, setOf(ALBUM), drawn = mapOf(ALBUM to false)), models, covered, false))
+        assertEquals(MoveKind.T3, albumPushKind(top(artist), models, covered, false))
+    }
+
+    @Test
+    fun aBoxedHeadFromTheColumnOrTheGridKeepsItsTileMotion() {
+        val boxed = mapOf(ALBUM to true)
+        assertEquals(MoveKind.T3a, albumPushKind(top(MusicPage.AlbumCol(LETTER), setOf(ALBUM), drawn = boxed), models, covered, false))
+        assertEquals(MoveKind.T3m, albumPushKind(top(MusicPage.Hub, pivot = HUB_ALBUMS, drawn = boxed), models, covered, true))
+    }
+
+    @Test
+    fun anAlbumPageThatDrewItsCoveredHeadBoxedPopsT4zToTheArtistOnly() {
+        val artist = MusicEntry(UNDER, MusicPage.Artist(ARTIST))
+        val col = MusicEntry(UNDER, MusicPage.AlbumCol(LETTER))
+        val fromArtist = MusicEntry(ENTRY, MusicPage.Album(ALBUM), PushFrom(UNDER, 0, ALBUMS_WORD), false, covered)
+        val fromCol = MusicEntry(ENTRY, MusicPage.Album(ALBUM), PushFrom(UNDER, -1, ""), true, covered)
+        val own = cells(ENTRY, MusicPage.Album(ALBUM), drawn = mapOf(ALBUM to true))
+        assertEquals(MoveKind.T4z, musicPop(fromArtist, artist, cells(UNDER, artist.page), own))
+        assertEquals(MoveKind.T4a, musicPop(fromCol, col, cells(UNDER, col.page, setOf(ALBUM)), own))
+        own.drawn = mapOf(ALBUM to false)
+        assertEquals(MoveKind.T4m, musicPop(fromArtist, artist, cells(UNDER, artist.page), own))
+    }
+
+    @Test
+    fun thePopTakesTheAlbumPagesAnswerFirst() {
+        val artist = MusicEntry(UNDER, MusicPage.Artist(ARTIST))
+        val album = MusicEntry(ENTRY, MusicPage.Album(ALBUM), PushFrom(UNDER, 0, ALBUMS_WORD), false, covered)
+        val under = cells(UNDER, artist.page, drawn = mapOf(ALBUM to true))
+        val own = cells(ENTRY, album.page, drawn = mapOf(ALBUM to false))
+        assertEquals(MoveKind.T4m, kind(album, artist))
+        under.drawn = mapOf(ALBUM to false)
+        own.drawn = mapOf(ALBUM to true)
+        assertEquals(MoveKind.T4z, kind(album, artist))
+    }
+
+    @Test
+    fun aPopWithNoAlbumPageAnswerYetTakesThePageUnders() {
+        val artist = MusicEntry(UNDER, MusicPage.Artist(ARTIST))
+        val album = MusicEntry(ENTRY, MusicPage.Album(ALBUM), PushFrom(UNDER, 0, ALBUMS_WORD), false, covered)
+        val under = cells(UNDER, artist.page, drawn = mapOf(ALBUM to true))
+        cells(ENTRY, album.page)
+        assertEquals(MoveKind.T4z, kind(album, artist))
+        under.drawn = emptyMap()
+        assertEquals(MoveKind.T4m, kind(album, artist))
     }
 
     @Test

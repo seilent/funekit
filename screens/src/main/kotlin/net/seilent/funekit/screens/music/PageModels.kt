@@ -8,6 +8,7 @@ import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.api.Card
 import net.seilent.funekit.api.Kind
+import net.seilent.funekit.api.Row
 
 const val HUB_ALBUMS = 0
 
@@ -32,6 +33,8 @@ open class PageModel(val entry: Long, val page: PageId) {
     open val ready: Boolean get() = true
 
     open fun cell(album: Long): Boolean = false
+
+    open fun boxed(head: Row): Boolean? = if (head.art == null) true else null
 
     open fun state(): List<Any>? = null
 

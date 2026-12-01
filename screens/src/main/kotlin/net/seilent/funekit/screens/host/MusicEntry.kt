@@ -30,7 +30,7 @@ fun albumPushKind(top: MusicEntry?, models: PageModels, head: Row, hubTile: Bool
     val src = top ?: return MoveKind.T3
     val under = models[src.entry]
     return when {
-        src.page is MusicPage.Artist && head.art == null -> MoveKind.T3z
+        src.page is MusicPage.Artist && under?.boxed(head) == true -> MoveKind.T3z
         (src.page is MusicPage.AlbumCol || src.page is MusicPage.Artist) && under?.cell(head.id) == true -> MoveKind.T3a
         src.page == MusicPage.Hub && under?.pivot == HUB_ALBUMS && hubTile -> MoveKind.T3m
         src.page is MusicPage.Search && under?.pivot == SEARCH_ALBUMS && hubTile -> MoveKind.T3m
@@ -54,11 +54,11 @@ fun colFire(h: HubModel, onTop: Boolean, rest: Boolean, overlay: Boolean): Int {
     return l
 }
 
-fun musicPop(from: MusicEntry, to: MusicEntry, under: PageModel?): MoveKind {
+fun musicPop(from: MusicEntry, to: MusicEntry, under: PageModel?, own: PageModel?): MoveKind {
     val p = from.page
     val src = from.from
     return when {
-        p is MusicPage.Album && to.page is MusicPage.Artist && from.head != null && from.head.art == null -> MoveKind.T4z
+        p is MusicPage.Album && to.page is MusicPage.Artist && from.head != null && (own?.boxed(from.head) ?: under?.boxed(from.head)) == true -> MoveKind.T4z
         p is MusicPage.Album && from.tile && (to.page is MusicPage.AlbumCol || to.page is MusicPage.Artist) && under?.cell(p.id) == true -> MoveKind.T4a
         p.albumHeader && src != null && src.entry == to.entry && src.pivot == under?.pivot && src.word == ALBUMS -> MoveKind.T4m
         else -> MoveKind.T4
@@ -71,7 +71,7 @@ fun <S : Any> musicPopKind(t: Turn<S>, music: (S) -> MusicEntry?, models: PageMo
     val under = to?.let(music)
     return when {
         p.page == MusicPage.NowPlaying -> MoveKind.T8
-        under != null -> musicPop(p, under, models[under.entry])
+        under != null -> musicPop(p, under, models[under.entry], models[p.entry])
         to != null -> MoveKind.T4
         p.page.headerWord?.let(homeHas) == true -> MoveKind.T4h
         else -> MoveKind.T4n
