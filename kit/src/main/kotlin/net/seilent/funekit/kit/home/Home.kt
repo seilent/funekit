@@ -1,5 +1,6 @@
 package net.seilent.funekit.kit.home
 
+import android.graphics.RectF
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -24,6 +25,7 @@ import net.seilent.funekit.kit.Metrics
 import net.seilent.funekit.kit.PressSlots
 import net.seilent.funekit.kit.Word
 import net.seilent.funekit.kit.glyph
+import net.seilent.funekit.kit.glyphInks
 import net.seilent.funekit.kit.motion.Curves
 import net.seilent.funekit.kit.motion.Leg
 import net.seilent.funekit.kit.motion.Press
@@ -53,7 +55,7 @@ interface HomeEntry {
     val ring: Boolean get() = false
 }
 
-class HomeInk(val s: Scale, val keys: List<HomeEntry>, val names: List<Word>, val subs: List<Word>, val watermark: Word) {
+class HomeInk(val s: Scale, val keys: List<HomeEntry>, val names: List<Word>, val subs: List<Word>, val watermark: Word, val drops: List<Float>) {
     private val x64 = pen64(Tok.homeTextX, s.stdPpu)
     private val itemPx = rolePx(Roles.homeItem, s, s.stdPpu)
     private val bases = keys.indices.map { px(homeBaseline(it), s.stdPpu) }
@@ -63,19 +65,31 @@ class HomeInk(val s: Scale, val keys: List<HomeEntry>, val names: List<Word>, va
     fun rect(i: Int): Edges = rects[i]
 
     fun glowText(i: Int): List<GlowText> = glowNames[i]
+
+    fun subDrop(i: Int): Int = px(drops[i] + Tok.capHeight * Roles.homeSubtitle.size, s.stdPpu)
 }
 
 fun homeInk(m: TextMeasurer, fonts: FontFamily.Resolver, s: Scale, density: Density, keys: List<HomeEntry>, subOf: (HomeEntry) -> String = { it.sub }): HomeInk {
     val sp = s.stdPpu
     val item = roleStyle(Roles.homeItem, s, density, Ink.white, ppu = sp)
     val sub = roleStyle(Roles.homeSubtitle, s, density, Ink.white, ppu = sp)
+    val subs = keys.map { m.word(subOf(it), Roles.homeSubtitle, sub, fonts, density, null, s.board.fontHanMinPx) }
     return HomeInk(
         s,
         keys,
         keys.map { m.word(it.word, Roles.homeItem, item, fonts, density, null, s.board.fontHanMinPx) },
-        keys.map { m.word(subOf(it), Roles.homeSubtitle, sub, fonts, density, null, s.board.fontHanMinPx) },
+        subs,
         m.word(WATERMARK, Roles.watermark, roleStyle(Roles.watermark, s, density, Ink.white, ppu = sp), fonts, density, null, s.board.fontHanMinPx),
+        keys.indices.map { subDropOf(glyphInks(keys[it].word, Roles.homeItem, item, fonts, density, s.board.fontHanMinPx), subs[it], sp) },
     )
+}
+
+private fun subDropOf(name: List<RectF>, sub: Word, sp: Float): Float {
+    if (sub.text.isEmpty()) return Tok.homeSubtitleDrop
+    val x = penPx(pen64(Tok.homeSubtitleX, sp))
+    val y0 = px(Tok.homeSubtitleDrop + Tok.capHeight * Roles.homeSubtitle.size, sp) + sub.inkTop
+    val tail = name.any { it.bottom > y0 && it.right > x + sub.inkLeft && it.left < x + sub.inkRight }
+    return if (tail) Tok.homeSubtitleTailDrop else Tok.homeSubtitleDrop
 }
 
 fun homeBaseline(i: Int): Float = Tok.homeFirstBaseline + i * Tok.homePitch
@@ -287,7 +301,7 @@ private fun itemRect(ink: HomeInk, i: Int, x64: Int, base: Int, s: Scale): Edges
     val sp = s.stdPpu
     val ip = rolePx(Roles.homeItem, s, sp)
     val subPx = rolePx(Roles.homeSubtitle, s, sp)
-    val subBase = base + px(Tok.homeSubtitleDrop + Tok.capHeight * Roles.homeSubtitle.size, sp)
+    val subBase = base + ink.subDrop(i)
     val x = penFloor(x64)
     val reach = homeGlowReach(s)
     val w = penFloor(maxOf(pen64(ink.names[i].width) + pen64(reach.toFloat()), pen64(Tok.homeSubtitleX, sp) + pen64(ink.subs[i].width)))
@@ -313,7 +327,6 @@ fun DrawScope.homeMenu(ink: HomeInk, m: HomeMenu, geo: HomeGeo, rest: HomeRest, 
     glyph(Glyphs.play, c, (d.toInt() / HALF).toFloat(), Ink.white, ra)
     rec?.ring("home.ring", c, d, ra)
     rec?.glyphs("home.ring.glyph", listOf(Glyphs.play), c, (d.toInt() / HALF).toFloat(), ra, d, stroke)
-    val drop = px(Tok.homeSubtitleDrop + Tok.capHeight * Roles.homeSubtitle.size, sp)
     val ip = rolePx(Roles.homeItem, s, sp)
     for (i in ink.keys.indices) {
         val item = rest.items[i]
@@ -339,8 +352,9 @@ fun DrawScope.homeMenu(ink: HomeInk, m: HomeMenu, geo: HomeGeo, rest: HomeRest, 
             word(w, penPx(x64), base.toFloat(), Ink.white, a)
             rec?.word("home.item$i", w, penPx(x64), base.toFloat(), a)
             val sx = penPx(x64 + pen64(Tok.homeSubtitleX, sp))
-            word(ink.subs[i], sx, (base + drop).toFloat(), Ink.white, sa)
-            rec?.word("home.sub$i", ink.subs[i], sx, (base + drop).toFloat(), sa)
+            val sb = (base + ink.subDrop(i)).toFloat()
+            word(ink.subs[i], sx, sb, Ink.white, sa)
+            rec?.word("home.sub$i", ink.subs[i], sx, sb, sa)
         }
     }
 }

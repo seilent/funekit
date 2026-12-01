@@ -381,6 +381,44 @@ fun TextMeasurer.word(
     return Word(t, out, width, b.left, b.right, b.top, b.bottom)
 }
 
+internal fun glyphInks(text: String, role: Role, style: TextStyle, fonts: FontFamily.Resolver, density: Density, hanMinPx: Float): List<RectF> {
+    val t = cased(text, role)
+    val paint = glyphPaint(style, fonts, density)
+    val track = paint.letterSpacing * paint.textSize
+    val ps = Paints(paint, paint)
+    val pieces = shown(t, whole(t, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT), ps, hanMinPx)
+    val rise = hanRise(paint)
+    val out = ArrayList<RectF>()
+    var pen = 0f
+    for ((i, r) in pieces.withIndex()) {
+        if (r.han) pen = pen.roundToInt().toFloat()
+        val p = ps.paintFor(r)
+        val part = t.substring(r.start, r.end)
+        val n = part.length
+        val full = p.getRunAdvance(part, 0, n, 0, n, r.rtl, n)
+        val dy = if (r.han) -rise else 0f
+        val b = clusterBreaks.get().also { it.setText(part) }
+        var at = b.first()
+        var next = b.next()
+        while (next != BreakIterator.DONE) {
+            val c = part.substring(at, next)
+            val g = inkOf(p, c)
+            if (!g.isEmpty) {
+                val x = pen - shiftOf(p, c) + if (r.rtl) full - p.getRunAdvance(part, 0, n, 0, n, true, next) else p.getRunAdvance(part, 0, n, 0, n, false, at)
+                out += RectF(x + g.left, g.top + dy, x + g.right, g.bottom + dy)
+            }
+            at = next
+            next = b.next()
+        }
+        if (i < pieces.lastIndex) {
+            val fp = ps.flatFor(r)
+            val adv = advance(fp, part, 0, n, r.rtl)
+            pen += (if (r.han) adv.roundToInt().toFloat() else adv) + reportedTracks(p, fp, track, part, r.rtl) * track
+        }
+    }
+    return out
+}
+
 fun DrawScope.word(w: Word, x: Float, baseline: Float, color: Color, alpha: Float) {
     for (r in w.runs) drawText(r.layout, color, Offset(x + r.x + r.dx, baseline - r.layout.firstBaseline + r.dy), alpha)
 }
