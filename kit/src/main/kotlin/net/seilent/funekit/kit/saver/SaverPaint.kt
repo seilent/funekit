@@ -55,8 +55,9 @@ class SaverTiles(private val s: SaverScenes, work: CoroutineContext, private val
         synchronized(made) {
             if (t in made || !asked.add(t)) return
         }
+        val px = t.slot?.pixels
         scope.launch {
-            val b = build(t)
+            val b = build(t, px)
             val kept = synchronized(made) { asked.remove(t).also { if (it) made[t] = b } }
             if (kept) onMade()
         }
@@ -78,13 +79,26 @@ class SaverTiles(private val s: SaverScenes, work: CoroutineContext, private val
 
     internal fun retain(lanes: List<Lane>) {
         synchronized(made) {
-            made.keys.retainAll { k -> lanes.any { it.tile == k } }
-            asked.retainAll { k -> lanes.any { it.tile == k } }
+            made.keys.retainAll { k -> lanes.any { it.tile == k || it.swap == k } }
+            asked.retainAll { k -> lanes.any { it.tile == k || it.swap == k } }
             if (source != null && lanes.none { it.tile?.art === source }) {
                 source = null
                 pixels = null
             }
         }
+    }
+
+    internal fun release(t: SaverTile, lanes: List<Lane>) {
+        if (holds(lanes, t)) return
+        synchronized(made) {
+            made.remove(t)
+            asked.remove(t)
+        }
+    }
+
+    private fun holds(lanes: List<Lane>, t: SaverTile): Boolean {
+        for (i in lanes.indices) if (lanes[i].tile == t || lanes[i].swap == t) return true
+        return false
     }
 
     private fun full(a: ImageBitmap): Bitmap {
@@ -99,24 +113,25 @@ class SaverTiles(private val s: SaverScenes, work: CoroutineContext, private val
         return b
     }
 
-    private fun build(t: SaverTile): Array<SaverRaster> {
+    private fun build(t: SaverTile, px: IntArray?): Array<SaverRaster> {
         val slot = t.slot ?: return phases(full(requireNotNull(t.art)), t)
         val n = slot.side
+        val pixels = requireNotNull(px)
         return when (val form = cutForm(n, t.w, t.h, t.angle, true)) {
-            Cut.Area -> areaPhases(slot.pixels, n, n, t)
+            Cut.Area -> areaPhases(pixels, n, n, t)
             Cut.BoxArea -> {
                 val (bw, bh) = requireNotNull(boxOf(form, t.w, t.h))
                 val box = IntArray(bw * bh)
-                areaInto(slot.pixels, n, n, bw, bh, 0, 0) { y, row -> row.copyInto(box, y * bw) }
+                areaInto(pixels, n, n, bw, bh, 0, 0) { y, row -> row.copyInto(box, y * bw) }
                 areaPhases(box, bw, bh, t)
             }
             Cut.BoxUp, Cut.BoxTurn -> {
                 val (bw, bh) = requireNotNull(boxOf(form, t.w, t.h))
                 val box = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
-                areaInto(slot.pixels, n, n, bw, bh, 0, 0) { y, row -> box.setPixels(row, 0, bw, 0, y, bw, 1) }
+                areaInto(pixels, n, n, bw, bh, 0, 0) { y, row -> box.setPixels(row, 0, bw, 0, y, bw, 1) }
                 phases(box, t).also { box.recycle() }
             }
-            Cut.Tile -> Bitmap.createBitmap(slot.pixels, n, n, Bitmap.Config.ARGB_8888).let { b -> phases(b, t).also { b.recycle() } }
+            Cut.Tile -> Bitmap.createBitmap(pixels, n, n, Bitmap.Config.ARGB_8888).let { b -> phases(b, t).also { b.recycle() } }
         }
     }
 

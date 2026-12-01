@@ -414,3 +414,6 @@ kit/src/main/kotlin/net/seilent/funekit/kit/saver/SaverCut.kt RED 16 fos player/
 kit/src/main/kotlin/net/seilent/funekit/kit/saver/SaverCut.kt CHANNEL 8 fos player/gfx/canvas.cpp:489-491 the green channel's shift in a pixel (funeOS gfx/canvas.cpp area_into p >> 8)
 kit/src/main/kotlin/net/seilent/funekit/kit/saver/SaverCut.kt BYTE 0xFF fos player/gfx/canvas.cpp:489-491 one channel of a pixel (funeOS gfx/canvas.cpp area_into & 255)
 kit/src/main/kotlin/net/seilent/funekit/kit/saver/SaverCut.kt ALPHA_BITS 24 platform android.graphics.Color the alpha byte of an ARGB pixel, where an area cut keeps a shifted edge's coverage
+kit/src/main/kotlin/net/seilent/funekit/kit/saver/SaverScenes.kt SLOT_OVER 5 fos player/lib/art.h:61 the art slot's side is 5 / 4 of the largest lane tile, K3, rounded up (funeOS lib/art.h kSaverSlot)
+kit/src/main/kotlin/net/seilent/funekit/kit/saver/SaverScenes.kt SLOT_UNDER 4 fos player/lib/art.h:61 the art slot's side is 5 / 4 of the largest lane tile, K3, rounded up (funeOS lib/art.h kSaverSlot)
+kit/src/main/kotlin/net/seilent/funekit/kit/saver/SaverScenes.kt SLOT_ROUND 3 fos player/lib/art.h:61 the art slot's side rounds up to a whole px (funeOS lib/art.h kSaverSlot + 3)

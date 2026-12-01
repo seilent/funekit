@@ -127,6 +127,8 @@ internal class Lane(val spec: Spec) {
     var first = false
     var job = false
     var tile: SaverTile? = null
+    var swap: SaverTile? = null
+    var took = false
     var across = 0L
     var ox = 0L
     var oy = 0L
@@ -177,6 +179,8 @@ internal class Lane(val spec: Spec) {
         it.first = first
         it.job = job
         it.tile = tile
+        it.swap = swap
+        it.took = took
         it.across = across
         it.ox = ox
         it.oy = oy

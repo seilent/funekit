@@ -23,6 +23,9 @@ private const val MINUTE = 60L
 private const val SECOND = 1000L
 private const val TWO = 2
 private const val ASK_HOLD_MS = 3000L
+private const val SLOT_OVER = 5
+private const val SLOT_UNDER = 4
+private const val SLOT_ROUND = 3
 
 internal class FxTween {
     private var start = 0L
@@ -122,6 +125,10 @@ class SaverScenes(
     internal var stepAt = -1L
     internal var pos: SaverPosition? = null
     internal var art: ImageBitmap? = null
+    internal var slot: SaverSlot? = null
+    internal var slotFailed = false
+    internal var swaps = 0
+    val slotSide: Int = (px(fx(board.saverTileK3)) * SLOT_OVER + SLOT_ROUND) / SLOT_UNDER
     internal var seed = 1
     internal var rng = Mt19937()
     internal var scene = SaverScene.E
@@ -282,6 +289,13 @@ class SaverScenes(
 
     fun setArt(a: ImageBitmap?) {
         art = a
+    }
+
+    fun setSlot(s: SaverSlot?, failed: Boolean = false) {
+        val old = slot
+        if (old != null && old !== s) old.pixels = null
+        slot = s
+        slotFailed = failed
     }
 
     fun trackStart(now: Long) {
@@ -692,9 +706,57 @@ class SaverScenes(
     }
 
     internal fun tile(l: Lane): SaverTile? {
-        val a = art ?: return null
+        val sl = slot
+        val a = art
+        if (sl == null && (a == null || slotFailed)) return null
         val w = px(l.spec.size)
-        return SaverTile(a, w, if (l.spec.tall != 0L) px(l.spec.tall) else w, if (turned(l.spec.angle)) l.spec.angle else 0, l.dir.x, l.dir.y)
+        return SaverTile(if (sl == null) a else null, w, if (l.spec.tall != 0L) px(l.spec.tall) else w, if (turned(l.spec.angle)) l.spec.angle else 0, l.dir.x, l.dir.y, sl)
+    }
+
+    private fun swapTiles(now: Long) {
+        val ts = tileSet ?: return
+        var swapping = false
+        for (i in lanes.indices) if (lanes[i].swap != null) swapping = true
+        for (i in lanes.indices) {
+            val l = lanes[i]
+            if (l.skip || l.spec.src != Src.Art || l.took) continue
+            val sw = l.swap
+            if (sw != null && ts.of(sw, 0) != null) {
+                val old = l.tile
+                l.tile = sw
+                l.swap = null
+                if (old != null) release(ts, old)
+            }
+            val t = l.tile ?: continue
+            if (now >= laneOn(l)) {
+                if (ts.of(t, 0) == null) continue
+                l.took = true
+                val u = l.swap ?: continue
+                l.swap = null
+                release(ts, u)
+                continue
+            }
+            if (t.slot != null || l.swap != null || slot == null || swapping) continue
+            val n = tile(l) ?: continue
+            l.swap = n
+            swapping = true
+            swaps++
+            tiles(n)
+        }
+    }
+
+    fun tilePhase(now: Long): Int {
+        var best: Lane? = null
+        for (i in lanes.indices) {
+            val l = lanes[i]
+            if (l.spec.src != Src.Art || !laneIn(l, now) || alpha(l, now) < A256) continue
+            if (best == null || l.spec.size > best.spec.size) best = l
+        }
+        return best?.let { wrap(stepsNow(it, now), PHASES) } ?: -1
+    }
+
+    private fun release(ts: SaverTiles, t: SaverTile) {
+        ts.release(t, lanes)
     }
 
     private fun askTiles() {
@@ -729,7 +791,7 @@ class SaverScenes(
             }
         }
         layScene()
-        askTiles()
+        if (!twin) askTiles()
         tileSet?.retain(lanes)
         if (!twin) keepGlyphs()
     }
@@ -862,16 +924,19 @@ class SaverScenes(
         }
         for (i in lanes.indices) {
             val l = lanes[i]
-            if (l.skip || l.spec.src != Src.Art || l.job || !laneIn(l, now)) continue
+            if (l.skip || l.spec.src != Src.Art || l.job) continue
+            val on = laneIn(l, now)
+            if (!on && !(now < laneOn(l) && now >= laneOn(l) - LEAD_MS)) continue
             val t = tile(l)
             if (t == null) {
-                l.skip = true
+                if (on) l.skip = true
             } else {
                 l.job = true
                 l.tile = t
                 tiles(t)
             }
         }
+        swapTiles(now)
         lay?.ahead(this, now)
     }
 

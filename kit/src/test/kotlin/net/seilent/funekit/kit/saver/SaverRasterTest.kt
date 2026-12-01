@@ -282,7 +282,7 @@ class SaverRasterTest {
                 assertEquals("the ($dx, $dy) phase $j is the tile's width plus a column when shifted", w, r.bitmap.width)
                 assertEquals("the ($dx, $dy) phase $j is the tile's height plus a row when shifted", h, r.bitmap.height)
                 val want = IntArray(w * h)
-                areaInto(slot.pixels, AREA_SLOT, AREA_SLOT, SIDE, SIDE, (qx * ONE / PHASES).toInt(), (qy * ONE / PHASES).toInt()) { y, row -> row.copyInto(want, y * w) }
+                areaInto(requireNotNull(slot.pixels), AREA_SLOT, AREA_SLOT, SIDE, SIDE, (qx * ONE / PHASES).toInt(), (qy * ONE / PHASES).toInt()) { y, row -> row.copyInto(want, y * w) }
                 val got = pixels(r.bitmap)
                 for (i in want.indices) {
                     val at = "(${i % w}, ${i / w})"

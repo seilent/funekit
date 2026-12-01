@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.stack.DrawRecord
 import net.seilent.funekit.kit.stack.Mark
@@ -164,13 +165,14 @@ class SaverPaintTest {
         assertTrue("premise: scene K asks its tiles", tiles.holds(old))
         val new = art()
         e.setArt(new)
+        e.pinNext(SaverScene.K)
         e.step(e.sceneEnd() - LEAD_MS)
         q.drain()
-        assertTrue("premise: the laid scene asks the new art's tiles", tiles.holds(new))
+        assertFalse("premise: the laid scene asks no tile", tiles.holds(new))
         e.step(e.nextAt())
         assertEquals("premise: the next scene comes from the lay", 1, lay.takes)
         assertFalse("no tile of the last scene's art stays", tiles.holds(old))
-        assertTrue("the taken scene's tiles stay", tiles.holds(new))
+        assertTrue("the taken scene asks its tiles of the new art within a lead of their lanes", tiles.holds(new))
     }
 
     @Test
@@ -339,7 +341,7 @@ class SaverPaintTest {
         val (bw, bh) = requireNotNull(boxOf(Cut.BoxUp, BOXUP_LANE, BOXUP_LANE))
         assertEquals("premise: the BoxUp box is four fifths of the lane", BOXUP_BOX, bw)
         val box = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
-        areaInto(slot.pixels, BOXUP_SLOT, BOXUP_SLOT, bw, bh, 0, 0) { y, row -> box.setPixels(row, 0, bw, 0, y, bw, 1) }
+        areaInto(requireNotNull(slot.pixels), BOXUP_SLOT, BOXUP_SLOT, bw, bh, 0, 0) { y, row -> box.setPixels(row, 0, bw, 0, y, bw, 1) }
         val tiles = SaverTiles(a105(text).kit(), Dispatchers.Unconfined)
         val t = SaverTile(null, BOXUP_LANE, BOXUP_LANE, 0, 1, 0, slot)
         tiles.ask(t)
@@ -358,7 +360,7 @@ class SaverPaintTest {
             val r = requireNotNull(tiles.of(t, j)) { "the small slot's tile has its phase $j" }
             assertEquals("the phase $j is the lane's height", LANE, r.bitmap.height)
         }
-        val src = Bitmap.createBitmap(slot.pixels, SMALL_SLOT, SMALL_SLOT, Bitmap.Config.ARGB_8888)
+        val src = Bitmap.createBitmap(requireNotNull(slot.pixels), SMALL_SLOT, SMALL_SLOT, Bitmap.Config.ARGB_8888)
         near("the small slot's phase 0 is one filtered pass of the slot", filtered(src, LANE, LANE), pixels(requireNotNull(tiles.of(t, 0)).bitmap))
     }
 
@@ -382,6 +384,97 @@ class SaverPaintTest {
         val spent = allocated() - before
         requireNotNull(tiles.of(second, 0)) { "premise: the second slot tile is built" }
         assertTrue("the second slot build allocates $spent bytes, under the slot array's", spent < CHECKER.toLong() * CHECKER * ARGB)
+    }
+
+    private fun artLanes(e: SaverScenes): List<Lane> = e.lanes.filter { it.spec.src == Src.Art && !it.skip }
+
+    private fun held(e: SaverScenes, t: SaverTile): Boolean = e.lanes.any { it.tile == t || it.swap == t }
+
+    @Test
+    fun aSwapThatMovesInFreesTheOldCut() {
+        val e = a105(text).kit()
+        e.setArt(art())
+        val tiles = SaverTiles(e, Dispatchers.Unconfined)
+        SaverLay(e, Queue(), tiles::ask)
+        e.show(0, 1)
+        e.shotScene(SaverScene.K, 0)
+        e.setSlot(checker(SMALL_SLOT))
+        e.step(e.sceneAt)
+        val l = artLanes(e).first { it.swap != null }
+        val old = requireNotNull(l.tile)
+        assertTrue("premise: the old cut is built", tiles.of(old, 0) != null)
+        assertFalse("premise: no other lane holds the old cut", e.lanes.any { it !== l && (it.tile == old || it.swap == old) })
+        e.step(e.sceneAt + SWAP_STEP)
+        assertTrue("premise: the recut moved in", l.tile?.slot != null)
+        assertEquals("the old cut is freed", null, tiles.of(old, 0))
+    }
+
+    @Test
+    fun aSwapInSceneMKeepsTheCutItsSiblingHolds() {
+        val e = a105(text).kit()
+        e.setArt(art())
+        val tiles = SaverTiles(e, Dispatchers.Unconfined)
+        SaverLay(e, Queue(), tiles::ask)
+        e.show(0, 1)
+        e.shotScene(SaverScene.M, 0)
+        val lanes = artLanes(e).sortedBy { e.laneOn(it) }
+        assertEquals("premise: scene M has two tile lanes", 2, lanes.size)
+        val (m5, m6) = lanes
+        assertEquals("premise: M5 and M6 share their art cut", m5.tile, m6.tile)
+        val at = e.laneOn(m5)
+        e.step(at)
+        assertTrue("premise: M5 is on with the art cut", m5.took)
+        e.setSlot(checker(SMALL_SLOT))
+        e.step(at + SWAP_STEP)
+        e.step(at + SWAP_STEP * 2)
+        assertTrue("premise: M6's recut moved in", m6.tile?.slot != null)
+        assertTrue("M5 keeps the raster of the cut it shares", tiles.of(requireNotNull(m5.tile), 0) != null)
+    }
+
+    @Test
+    fun aTookReleaseLeavesAnotherLanesPendingBuild() {
+        val e = a105(text).kit()
+        e.setArt(art())
+        val work = Queue()
+        val tiles = SaverTiles(e, work.asCoroutineDispatcher())
+        SaverLay(e, Queue(), tiles::ask)
+        e.show(0, 1)
+        e.shotScene(SaverScene.M, 0)
+        work.drain()
+        e.setSlot(checker(SMALL_SLOT))
+        e.step(e.sceneAt)
+        val m5 = artLanes(e).first { it.swap != null }
+        val m6 = artLanes(e).first { it !== m5 }
+        val swap = requireNotNull(m5.swap)
+        m6.tile = swap
+        assertEquals("premise: M6's tile is M5's unbuilt recut", null, tiles.of(swap, 0))
+        e.step(e.laneOn(m5))
+        assertTrue("premise: M5 is taken with its recut unbuilt", m5.took && m5.swap == null)
+        work.drain()
+        assertTrue("once the build ends M6 draws", tiles.of(swap, 0) != null)
+    }
+
+    @Test
+    fun releaseDropsAnUnbuiltSwapsAskWhenNoLaneHoldsIt() {
+        val e = a105(text).kit()
+        e.setArt(art())
+        val work = Queue()
+        val tiles = SaverTiles(e, work.asCoroutineDispatcher())
+        SaverLay(e, Queue(), tiles::ask)
+        e.show(0, 1)
+        e.shotScene(SaverScene.K, 0)
+        work.drain()
+        e.setSlot(checker(SMALL_SLOT))
+        e.step(e.sceneAt)
+        val l = artLanes(e).first { it.swap != null }
+        val swap = requireNotNull(l.swap)
+        e.step(e.laneOn(l))
+        assertTrue("premise: the lane is taken and no lane holds its recut", l.took && !held(e, swap))
+        work.drain()
+        assertEquals("the recut's build lands in no map", null, tiles.of(swap, 0))
+        tiles.ask(swap)
+        work.drain()
+        assertTrue("no asked entry is left, so a new ask builds it", tiles.of(swap, 0) != null)
     }
 
     private companion object {
@@ -409,5 +502,6 @@ class SaverPaintTest {
         const val SMALL_SLOT = 30
         const val TOL = 1
         const val ARGB = 4
+        const val SWAP_STEP = 16L
     }
 }
