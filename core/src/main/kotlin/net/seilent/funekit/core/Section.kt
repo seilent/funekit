@@ -1,6 +1,7 @@
 package net.seilent.funekit.core
 
 import kotlin.math.abs
+import kotlin.math.min
 
 class SectionKey(val letter: Int, val sort: String)
 
@@ -23,6 +24,10 @@ object Section {
     private const val LATIN_RANK = 2
     private const val KANA_RANK = 28
     private const val KANJI_RANK = 38
+    private const val RUN_DIGITS = 9
+    private const val FOLD_LATIN1 = "aaaaaa*ceeeeiiiidnooooo.ouuuuy**aaaaaa*ceeeeiiiidnooooo.ouuuuy*y"
+    private const val FOLD_EXT_A = "aaaaaaccccccccddddeeeeeeeeeegggggggghhhhiiiiiiiiii**jjkkkllllllllllnnnnnnnnnoooooo**rrrrrrssssssssttttttuuuuuuuuuuuuwwyyyzzzzzzs"
+    private const val FOLD_EXT_ADD = "aabbbbbbccddddddddddeeeeeeeeeeffgghhhhhhhhhhiiiikkkkkkllllllllmmmmmmnnnnnnnnoooooooopppprrrrrrrrssssssssssttttttttuuuuuuuuuuvvvvwwwwwwwwwwxxxxyyzzzzzzhtwy.sss*daaaaaaaaaaaaaaaaaaaaaaaaeeeeeeeeeeeeeeeeiiiioooooooooooooooooooooooouuuuuuuuuuuuuuyyyyyyyy**vvyy"
 
     val count: Int get() = LETTERS.size
 
@@ -71,12 +76,60 @@ object Section {
 
     private fun encode(v: IntArray, from: Int) = StringBuilder().apply { for (i in from until v.size) appendCodePoint(v[i]) }.toString()
 
+    private fun latinFold(c: Int, out: StringBuilder): Boolean {
+        val t = when (c) {
+            in 0xC0..0xFF -> FOLD_LATIN1[c - 0xC0]
+            in 0x100..0x17F -> FOLD_EXT_A[c - 0x100]
+            in 0x1E00..0x1EFF -> FOLD_EXT_ADD[c - 0x1E00]
+            else -> return false
+        }
+        if (t == '.') return false
+        if (t != '*') {
+            out.append(t)
+            return true
+        }
+        out.append(
+            when (c) {
+                0xC6, 0xE6 -> "ae"
+                0xDE, 0xFE -> "th"
+                0x132, 0x133 -> "ij"
+                0x152, 0x153 -> "oe"
+                0x1EFA, 0x1EFB -> "ll"
+                else -> "ss"
+            },
+        )
+        return true
+    }
+
+    private fun sortForm(key: String): String {
+        val out = StringBuilder()
+        var p = 0
+        while (p < key.length) {
+            if (key[p] in '0'..'9') {
+                var q = p
+                while (q < key.length && key[q] in '0'..'9') q++
+                var d = p
+                while (d + 1 < q && key[d] == '0') d++
+                out.append('0' + min(q - d, RUN_DIGITS))
+                out.append(key, d, q)
+                p = q
+                continue
+            }
+            val c = key.codePointAt(p)
+            if (!latinFold(c, out)) out.appendCodePoint(c)
+            p += Character.charCount(c)
+        }
+        return out.toString()
+    }
+
     fun key(title: String, ignoreThe: Boolean = false): SectionKey {
         var key = ArtKey.fold(title)
         if (ignoreThe && key.startsWith("the ")) key = ArtKey.trim(key.substring(4))
-        val first = if (key.isEmpty()) 0 else key[0].code
-        if (first in 'a'.code..'z'.code) return SectionKey(1 + (first - 'a'.code), (LATIN_RANK + (first - 'a'.code)).toChar() + key)
-        if (first < 0x80) return SectionKey(0, HASH_RANK.toChar() + key)
+        var form = sortForm(key)
+        if (form != key) form = form + '\u0001' + key
+        val first = if (form.isEmpty()) 0 else form[0].code
+        if (first in 'a'.code..'z'.code) return SectionKey(1 + (first - 'a'.code), (LATIN_RANK + (first - 'a'.code)).toChar() + form)
+        if (first < 0x80) return SectionKey(0, HASH_RANK.toChar() + form)
         val n = key.codePoints().map { ArtKey.lower(nfkc(it)) }.toArray()
         var i = 0
         while (i < n.size && kanaMark(n[i])) i++
@@ -98,7 +151,7 @@ object Section {
             }
             if (han(c)) return SectionKey(37, KANJI_RANK.toChar() + encode(n, i))
         }
-        return SectionKey(0, HASH_RANK.toChar() + key)
+        return SectionKey(0, HASH_RANK.toChar() + form)
     }
 
     fun compare(a: String, b: String): Int {

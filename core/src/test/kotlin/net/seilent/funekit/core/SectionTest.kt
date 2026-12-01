@@ -12,10 +12,10 @@ class SectionTest {
     @Test
     fun funeosLetters() {
         val cases = listOf(
-            Triple("abba", false, "a"), Triple("The Beatles", true, "b"), Triple("The Beatles", false, "t"),
-            Triple("99 Luftballons", false, "#"), Triple("Ｚｅｒｏ", false, "z"), Triple("ヨアソビ", false, "や"),
-            Triple("がっこう", false, "か"), Triple("ｶﾀｶﾅ", false, "か"), Triple("夜に駆ける", false, "漢"),
-            Triple("안녕", false, "#"), Triple("Élan", false, "#"), Triple("", false, "#"),
+            Triple("abacus", false, "a"), Triple("The Bellows", true, "b"), Triple("The Bellows", false, "t"),
+            Triple("99 Lanterns", false, "#"), Triple("Ｚｅｒｏ", false, "z"), Triple("ヨミビト", false, "や"),
+            Triple("がっこう", false, "か"), Triple("ｶﾀｶﾅ", false, "か"), Triple("夢に見せる", false, "漢"),
+            Triple("안녕", false, "#"), Triple("Élan", false, "e"), Triple("", false, "#"),
         )
         for ((title, the, want) in cases) assertEquals(title, want, letter(title, the))
         assertEquals(38, Section.count)
@@ -33,9 +33,25 @@ class SectionTest {
     fun autoEqNames() {
         assertEquals("#", letter("1Custom SA02"))
         assertEquals("#", letter("64 Audio N8"))
-        assertEquals("#", letter("écoute Audio TH1"))
+        assertEquals("e", letter("écoute Audio TH1"))
         assertEquals("q", letter("qdc Anole VX"))
         assertEquals("r", letter("RØDE NTH-100"))
+    }
+
+    @Test
+    fun anAccentedTitleTakesItsPlainLetterAndSortsBesideIt() {
+        assertEquals("e", letter("Éclat"))
+        assertEquals("o", letter("Œuvre Gleam"))
+        assertEquals("t", letter("Þunder Fold"))
+        assertEquals("#", letter("×Times Four"))
+        assertEquals(listOf("Ebb", "Éclat", "Edge"), Section.sorted(listOf("Edge", "Éclat", "Ebb")) { it }.map { it.first })
+    }
+
+    @Test
+    fun aDigitRunSortsByItsValue() {
+        assertEquals(listOf("Track 1", "Track 007", "Track 7", "Track 9", "Track 10"), Section.sorted(listOf("Track 10", "Track 9", "Track 7", "Track 1", "Track 007")) { it }.map { it.first })
+        assertEquals("#", letter("10 Rivers"))
+        assertTrue(Section.compare(sort("2 Rivers"), sort("10 Rivers")) < 0)
     }
 
     @Test

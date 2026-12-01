@@ -16,7 +16,7 @@ class SectionParityTest {
     @Test
     fun everyTitleTakesTheFuneosLetter() {
         val rows = rows()
-        assertEquals(59, rows.size)
+        assertEquals(86, rows.size)
         for (r in rows) assertEquals(r.title, r.letter, Section.letter(Section.key(r.title, r.the).letter))
     }
 
