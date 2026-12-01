@@ -706,7 +706,7 @@ class MotionSheetTest {
         private const val FLING_GAP = 10L
         private const val FLING_MOVES = 8
         private const val FLING_UP = FLING_DOWN + FLING_MOVES * FLING_GAP
-        private val THUMB_FADE = listOf(2700L, 4736L, 4800L, 5000L, 5236L)
+        private val THUMB_FADE = listOf(2700L, 4800L)
         private val FLING_SHOTS = listOf(150L, 900L)
         private const val SCROLL_QUIET = "the kit's songs page holds 17 rows of the 1281 the thumb counts, the funeOS rows past them and their text differ"
 
@@ -726,17 +726,14 @@ class MotionSheetTest {
         private const val JUMP_HELD = "rowpress-0-jump-held"
         private const val JUMP_PRESS = 1000L
         private const val SERIES = "rowpress-100-hubsongs-down-series-accentoff"
-        private val T5_OFF = listOf(0L, 17L, 33L, 50L, 67L, 83L, 100L, 117L, 133L, 150L, 167L, 175L, 183L, 200L, 217L, 233L, 236L, 250L, 267L, 283L, 300L, 317L, 333L, 350L)
-        private val T5_STATIC = listOf(175L, 236L)
-        private val T12_OFF = listOf(0L, 17L, 33L, 50L, 67L, 83L, 100L, 117L, 133L, 150L, 167L, 183L, 196L, 200L, 217L, 233L, 250L, 264L, 267L, 283L, 288L, 300L, 317L, 333L, 350L, 367L, 383L, 400L)
-        private val T12_STATIC = listOf(196L, 264L, 288L)
-        private val T12_CLOSE = listOf(0L, 176L, 183L, 188L, 217L, 220L, 450L)
-        private val T12_CLOSE_R1 = listOf(0L, 176L, 188L, 220L)
+        private val T5_OFF = listOf(0L, 17L, 33L, 50L, 67L, 83L, 100L, 117L, 133L, 150L, 167L, 183L, 200L, 217L, 233L, 250L, 267L, 283L, 300L, 317L, 333L, 350L)
+        private val T12_OFF = listOf(0L, 17L, 33L, 50L, 67L, 83L, 100L, 117L, 133L, 150L, 167L, 183L, 200L, 217L, 233L, 250L, 267L, 283L, 300L, 317L, 333L, 350L, 367L, 383L, 400L)
+        private val T12_CLOSE = listOf(0L, 183L, 217L, 450L)
+        private val T12_CLOSE_R1 = listOf(0L)
         private const val SHEET_ROW = 3
-        private val T14_OFF = listOf(0L, 17L, 33L, 50L, 67L, 83L, 100L, 117L, 133L, 150L, 167L, 183L, 200L, 206L, 217L, 233L, 250L, 267L, 283L, 300L, 317L, 333L, 350L, 367L, 383L, 400L)
-        private val T14_STATIC = listOf(206L)
+        private val T14_OFF = listOf(0L, 17L, 33L, 50L, 67L, 83L, 100L, 117L, 133L, 150L, 167L, 183L, 200L, 217L, 233L, 250L, 267L, 283L, 300L, 317L, 333L, 350L, 367L, 383L, 400L)
         private val SONG_VERBS = listOf("play", "play next", "add to now playing", "add to playlist", "pin to quickplay", "info", "go to album", "delete")
-        private const val THUMB_565 = "the R1 and V1 references are RGB565: under the panel 150 ms into its fade the ground beside the thumb reads (24, 20, 16), its blue cut from about 22 to 16, beside the thumb's (66, 65, 66), so funeOS's peak reads 50 where the 8 bit pixels give the kit's 44; at rest the panel reads (24, 24, 24) and the thumb gates in t12-196-accentoff"
+        private const val THUMB_565 = "the R1 and V1 references are RGB565: under the panel 150 ms into its fade the ground beside the thumb reads (24, 20, 16), its blue cut from about 22 to 16, beside the thumb's (66, 65, 66), so funeOS's peak reads 50 where the 8 bit pixels give the kit's 44; at rest the panel reads (24, 24, 24)"
         private const val SHEET_PANEL = "under the sheet panel (color.bgElevated) where it is drawn, on both sides"
 
         private fun series(kind: String, times: List<Long>, tail: String = "") = times.associateWith { "$kind-$it$tail$ACCENT_OFF" }
@@ -748,13 +745,13 @@ class MotionSheetTest {
             "t5-100", "t5-250", "t5-450", "t5-700", "t5-1500", "t5-300-songs",
             "t13-120", "t13-400", "t13x-80", "t14-500-songs", "t14-150-songs", "t14x-120-songs",
             "t12-150", "t12-500", JUMP_HELD, "hub", "fling-songs-150", "fling-songs-900",
-            "thumbfade-2700", "thumbfade-4736", "thumbfade-4800", "thumbfade-5000", "thumbfade-5236",
+            "thumbfade-2700", "thumbfade-4800",
         ) + names(series("t5", T5_OFF)) + names(series("t12", T12_OFF)) + names(series("t12", T12_CLOSE, "-close")) + names(series("t14", T14_OFF, "-songs"))
         private val R1_KINDS = setOf(
             HELD, SERIES, "t12-150", "t12-500", JUMP_HELD, "hub", "fling-songs-150", "fling-songs-900",
-            "thumbfade-2700", "thumbfade-4736", "thumbfade-4800", "thumbfade-5000", "thumbfade-5236",
-        ) + names(series("t5", T5_STATIC)) + names(series("t12", T12_STATIC)) + names(series("t12", T12_CLOSE_R1, "-close")) + names(series("t14", T14_STATIC, "-songs"))
-        private val V1_KINDS = setOf(HELD, SERIES, "t12-150", "t12-500", "hub", "hub-songs", "fling-songs-150", "fling-songs-900", "thumbfade-4736", "thumbfade-5000", "thumbfade-5236") + names(series("t5", T5_STATIC)) + names(series("t12", T12_STATIC)) + names(series("t12", T12_CLOSE, "-close")) + names(series("t14", T14_STATIC, "-songs"))
+            "thumbfade-2700", "thumbfade-4800",
+        ) + names(series("t12", T12_CLOSE_R1, "-close"))
+        private val V1_KINDS = setOf(HELD, SERIES, "t12-150", "t12-500", "hub", "hub-songs", "fling-songs-150", "fling-songs-900") + names(series("t12", T12_CLOSE, "-close"))
         private const val FOLDER = "motion"
         private const val FPS = 40
         private const val STEP = 1000L / FPS

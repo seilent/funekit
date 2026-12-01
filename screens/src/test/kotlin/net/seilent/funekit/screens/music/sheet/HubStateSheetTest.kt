@@ -256,10 +256,10 @@ class HubStateSheetTest {
             val sel = KNOBS_AT + KNOB + SETTLE
             up.select(sel)
             up.knob(up.m.pane.focus.row - 1, sel + SETTLE)
-            val ccw = tile("hub-songs-@夜に駆ける-play-up-accentoff", up, sel + SETTLE + SETTLE, "as funeOS hub:songs:@夜に駆ける:play:up:accentoff with this fixture's song at funeOS's 夜に駆ける index (song ${CJK_INDEX + 1}, the number its row shows in the reference; this fixture's cjk.flac track sorts first in the kanji bucket, under its divider), a generated 44.1 kHz track, so the playing title and the toast show that song where funeOS shows its 96 kHz cjk.flac track: ACCENT OFF, the song focused at 2600 with the list set to its row, selected and playing at $sel, one knob step up at ${sel + SETTLE}; shot at ${sel + SETTLE + SETTLE}")
+            val ccw = tile("hub-songs-@夢に見せる-play-up-accentoff", up, sel + SETTLE + SETTLE, "as funeOS hub:songs:@夢に見せる:play:up:accentoff with this fixture's song at funeOS's 夢に見せる index (song ${CJK_INDEX + 1}, the number its row shows in the reference; this fixture's cjk.flac track sorts first in the kanji bucket, under its divider), a generated 44.1 kHz track, so the playing title and the toast show that song where funeOS shows its 96 kHz cjk.flac track: ACCENT OFF, the song focused at 2600 with the list set to its row, selected and playing at $sel, one knob step up at ${sel + SETTLE}; shot at ${sel + SETTLE + SETTLE}")
             listOf(nine, lit, ccw)
         }
-        sc.render.write(Sheet(FOLDER, "play-accentoff", listOf("Playing rows under ACCENT OFF beside funeOS hub-songs-9-play-accentoff, hub-albums-play-accentoff and hub-songs-@夜に駆ける-play-up-accentoff."), tiles))
+        sc.render.write(Sheet(FOLDER, "play-accentoff", listOf("Playing rows under ACCENT OFF beside funeOS hub-songs-9-play-accentoff, hub-albums-play-accentoff and hub-songs-@夢に見せる-play-up-accentoff."), tiles))
     }
 
     private class FolderScene(val kind: String, val parts: List<String>, val steps: Int, val play: Boolean)
