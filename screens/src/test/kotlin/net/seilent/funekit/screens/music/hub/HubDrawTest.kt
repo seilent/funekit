@@ -3,7 +3,9 @@ package net.seilent.funekit.screens.music.hub
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import net.seilent.funekit.Scale
+import net.seilent.funekit.api.Card
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.art.ArtKey
 import net.seilent.funekit.kit.chromeOf
@@ -11,6 +13,7 @@ import net.seilent.funekit.kit.motion.MoveEnds
 import net.seilent.funekit.kit.motion.MoveForms
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay
+import net.seilent.funekit.kit.stack.DrawRecord
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PageStack
 import net.seilent.funekit.screens.music.HUB_ALBUMS
@@ -35,6 +38,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.lang.reflect.Proxy
 import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
@@ -280,6 +284,37 @@ class HubDrawTest {
         for (t in listOf(rest, rest + FRAME_MS, rest + strip)) assertEquals(rest, pivotChromeAt(c, t))
     }
 
+    private fun lines(block: DrawScope.(DrawRecord) -> Unit): List<String> {
+        val names = ArrayList<String>()
+        val rec = Proxy.newProxyInstance(DrawRecord::class.java.classLoader, arrayOf(DrawRecord::class.java)) { _, f, a ->
+            if (f.name == "word" || f.name.startsWith("word-")) names += a[0] as String
+            (a?.lastOrNull() as? Function0<*>)?.invoke()
+            null
+        } as DrawRecord
+        sc.draw(dev) { block(rec) }
+        return names
+    }
+
+    @Test
+    fun aCardLineDrawsThroughAPivotSwitch() {
+        val (m, d) = hub(HUB_ARTISTS)
+        m.card = Card.Error
+        assertTrue("premise: the card line shows", m.carded && m.line(HUB_ARTISTS).isNotEmpty())
+        assertTrue("premise: the switch starts", m.switchTo(HUB_ALBUMS, SWITCH_AT))
+        var t = SWITCH_AT + FRAME_MS
+        var seen = 0
+        while (m.switching(t)) {
+            for (k in listOf(HUB_ARTISTS, HUB_ALBUMS)) {
+                val at = t
+                val drawn = lines { rec -> with(d) { content(k, at, true, rec, "page") { r -> m.look(k, r, at, true) } } }
+                assertTrue("pane $k draws the card line at $at (funeOS player/ui/hub.cpp hub_status_shown :1002, pivot_rows :1400-1416, v0.4.5)", "page.line" in drawn)
+            }
+            seen++
+            t += FRAME_MS * SWITCH_STEP
+        }
+        assertTrue("premise: the switch ran frames", seen > 1)
+    }
+
     companion object {
         private const val ROWS = 8
         private const val FRAMES = 100L
@@ -290,6 +325,7 @@ class HubDrawTest {
         private const val EDGE_IN = 2
         private const val GROUND = 17
         private const val SWITCH_AT = 5000L
+        private const val SWITCH_STEP = 4
         private const val TOP = 360
         private const val HUB_EDGE = 60
         private const val IDLE_BORDER = 3
