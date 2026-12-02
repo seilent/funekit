@@ -13,6 +13,7 @@ import net.seilent.funekit.api.TrackSet
 import net.seilent.funekit.fake.Fake
 import net.seilent.funekit.fake.FakeSet
 import net.seilent.funekit.screens.music.MusicSource
+import net.seilent.funekit.screens.music.hub.HubAct
 import net.seilent.funekit.screens.music.lists.PlaylistsGeo
 import net.seilent.funekit.screens.music.lists.PlaylistsKey
 import net.seilent.funekit.screens.music.lists.PlaylistsModel
@@ -207,6 +208,26 @@ class PlaylistsTest {
         assertEquals(0, m.size)
         load(m, f)
         assertTrue(m.ready)
+    }
+
+    @Test
+    fun aTapOnAListWithNoSongsOpensItsPageAndOneWithSongsPlaysIt() {
+        val f = fake()
+        val id = requireNotNull(runBlocking { f.playlists.create(TrackSet.Ids(songs(f, 1))) })
+        val l = Listing.PlaylistTracks(id)
+        runBlocking { f.playlists.remove(id, 0, f.library.view().page(l, 0, 1).revision) }
+        for (r in runBlocking { f.library.view().page(Listing.Favorites, 0, FAV_PICK).rows }) runBlocking { f.favorites.toggle(r.id) }
+        val m = model()
+        load(m, f)
+        val empty = (2 until m.size).first { m.rows.list(it)?.id == id }
+        assertEquals("premise: the made list is empty", "0 songs", m.rowModel(empty)?.secondary)
+        assertEquals("premise: the favorites are empty", "0 songs", m.rowModel(1)?.secondary)
+        val why = "(funeOS player/ui/app.cpp App::detail_act :8579-8582, App::hub_select :7710-7711, v0.4.5)"
+        assertEquals("a list with no songs opens its page $why", HubAct.OpenList(m.target(empty)!!), m.act(empty))
+        assertEquals("favorites with no songs open their page", HubAct.OpenList(m.target(1)!!), m.act(1))
+        val full = (2 until m.size).first { (m.rows.list(it)?.count ?: 0) > 0 }
+        assertEquals("a list with songs plays", HubAct.Play(Listing.PlaylistTracks(m.rows.list(full)!!.id), -1), m.act(full))
+        assertEquals(HubAct.NowPlaying, m.act(0))
     }
 
     @Test

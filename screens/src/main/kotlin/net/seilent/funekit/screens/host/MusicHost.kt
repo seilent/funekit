@@ -1561,7 +1561,7 @@ class MusicHost<S : Any> internal constructor(
         }
         if (word == OPEN_PLAYLIST) {
             val l = t.listing ?: return true
-            val head = Row(t.id, ApiKind.Playlist, t.title, "", null, writable = t.writable || t.kind == SheetKind.Favorites)
+            val head = listHead(t)
             val over = stack.overlay
             val row = sourceRow(t)
             scope.launch(FailFast) {
@@ -1833,6 +1833,15 @@ class MusicHost<S : Any> internal constructor(
         stack.push(at(MusicPage.Album(row.id), k, at, row), k, at, row.id)
     }
 
+    private fun listHead(t: SheetTarget): Row = Row(t.id, ApiKind.Playlist, t.title, "", null, writable = t.writable || t.kind == SheetKind.Favorites)
+
+    private fun pushList(t: SheetTarget, at: Int) {
+        if (stack.phase != Phase.Rest || stack.overlay != null) return
+        val l = t.listing ?: return
+        env.poke()
+        stack.push(at(MusicPage.ListView(l), MoveKind.T3, at, listHead(t)), MoveKind.T3, at, -1L)
+    }
+
     private fun pushArtist(row: Row, at: Int, thumb: Long) {
         if (stack.phase != Phase.Rest || stack.overlay != null) return
         env.poke()
@@ -1917,6 +1926,10 @@ class MusicHost<S : Any> internal constructor(
             }
         }
         return true
+    }
+
+    override fun list(t: SheetTarget, at: Int) {
+        pushList(t, at)
     }
 
     override fun jump(e: MusicEntry) {

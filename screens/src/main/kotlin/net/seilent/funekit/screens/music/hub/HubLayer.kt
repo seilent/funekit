@@ -305,6 +305,7 @@ fun HubLayer(
     onPlay: ((HubAct.Play) -> Boolean)? = null,
     onAlbum: (Row, Int) -> Unit = { _, _ -> },
     onArtist: (Row, Int, Long) -> Unit = { _, _, _ -> },
+    onList: (SheetTarget, Int) -> Unit = { _, _ -> },
     onNowPlaying: () -> Boolean = { false },
     ime: ImeInsets? = null,
     onCommit: (String) -> Unit = {},
@@ -580,6 +581,7 @@ fun HubLayer(
                             is HubAct.Album -> pn.row(pn.cell(r, pn.downCol))?.let { onAlbum(it, r) }
                             is HubAct.Artist -> pn.row(pn.cell(r, 0))?.let { onArtist(it, r, pn.firsts[it.id] ?: -1L) }
                             HubAct.NowPlaying -> if (!onNowPlaying()) pn.press.untap(now())
+                            is HubAct.OpenList -> onList(act.target, r)
                             else -> Unit
                         }
                         m.poke()

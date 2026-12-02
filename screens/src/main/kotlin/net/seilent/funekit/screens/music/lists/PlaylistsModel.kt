@@ -86,11 +86,7 @@ class PlaylistsModel(entry: Long) : PageModel(entry, MusicPage.Playlists) {
         poke()
     }
 
-    fun act(row: Int): HubAct = when {
-        row == 0 -> HubAct.NowPlaying
-        row >= size -> HubAct.None
-        else -> rows.play(row)?.let { HubAct.Play(it, -1) } ?: HubAct.None
-    }
+    fun act(row: Int): HubAct = if (row >= size) HubAct.None else rows.act(row, SheetFrom.Playlists)
 
     fun target(row: Int): SheetTarget? = rows.target(row, SheetFrom.Playlists)
 

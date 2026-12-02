@@ -142,6 +142,8 @@ interface MusicActs {
 
     fun albumAdd(m: AlbumModel): Boolean
 
+    fun list(t: SheetTarget, at: Int)
+
     fun jump(e: MusicEntry)
 
     fun commit(query: String)
@@ -236,6 +238,7 @@ class HubType(types: MusicTypes, private val hub: Chrome, private val search: Ch
             },
             onAlbum = { row, r -> acts.album(row, hubRowAt(m, drawOf(m), r), HubPaint(drawOf(m), chrome(m), -1, env.bands, env.accent).tileRect(row.id) != null) },
             onArtist = { row, r, thumb -> acts.artist(row, hubRowAt(m, drawOf(m), r), thumb) },
+            onList = acts::list,
             onNowPlaying = acts::nowPlaying,
             onCommit = acts::commit,
         )
@@ -416,6 +419,7 @@ class PlaylistsType(types: MusicTypes, private val chrome: Chrome) : MusicPageTy
                     true
                 }
             },
+            onList = acts::list,
         )
     }
 }

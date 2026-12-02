@@ -631,7 +631,8 @@ class HubTest {
         }
         val (m, _) = loaded(f, HUB_PLAYLISTS)
         relisted(m, f)
-        assertEquals(HubAct.None, m.act(HUB_PLAYLISTS, 1, 0, false))
+        val open = "empty favorites open their page (funeOS player/ui/app.cpp App::hub_select :7707, :7710-7711, v0.4.5)"
+        assertEquals(open, HubAct.OpenList(m.target(HUB_PLAYLISTS, 1, 0)!!), m.act(HUB_PLAYLISTS, 1, 0, false))
         val song = runBlocking { f.library.view().page(Listing.Songs, 0, 1).rows.single() }
         runBlocking { f.favorites.toggle(song.id) }
         relisted(m, f)
@@ -639,7 +640,7 @@ class HubTest {
         assertEquals(HubAct.Play(Listing.Favorites, -1), m.act(HUB_PLAYLISTS, 1, 0, false))
         runBlocking { f.favorites.toggle(song.id) }
         relisted(m, f)
-        assertEquals(HubAct.None, m.act(HUB_PLAYLISTS, 1, 0, false))
+        assertEquals(open, HubAct.OpenList(m.target(HUB_PLAYLISTS, 1, 0)!!), m.act(HUB_PLAYLISTS, 1, 0, false))
     }
 
     @Test

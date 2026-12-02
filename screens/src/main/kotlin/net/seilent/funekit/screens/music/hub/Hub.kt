@@ -49,9 +49,9 @@ import net.seilent.funekit.screens.music.artist.ArtistModel
 import net.seilent.funekit.screens.music.lists.HistoryModel
 import net.seilent.funekit.screens.music.lists.ListViewModel
 import net.seilent.funekit.screens.music.lists.PlaylistsModel
-import net.seilent.funekit.screens.music.lists.favsPlay
+import net.seilent.funekit.screens.music.lists.favsAct
 import net.seilent.funekit.screens.music.lists.favsTarget
-import net.seilent.funekit.screens.music.lists.listPlay
+import net.seilent.funekit.screens.music.lists.listAct
 import net.seilent.funekit.screens.music.lists.listTarget
 import net.seilent.funekit.screens.music.overlay.SheetFrom
 import net.seilent.funekit.screens.music.overlay.SheetKind
@@ -212,6 +212,8 @@ sealed interface HubAct {
     data class Album(val id: Long) : HubAct
 
     data object Query : HubAct
+
+    data class OpenList(val target: SheetTarget) : HubAct
 }
 
 enum class HubPick { Scroll, Defer }
@@ -677,8 +679,8 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         if (k == HUB_PLAYLISTS) {
             return when (v) {
                 NOW_CELL -> HubAct.NowPlaying
-                FAVS_CELL -> favsPlay(pn.favorites)?.let { HubAct.Play(it, -1) } ?: HubAct.None
-                else -> pn.row(v)?.let(::listPlay)?.let { HubAct.Play(it, -1) } ?: HubAct.None
+                FAVS_CELL -> favsAct(pn.favorites, pn.gen, set.from)
+                else -> pn.row(v)?.let { listAct(it, pn.gen, SheetFrom.Hub) } ?: HubAct.None
             }
         }
         val r = pn.row(v) ?: return HubAct.None

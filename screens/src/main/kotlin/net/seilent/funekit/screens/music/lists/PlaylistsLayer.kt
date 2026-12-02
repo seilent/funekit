@@ -41,6 +41,7 @@ fun PlaylistsLayer(
     leavesLit: () -> Boolean = { false },
     pageCovered: Boolean = false,
     onPlay: ((HubAct.Play) -> Boolean)? = null,
+    onList: (SheetTarget, Int) -> Unit = { _, _ -> },
 ) {
     val s = draw.s
     val geo = draw.geo
@@ -53,6 +54,10 @@ fun PlaylistsLayer(
         onTap = { r ->
             when (val act = m.act(r)) {
                 HubAct.NowPlaying -> onNowPlaying()
+                is HubAct.OpenList -> {
+                    onList(act.target, r)
+                    true
+                }
                 is HubAct.Play -> {
                     val open = onPlay
                     val src = source

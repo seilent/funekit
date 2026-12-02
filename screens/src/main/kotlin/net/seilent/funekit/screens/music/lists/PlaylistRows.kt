@@ -4,6 +4,7 @@ import net.seilent.funekit.kit.RowModel
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.Row
 import net.seilent.funekit.screens.music.hub.FAVORITES
+import net.seilent.funekit.screens.music.hub.HubAct
 import net.seilent.funekit.screens.music.hub.NOW_PLAYING
 import net.seilent.funekit.screens.music.hub.songsLabel
 import net.seilent.funekit.screens.music.overlay.SheetFrom
@@ -29,6 +30,10 @@ fun listRow(r: Row, accent: Boolean): RowModel = RowModel(primary = r.title, sec
 fun favsPlay(n: Int): Listing? = if (n > 0) Listing.Favorites else null
 
 fun listPlay(r: Row): Listing? = if ((r.count ?: 0) > 0) Listing.PlaylistTracks(r.id) else null
+
+fun favsAct(n: Int, g: Long, from: SheetFrom): HubAct = favsPlay(n)?.let { HubAct.Play(it, -1) } ?: HubAct.OpenList(favsTarget(n, g, from))
+
+fun listAct(r: Row, g: Long, from: SheetFrom): HubAct = listPlay(r)?.let { HubAct.Play(it, -1) } ?: HubAct.OpenList(listTarget(r, g, from))
 
 fun favsTarget(n: Int, g: Long, from: SheetFrom): SheetTarget = SheetTarget(SheetKind.Favorites, FAVORITES, Listing.Favorites, g, songs = n, from = from)
 
@@ -64,10 +69,10 @@ class PlaylistRows(
         else -> list(row)?.let { listRow(it, playing(Listing.PlaylistTracks(it.id))) }
     }
 
-    fun play(row: Int): Listing? = when (row) {
-        0 -> null
-        1 -> favsPlay(favorites)
-        else -> list(row)?.let(::listPlay)
+    fun act(row: Int, from: SheetFrom): HubAct = when (row) {
+        0 -> HubAct.NowPlaying
+        1 -> favsAct(favorites, generation, from)
+        else -> list(row)?.let { listAct(it, generation, from) } ?: HubAct.None
     }
 
     fun target(row: Int, from: SheetFrom): SheetTarget? = when (row) {
