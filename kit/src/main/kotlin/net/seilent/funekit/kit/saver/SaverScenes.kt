@@ -745,16 +745,6 @@ class SaverScenes(
         }
     }
 
-    fun tilePhase(now: Long): Int {
-        var best: Lane? = null
-        for (i in lanes.indices) {
-            val l = lanes[i]
-            if (l.spec.src != Src.Art || !laneIn(l, now) || alpha(l, now) < A256) continue
-            if (best == null || l.spec.size > best.spec.size) best = l
-        }
-        return best?.let { wrap(stepsNow(it, now), PHASES) } ?: -1
-    }
-
     private fun release(ts: SaverTiles, t: SaverTile) {
         ts.release(t, lanes)
     }
