@@ -116,10 +116,11 @@ const val KNOBS_AT = 2600L
 const val HUB_SHOWN = 1300L
 const val ART_PEAK = "the fixture art is a flat placeholder against the funeOS demo cover"
 const val ADD_PLAYLIST = "add to playlist"
-const val SONG_SHORT = "funeOS v0.4.4 draws the song sheet with 8 rows and the kit with 7, drawing no delete, so every page region meeting either panel is excluded"
+const val SONG_SHORT = "funeOS v0.4.5 draws the song sheet with 9 rows and the kit with 8, drawing no delete, so every page region meeting either panel is excluded"
 private const val GO_ALBUM = "go to album"
+private const val GO_ARTIST = "go to artist"
 private const val DELETE = "delete"
-val OLD_SONG_ITEMS = listOf(PLAY, PLAY_NEXT, ADD, ADD_PLAYLIST, PIN, INFO, GO_ALBUM, DELETE)
+val OLD_SONG_ITEMS = listOf(PLAY, PLAY_NEXT, ADD, ADD_PLAYLIST, PIN, INFO, GO_ALBUM, GO_ARTIST, DELETE)
 
 fun MusicScenes.forms(dev: Dev, s: Scale): MoveForms = MoveForms.board(
     when (boards[dev]) {
@@ -281,7 +282,7 @@ class HubShot(val sc: MusicScenes, val dev: Dev, val s: Scale, val m: HubModel, 
 
     fun items(t: SheetTarget): List<String> = runBlocking {
         val pinned = t.pin?.let { k -> sc.fake.library.view().pinned(k, t.id) } ?: false
-        sheetItems(t, pinned)
+        sheetItems(t, pinned, goArtist = sc.goes(t))
     }
 
     fun DrawScope.page(now: Long, rec: Regions?) {

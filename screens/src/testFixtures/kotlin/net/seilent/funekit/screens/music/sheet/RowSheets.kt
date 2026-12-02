@@ -55,11 +55,11 @@ class RowSheets(val sc: MusicScenes) {
         val V1_SHEETS = setOf("sheet-500-folders", "sheet-500-songs", "sheet-500-playlists")
         val OLD_ALBUM = listOf(PLAY, PLAY_NEXT, ADD, SHUFFLE, ADD_PLAYLIST, PIN)
         val OLD_FOLDER = listOf(PLAY, PLAY_NEXT, ADD, SHUFFLE, ADD_PLAYLIST)
-        val OLD_PLAYLIST = listOf(PLAY, PLAY_NEXT, ADD, SHUFFLE, OPEN_PLAYLIST)
-        val GENRE_ITEMS = listOf(PLAY, PLAY_NEXT, ADD, ADD_PLAYLIST)
-        const val ALBUM_PANEL = "funeOS v0.4.4 draws the album sheet with 6 rows, as the kit does, so the panel and every page region under it are excluded"
-        const val PLAYLIST_PANEL = "funeOS v0.4.4 draws the FAVORITES sheet with 5 rows, as the kit does, so the panel and every page region under it are excluded"
-        const val FOLDER_PANEL = "funeOS v0.4.4 draws the folder sheet with 5 rows, as the kit does, so the panel and every page region under it are excluded"
-        const val GENRE_PANEL = "funeOS v0.4.4 draws the genre sheet with 4 rows, as the kit does, so the panel and every page region under it are excluded"
+        val OLD_PLAYLIST = listOf(PLAY, PLAY_NEXT, ADD, ADD_PLAYLIST, SHUFFLE, OPEN_PLAYLIST)
+        val GENRE_ITEMS = listOf(PLAY, PLAY_NEXT, ADD, SHUFFLE, ADD_PLAYLIST)
+        const val ALBUM_PANEL = "funeOS v0.4.5 draws the album sheet with 6 rows, as the kit does, so the panel and every page region under it are excluded"
+        const val PLAYLIST_PANEL = "funeOS v0.4.5 draws the FAVORITES sheet with 6 rows, as the kit does, so the panel and every page region under it are excluded"
+        const val FOLDER_PANEL = "funeOS v0.4.5 draws the folder sheet with 5 rows, as the kit does, so the panel and every page region under it are excluded"
+        const val GENRE_PANEL = "funeOS v0.4.5 draws the genre sheet with 5 rows, as the kit does, so the panel and every page region under it are excluded"
     }
 }

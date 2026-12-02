@@ -82,6 +82,7 @@ import net.seilent.funekit.api.Disconnected
 import net.seilent.funekit.api.Expired
 import net.seilent.funekit.api.FailFast
 import net.seilent.funekit.api.Kind as ApiKind
+import net.seilent.funekit.api.LibraryView
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.NoCard
 import net.seilent.funekit.api.NoSpace
@@ -208,11 +209,15 @@ import net.seilent.funekit.screens.music.overlay.GO_TO_ALBUM
 import net.seilent.funekit.screens.music.overlay.GO_TO_ARTIST
 import net.seilent.funekit.screens.music.overlay.INFO
 import net.seilent.funekit.screens.music.overlay.KEEP_PLAYLIST
+import net.seilent.funekit.screens.music.overlay.MOVE_DOWN
+import net.seilent.funekit.screens.music.overlay.MOVE_UP
 import net.seilent.funekit.screens.music.overlay.NAME_NOT_ALLOWED
 import net.seilent.funekit.screens.music.overlay.NAME_TAKEN
 import net.seilent.funekit.screens.music.overlay.NOT_RENAMED
+import net.seilent.funekit.screens.music.overlay.OPEN_ALBUM
 import net.seilent.funekit.screens.music.overlay.OPEN_PLAYLIST
 import net.seilent.funekit.screens.music.overlay.PLAY
+import net.seilent.funekit.screens.music.overlay.REMOVE
 import net.seilent.funekit.screens.music.overlay.RENAME_PLAYLIST
 import net.seilent.funekit.screens.music.overlay.SHUFFLE
 import net.seilent.funekit.screens.music.overlay.SheetDelete
@@ -581,6 +586,8 @@ class MusicHost<S : Any> internal constructor(
     private fun pageEntry(s: S?): Long? = s?.let { entryOf(it)?.entry ?: app.settings(it)?.entry ?: app.eq(it)?.entry ?: app.rescan(it)?.entry ?: app.artBrowse(it)?.entry ?: app.artPick(it)?.entry }
 
     private fun modelOf(s: S?): PageModel? = pageEntry(s)?.let { models[it] }
+
+    private fun pageArtist(): Long? = (modelOf(stack.top) as? ArtistModel)?.id
 
     private fun settingsOf(s: S?): SettingsModel? = s?.let(app::settings)?.let { models[it.entry] as? SettingsModel }
 
@@ -1483,7 +1490,7 @@ class MusicHost<S : Any> internal constructor(
     private fun openPicker(t: SheetTarget, s: MusicSource) {
         val over = stack.overlay
         scope.launch(FailFast) {
-            val p = act("picker", READ) { picker(s) } ?: return@launch refuse(over)
+            val p = act("picker", READ) { picker(s, t.listing) } ?: return@launch refuse(over)
             stack.swapMenu(over) { at ->
                 menuHost.menu.open(MenuForm.Sheet, t.title, p.items, at)
                 menuHost.act = { k ->
@@ -1501,12 +1508,12 @@ class MusicHost<S : Any> internal constructor(
         }
     }
 
-    private fun goAlbum(track: Long, generation: Long, s: MusicSource) {
+    private fun goAlbum(generation: Long, s: MusicSource, album: suspend (LibraryView) -> Long?) {
         val over = stack.overlay
         scope.launch(FailFast) {
             val row = act("album", READ_AT) {
                 val v = s.library.view(generation)
-                val a = v.trackIds(track)?.album ?: return@act null
+                val a = album(v) ?: return@act null
                 val at = v.indexOf(Listing.Albums, ApiKind.Album, a) ?: return@act null
                 v.page(Listing.Albums, at, 1).rows.firstOrNull()
             }
@@ -1519,7 +1526,7 @@ class MusicHost<S : Any> internal constructor(
     private fun goArtist(t: SheetTarget, s: MusicSource) {
         val over = stack.overlay
         scope.launch(FailFast) {
-            val rows = act("artist", READ_AT) { artistRows(t, s) }
+            val rows = act("artist", READ_AT) { artistRows(t, s, pageArtist()) }
             if (stack.overlay !== over || over?.closing == true) return@launch
             if (rows.isNullOrEmpty()) return@launch refuse(over)
             if (rows.size == 1) return@launch sheetPush(MusicPage.Artist(rows[0].id), MoveKind.T3, -1, -1L, null, over)
@@ -1568,7 +1575,11 @@ class MusicHost<S : Any> internal constructor(
         }
         if (word == GO_TO_ALBUM) {
             val track = t.track ?: return true
-            goAlbum(track, t.generation, s)
+            goAlbum(t.generation, s) { v -> v.trackIds(track)?.album }
+            return false
+        }
+        if (word == OPEN_ALBUM) {
+            goAlbum(t.generation, s) { t.id }
             return false
         }
         if (word == GO_TO_ARTIST) {
@@ -1584,7 +1595,7 @@ class MusicHost<S : Any> internal constructor(
             }) { menu -> menu.focus.set(a.focus, a.items.size, now(), false) }?.let(::libraryOver)
             return false
         }
-        if (t.kind == SheetKind.Entry && word != INFO) {
+        if (t.kind == SheetKind.Entry && (word == REMOVE || word == MOVE_UP || word == MOVE_DOWN)) {
             val v = modelOf(stack.top) as? ListViewModel
             scope.launch(FailFast) {
                 when (val d = act("entry", READ) { runEntry(word, t, v, s, now()) }) {
@@ -1790,9 +1801,9 @@ class MusicHost<S : Any> internal constructor(
         if (stack.phase != Phase.Rest || stack.overlay != null || sheetItems(t, false).isEmpty()) return false
         val pins = s.quickplay.available.value
         val offers = t.kind == SheetKind.Song || t.kind == SheetKind.Album
-        fun open(pinned: Boolean, del: SheetDelete?) {
+        fun open(pinned: Boolean, del: SheetDelete?, goArtist: Boolean = false, goAlbum: Boolean = true) {
             val extras = app.sheetExtras(t)
-            val words = sheetWords(t, pinned, del != null, extras, pins, s.playlists.renames)
+            val words = sheetWords(t, pinned, del != null, extras, pins, s.playlists.renames, goArtist, goAlbum)
             openMenu(MenuForm.Sheet, t.title, words, false, -1, 0, false, { i -> pickMusic(t, words, i, s, del, extras) })?.let(::libraryOver)
         }
         if (!offers) {
@@ -1805,9 +1816,12 @@ class MusicHost<S : Any> internal constructor(
         scope.launch(FailFast) {
             val offer = if (offers) async { act("delete offer", READ_AT) { app.sheetDelete(t) } } else null
             val pinned = t.pinned ?: t.pin?.takeIf { pins }?.let { k -> act("pinned", READ) { s.viewed { v -> v.pinned(k, t.id) } } } ?: false
+            val goes = t.track?.takeIf { t.kind == SheetKind.Song || t.kind == SheetKind.Entry }?.let { track ->
+                act("go targets", READ_AT) { artistRows(t, s, pageArtist()).isNotEmpty() to (s.library.view(t.generation).trackIds(track)?.album != null) }
+            }
             val del = offer?.await()
             if (closes != libraryCloses || stack.phase != Phase.Rest || stack.overlay != null) return@launch
-            open(pinned, del)
+            open(pinned, del, goes?.first ?: false, goes?.second ?: false)
         }
         return true
     }

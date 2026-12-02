@@ -29,10 +29,11 @@ const val OPEN_PLAYLIST = "open playlist"
 const val RENAME_PLAYLIST = "rename playlist"
 const val GO_TO_ALBUM = "go to album"
 const val GO_TO_ARTIST = "go to artist"
+const val OPEN_ALBUM = "open album"
 
 private val kitWords = setOf(
     PLAY, PLAY_NEXT, ADD, SHUFFLE, PIN, UNPIN_QP, UNPIN, INFO, DELETE_PLAYLIST, REMOVE, MOVE_UP, MOVE_DOWN, ADD_TO_PLAYLIST,
-    OPEN_PLAYLIST, GO_TO_ALBUM, GO_TO_ARTIST, DELETE, RENAME_PLAYLIST,
+    OPEN_PLAYLIST, GO_TO_ALBUM, GO_TO_ARTIST, DELETE, RENAME_PLAYLIST, OPEN_ALBUM,
 )
 
 enum class SheetKind { Song, Album, Artist, Genre, Folder, Playlist, Favorites, Tile, Queue, Entry }
@@ -63,25 +64,44 @@ class SheetExtra(val word: String, val act: (Long) -> ExtraSheet?)
 
 class ExtraSheet(val title: String, val items: List<String>, val pick: (Int) -> Boolean)
 
-fun sheetWords(t: SheetTarget, pinned: Boolean, delete: Boolean, extras: List<SheetExtra>, pins: Boolean = true, renames: Boolean = false): List<String> {
+fun sheetWords(
+    t: SheetTarget,
+    pinned: Boolean,
+    delete: Boolean,
+    extras: List<SheetExtra>,
+    pins: Boolean = true,
+    renames: Boolean = false,
+    goArtist: Boolean = false,
+    goAlbum: Boolean = true,
+): List<String> {
     for (e in extras) require(e.word !in kitWords) { "an extra takes a word no kit sheet shows: ${e.word}" }
     val del = delete && (t.kind == SheetKind.Song || t.kind == SheetKind.Album)
-    return sheetItems(t, pinned, pins, renames) + listOfNotNull(DELETE.takeIf { del }) + extras.map { it.word }
+    return sheetItems(t, pinned, pins, renames, goArtist, goAlbum) + listOfNotNull(DELETE.takeIf { del }) + extras.map { it.word }
 }
 
-fun sheetItems(t: SheetTarget, pinned: Boolean, pins: Boolean = true, renames: Boolean = false): List<String> {
+fun sheetItems(
+    t: SheetTarget,
+    pinned: Boolean,
+    pins: Boolean = true,
+    renames: Boolean = false,
+    goArtist: Boolean = false,
+    goAlbum: Boolean = true,
+): List<String> {
     val pin = if (!pins) null else if (pinned) UNPIN_QP else PIN
     return when (t.kind) {
         SheetKind.Song -> buildList {
             addAll(listOfNotNull(PLAY, PLAY_NEXT, ADD, ADD_TO_PLAYLIST, pin, INFO))
             if (t.from != SheetFrom.Album) add(GO_TO_ALBUM)
-            if (t.from == SheetFrom.Search) add(GO_TO_ARTIST)
+            if (goArtist) add(GO_TO_ARTIST)
         }
-        SheetKind.Album, SheetKind.Artist -> listOfNotNull(PLAY, PLAY_NEXT, ADD, SHUFFLE, ADD_TO_PLAYLIST, pin)
-        SheetKind.Genre -> listOf(PLAY, PLAY_NEXT, ADD, ADD_TO_PLAYLIST)
-        SheetKind.Folder -> listOf(PLAY, PLAY_NEXT, ADD, SHUFFLE, ADD_TO_PLAYLIST)
+        SheetKind.Album, SheetKind.Artist -> listOfNotNull(
+            PLAY, PLAY_NEXT, ADD, SHUFFLE,
+            OPEN_ALBUM.takeIf { t.kind == SheetKind.Album && t.from == SheetFrom.History },
+            ADD_TO_PLAYLIST, pin,
+        )
+        SheetKind.Genre, SheetKind.Folder -> listOf(PLAY, PLAY_NEXT, ADD, SHUFFLE, ADD_TO_PLAYLIST)
         SheetKind.Playlist, SheetKind.Favorites -> buildList {
-            if (t.songs > 0) addAll(listOf(PLAY, PLAY_NEXT, ADD, SHUFFLE))
+            if (t.songs > 0) addAll(listOf(PLAY, PLAY_NEXT, ADD, ADD_TO_PLAYLIST, SHUFFLE))
             add(OPEN_PLAYLIST)
             if (t.kind == SheetKind.Playlist && t.writable && renames) add(RENAME_PLAYLIST)
             if (t.kind == SheetKind.Playlist && t.writable) add(DELETE_PLAYLIST)
@@ -95,12 +115,15 @@ fun sheetItems(t: SheetTarget, pinned: Boolean, pins: Boolean = true, renames: B
             if (t.library) add(INFO)
         }
         SheetKind.Entry -> buildList {
+            addAll(listOfNotNull(PLAY, PLAY_NEXT, ADD, ADD_TO_PLAYLIST, pin))
             if (t.writable) {
                 add(REMOVE)
                 if (t.slot > 0) add(MOVE_UP)
                 if (t.slot < t.size - 1) add(MOVE_DOWN)
             }
             add(INFO)
+            if (goAlbum) add(GO_TO_ALBUM)
+            add(GO_TO_ARTIST)
         }
     }
 }

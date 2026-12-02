@@ -36,7 +36,9 @@ import net.seilent.funekit.screens.music.lists.ViewKey
 import net.seilent.funekit.screens.music.lists.historyDraw
 import net.seilent.funekit.screens.music.lists.listViewDraw
 import net.seilent.funekit.screens.music.lists.playlistsDraw
+import net.seilent.funekit.screens.music.overlay.SheetKind
 import net.seilent.funekit.screens.music.overlay.SheetTarget
+import net.seilent.funekit.screens.music.overlay.artistRows
 import net.seilent.funekit.screens.music.overlay.sheetItems
 import net.seilent.funekit.screens.music.pivotSwitch
 import net.seilent.funekit.screens.music.pivots
@@ -87,8 +89,10 @@ fun MusicScenes.s6Tile(folder: String, dev: Dev, kind: String, s: Scale, notes: 
 fun MusicScenes.reviewTile(folder: String, dev: Dev, name: String, s: Scale, notes: List<String>, block: DrawScope.() -> Unit): Tile =
     render.tile(folder, name, dev.label, listOf(render.facts(dev, s.nav, s)) + notes, draw(dev, block), emptyList(), s.stdPpu, null)
 
+fun MusicScenes.goes(t: SheetTarget): Boolean = t.kind == SheetKind.Song && runBlocking { artistRows(t, source) }.isNotEmpty()
+
 fun MusicScenes.sheetOf(s: Scale, t: SheetTarget, at: Long, steps: Int = 0, stepAt: Long = at): MenuShot =
-    menuShot(s, MenuForm.Sheet, t.title, sheetItems(t, false, renames = source.playlists.renames), at, steps = steps, stepAt = stepAt)
+    menuShot(s, MenuForm.Sheet, t.title, sheetItems(t, false, renames = source.playlists.renames, goArtist = goes(t)), at, steps = steps, stepAt = stepAt)
 
 class PlaylistsShot(val sc: MusicScenes, dev: Dev, nav: Nav = Nav.None, origin: Listing? = null, v: LibraryView = sc.fake.library.view()) {
     val s = sc.pageScale(dev, nav)

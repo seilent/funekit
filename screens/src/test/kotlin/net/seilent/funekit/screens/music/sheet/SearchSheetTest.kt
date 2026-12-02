@@ -133,7 +133,7 @@ class SearchSheetTest {
             Form.Sheet, Form.SheetEnd -> {
                 val (row, t) = firstItem(m, SheetKind.Song)
                 m.pane.setFocus(row, 0, SHEET_OPEN, false)
-                val steps = if (scene.form == Form.SheetEnd) sheetItems(t, false).indexOf(GO_TO_ARTIST) else 0
+                val steps = if (scene.form == Form.SheetEnd) sheetItems(t, false, goArtist = sc.goes(t)).indexOf(GO_TO_ARTIST) else 0
                 sheet = sc.sheetOf(r.s, t, SHEET_OPEN, steps, END_STEP)
                 shot = (if (scene.form == Form.SheetEnd) END_STEP else SHEET_OPEN) + SHOT_AFTER
             }

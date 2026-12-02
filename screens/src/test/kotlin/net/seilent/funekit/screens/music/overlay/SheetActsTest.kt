@@ -406,6 +406,22 @@ class SheetActsTest {
     }
 
     @Test
+    fun anEntryAddQueuesOnlyThatSong() {
+        val id = lists().first { it.title == DRIVE }.id
+        val m = ListViewModel(0L, Listing.PlaylistTracks(id))
+        m.pane.geometry(RowSpec(PITCH, VIEW))
+        runBlocking { src.viewed { v -> m.show(v, 0, ROWS) } }
+        val t = requireNotNull(m.target(1))
+        assertEquals(
+            "an entry adds its own song (funeOS player/ui/app.cpp App::sheet_target :16066, :16087, v0.4.5)",
+            SheetDone.Toast(SONG_ADDED, t.title),
+            runBlocking { runSheet(ADD, t, src) },
+        )
+        val q = runBlocking { f.library.view().page(Listing.Queue, 0, ROWS_DRIVE).rows.map { it.id } }
+        assertEquals(listOf(t.track), q)
+    }
+
+    @Test
     fun anEntryPickReachesTheViewsVerbWithItsTarget() {
         val id = lists().first { it.title == DRIVE }.id
         val m = ListViewModel(0L, Listing.PlaylistTracks(id))

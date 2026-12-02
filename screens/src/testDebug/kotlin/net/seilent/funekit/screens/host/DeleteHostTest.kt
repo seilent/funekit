@@ -58,6 +58,7 @@ import net.seilent.funekit.screens.music.overlay.SheetExtra
 import net.seilent.funekit.screens.music.overlay.SheetFrom
 import net.seilent.funekit.screens.music.overlay.SheetKind
 import net.seilent.funekit.screens.music.overlay.SheetTarget
+import net.seilent.funekit.screens.music.overlay.artistRows
 import net.seilent.funekit.screens.music.overlay.sheetItems
 import net.seilent.funekit.screens.music.testFake
 import net.seilent.funekit.screens.settings.SettingSheet
@@ -168,6 +169,8 @@ class DeleteHostTest {
 
     private fun albumTarget(r: Row) = SheetTarget(SheetKind.Album, r.title, Listing.AlbumTracks(r.id), gen(), pin = ApiKind.Album, id = r.id, from = SheetFrom.Hub, pinned = false)
 
+    private fun words(t: SheetTarget): List<String> = sheetItems(t, false, goArtist = t.kind == SheetKind.Song && runBlocking { artistRows(t, music) }.isNotEmpty())
+
     private fun sheet(t: SheetTarget) {
         assertTrue("premise: the sheet opens", rule.runOnIdle { app.host.openMusic(t) })
         frames(OPEN_FRAMES)
@@ -243,7 +246,7 @@ class DeleteHostTest {
         on(screen(MusicPage.Hub))
         val t = songTarget(s)
         sheet(t)
-        assertEquals(sheetItems(t, false) + DELETE, rule.runOnIdle { app.menu.items })
+        assertEquals(words(t) + DELETE, rule.runOnIdle { app.menu.items })
         pick(DELETE)
         rule.runOnIdle {
             val m = app.menu
@@ -275,7 +278,7 @@ class DeleteHostTest {
             gate.complete(Unit)
             frames(OPEN_FRAMES)
             assertEquals(OverKind.Sheet, rule.runOnIdle { stack.overlay?.kind })
-            assertEquals(sheetItems(t, false) + DELETE, rule.runOnIdle { app.menu.items })
+            assertEquals(words(t) + DELETE, rule.runOnIdle { app.menu.items })
             rule.runOnIdle { app.host.closeLibrarySheets() }
             gone()
         }
@@ -290,7 +293,7 @@ class DeleteHostTest {
         for (x in fails) {
             app.deletes = { throw x }
             sheet(t)
-            assertEquals("$x opens the sheet with no delete", sheetItems(t, false), rule.runOnIdle { app.menu.items })
+            assertEquals("$x opens the sheet with no delete", words(t), rule.runOnIdle { app.menu.items })
             rule.runOnIdle { app.host.closeLibrarySheets() }
             gone()
         }
@@ -899,6 +902,8 @@ class DeleteHostTest {
         on(screen(MusicPage.Hub))
         sheet(songTarget(song()))
         val i = rule.runOnIdle { app.menu.items.indexOf(DELETE) }
+        rule.runOnIdle { app.menu.scrollTo(i, rule.mainClock.currentTime) }
+        frames(CUT_FRAMES)
         rule.onRoot().performTouchInput { down(Offset(page.widthPx / 2f, sheetY(i))) }
         frames(CUT_FRAMES)
         assertEquals("premise: the down presses $DELETE", i, rule.runOnIdle { app.menu.pressed })
@@ -932,6 +937,8 @@ class DeleteHostTest {
         on(screen(MusicPage.Hub))
         sheet(songTarget(song()))
         val i = rule.runOnIdle { app.menu.items.indexOf(DELETE) }
+        rule.runOnIdle { app.menu.scrollTo(i, rule.mainClock.currentTime) }
+        frames(CUT_FRAMES)
         rule.onRoot().performTouchInput { down(Offset(page.widthPx / 2f, sheetY(i))) }
         frames(CUT_FRAMES)
         assertEquals("premise: the down presses $DELETE", i, rule.runOnIdle { app.menu.pressed })

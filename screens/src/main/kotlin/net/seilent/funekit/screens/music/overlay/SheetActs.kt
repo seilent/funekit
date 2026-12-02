@@ -94,14 +94,18 @@ sealed interface PickTo {
 
 class Picker(val items: List<String>, val to: List<PickTo>)
 
-suspend fun picker(src: MusicSource): Picker {
-    val lists = src.viewed { v -> v.page(Listing.Playlists, 0, v.page(Listing.Playlists, 0, 0).total).rows }.filter { it.writable }
-    return Picker(listOf(NEW_PLAYLIST, FAVORITES) + lists.map { it.title }, listOf(PickTo.New, PickTo.Favorites) + lists.map { PickTo.Playlist(it.id) })
+suspend fun picker(src: MusicSource, own: Listing? = null): Picker {
+    val lists = src.viewed { v -> v.page(Listing.Playlists, 0, v.page(Listing.Playlists, 0, 0).total).rows }.filter { it.writable && own != Listing.PlaylistTracks(it.id) }
+    val favs = own != Listing.Favorites
+    return Picker(
+        listOfNotNull(NEW_PLAYLIST, FAVORITES.takeIf { favs }) + lists.map { it.title },
+        listOfNotNull(PickTo.New, PickTo.Favorites.takeIf { favs }) + lists.map { PickTo.Playlist(it.id) },
+    )
 }
 
 fun pickTracks(t: SheetTarget): TrackSet? {
     val track = t.track
-    if (t.kind == SheetKind.Song && track != null) return TrackSet.Ids(listOf(track))
+    if ((t.kind == SheetKind.Song || t.kind == SheetKind.Entry) && track != null) return TrackSet.Ids(listOf(track))
     return t.listing?.let { TrackSet.Listed(it, t.generation) }
 }
 
@@ -157,7 +161,7 @@ suspend fun runSheet(word: String, t: SheetTarget, src: MusicSource): SheetDone 
         }
         SHUFFLE -> if (listing != null) p.play(listing, t.generation, -1, 0L, shuffle = true)
         PLAY_NEXT, ADD -> {
-            val one = t.kind == SheetKind.Song || t.kind == SheetKind.Tile && t.pin == Kind.Song
+            val one = t.kind == SheetKind.Song || t.kind == SheetKind.Entry || t.kind == SheetKind.Tile && t.pin == Kind.Song
             val next = word == PLAY_NEXT
             val n = when {
                 one && t.track != null -> if (next) p.playNext(listOf(t.track)) else p.enqueue(listOf(t.track))
@@ -175,10 +179,10 @@ suspend fun runSheet(word: String, t: SheetTarget, src: MusicSource): SheetDone 
     return SheetDone.Close
 }
 
-suspend fun artistRows(t: SheetTarget, src: MusicSource): List<Row> {
+suspend fun artistRows(t: SheetTarget, src: MusicSource, leave: Long? = null): List<Row> {
     val track = t.track ?: return emptyList()
     val v = src.library.view(t.generation)
-    val ids = v.trackIds(track)?.artists ?: return emptyList()
+    val ids = v.trackIds(track)?.artists?.filter { it != leave } ?: return emptyList()
     return ids.mapNotNull { id -> v.indexOf(Listing.Artists, Kind.Artist, id)?.let { at -> v.page(Listing.Artists, at, 1).rows.firstOrNull() } }
 }
 

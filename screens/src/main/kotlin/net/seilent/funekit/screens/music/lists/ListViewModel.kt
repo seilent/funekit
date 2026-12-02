@@ -9,6 +9,7 @@ import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.RowModel
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowTrack
+import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.LibraryView
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.Row
@@ -122,7 +123,7 @@ class ListViewModel(entry: Long, val listing: Listing) : PageModel(entry, MusicP
     fun target(i: Int): SheetTarget? {
         val r = row(i) ?: return null
         return SheetTarget(
-            SheetKind.Entry, r.title, listing, generation, i, r.id, id = (listing as? Listing.PlaylistTracks)?.playlist ?: 0L,
+            SheetKind.Entry, r.title, listing, generation, i, r.id, Kind.Song, r.id,
             slot = i, size = total, revision = revision, writable = writable, from = SheetFrom.View,
         )
     }
