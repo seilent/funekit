@@ -13,8 +13,10 @@ import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.hub.FAVORITES
 import net.seilent.funekit.screens.music.lists.ListViewModel
 
-const val SONG_ADDED = "song added to now playing"
-const val SONGS_ADDED = "songs added to now playing"
+const val ADD_TOAST = "Songs added to now playing."
+const val PLAY_NEXT_TOAST = "Songs will play next."
+const val PIN_TOAST = "Pinned to Quickplay."
+const val UNPIN_TOAST = "Unpinned from Quickplay."
 const val NEW_PLAYLIST = "new playlist"
 const val ADDED_TO = "added to "
 const val NOT_READABLE = "playlist not readable"
@@ -31,7 +33,7 @@ const val NAME_NOT_ALLOWED = "name not allowed"
 sealed interface SheetDone {
     data object Close : SheetDone
 
-    data class Toast(val line: String, val title: String) : SheetDone
+    data class Toast(val line: String, val title: String, val typed: Boolean = false) : SheetDone
 
     data class Info(val track: Long, val live: Boolean, val generation: Long) : SheetDone
 
@@ -169,10 +171,15 @@ suspend fun runSheet(word: String, t: SheetTarget, src: MusicSource): SheetDone 
                 else -> return SheetDone.Close
             }
             if (n <= 0) return SheetDone.Close
-            return SheetDone.Toast(if (n == 1) SONG_ADDED else SONGS_ADDED, t.title)
+            return SheetDone.Toast(if (next) PLAY_NEXT_TOAST else ADD_TOAST, "", typed = true)
         }
-        PIN -> if (src.quickplay.available.value) t.pin?.let { src.quickplay.pin(it, t.id) }
-        UNPIN_QP, UNPIN -> if (src.quickplay.available.value) t.pin?.let { src.quickplay.unpin(it, t.id) }
+        PIN, UNPIN_QP, UNPIN -> {
+            val k = t.pin
+            if (!src.quickplay.available.value || k == null) return SheetDone.Close
+            val on = word == PIN
+            if (on) src.quickplay.pin(k, t.id) else src.quickplay.unpin(k, t.id)
+            return SheetDone.Toast(if (on) PIN_TOAST else UNPIN_TOAST, "", typed = true)
+        }
         INFO -> t.track?.let { return SheetDone.Info(it, listing == Listing.Queue, t.generation) }
         DELETE_PLAYLIST -> if (t.kind == SheetKind.Playlist) return SheetDone.Confirm(t.id)
     }

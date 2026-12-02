@@ -81,10 +81,13 @@ class Toast {
         private set
     var title by mutableStateOf("")
         private set
+    var typed by mutableStateOf(false)
+        private set
     private var nextArtist = ""
     private var nextTitle = ""
     private var track = false
     private var nextTrack = false
+    private var nextTyped = false
     private var target = false
     var placed by mutableStateOf(false)
         private set
@@ -109,13 +112,14 @@ class Toast {
 
     private fun progress(e: Long, d: Long): Float = if (d <= 0) 1f else (e.toFloat() / d).coerceIn(0f, 1f)
 
-    fun show(now: Long, artist: String, title: String, track: Boolean = false) {
+    fun show(now: Long, artist: String, title: String, track: Boolean = false, typed: Boolean = false) {
         shows++
         val p = phase(now)
         if (p == Phase.In || p == Phase.Hold) {
             nextArtist = artist
             nextTitle = title
             nextTrack = track
+            nextTyped = typed
             if (!track) {
                 press.drop()
                 target = false
@@ -133,6 +137,7 @@ class Toast {
         this.artist = artist
         this.title = title
         this.track = track
+        this.typed = typed
         reset()
         phase0 = Phase.In
     }
@@ -151,6 +156,7 @@ class Toast {
             artist = nextArtist
             title = nextTitle
             track = nextTrack
+            typed = nextTyped
         }
         drawnTa = textAlpha(now)
         if (at != null && now >= at + SWAP_LEGS * d) swapAt = null
@@ -256,18 +262,20 @@ class Toast {
         return lerp(Tok.motion_valueDip, 1f, progress(e - d, d))
     }
 
+    fun heightPx(s: Scale): Int = px(if (typed) Tok.toastLineHeight else Tok.toastHeight, s.ppu)
+
     fun stripY(s: Scale, e: Float): Int {
-        if (bottom) return bottomPx - px(Tok.toastHeight, s.ppu) + (Tok.motion_toastTravel * (1 - e) * s.ppu).roundToInt()
+        if (bottom) return bottomPx - heightPx(s) + (Tok.motion_toastTravel * (1 - e) * s.ppu).roundToInt()
         return (-Tok.motion_toastTravel * (1 - e) * s.ppu).roundToInt()
     }
 
     fun rect(s: Scale): Edges =
-        if (bottom) Edges(0, bottomPx - px(Tok.toastHeight, s.ppu), s.widthPx, bottomPx) else Edges(0, 0, s.widthPx, px(Tok.toastHeight, s.ppu))
+        if (bottom) Edges(0, bottomPx - heightPx(s), s.widthPx, bottomPx) else Edges(0, 0, s.widthPx, heightPx(s))
 
     fun hitRect(s: Scale, now: Long): Edges? {
         val e = pos(now)
         if (e <= 0f || !isTrack) return null
-        val h = px(Tok.toastHeight, s.ppu)
+        val h = heightPx(s)
         val travel = (Tok.motion_toastTravel * (1 - e) * s.ppu).roundToInt()
         return if (bottom) Edges(0, bottomPx - h + travel, s.widthPx, bottomPx) else Edges(0, -travel, s.widthPx, h - travel)
     }
@@ -277,20 +285,35 @@ class Toast {
         val f = fade(now)
         if (e <= 0f || f <= 0f) return null
         val y = stripY(s, e)
-        val h = px(Tok.toastHeight, s.ppu)
+        val h = heightPx(s)
         val bottomEdge = if (bottom) min(y + h, bottomPx) else y + h
-        val clip = Edges(px(Tok.edge, s.ppu), y, px(s.w - Tok.edge, s.ppu), bottomEdge)
+        val clip = if (typed) {
+            Edges(px(s.board.toastLineX, s.ppu), y, px(s.w - Tok.toastLineEnd, s.ppu), bottomEdge)
+        } else {
+            Edges(px(Tok.edge, s.ppu), y, px(s.w - Tok.edge, s.ppu), bottomEdge)
+        }
         return ToastLook(y, h, bottomEdge, f, clip, f * textAlpha(now), press.look(now.toFloat()))
     }
 }
 
-class ToastInk(val artist: Word, val title: Word)
+class ToastInk(val artist: Word, val title: Word, val line: Word = Word.none)
+
+fun toastLineFits(width: Float, s: Scale): Boolean = pen64(width) <= pen64(s.w - Tok.toastLineEnd, s.ppu) - pen64(s.board.toastLineX, s.ppu)
 
 fun DrawScope.toast(t: Toast, ink: ToastInk, s: Scale, now: Long) {
     val l = t.look(s, now) ?: return
     drawRect(Ink.black, Offset(0f, l.y.toFloat()), Size(size.width, (l.stripBottom - l.y).toFloat()), l.scrim)
     val c = l.clip
     clipRect(c.x0.toFloat(), c.y0.toFloat(), c.x1.toFloat(), c.y1.toFloat()) {
+        if (t.typed) {
+            val lx64 = pen64(s.board.toastLineX, s.ppu)
+            val lb = l.y + px(Tok.toastLineBaseline, s.ppu)
+            t.glow.follow(0, l.lit * l.alpha, l.lit > 0f)?.let { g ->
+                pressGlow(g, listOf(GlowText(ink.line, lx64, lb, rolePx(Roles.toastLine, s))), c, s.ppu, g.level(now))
+            }
+            word(ink.line, penPx(lx64), lb.toFloat(), Ink.white, l.alpha * Roles.toastLine.alpha)
+            return@clipRect
+        }
         val x64 = pen64(Tok.edge, s.ppu)
         val ab = l.y + px(Tok.toastArtistBaseline, s.ppu)
         val tb = l.y + px(Tok.toastTitleBaseline, s.ppu)
@@ -318,9 +341,10 @@ fun ToastStrip(
     val fonts = LocalFontFamilyResolver.current
     val density = LocalDensity.current
     val covers = rememberCovers()
-    val ink = remember(t.artist, t.title, s, density, fonts, covers) {
+    val ink = remember(t.artist, t.title, t.typed, s, density, fonts, covers) {
         fun style(r: Role) = roleStyle(r, s, density, Ink.white)
-        ToastInk(m.word(t.artist, Roles.toastArtist, style(Roles.toastArtist), fonts, density, covers, s.board.fontHanMinPx), m.word(t.title, Roles.toastTitle, style(Roles.toastTitle), fonts, density, covers, s.board.fontHanMinPx))
+        fun word(text: String, r: Role) = m.word(text, r, style(r), fonts, density, covers, s.board.fontHanMinPx)
+        if (t.typed) ToastInk(Word.none, Word.none, word(t.artist, Roles.toastLine)) else ToastInk(word(t.artist, Roles.toastArtist), word(t.title, Roles.toastTitle))
     }
     var frameAt by remember { mutableLongStateOf(-1L) }
     var hit: Edges? by remember { mutableStateOf(null) }

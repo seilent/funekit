@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import kotlinx.coroutines.runBlocking
 import net.seilent.funekit.Fonts
 import net.seilent.funekit.Nav
+import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
 import net.seilent.funekit.Surface
@@ -32,6 +33,7 @@ import net.seilent.funekit.kit.ThumbRect
 import net.seilent.funekit.kit.Toast
 import net.seilent.funekit.kit.ToastInk
 import net.seilent.funekit.kit.ToastPlace
+import net.seilent.funekit.kit.Word
 import net.seilent.funekit.kit.chrome
 import net.seilent.funekit.kit.chromeOf
 import net.seilent.funekit.kit.groundBands
@@ -144,10 +146,10 @@ fun MusicScenes.moveStatus(s: Scale): MoveStatus = MoveStatus(statusInk(s), stat
 private const val STATUS_CLOCK = "12:00"
 private const val STATUS_BATTERY = 100
 
-fun MusicScenes.toastInk(t: Toast, s: Scale): ToastInk = ToastInk(
-    measurer.word(t.artist, Roles.toastArtist, roleStyle(Roles.toastArtist, s, density, Ink.white), fonts, density, null, s.board.fontHanMinPx),
-    measurer.word(t.title, Roles.toastTitle, roleStyle(Roles.toastTitle, s, density, Ink.white), fonts, density, null, s.board.fontHanMinPx),
-)
+fun MusicScenes.toastInk(t: Toast, s: Scale): ToastInk {
+    fun word(text: String, r: Role) = measurer.word(text, r, roleStyle(r, s, density, Ink.white), fonts, density, null, s.board.fontHanMinPx)
+    return if (t.typed) ToastInk(Word.none, Word.none, word(t.artist, Roles.toastLine)) else ToastInk(word(t.artist, Roles.toastArtist), word(t.title, Roles.toastTitle))
+}
 
 fun DrawScope.trackToast(t: Toast, ink: ToastInk, s: Scale, w: Int, now: Long, rec: Regions?) {
     t.frame(ToastPlace.Bottom, toastSurface(s, s.navOn), now)

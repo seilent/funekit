@@ -670,9 +670,9 @@ class SceneToast(val toast: Toast, val ink: ToastInk)
 
 fun MusicScenes.sceneToast(row: Row, s: Scale, shown: Long): SceneToast = sceneToast(row.sub, row.title, s, shown, true)
 
-fun MusicScenes.sceneToast(top: String, bottom: String, s: Scale, shown: Long, track: Boolean): SceneToast {
+fun MusicScenes.sceneToast(top: String, bottom: String, s: Scale, shown: Long, track: Boolean, typed: Boolean = false): SceneToast {
     val t = Toast()
-    t.show(shown, top, bottom, track = track)
+    t.show(shown, top, bottom, track = track, typed = typed)
     t.frame(ToastPlace.Bottom, toastSurface(s, s.navOn), shown)
     return SceneToast(t, toastInk(t, s))
 }

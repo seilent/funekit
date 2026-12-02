@@ -1500,7 +1500,7 @@ class MusicHost<S : Any> internal constructor(
                     menuHost.act = { false }
                     scope.launch(FailFast) {
                         when (val d = act("pick", PICK) { runPick(k, p, t, s) }) {
-                            is SheetDone.Toast -> toast.show(now(), d.line, d.title)
+                            is SheetDone.Toast -> toast.show(now(), d.line, d.title, typed = d.typed)
                             else -> Unit
                         }
                         if (over != null && stack.overlay === over && !over.closing) stack.accept()
@@ -1602,7 +1602,7 @@ class MusicHost<S : Any> internal constructor(
             val v = modelOf(stack.top) as? ListViewModel
             scope.launch(FailFast) {
                 when (val d = act("entry", READ) { runEntry(word, t, v, s, now()) }) {
-                    is SheetDone.Toast -> toast.show(now(), d.line, d.title)
+                    is SheetDone.Toast -> toast.show(now(), d.line, d.title, typed = d.typed)
                     else -> Unit
                 }
             }
@@ -1628,7 +1628,7 @@ class MusicHost<S : Any> internal constructor(
             openMenu(MenuForm.Dlg, DELETE_ASK, ask, false, -1, 0, true, { k ->
                 if (ask[k] == DELETE_PLAYLIST) scope.launch(FailFast) {
                     when (val d = act("delete playlist", DROP) { confirmDelete(DELETE_PLAYLIST, t.id, s) }) {
-                        is SheetDone.Toast -> toast.show(now(), d.line, d.title)
+                        is SheetDone.Toast -> toast.show(now(), d.line, d.title, typed = d.typed)
                         else -> Unit
                     }
                 }
@@ -1650,7 +1650,7 @@ class MusicHost<S : Any> internal constructor(
         }
         scope.launch(FailFast) {
             when (val d = act("sheet", SHEET) { runSheet(word, t, s) }) {
-                is SheetDone.Toast -> toast.show(now(), d.line, d.title)
+                is SheetDone.Toast -> toast.show(now(), d.line, d.title, typed = d.typed)
                 else -> Unit
             }
         }
@@ -1685,7 +1685,7 @@ class MusicHost<S : Any> internal constructor(
                     if (stack.top === top && stack.phase == Phase.Rest && free) renameAsk(t, rows, name, s)
                 }
                 Renamed.Gone -> toast.show(now(), NOT_RENAMED, t.title)
-                null -> if (d is SheetDone.Toast) toast.show(now(), d.line, d.title)
+                null -> if (d is SheetDone.Toast) toast.show(now(), d.line, d.title, typed = d.typed)
             }
         }
     }
@@ -1856,7 +1856,7 @@ class MusicHost<S : Any> internal constructor(
             scope.launch(FailFast) {
                 act("artist add", ENQUEUE) {
                     val p = src?.player ?: return@act
-                    artistAdd(p, am)?.let { toast.show(now(), it, am.name.orEmpty()) }
+                    artistAdd(p, am)?.let { toast.show(now(), it, "", typed = true) }
                 }
             }
             return true
@@ -1924,7 +1924,7 @@ class MusicHost<S : Any> internal constructor(
         val s = src ?: return false
         scope.launch(FailFast) {
             when (val d = act("album add", ENQUEUE) { runSheet(ADD, t, s) }) {
-                is SheetDone.Toast -> toast.show(now(), d.line, d.title)
+                is SheetDone.Toast -> toast.show(now(), d.line, d.title, typed = d.typed)
                 else -> Unit
             }
         }

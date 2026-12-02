@@ -1,5 +1,6 @@
 package net.seilent.funekit.screens.music.artist
 
+import net.seilent.funekit.screens.music.overlay.ADD_TOAST
 import net.seilent.funekit.screens.music.overlay.GO_TO_ALBUM
 import net.seilent.funekit.screens.music.overlay.SheetFrom
 import net.seilent.funekit.screens.music.overlay.SheetKind
@@ -31,8 +32,6 @@ import net.seilent.funekit.screens.music.artist.RING_PLAY
 import net.seilent.funekit.screens.music.artist.RING_SHUFFLE
 import net.seilent.funekit.screens.music.artist.artistAdd
 import net.seilent.funekit.screens.music.artist.artistPlay
-import net.seilent.funekit.screens.music.overlay.SONGS_ADDED
-import net.seilent.funekit.screens.music.overlay.SONG_ADDED
 import net.seilent.funekit.screens.music.testFake
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -92,7 +91,7 @@ class ArtistTest {
         artistPlay(f.player, m, RING_SHUFFLE)
         assertEquals(songs, f.player.state.value.queueSize)
         assertTrue(f.player.state.value.shuffle)
-        assertEquals(SONGS_ADDED, artistAdd(f.player, m))
+        assertEquals(ADD_TOAST, artistAdd(f.player, m))
         assertEquals(2 * songs, f.player.state.value.queueSize)
     }
 
@@ -103,7 +102,7 @@ class ArtistTest {
         val n = v.page(Listing.Artists, 0, 0).total
         val id = v.page(Listing.Artists, 0, n).rows.first { v.page(Listing.ArtistTracks(it.id), 0, 0).total == 1 }.id
         val m = model(f, id)
-        assertEquals(SONG_ADDED, artistAdd(f.player, m))
+        assertEquals(ADD_TOAST, artistAdd(f.player, m))
         assertEquals(1, f.player.state.value.queueSize)
     }
 
@@ -120,7 +119,7 @@ class ArtistTest {
         scheduler.advanceTimeBy(1_000)
         scheduler.runCurrent()
         assertFalse("premise: the queue ended", f.player.state.value.playing)
-        assertEquals(SONGS_ADDED, artistAdd(f.player, m))
+        assertEquals(ADD_TOAST, artistAdd(f.player, m))
         assertEquals(songs, f.player.state.value.queueSize)
     }
 

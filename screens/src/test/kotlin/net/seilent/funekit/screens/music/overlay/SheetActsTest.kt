@@ -22,22 +22,24 @@ import net.seilent.funekit.screens.music.lists.HistoryModel
 import net.seilent.funekit.screens.music.lists.ListViewModel
 import net.seilent.funekit.screens.music.lists.ViewKey
 import net.seilent.funekit.screens.music.overlay.ADD
+import net.seilent.funekit.screens.music.overlay.ADD_TOAST
 import net.seilent.funekit.screens.music.overlay.ADDED_TO
 import net.seilent.funekit.screens.music.overlay.DELETE_PLAYLIST
 import net.seilent.funekit.screens.music.overlay.INFO
 import net.seilent.funekit.screens.music.overlay.KEEP_PLAYLIST
 import net.seilent.funekit.screens.music.overlay.NEW_PLAYLIST
 import net.seilent.funekit.screens.music.overlay.PIN
+import net.seilent.funekit.screens.music.overlay.PIN_TOAST
 import net.seilent.funekit.screens.music.overlay.PLAY
 import net.seilent.funekit.screens.music.overlay.PLAY_NEXT
+import net.seilent.funekit.screens.music.overlay.PLAY_NEXT_TOAST
 import net.seilent.funekit.screens.music.overlay.REMOVE
 import net.seilent.funekit.screens.music.overlay.SHUFFLE
-import net.seilent.funekit.screens.music.overlay.SONGS_ADDED
-import net.seilent.funekit.screens.music.overlay.SONG_ADDED
 import net.seilent.funekit.screens.music.overlay.SheetDone
 import net.seilent.funekit.screens.music.overlay.SheetKind
 import net.seilent.funekit.screens.music.overlay.SheetTarget
 import net.seilent.funekit.screens.music.overlay.UNPIN_QP
+import net.seilent.funekit.screens.music.overlay.UNPIN_TOAST
 import net.seilent.funekit.screens.music.overlay.confirmDelete
 import net.seilent.funekit.screens.music.overlay.infoOf
 import net.seilent.funekit.screens.music.overlay.picker
@@ -98,13 +100,13 @@ class SheetActsTest {
     }
 
     @Test
-    fun playNextOfASongAddsItAfterTheCurrentAndToastsOneSong() {
+    fun playNextToastsThatSongsWillPlayNext() {
         val a = album()
         runBlocking { f.player.play(Listing.AlbumTracks(a.id), gen(), 0, 0) }
         val s = song(40)
         val t = SheetTarget(SheetKind.Song, s.title, Listing.Songs, gen(), 40, s.id, Kind.Song, s.id)
         val done = runBlocking { runSheet(PLAY_NEXT, t, src) }
-        assertEquals(SheetDone.Toast(SONG_ADDED, s.title), done)
+        assertEquals("a typed toast (funeOS player/ui/app.h kPlayNextToast :162, player/ui/app.cpp App::add_tracks :8491, v0.4.5)", SheetDone.Toast(PLAY_NEXT_TOAST, "", true), done)
         val q = runBlocking { f.library.view().page(Listing.Queue, 0, 10).rows.map { it.id } }
         assertEquals(s.id, q[1])
     }
@@ -113,7 +115,7 @@ class SheetActsTest {
     fun addingAnAlbumToastsSongsAndIntoAnEmptyQueueLoadsItPausedAtTheStart() {
         val a = album()
         val done = runBlocking { runSheet(ADD, albumTarget(a), src) }
-        assertEquals(SheetDone.Toast(SONGS_ADDED, a.title), done)
+        assertEquals(SheetDone.Toast(ADD_TOAST, "", true), done)
         val st = f.player.state.value
         assertEquals(8, st.queueSize)
         assertFalse(st.playing)
@@ -130,7 +132,7 @@ class SheetActsTest {
         assertFalse("premise: the queue ended", f.player.state.value.playing)
         val s = song(40)
         val t = SheetTarget(SheetKind.Song, s.title, Listing.Songs, gen(), 40, s.id, Kind.Song, s.id)
-        assertEquals(SheetDone.Toast(SONG_ADDED, s.title), runBlocking { runSheet(ADD, t, src) })
+        assertEquals("one song takes the same words (funeOS player/ui/app.h kAddToast :161, v0.4.5)", SheetDone.Toast(ADD_TOAST, "", true), runBlocking { runSheet(ADD, t, src) })
         val q = runBlocking { f.library.view().page(Listing.Queue, 0, 10).rows.map { it.id } }
         assertEquals(listOf(s.id), q)
     }
@@ -175,6 +177,26 @@ class SheetActsTest {
         runBlocking { runSheet(UNPIN_QP, albumTarget(a), src) }
         assertFalse(runBlocking { f.library.view().pinned(Kind.Album, a.id) })
         assertEquals(r0 + 2, f.quickplay.revision.value)
+    }
+
+    @Test
+    fun aPinToastsPinnedToQuickplay() {
+        val a = runBlocking {
+            val v = f.library.view()
+            v.page(Listing.Albums, 0, 50).rows.first { it.count == 8 && !v.pinned(Kind.Album, it.id) }
+        }
+        val why = "(funeOS player/ui/app.cpp App::run_sheet_verb :16472-16477, player/ui/app.h :163-164, v0.4.5)"
+        assertEquals("a pin toasts $why", SheetDone.Toast(PIN_TOAST, "", true), runBlocking { runSheet(PIN, albumTarget(a), src) })
+        assertEquals("an unpin toasts", SheetDone.Toast(UNPIN_TOAST, "", true), runBlocking { runSheet(UNPIN_QP, albumTarget(a), src) })
+    }
+
+    @Test
+    fun anAddOfNothingToastsNothing() {
+        val empty = object : Player by recording {
+            override suspend fun enqueue(listing: Listing, generation: Long): Int = 0
+        }
+        val s = MusicSource(f.library, empty, f.quickplay, f.favorites, f.playlists, f.lyrics)
+        assertEquals("nothing added shows nothing (funeOS player/ui/app.cpp App::add_tracks :8488-8489, v0.4.5)", SheetDone.Close, runBlocking { runSheet(ADD, albumTarget(album()), s) })
     }
 
     @Test
@@ -414,7 +436,7 @@ class SheetActsTest {
         val t = requireNotNull(m.target(1))
         assertEquals(
             "an entry adds its own song (funeOS player/ui/app.cpp App::sheet_target :16066, :16087, v0.4.5)",
-            SheetDone.Toast(SONG_ADDED, t.title),
+            SheetDone.Toast(ADD_TOAST, "", true),
             runBlocking { runSheet(ADD, t, src) },
         )
         val q = runBlocking { f.library.view().page(Listing.Queue, 0, ROWS_DRIVE).rows.map { it.id } }

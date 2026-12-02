@@ -185,7 +185,7 @@ class S4MotionSheetTest {
                             val m = r.model(top(r)) as ArtistModel
                             check(m.ring == RING_ADD)
                             val words = requireNotNull(runBlocking { artistAdd(sc.fake.player, m) }) { "premise: the add ring adds songs" }
-                            r.toast = sc.sceneToast(words, m.name.orEmpty(), r.s, HEADER_TAP + ADD_SELECT, false)
+                            r.toast = sc.sceneToast(words, "", r.s, HEADER_TAP + ADD_SELECT, false, typed = true)
                         }
                     }
                 }

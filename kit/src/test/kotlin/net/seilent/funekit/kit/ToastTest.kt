@@ -68,6 +68,33 @@ class ToastTest {
     }
 
     @Test
+    fun aTypedToastIsOneLineAtTheLineTokensAndClipsAtItsEnd() {
+        val t = Toast()
+        t.show(0, LINE, "", typed = true)
+        t.frame(ToastPlace.Top, 1280, 0)
+        val l = t.look(a105, 400)!!
+        assertEquals("one line high, toastLineHeight (funeOS player/ui/hud.cpp Toast::height :1938, v0.4.5)", 109, l.h)
+        assertEquals("clipped from toastLineX to toastLineEnd (Toast::look :2054-2055)", listOf(21, 0, 696, 109), listOf(l.clip.x0, l.clip.y0, l.clip.x1, l.clip.y1))
+        assertEquals(listOf(0, 0, 720, 109), t.rect(a105).let { listOf(it.x0, it.y0, it.x1, it.y1) })
+        assertTrue("a line inside the room fits (Toast::line_fits :2102-2107)", toastLineFits(600f, a105))
+        assertFalse(toastLineFits(700f, a105))
+    }
+
+    @Test
+    fun aSwapToATypedToastSwitchesItsFormWithItsText() {
+        val t = Toast()
+        t.show(0, "one", "first")
+        t.frame(ToastPlace.Top, 1280, 0)
+        t.show(1000, LINE, "", typed = true)
+        assertFalse("the two line form holds until its text swaps", t.typed)
+        assertEquals(120, t.look(a105, 1100)!!.h)
+        t.frame(ToastPlace.Top, 1280, 1200)
+        assertEquals(LINE, t.artist)
+        assertTrue("the form switches with its text (funeOS player/ui/hud.cpp Toast::show :1866, v0.4.5)", t.typed)
+        assertEquals(109, t.look(a105, 1300)!!.h)
+    }
+
+    @Test
     fun aShowWhileGoingOutRunsInFromWhereItIs() {
         val t = Toast()
         t.show(0, "one", "first")
@@ -222,5 +249,9 @@ class ToastTest {
         val l = t.look(p2160, 400)!!
         assertEquals(listOf(47, 0, 1033, 119), listOf(l.clip.x0, l.clip.y0, l.clip.x1, l.clip.y1))
         assertEquals(listOf(0, 0, 1080, 119), t.rect(p2160).let { listOf(it.x0, it.y0, it.x1, it.y1) })
+    }
+
+    private companion object {
+        const val LINE = "Songs added to now playing."
     }
 }

@@ -549,6 +549,10 @@ fun Regions.toast(name: String, t: Toast, ink: ToastInk, s: Scale, now: Long, w:
     }
     val c = l.clip
     clip(c.x0.toFloat(), c.y0.toFloat(), c.x1.toFloat(), c.y1.toFloat()) {
+        if (t.typed) {
+            word("$name.line", ink.line, penPx(pen64(s.board.toastLineX, s.ppu)), (l.y + px(Tok.toastLineBaseline, s.ppu)).toFloat(), l.alpha * Roles.toastLine.alpha)
+            return@clip
+        }
         val x = penPx(pen64(Tok.edge, s.ppu))
         word("$name.artist", ink.artist, x, (l.y + px(Tok.toastArtistBaseline, s.ppu)).toFloat(), l.alpha * Roles.toastArtist.alpha)
         word("$name.title", ink.title, x, (l.y + px(Tok.toastTitleBaseline, s.ppu)).toFloat(), l.alpha * Roles.toastTitle.alpha)
