@@ -898,6 +898,8 @@ class MusicHost<S : Any> internal constructor(
         val focus = menu.focus.row
         val mark = menu.mark
         val value = menu.valueSheet
+        val first = menu.first
+        val free = menu.freeView
         val t = now()
         env.a.cancel()
         menu.open(sheet.form, sheet.title, sheet.items, t, sheet.readOnly, sheet.mixedRow, sheet.mixedTitle, lead = sheet.lead, confirm = sheet.confirm)
@@ -913,6 +915,7 @@ class MusicHost<S : Any> internal constructor(
         if (sheet.swatches.isNotEmpty()) menu.swatches(sheet.swatches)
         if (sheet.wrapLead) menu.wrapLead()
         frameMenu(menu, env.page)
+        if (free) menu.freeAt(first)
         menuHost.act = pick
         return true
     }

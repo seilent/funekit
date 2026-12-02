@@ -52,6 +52,57 @@ class MenuTest {
         assertEquals(p.top + (room / pitch - 1) * pitch, p.rows.last().top)
     }
 
+    private fun dialog(n: Int): Menu = Menu().also {
+        it.open(MenuForm.Dlg, "ask", List(n) { i -> "item $i" }, 0)
+        it.frame(statusBand, 1280)
+    }
+
+    private fun pinnedPastTheFrame(): Menu = Menu().also {
+        it.open(MenuForm.Sheet, "eq", List(LONG) { i -> "item $i" }, 0, lead = LEAD)
+        it.frame(statusBand, 1280)
+        it.value(LEAD, LEAD, wrap = false, now = 0)
+    }
+
+    @Test
+    fun aDialogPastTheFrameShowsWhatFitsAndFollowsTheFocus() {
+        val m = dialog(20)
+        val room = 1280 - 98 * 3
+        var p = m.placed(ink(20))
+        assertEquals(98 * 3, p.top)
+        assertEquals("a dialog shows the rows that fit under its head (funeOS player/ui/overlay.cpp Menu::render :233-237, v0.4.5)", room / pitch, p.rows.size)
+        assertEquals(0, p.rows.first().i)
+        repeat(12) { m.step(1, 0) }
+        p = m.placed(ink(20))
+        assertEquals("the view follows the focus", 12, p.rows.last().i)
+        assertEquals(12 - room / pitch + 1, p.rows.first().i)
+        assertFalse("a scrolled dialog is off its top", m.atTop)
+    }
+
+    @Test
+    fun aValueSheetWhosePinnedLinesPassTheFrameUnpinsAndScrollsAsOne() {
+        val m = pinnedPastTheFrame()
+        var p = m.placed(ink(LONG, pin = LEAD))
+        assertEquals("pinned lines that leave no room for a row unpin (funeOS player/ui/overlay.cpp Menu::render :238-242, v0.4.5)", 0, p.pin)
+        assertTrue(p.flow)
+        assertEquals("the view flows to the focused row", (1..LEAD).toList(), p.rows.map { it.i })
+        assertTrue(m.scrollTo(4, 0))
+        p = m.placed(ink(LONG, pin = LEAD))
+        assertEquals("the lines scroll with the rows", (4 until LONG).toList(), p.rows.map { it.i })
+    }
+
+    @Test
+    fun aDragOnAFlowingSheetFreesTheViewAndKeepsTheFocus() {
+        val m = pinnedPastTheFrame()
+        m.placed(ink(LONG, pin = LEAD))
+        assertTrue(m.scrollTo(2, 0))
+        assertTrue("a scroll of a flowing sheet frees its view (funeOS player/ui/overlay.cpp Menu::scroll_to :410-413, v0.4.5)", m.freeView)
+        assertEquals("and keeps the focus", LEAD, m.focus.row)
+        assertTrue(m.scrollTo(0, 0))
+        val p = m.placed(ink(LONG, pin = LEAD))
+        assertEquals("the free view holds past the focus", 0, p.rows.first().i)
+        assertEquals(LEAD, m.focus.row)
+    }
+
     @Test
     fun aValueSheetWrapsOnlyWhenAsked() {
         val m = sheet(3)
@@ -102,5 +153,10 @@ class MenuTest {
         assertTrue(m.backTarget(360f, 1280f - p.panelH - 1f, o, 10_000, 1280))
         assertFalse(m.backTarget(360f, 1200f, o, 100, 1180))
         assertFalse(m.backTarget(360f, 30f, o, 100, 20))
+    }
+
+    private companion object {
+        const val LONG = 12
+        const val LEAD = 8
     }
 }

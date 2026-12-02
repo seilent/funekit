@@ -177,13 +177,13 @@ private suspend fun PointerInputScope.sheetDrag(
     swipeDownClose(
         overlay, slop, now,
         down = { first0 = menu.first },
-        top = { menu.form == MenuForm.Dlg || menu.atTop },
+        top = { menu.atTop },
         scrolled = { false },
         close = close,
         end = { menu.lift(now()) },
     ) { y0, y ->
         val p = pitch()
-        val moved = menu.form == MenuForm.Sheet && p > 0 && menu.scrollTo(first0 + ((y0 - y) / p).toInt(), now())
+        val moved = p > 0 && menu.scrollTo(first0 + ((y0 - y) / p).toInt(), now())
         if (moved) menu.held = true
         moved
     }

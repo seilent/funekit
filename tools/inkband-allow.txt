@@ -538,3 +538,7 @@ r1/saverslot-330-R4-p0-before no funeOS reference in the set
 r1/saverslot-330-R4-p0-after no funeOS reference in the set
 r1/saverslot-330-R4-p1-before no funeOS reference in the set
 r1/saverslot-330-R4-p1-after no funeOS reference in the set
+a105/sheet-long-scroll no funeOS reference in the set
+r1/sheet-long-scroll no funeOS reference in the set
+a105/dlg-long-scroll no funeOS reference in the set
+r1/dlg-long-scroll no funeOS reference in the set

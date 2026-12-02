@@ -81,8 +81,10 @@ class Menu {
     val fade = ThumbFade()
     private var wrap = false
     private var free = false
+    private var flow = false
     private var unglow = false
-    internal var first = 0
+    var first = 0
+        internal set
     internal var shown = 0
     internal var pin = 0
     internal var maxFirst = 0
@@ -92,6 +94,7 @@ class Menu {
         private set
     var held = false
     val atTop: Boolean get() = first <= pin
+    val freeView: Boolean get() = free
     var topPx = 0
         private set
     var bottomPx = 0
@@ -162,6 +165,7 @@ class Menu {
         fade.reset()
         shown = items.size
         free = false
+        flow = false
         pressed = -1
         unglow = false
         glow.clear()
@@ -229,14 +233,20 @@ class Menu {
 
     internal val glowing: Boolean get() = !unglow
 
+    fun freeAt(first: Int) {
+        this.first = first
+        free = true
+        bump()
+    }
+
     fun scrollTo(to: Int, now: Long): Boolean {
         val n = items.size
-        if (form != MenuForm.Sheet || shown >= n) return false
+        if (shown >= n) return false
         val f = clamp(to, pin, max(pin, maxFirst))
         if (f == first) return false
         first = f
         bump()
-        if (swatches.isNotEmpty()) {
+        if (swatches.isNotEmpty() || flow || first + shown - pin <= lead) {
             free = true
             return true
         }
@@ -287,6 +297,7 @@ class Menu {
         shown = p.shown
         pin = p.pin
         maxFirst = p.maxFirst
+        flow = p.flow
     }
 
     fun plan(ink: MenuInk): MenuPlan {
@@ -294,25 +305,41 @@ class Menu {
         val pitch = ink.pitch
         val edge = ink.edge
         val titleH = ink.titleH
-        val pin = ink.pin
+        var pin = ink.pin
         var first = this.first
         val h = ink.rows.map { it.h }
-        val pinH = (0 until min(pin, n)).sumOf { h[it] }
+        var pinH = (0 until min(pin, n)).sumOf { h[it] }
         var maxFirst = 0
         var vis = n
-        if (form == MenuForm.Sheet && n > 0) {
-            val room = bottomPx - topPx - PAIR * edge - titleH
-            if (readOnly) {
+        var flow = false
+        if (n > 0) {
+            val head = if (form == MenuForm.Sheet) topPx + PAIR * edge + titleH else ink.dialogTop
+            val room = bottomPx - head
+            if (!readOnly) {
+                vis = clamp(pin + (room - pinH) / pitch, min(n, pin + 1), n)
+                if (pin > 0 && head + pinH + (vis - pin) * pitch > bottomPx) {
+                    pin = 0
+                    pinH = 0
+                    flow = true
+                }
+            }
+            if (readOnly || flow) {
                 var used = 0
                 var last = n
                 while (last > 0 && used + h[last - 1] <= room) used += h[--last]
                 maxFirst = min(last, n - 1)
+                if (!readOnly && !free) {
+                    val fr = clamp(focus.row, lead, n - 1)
+                    var from = fr + 1
+                    used = 0
+                    while (from > 0 && used + h[from - 1] <= room) used += h[--from]
+                    first = clamp(first, min(from, fr), fr)
+                }
                 first = clamp(first, 0, maxFirst)
                 used = 0
                 vis = 0
                 while (first + vis < n && (vis == 0 || used + h[first + vis] <= room)) used += h[first + vis++]
             } else {
-                vis = clamp(pin + (room - pinH) / pitch, min(n, pin + 1), n)
                 val roomRows = vis - pin
                 val fr = clamp(focus.row, pin, n - 1)
                 maxFirst = n - roomRows
@@ -347,7 +374,7 @@ class Menu {
         } else {
             null
         }
-        return MenuPlan(pitch, top, pinH, rowsH, panelH, titleBase, titleRect, rows, first, pin, vis, maxFirst)
+        return MenuPlan(pitch, top, pinH, rowsH, panelH, titleBase, titleRect, rows, first, pin, vis, maxFirst, flow)
     }
 }
 
@@ -414,6 +441,7 @@ class MenuPlan(
     val pin: Int,
     val shown: Int,
     val maxFirst: Int,
+    val flow: Boolean = false,
 )
 
 fun menuInk(m: TextMeasurer, fonts: FontFamily.Resolver, menu: Menu, s: Scale, density: Density, accentOff: Boolean, covers: Covers?): MenuInk {

@@ -120,6 +120,20 @@ class ReopenSheetTest {
     }
 
     @Test
+    fun aReopenedSheetKeepsAFreeScroll() {
+        val app = app()
+        val rows = List(LONG_ROWS) { "row $it" }
+        val o = open(app, SettingSheet(MenuForm.Sheet, LISTS, rows))
+        rule.runOnIdle { app.menu.freeAt(FREE_FIRST) }
+        frames(2)
+        assertEquals("premise: the free view holds", FREE_FIRST, rule.runOnIdle { app.menu.first })
+        assertTrue(reopen(app, o, SettingSheet(MenuForm.Sheet, LISTS, rows)))
+        frames(OPEN_FRAMES)
+        assertTrue("a reopen keeps a free view (funeOS player/ui/app.cpp App::row_tick :14997-15001, v0.4.5)", rule.runOnIdle { app.menu.freeView })
+        assertEquals("at its first row", FREE_FIRST, rule.runOnIdle { app.menu.first })
+    }
+
+    @Test
     fun aReopenTakesTheFocusAndMarkTheSheetSets() {
         val app = app()
         val o = open(app, steps(2, 2))
@@ -193,6 +207,8 @@ class ReopenSheetTest {
     }
 
     companion object {
+        private const val LONG_ROWS = 30
+        private const val FREE_FIRST = 5
         private const val W = 720
         private const val H = 1280
         private const val SDK = 35

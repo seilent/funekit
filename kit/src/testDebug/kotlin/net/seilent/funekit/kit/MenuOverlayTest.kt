@@ -259,10 +259,10 @@ class MenuOverlayTest {
         it.frame(px(Tok.statusTop + Tok.statusHeight, a105.stdPpu), 1280)
     }
 
-    private fun drawn(m: Menu) {
+    private fun drawn(m: Menu, kind: OverKind = OverKind.Sheet) {
         rule.setContent {
             val a = remember { Arbiter(a105) }
-            val o = remember { Overlay(OverKind.Sheet).also { it.open(-10_000L) } }
+            val o = remember { Overlay(kind).also { it.open(-10_000L) } }
             Box(Modifier.fillMaxSize().arbiter(a, Swipes(false, false, false, { false }, { _, _ -> }))) {
                 MenuOverlay(m, o, a105, a, ::clock, onPick = { picks += it; true }, onClose = { closes++ }, layer = 1)
             }
@@ -286,6 +286,52 @@ class MenuOverlayTest {
         rule.waitForIdle()
         assertEquals(2, m.first)
         assertEquals(0, closes)
+    }
+
+    private fun asks(n: Int): Menu = Menu().also {
+        it.open(MenuForm.Dlg, "ask", List(n) { i -> "item $i" }, 0)
+        it.frame(px(Tok.statusTop + Tok.statusHeight, a105.stdPpu), 1280)
+    }
+
+    @Test
+    @Config(qualifiers = A105_SCREEN)
+    fun aScrolledDialogIgnoresTheSwipeDownClose() {
+        val m = asks(12)
+        drawn(m, OverKind.Dlg)
+        rule.onRoot().performTouchInput {
+            down(Offset(360f, 1100f))
+            moveBy(Offset(0f, -161f))
+            moveBy(Offset(0f, -161f))
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals("a drag scrolls a dialog past the frame (funeOS player/ui/app.cpp App::overlay_event :18622-18626, v0.4.5)", 2, m.first)
+        rule.onRoot().performTouchInput {
+            down(Offset(360f, 700f))
+            moveBy(Offset(0f, 100f))
+            moveBy(Offset(0f, 100f))
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals("a scrolled dialog takes no swipe down close (:18584, :18638-18639)", 0, closes)
+        assertEquals(emptyList<Int>(), picks)
+    }
+
+    @Test
+    @Config(qualifiers = A105_SCREEN)
+    fun aDialogAtItsTopClosesOnASwipeDown() {
+        val m = asks(12)
+        drawn(m, OverKind.Dlg)
+        assertTrue("premise: the dialog is at its top", m.atTop)
+        rule.onRoot().performTouchInput {
+            down(Offset(360f, 700f))
+            moveBy(Offset(0f, 100f))
+            moveBy(Offset(0f, 100f))
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals("a dialog at its top closes on a swipe down (funeOS player/ui/app.cpp App::overlay_event :18638-18639, :18657-18659, v0.4.5)", 1, closes)
+        assertEquals(0, m.first)
     }
 
     @Test
