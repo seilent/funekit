@@ -287,7 +287,7 @@ class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: Volu
         this@TestApp.movePaint = movePaint
         val bands = remember(page.heightPx) { groundBands(page.heightPx, true) }
         val grid = remember(page) { page.kept() }
-        val accent = Accent.color(Accent.defaultHue, true)
+        val accent = Accent.color(Accent.defaultHue, accentOff)
         val poke: () -> Unit = {
             pokes++
             homeHost?.poke()
