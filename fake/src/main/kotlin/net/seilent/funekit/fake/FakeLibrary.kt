@@ -86,6 +86,7 @@ class FakeLibrary internal constructor(
 
     @Volatile
     private var good = true
+    private var fails = 0L
     private var notRead = 0
     private val built = AtomicLong()
     private val loads = AtomicLong()
@@ -169,6 +170,7 @@ class FakeLibrary internal constructor(
         lock.withLock {
             answered = asked
             good = found != null
+            if (found == null) fails++
             scanJob = null
             progress(ScanProgress(false, found ?: total, found == null, notRead))
         }
@@ -242,7 +244,7 @@ class FakeLibrary internal constructor(
     private fun rootsOf(list: List<FakeRoot>) = list.map { Root(it.id, it.uri, it.fixture == null || it.fixture !in unavailable) }
 
     private fun progress(p: ScanProgress) {
-        val now = p.copy(asked = asked, done = answered, good = good)
+        val now = p.copy(asked = asked, done = answered, good = good, fails = fails)
         _scan.value = now
         bus.tryEmit(EngineEvent.Scan(now))
     }

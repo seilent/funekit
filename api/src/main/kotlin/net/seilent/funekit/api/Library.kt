@@ -70,6 +70,7 @@ data class ScanProgress(
     val asked: Long = 0,
     val done: Long = 0,
     val good: Boolean = true,
+    val fails: Long = 0,
 )
 
 class Expired(val generation: Long) : Exception("generation $generation expired")

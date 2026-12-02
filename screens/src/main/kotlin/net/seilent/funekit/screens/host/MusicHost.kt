@@ -439,6 +439,8 @@ class MusicHost<S : Any> internal constructor(
     internal var colFireAt: S? by mutableStateOf(null)
     internal var searchAt: S? by mutableStateOf(null)
     private val fails = FailToast()
+    private var scanSeen = -1L
+    private var scanOwed by mutableStateOf(false)
     private var mounts = 0
     private var trackOwed = false
     internal var volDue by mutableStateOf(false)
@@ -2236,13 +2238,25 @@ class MusicHost<S : Any> internal constructor(
         val scan = src?.library?.scan
         LaunchedEffect(this, scan) {
             val flow = scan ?: return@LaunchedEffect
-            combine(flow, snapshotFlow { rescanInputs() }) { p, _ -> p }.collect { rescanEnd(it) }
+            combine(flow, snapshotFlow { rescanInputs() }) { p, _ -> p }.collect {
+                scanRise(it)
+                rescanEnd(it)
+            }
         }
     }
 
-    private fun rescanInputs(): List<Any?> = listOf(owed, stack.phase, stack.pages.toList(), stack.taken, idle?.shown, stack.pages.map { rescanOf(it)?.drawn })
+    private fun rescanInputs(): List<Any?> = listOf(owed, scanOwed, stack.phase, stack.pages.toList(), stack.taken, idle?.shown, stack.pages.map { rescanOf(it)?.drawn })
 
     private fun rescanStill(): Boolean = stack.taken || idle?.shown == false
+
+    private fun scanRise(p: ScanProgress) {
+        if (scanSeen >= 0 && p.fails > scanSeen) scanOwed = true
+        scanSeen = p.fails
+        if (scanOwed && owed == 0L && stack.phase == Phase.Rest) {
+            scanOwed = false
+            toast.show(now(), SCAN_FAILED, "")
+        }
+    }
 
     private fun rescanEnd(p: ScanProgress) {
         val n = owed
@@ -2254,6 +2268,7 @@ class MusicHost<S : Any> internal constructor(
         val failed = { if (!p.good) toast.show(now(), SCAN_FAILED, "") }
         for ((i, pg) in pages.withIndex()) stack.remove(pg, pg == top && rescanStill(), popKind, if (i == pages.lastIndex) failed else ({}))
         owed = 0L
+        scanOwed = false
         if (pages.isEmpty()) failed()
     }
 
@@ -2298,6 +2313,7 @@ class MusicHost<S : Any> internal constructor(
 
     fun forgetRescan() {
         owed = 0L
+        scanOwed = false
         val top = stack.top
         for (pg in stack.pages.filter { app.rescan(it) != null }) stack.remove(pg, pg == top && rescanStill(), popKind)
     }

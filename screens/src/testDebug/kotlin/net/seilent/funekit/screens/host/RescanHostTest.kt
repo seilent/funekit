@@ -213,6 +213,54 @@ class RescanHostTest {
         popsWithT4()
     }
 
+    private fun background(fails: Long) {
+        rule.runOnIdle { scan.value = scan.value.copy(fails = fails) }
+        frames(1)
+    }
+
+    @Test
+    fun aBackgroundScanThatFailsToastsScanFailed() {
+        launch()
+        assertFalse("premise: no toast", failed())
+        background(1)
+        until("a background scan failure toasts (funeOS player/ui/app.cpp App::rescan_tick :15659-15663, v0.4.5)") { app.toast.artist == SCAN_FAILED }
+        assertEquals("", rule.runOnIdle { app.toast.title })
+    }
+
+    @Test
+    fun aFailCountSeenAtStartToastsNothing() {
+        scan.value = scan.value.copy(fails = 3)
+        launch()
+        frames(OPEN_FRAMES)
+        assertFalse("the count at the start is the base", failed())
+        assertEquals(0, shows())
+    }
+
+    @Test
+    fun aBackgroundFailDuringAKitRescanToastsOnce() {
+        launch()
+        push()
+        background(1)
+        assertFalse("a kit rescan is owed, so the background fail waits", failed())
+        rule.runOnIdle { scan.value = ScanProgress(false, FOUND, true, 0, TICKET, TICKET, false, fails = 1) }
+        frames(1)
+        popsWithT4()
+        frames(OPEN_FRAMES)
+        assertTrue(failed())
+        assertEquals("the kit rescan's end clears it, so it toasts once (funeOS player/ui/app.cpp App::rescan_tick :15671, v0.4.5)", 1, shows())
+    }
+
+    @Test
+    fun aBackgroundFailWaitsForTheStackToRest() {
+        launch()
+        rule.runOnIdle { app.stack.push(TestScreen.Settings(app.stack.entry(), ID), MoveKind.T3) }
+        until("premise: the push starts") { app.stack.phase != Phase.Rest }
+        background(1)
+        assertFalse("no toast while the stack moves", failed())
+        rested()
+        until("the toast once the stack rests") { app.toast.artist == SCAN_FAILED }
+    }
+
     @Test
     fun aNotGoodEndAfterABackToastsScanFailedOnce() {
         launch()
