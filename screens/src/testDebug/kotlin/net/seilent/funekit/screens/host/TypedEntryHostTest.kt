@@ -72,6 +72,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.max
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -238,6 +239,16 @@ class TypedEntryHostTest {
         val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
         rule.runOnUiThread { v.draw(Canvas(b)) }
         return b
+    }
+
+    private fun fieldInk(): Int {
+        val k = page.kept()
+        val f = entryField(k, k.left - page.left)
+        val ring = px(Tok.kb_fieldBorder, k.ppu)
+        val y0 = max(f.y0 + ring, px(Tok.toastHeight, page.ppu))
+        val b = shot()
+        val ground = b.getPixel(f.x1 - ring - 1, y0)
+        return (y0 until f.y1 - ring).sumOf { y -> (f.x0 + ring until f.x1 - ring).count { x -> b.getPixel(x, y) != ground } }
     }
 
     private fun holdNumber(hud: AdjustHud) {
@@ -476,6 +487,28 @@ class TypedEntryHostTest {
         assertTrue("the field stays", rule.runOnIdle { r.live && app.stack.overlay === r.over })
         assertEquals("with its text", TAKEN, rule.runOnIdle { r.text })
         assertEquals("nothing is sent", emptyList<String>(), dones)
+    }
+
+    @Test
+    fun aRefusalToastDrawsTheFieldBareUntilItGoes() {
+        launch()
+        val r = open(ask(refusal = { if (it == TAKEN) "name taken" else null }))
+        type(r, TAKEN)
+        settle()
+        assertTrue("premise: with no toast the field draws its text and cursor", fieldInk() > 0)
+        done()
+        settle()
+        assertTrue("premise: the refusal toast shows", rule.runOnIdle { app.toast.visible(now()) && app.toast.title == "name taken" })
+        assertEquals(
+            "the field draws its ring only while the toast shows (funeOS player/ui/app.cpp App::over_render :36125-36126, player/ui/keyboard.cpp Keyboard::render :781, draw_field :713-715, v0.4.5)",
+            0,
+            fieldInk(),
+        )
+        idleFor(Tok.motion_toastHold.toLong())
+        settle()
+        assertFalse("premise: the toast has gone", rule.runOnIdle { app.toast.visible(now()) })
+        assertEquals("premise: the field keeps its text", TAKEN, rule.runOnIdle { r.text })
+        assertTrue("the text and cursor are back once the toast has gone", fieldInk() > 0)
     }
 
     @Test
