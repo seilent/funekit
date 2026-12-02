@@ -168,6 +168,24 @@ class CoverPressNpTest {
     }
 
     @Test
+    fun aSeekMarkHeldAcrossASheetOpenDrawsAtRestUnderTheSheet() {
+        launch()
+        rule.runOnUiThread { app.music.np.mark = true }
+        settle()
+        val y = g.markY
+        val at = Offset((g.markX + dx).toFloat(), y.toFloat())
+        val c = runC(y)
+        val press: () -> Unit = { rule.onRoot().performTouchInput { down(at) } }
+        val (rest, shown) = pressed(press, true)
+        val x = widest(rest, requireNotNull(shown), g.markX + dx until g.markX + dx + g.ringD, y)
+        val a = under(plain, y)
+        pressed(press, false)
+        val b = under(plain, y)
+        assertTrue("now playing's mark held across a sheet open draws at rest under the sheet (funeOS player/ui/app.cpp App::take_touch :16603, player/ui/nowplaying.h NowPlaying::cancel_touch :603-604, v0.4.5): ${red(a, x, y)} against ${red(c, x, y)}", abs(red(a, x, y) - red(c, x, y)) < LIFT)
+        assertEquals("the page under the sheet is its still at the cover, drawn while pressed or not (funeOS player/ui/app.cpp App::snapshot_page :8690-8701, v0.4.5)", b.getPixel(x, y), a.getPixel(x, y))
+    }
+
+    @Test
     fun aSlideDraggedAcrossASheetOpenDrawsTheCoverAtRestUnderTheSheet() {
         launch()
         val y = g.artY + g.artSide / 2
