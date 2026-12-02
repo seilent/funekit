@@ -503,6 +503,12 @@ class QuickplayState {
         press.cancel(now)
     }
 
+    internal fun resetPresses() {
+        revision++
+        down = -1
+        press.reset()
+    }
+
     fun tap(i: Int, now: Long): Boolean {
         revision++
         if (down != i) return false
@@ -728,7 +734,7 @@ fun QuickplayFront(
         },
         onLong = {
             if (onHold(l.tiles[i])) {
-                st.cancel(now())
+                st.resetPresses()
                 poke()
                 true
             } else {

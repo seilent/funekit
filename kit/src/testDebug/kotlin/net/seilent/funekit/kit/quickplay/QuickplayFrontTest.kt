@@ -25,6 +25,7 @@ import net.seilent.funekit.Nav
 import net.seilent.funekit.Scale
 import net.seilent.funekit.Surface
 import net.seilent.funekit.Window
+import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.pxSize
 import net.seilent.funekit.kit.touch.Arbiter
@@ -64,7 +65,7 @@ class QuickplayFrontTest {
 
     private val mixed = QpData(null, items(3, QpKind.Album), items(10, QpKind.Song), items(12, QpKind.Album))
 
-    private fun front(onPlay: (QpTile) -> Unit, onBack: () -> Unit, data: QpData = mixed) {
+    private fun front(onPlay: (QpTile) -> Unit, onBack: () -> Unit, data: QpData = mixed, clock: () -> Long = { 0L }, onHold: (QpTile) -> Boolean = { false }) {
         rule.setContent {
             FuneTheme(s) {
                 val a = remember { Arbiter(s) }
@@ -78,8 +79,8 @@ class QuickplayFrontTest {
                 val boxes = remember { qpBoxes(m, fonts, l, density, null) }
                 Box(Modifier.pxSize(s.widthPx, s.heightPx).arbiter(a, Swipes(false, false, false, { false }, { _, _ -> }))) {
                     QuickplayFront(
-                        l, ink, st, boxes, a, touch, { 0L }, { 0L }, live = true, visible = true, poke = {},
-                        onPlay = onPlay, onBack = onBack,
+                        l, ink, st, boxes, a, touch, clock, clock, live = true, visible = true, poke = {},
+                        onPlay = onPlay, onBack = onBack, onHold = onHold,
                     )
                 }
             }
@@ -175,6 +176,41 @@ class QuickplayFrontTest {
         }
         rule.waitForIdle()
         assertEquals(listOf(layout.tiles[0]), played)
+    }
+
+    private fun beside(r: Edges, now: Long): Int {
+        val p = Pane(s)
+        val img = ImageBitmap(s.widthPx, s.heightPx)
+        CanvasDrawScope().draw(p.unit, LayoutDirection.Ltr, Canvas(img), Size(s.widthPx.toFloat(), s.heightPx.toFloat())) {
+            drawRect(Ink.bg)
+            quickplay(layout, p.ink(), st, qpBoxes(p.m, p.fonts, layout, p.unit, null), 0L, st.look(layout, now), true)
+        }
+        val px = IntArray(s.widthPx * s.heightPx).also { img.readPixels(it) }
+        return px[(r.y0 + r.h / 2) * s.widthPx + r.x0 - 1] and RGB
+    }
+
+    @Test
+    fun aTileHeldIntoItsSheetDrawsItsPressAtRestAtOnce() {
+        var held = false
+        front({}, {}, clock = { rule.mainClock.currentTime }, onHold = {
+            held = true
+            true
+        })
+        rule.mainClock.autoAdvance = false
+        val r = layout.rect(0, 0L)
+        rule.onRoot().performTouchInput { down(Offset((r.x0 + r.x1) / 2f, (r.y0 + r.y1) / 2f)) }
+        repeat(PRESS_FRAMES) { rule.mainClock.advanceTimeByFrame() }
+        assertTrue("premise: the pressed tile glows beside its edge", beside(r, rule.mainClock.currentTime) != BG)
+        var n = 0
+        while (!held) {
+            rule.mainClock.advanceTimeByFrame()
+            assertTrue("premise: the tile is held into its sheet", ++n < MAX_FRAMES)
+        }
+        val t = rule.mainClock.currentTime
+        assertEquals("the hold puts the tile's press at rest at once (funeOS player/ui/app.cpp App::long_press :17052, player/ui/quickplay.h Quickplay::reset_presses :171, v0.4.5)", 1f, st.press.scale(0, t), 0f)
+        assertEquals("and draws no glow beside it", BG, beside(r, t))
+        rule.onRoot().performTouchInput { up() }
+        rule.mainClock.advanceTimeByFrame()
     }
 
     @Test
@@ -349,5 +385,7 @@ class QuickplayFrontTest {
         const val HINT = 6
         const val COVER = "cover.jpg"
         const val LONG_STATUS = "no card in the player slot"
+        const val PRESS_FRAMES = 8
+        const val MAX_FRAMES = 60
     }
 }
