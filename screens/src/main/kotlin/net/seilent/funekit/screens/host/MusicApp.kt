@@ -64,6 +64,8 @@ interface MusicApp<S : Any> {
 
     suspend fun sheetDelete(t: SheetTarget): SheetDelete? = null
 
+    suspend fun deleting(t: SheetTarget): Boolean = false
+
     fun sheetExtras(t: SheetTarget): List<SheetExtra> = emptyList()
 
     val phoneLyrics: PhoneLyrics? get() = null

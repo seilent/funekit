@@ -1848,11 +1848,13 @@ class MusicHost<S : Any> internal constructor(
         val closes = libraryCloses
         scope.launch(FailFast) {
             val offer = if (offers) async { act("delete offer", READ_AT) { app.sheetDelete(t) } } else null
+            val guard = if (offers) async { act("deleting", READ_AT) { app.deleting(t) } } else null
             val pinned = t.pinned ?: t.pin?.takeIf { pins }?.let { k -> act("pinned", READ) { s.viewed { v -> v.pinned(k, t.id) } } } ?: false
             val goes = t.track?.takeIf { t.kind == SheetKind.Song || t.kind == SheetKind.Entry }?.let { track ->
                 act("go targets", READ_AT) { artistRows(t, s, pageArtist()).isNotEmpty() to (s.library.view(t.generation).trackIds(track)?.album != null) }
             }
             val del = offer?.await()
+            if (guard?.await() == true) return@launch
             if (closes != libraryCloses || stack.phase != Phase.Rest || stack.overlay != null) return@launch
             open(pinned, del, goes?.first ?: false, goes?.second ?: false)
         }

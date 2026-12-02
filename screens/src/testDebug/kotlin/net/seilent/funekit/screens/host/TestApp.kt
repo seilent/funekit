@@ -153,6 +153,7 @@ class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: Volu
     var asked: () -> Unit = {}
     val backdropFlow = MutableStateFlow<NpPicture?>(null)
     var deletes: suspend (SheetTarget) -> SheetDelete? = { null }
+    var guarded: suspend (SheetTarget) -> Boolean = { false }
     var extras: (SheetTarget) -> List<SheetExtra> = { emptyList() }
     val logs = mutableListOf<String>()
     var phoneLyricsOf: PhoneLyrics? = null
@@ -232,6 +233,8 @@ class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: Volu
     override fun offset(track: Long): OffsetEdit? = edit.also { asked() }
 
     override suspend fun sheetDelete(t: SheetTarget): SheetDelete? = deletes(t)
+
+    override suspend fun deleting(t: SheetTarget): Boolean = guarded(t)
 
     override fun sheetExtras(t: SheetTarget): List<SheetExtra> = extras(t)
 

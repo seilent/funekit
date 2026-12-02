@@ -263,6 +263,27 @@ class DeleteHostTest {
     }
 
     @Test
+    fun aSheetForASongBeingDeletedDoesNotOpen() {
+        launch()
+        on(screen(MusicPage.Hub))
+        app.guarded = { it.kind == SheetKind.Song }
+        assertTrue("premise: the sheet is asked", rule.runOnIdle { app.host.openMusic(songTarget(song())) })
+        frames(OPEN_FRAMES)
+        assertNull("no sheet for a song being deleted (funeOS player/ui/app.cpp App::sheet_target :16151-16154, v0.4.5)", rule.runOnIdle { stack.overlay })
+        assertFalse("and no toast", rule.runOnIdle { app.toast.visible(rule.mainClock.currentTime) })
+    }
+
+    @Test
+    fun anAlbumSheetWithASongBeingDeletedDoesNotOpen() {
+        launch()
+        on(screen(MusicPage.Hub))
+        app.guarded = { it.kind == SheetKind.Album }
+        assertTrue("premise: the sheet is asked", rule.runOnIdle { app.host.openMusic(albumTarget(rows(Listing.Albums).first())) })
+        frames(OPEN_FRAMES)
+        assertNull("no sheet for an album with a song being deleted (funeOS player/ui/app.cpp App::sheet_target :16152-16153, v0.4.5)", rule.runOnIdle { stack.overlay })
+    }
+
+    @Test
     fun aSongOrAlbumSheetOpensOnceItsOfferAnswers() {
         launch()
         on(screen(MusicPage.Hub))
