@@ -830,6 +830,7 @@ class MusicHost<S : Any> internal constructor(
     }
 
     fun down() {
+        np.bottomBand = app.bottomBand
         if (saver.hiding) saver.land(now())
         saver.wakeLand()
         hubOf(stack.top)?.stopAim()
@@ -862,8 +863,14 @@ class MusicHost<S : Any> internal constructor(
     }
 
     fun skip(s: Swipe) {
+        if (s == Swipe.Up) {
+            if (!np.lyricsShown()) openQueue()
+            return
+        }
         if (!np.slide.touch && (s == Swipe.Left || s == Swipe.Right)) skipBy(pivotBy(s), src)
     }
+
+    val npLyricsShown: Boolean get() = np.lyricsShown()
 
     val npPan = object : Pan {
         override fun begin(x: Float, origin: Float, down: Offset): Boolean {
@@ -3187,6 +3194,7 @@ class MusicHost<S : Any> internal constructor(
                     fun u(o: Offset) = o.x / scale.ppu to o.y / scale.ppu
                     hud.touch()
                     hud.setStep(volume.stepPct())
+                    hud.bottomBand = app.bottomBand
                     val (x0, y0) = u(d.position)
                     if (hud.down(now(), x0, y0) == VolumeHud.Act.Pass) {
                         stack.cut()

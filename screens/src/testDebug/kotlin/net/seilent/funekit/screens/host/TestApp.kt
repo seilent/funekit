@@ -202,6 +202,10 @@ class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: Volu
 
     override fun homeFront(): Boolean = homeHost?.state?.front == true
 
+    var bottomBandOn = true
+
+    override val bottomBand: Boolean get() = bottomBandOn
+
     override fun cancel(top: TestScreen?) {
         cancels++
         if (top == null) homeHost?.state?.cancel()

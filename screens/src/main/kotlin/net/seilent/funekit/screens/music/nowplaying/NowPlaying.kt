@@ -110,6 +110,7 @@ class NowPlayingModel {
     private var heldMark = false
     var heldPos = 0L
         private set
+    var bottomBand = true
     private var heldNout = false
     internal var keySeekPos by mutableLongStateOf(-1L)
         private set
@@ -311,7 +312,7 @@ class NowPlayingModel {
     }
 
     fun ringAt(g: NpLayout, x: Float, y: Float): Int {
-        val i = g.ringHit(x, y, rings())
+        val i = g.ringHit(x, y, rings(), bottomBand)
         return if (variant && ((i == 1 && !phoneShuffle) || (i > 1 && !phoneRepeat))) -1 else i
     }
 
@@ -386,7 +387,7 @@ class NowPlayingModel {
         touchDown = true
         downX = x
         downY = y
-        slide.armed = !lyr && !holding && !variant && shown.track != null && y < g.s.stdH - Tok.gesture_bottom
+        slide.armed = !lyr && !holding && !variant && shown.track != null && (!bottomBand || y < g.s.stdH - Tok.gesture_bottom)
         slide.touch = slide.armed
         if (!holding) slide.start = if (slide.armed) shown.track else null
         markDown = markLive(now) && g.markHit(x, y)

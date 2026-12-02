@@ -122,6 +122,7 @@ class VolumeHud(var board: TokBoard.Board = TokBoard.v1, var w: Float = Tok.canv
     private var ay = 0f
     private var ly = 0f
     private var at = Pos()
+    var bottomBand = true
     private var tilt = false
     private var tiltTap = false
     private var tiltFrom = 0f
@@ -538,7 +539,7 @@ class VolumeHud(var board: TokBoard.Board = TokBoard.v1, var w: Float = Tok.canv
     }
 
     fun down(now: Long, x: Float, y: Float): Act {
-        if (!visible(now) || closing(now) || y >= h - Tok.gesture_bottom) return Act.Pass
+        if (!visible(now) || closing(now) || (bottomBand && y >= h - Tok.gesture_bottom)) return Act.Pass
         val lk = look(now)
         if (fadeAt >= 0 && now >= fadeAt) revive(now)
         owns = true

@@ -104,14 +104,14 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar) {
 
     fun backHit(x: Float, y: Float): Boolean = x < Tok.npBackRingX + Tok.npBackRing && y < Tok.npBackRingY + Tok.npBackRing
 
-    fun ringHit(x: Float, y: Float, rings: Int): Int {
+    fun ringHit(x: Float, y: Float, rings: Int, bottomBand: Boolean = true): Int {
         val c0 = ringCxU(0)
         val c1 = ringCxU(1)
         val c2 = ringCxU(NP_HEART)
         val lo = c0 - (c1 - c0) / HALF
         val hi = c2 + (c2 - c1) / HALF
         val top = titleBottomU
-        val bottom = min(HALF * ringYU - top, s.stdH - Tok.gesture_bottom)
+        val bottom = if (bottomBand) min(HALF * ringYU - top, s.stdH - Tok.gesture_bottom) else HALF * ringYU - top
         if (x < lo || x >= hi || y < top || y >= bottom) return -1
         val i = if (x < (c0 + c1) / HALF) 0 else if (x < (c1 + c2) / HALF) 1 else NP_HEART
         return if (i < rings) i else -1

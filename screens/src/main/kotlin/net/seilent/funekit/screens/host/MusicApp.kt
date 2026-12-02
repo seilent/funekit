@@ -44,6 +44,8 @@ interface MusicApp<S : Any> {
 
     fun homeFront(): Boolean
 
+    val bottomBand: Boolean get() = true
+
     fun cancel(top: S?)
 
     val phone: StateFlow<PhoneSession?>
