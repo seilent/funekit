@@ -99,7 +99,7 @@ fun DrawScope.albumTile(img: ImageBitmap?, side: Float, cx: Float, cy: Float, al
 
 const val FLIGHT = "flight"
 
-private val ALBUM_RING_GLYPHS = listOf(Glyphs.play, Glyphs.shuffle)
+private val ALBUM_RING_GLYPHS = listOf(Glyphs.play, Glyphs.plus, Glyphs.shuffle)
 
 class AlbumDraw(
     val m: AlbumModel,

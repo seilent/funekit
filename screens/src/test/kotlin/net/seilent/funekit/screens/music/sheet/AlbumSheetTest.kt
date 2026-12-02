@@ -126,19 +126,18 @@ class AlbumSheetTest {
     private fun titled(t: String): (List<Row>) -> Row = { rows -> rows.first { it.title == t } }
 
     private val scenes = listOf(
-        Scene("album-2500", first, residual = false, note = "$FIRST_NOTE; $THIRD_RING"),
+        Scene("album-2500", first, note = FIRST_NOTE),
         Scene("album-2500-2-7", second, knob = 7, note = SECOND_NOTE),
-        Scene("album-2500-2-2-play", second, knob = 2, play = true, residual = false, note = "$SECOND_NOTE; $THIRD_RING"),
-        Scene("album-2500-2-2-play-accentoff", second, knob = 2, play = true, accentOff = true, residual = false, note = "$SECOND_NOTE; $THIRD_RING"),
-        Scene("album-2500-@テスト盤", titled(TERRACE), residual = false, note = "$TERRACE_NOTE; $THIRD_RING"),
+        Scene("album-2500-2-2-play", second, knob = 2, play = true, note = SECOND_NOTE),
+        Scene("album-2500-2-2-play-accentoff", second, knob = 2, play = true, accentOff = true, note = SECOND_NOTE),
+        Scene("album-2500-@テスト盤", titled(TERRACE), note = TERRACE_NOTE),
         Scene("album-2500-@Chunks", titled(CLUSTERS), residual = false, note = CLUSTERS_NOTE, rules = listOf("page.row1" to CLUSTERS_NOTE, "page.art" to CLUSTERS_NOTE)),
     ) + VENVENSA_OFFS.map { off ->
-        val ring = off in RING_OFFS
-        Scene("album-6000-@Venvensa_Soven-0-play-$off-saveroff", second, play = true, offU = off, residual = !ring, note = if (ring) "$VENVENSA_NOTE; $THIRD_RING" else VENVENSA_NOTE)
+        Scene("album-6000-@Venvensa_Soven-0-play-$off-saveroff", second, play = true, offU = off, note = VENVENSA_NOTE)
     } + listOf(
         Scene("album-6000-@Venvensa_Soven-4-play-200-saveroff", second, knob = 4, play = true, offU = 200, note = VENVENSA_NOTE),
         Scene("album-6000-@0_Long_Album_Title_Clipped_At_The_Tile_Width-0-play-saveroff", titled(LONG_ALBUM), play = true, residual = false, note = LONG_NOTE),
-        Scene("navbar-album", first, nav = Nav.Buttons, residual = false, note = "$FIRST_NOTE; $THIRD_RING"),
+        Scene("navbar-album", first, nav = Nav.Buttons, note = FIRST_NOTE),
         Scene("navbar-album-end", second, nav = Nav.Buttons, end = true, note = SECOND_NOTE),
     )
 
@@ -156,7 +155,6 @@ class AlbumSheetTest {
         private const val FOLDER = "album"
         private const val SHOT = 10_000L
         private val VENVENSA_OFFS = listOf(0, 31, 63, 67, 89, 115, 215)
-        private val RING_OFFS = listOf(0, 31)
         private const val TERRACE = "テラス盤"
         private const val CLUSTERS = "Clusters"
         private const val LONG_ALBUM = "0 An Album Name Cut Short At The Tile Border"
@@ -166,7 +164,6 @@ class AlbumSheetTest {
         private const val TERRACE_NOTE = "テラス盤 (one track, no cover) stands in for funeOS's テスト盤"
         private const val CLUSTERS_NOTE = "Clusters (one track, no cover) stands in for funeOS's Chunks (two tracks, the second with a cover): its second row and art differ"
         private const val VENVENSA_NOTE = "a generated album of 8 tracks with a cover stands in for funeOS's Venvensa Soven"
-        private const val THIRD_RING = "funeOS v0.4.5 draws a third album ring, shuffle at x 207.5 u, with its plus add ring between play and shuffle; the kit album page draws two rings, so the residual is off"
         private const val LONG_NOTE = "the Demo's long album title stands in for funeOS's"
     }
 }

@@ -62,11 +62,12 @@ import net.seilent.funekit.screens.music.nowplaying.npTime
 import net.seilent.funekit.screens.music.staleIn
 
 const val ALBUM_PLAY = 0
-const val ALBUM_SHUFFLE = 1
+const val ALBUM_ADD = 1
+const val ALBUM_SHUFFLE = 2
 private const val A256 = 256
 private const val SAVED_RINGS = 2
 private const val SAVED_RING = 3
-private val ALBUM_RING_X = listOf(Tok.albumRingCx0, Tok.albumRingCx1)
+private val ALBUM_RING_X = listOf(Tok.albumRingCx0, Tok.albumRingCx1, Tok.albumRingCx2)
 
 class AlbumGeo(val s: Scale, val rings: Boolean = true) {
     val ppu64: Long = fx(s.ppu)

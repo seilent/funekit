@@ -163,6 +163,7 @@ import net.seilent.funekit.screens.music.PageModel
 import net.seilent.funekit.screens.music.PageModels
 import net.seilent.funekit.screens.music.PivotPage
 import net.seilent.funekit.screens.music.albcol.AlbumColModel
+import net.seilent.funekit.screens.music.album.AlbumModel
 import net.seilent.funekit.screens.music.artist.ArtistModel
 import net.seilent.funekit.screens.music.artist.RING_ADD
 import net.seilent.funekit.screens.music.artist.artistAdd
@@ -196,6 +197,7 @@ import net.seilent.funekit.screens.music.nowplaying.npHalf
 import net.seilent.funekit.screens.music.nowplaying.npStatusAlpha
 import net.seilent.funekit.screens.music.nowplaying.npFlat
 import net.seilent.funekit.screens.music.nowplaying.npNanosAt
+import net.seilent.funekit.screens.music.overlay.ADD
 import net.seilent.funekit.screens.music.overlay.ADD_TO_PLAYLIST
 import net.seilent.funekit.screens.music.overlay.CARD_GONE
 import net.seilent.funekit.screens.music.overlay.DELETE
@@ -1890,6 +1892,18 @@ class MusicHost<S : Any> internal constructor(
     }
 
     override fun ring(m: ArtistModel, i: Int): Boolean = artistRing(m, i)
+
+    override fun albumAdd(m: AlbumModel): Boolean {
+        val t = m.albumTarget() ?: return false
+        val s = src ?: return false
+        scope.launch(FailFast) {
+            when (val d = act("album add", ENQUEUE) { runSheet(ADD, t, s) }) {
+                is SheetDone.Toast -> toast.show(now(), d.line, d.title)
+                else -> Unit
+            }
+        }
+        return true
+    }
 
     override fun jump(e: MusicEntry) {
         openJump(app.screen(e))

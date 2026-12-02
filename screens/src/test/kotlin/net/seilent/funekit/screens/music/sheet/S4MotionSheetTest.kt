@@ -202,11 +202,10 @@ class S4MotionSheetTest {
         setup: (S4Rig) -> MutableList<Pair<Long, () -> Unit>>,
         down: (S4Rig) -> Unit,
         lifts: Boolean = true,
-        quiet: String? = null,
         lift: (S4Rig, Long) -> Unit,
     ): List<Tile> {
         val restShot = if (rest) scene(dev, look, listOf(Shot("$name-rest", at)), note, setup) else emptyList()
-        val held = scene(dev, look, listOf(Shot("$name-down", at + DOWN_SHOT, quiet), Shot("$name-held", at + HELD_SHOT, quiet)), note) { r -> setup(r).also { it += at to { down(r) } } }
+        val held = scene(dev, look, listOf(Shot("$name-down", at + DOWN_SHOT), Shot("$name-held", at + HELD_SHOT)), note) { r -> setup(r).also { it += at to { down(r) } } }
         fun lifted(shot: Shot, upAt: Long) = scene(dev, look, listOf(shot), "$note; the up at $upAt") { r ->
             setup(r).also {
                 it += at to { down(r) }
@@ -230,7 +229,7 @@ class S4MotionSheetTest {
                     if (g.top + g.pitch / 2 - m.track.q < g.bottom) m.onRings = false
                     m.press.down(0, at)
                     m.glow.arm(0, at)
-                }, quiet = THIRD_RING) { r, t ->
+                }) { r, t ->
                     val m = r.model(top(r)) as AlbumModel
                     m.press.tap(t)
                     r.play(Listing.AlbumTracks(m.id), m.gen, 0, t)
@@ -363,7 +362,6 @@ class S4MotionSheetTest {
         private const val MUKA_NOTE = "48 Muka (albums The Xx Yy of 1997, two title lines, and NN Word of 1998) stands in by shape for funeOS's first # artist 81 Mali"
         private const val FIRST_ALBUM = "the first # album of the Demo order stands in for funeOS's"
         private const val COL_NOTE = "the column page opens on the first present ALBUMS letter, the grid's focus at the pick"
-        private const val THIRD_RING = "funeOS v0.4.5 draws a third album ring, shuffle at x 207.5 u, with its plus add ring between play and shuffle; the kit album page draws two rings, so the residual is off"
         private const val TERRACE_NOTE = "ヨルノオト and its coverless テラス盤 stand in for funeOS's ヨミビト and テスト盤"
         private const val PAGE_LOUD = "the album, column or artist page at rest shows only its header, block and rows on the plain ground"
         private const val MOVE_QUIET = "a move frame: the moving layers are kit parts that record their own regions and funeOS ink between them is part of the move"

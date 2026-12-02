@@ -117,13 +117,18 @@ class AlbumTest {
     }
 
     @Test
-    fun theRingRowSitsAtTheRingCentresOnTheRowsTop() {
+    fun theRingRowHitsPlayAddAndShuffleAtTheirCentres() {
         val m = loaded(fake(FakeSet.Main), COBALT)
         val g = m.geo!!
-        assertEquals(listOf(756, 942, 150, 89, 356, 831), listOf(g.ringTop, g.top, g.ring, g.ringCx(0), g.ringCx(1), g.ringCy(0)))
+        assertEquals(
+            "play, add and shuffle at albumRingCx0 to albumRingCx2 (funeOS player/ui/detail.cpp kAlbumRingX :28, v0.4.5)",
+            listOf(756, 942, 150, 89, 356, 623, 831),
+            listOf(g.ringTop, g.top, g.ring, g.ringCx(ALBUM_PLAY), g.ringCx(ALBUM_ADD), g.ringCx(ALBUM_SHUFFLE), g.ringCy(0)),
+        )
         val y = g.ringCy(0).toFloat()
-        for ((x, want) in listOf(1 to 0, 66 to 0, 68 to -1, 80 to -1, 82 to 1, 155 to 1, 157 to -1, 230 to -1)) {
-            assertEquals("x $x u", want, m.ringAt(px(x.toFloat(), a105.stdPpu).toFloat(), y))
+        val hits = listOf(1 to 0, 66 to 0, 68 to -1, 80 to -1, 82 to 1, 155 to 1, 157 to -1, 169 to -1, 171 to 2, 230 to 2, 239 to 2)
+        for ((x, want) in hits) {
+            assertEquals("x $x u, half a ring and gap each side (funeOS player/ui/detail.cpp RingRow::hit :40-50, v0.4.5)", want, m.ringAt(px(x.toFloat(), a105.stdPpu).toFloat(), y))
         }
         assertEquals(listOf(-1, 0, 0, -1), listOf(755f, 756f, 941f, 942f).map { m.ringAt(RING_X, it) })
         assertTrue("the page opens on the rings", m.onRings)
