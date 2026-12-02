@@ -295,6 +295,13 @@ class AlbumTest {
     }
 
     @Test
+    fun anAlbumNumbersItsRowsByTheirTagAndAnUntaggedRowByItsPlace() {
+        val f = fake(FakeSet.Demo)
+        assertEquals("a row takes its tag's number (funeOS player/ui/detail.cpp TrackRows::fill :189, v0.4.5)", "6", loaded(f, CLUSTERS).rowModel(0)?.number)
+        assertEquals("a row with no tag number takes its place", "1", loaded(f, DEN).rowModel(0)?.number)
+    }
+
+    @Test
     fun anAlbumOpenedOnItsPlayingTrackShowsTheAccentOnThatRow() = runBlocking {
         val f = fake(FakeSet.Main)
         val v = f.library.view()
@@ -393,6 +400,8 @@ class AlbumTest {
         private const val TEXT_X_TOL = 0.01f
         private const val COBALT = "Cobalt Rooms"
         private const val COBALT_ROWS = 13
+        private const val CLUSTERS = "Clusters"
+        private const val DEN = "Den"
         private const val LIFT_Q = 100
         private const val SALT_LAKE = "Salt Lake Postcards"
         private const val SALT_LAKE_ID = 20L

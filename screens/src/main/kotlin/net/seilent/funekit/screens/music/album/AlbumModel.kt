@@ -238,7 +238,7 @@ class AlbumModel(entry: Long, val id: Long) : PageModel(entry, MusicPage.Album(i
 
     fun rowModel(i: Int): RowModel? {
         val r = row(i) ?: return null
-        return RowModel(primary = r.title, number = (i + 1).toString(), trailing = r.durationMs?.takeIf { it > 0 }?.let(::npTime).orEmpty(), accent = playing == r.id)
+        return RowModel(primary = r.title, number = (r.no?.takeIf { it > 0 } ?: (i + 1)).toString(), trailing = r.durationMs?.takeIf { it > 0 }?.let(::npTime).orEmpty(), accent = playing == r.id)
     }
 
     fun look(i: Int, now: Long, focusShown: Boolean): AlbumLook {
