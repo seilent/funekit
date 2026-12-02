@@ -32,6 +32,19 @@ data class Anchor(
     }
 }
 
+data class PlayFails(
+    val seq: Int = 0,
+    val cardSeq: Int = 0,
+    val run: Int = 0,
+    val runN: Int = 0,
+    val title: String = "",
+    val card: Boolean = false,
+) {
+    companion object {
+        val NONE = PlayFails()
+    }
+}
+
 data class PlayerState(
     val queueSize: Int = 0,
     val queueRevision: Long = 0,
@@ -51,6 +64,7 @@ data class PlayerState(
     val sleepAtNanos: Long? = null,
     val sleepEnd: Boolean = false,
     val service: Long? = null,
+    val fails: PlayFails = PlayFails.NONE,
 ) {
     val durationMs: Long get() = anchor.durationMs
 

@@ -21,6 +21,7 @@ import net.seilent.funekit.api.Expired
 import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.LibraryView
 import net.seilent.funekit.api.Listing
+import net.seilent.funekit.api.PlayFails
 import net.seilent.funekit.api.Refused
 import net.seilent.funekit.api.Renamed
 import net.seilent.funekit.api.ScanProgress
@@ -134,6 +135,40 @@ class FakeTest {
         assertEquals(Format(44100, 16, 2), p.outputOf(Format(44100, 16, 1), Output.System))
         assertEquals(Format(192000, 24, 2), p.outputOf(Format(192000, 24, 1), Output.Usb))
         assertEquals(Format(44100, 16, 1), p.outputOf(Format(44100, 16, 1), Output.BitPerfect))
+    }
+
+    @Test
+    fun aBrokenTrackCountsOneFailWithItsTitle() = runTest {
+        val f = fake()
+        f.player.play(listOf(id(Fixture.BROKEN), id(NEXT)), 0, 0)
+        assertEquals(
+            "a read or decode failure counts once with its title (funeOS player/ui/player.cpp Player::count_fail :2092-2111, v0.4.5)",
+            PlayFails(1, 1, 1, 1, Fixture.BROKEN, true),
+            f.player.state.value.fails,
+        )
+    }
+
+    @Test
+    fun aStartedEdgeStartsANewRun() = runTest {
+        val f = fake()
+        f.player.play(listOf(id(Fixture.BROKEN), id(NEXT)), 0, 0)
+        assertEquals("premise: one run", 1, f.player.state.value.fails.run)
+        f.player.play(listOf(id(Fixture.BROKEN), id(NEXT)), 0, 0)
+        assertEquals(
+            "a fail after a start opens a new run (funeOS player/ui/player.cpp Player::edge :2088-2089, Player::count_fail :2106-2110, v0.4.5)",
+            PlayFails(2, 2, 2, 1, Fixture.BROKEN, true),
+            f.player.state.value.fails,
+        )
+    }
+
+    @Test
+    fun aCardFileWithNoTitleCountsItsNameWithoutItsExtension() {
+        val why = "(funeOS player/ui/player.cpp Player::count_fail :2098-2102, v0.4.5)"
+        assertEquals("a card file with no title takes its name $why", "02 Night Run", failTitle("", "rock/02 Night Run.flac", true))
+        assertEquals("a tag title wins", "Night Run", failTitle("Night Run", "rock/02 Night Run.flac", true))
+        assertEquals("a dotted name keeps the rest", "a.b", failTitle("", "a.b.mp3", true))
+        assertEquals("a leading dot is no extension", ".hidden", failTitle("", ".hidden", true))
+        assertEquals("off the card no name", "", failTitle("", "x.flac", false))
     }
 
     @Test
@@ -681,6 +716,7 @@ class FakeTest {
     }
 
     private companion object {
+        private const val NEXT = "Brass Corridor"
         const val ROOM = "Room One"
         const val MIX = "Room Mix"
         const val AUTOEQ = "Preamp: -3 dB\nFilter 1: ON PK Fc 1000 Hz Gain 2 dB Q 1.41"

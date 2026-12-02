@@ -15,6 +15,7 @@ import kotlinx.coroutines.sync.withLock
 import net.seilent.funekit.api.Anchor
 import net.seilent.funekit.api.EngineEvent
 import net.seilent.funekit.api.Listing
+import net.seilent.funekit.api.PlayFails
 import net.seilent.funekit.api.Player
 import net.seilent.funekit.api.PlayerCaps
 import net.seilent.funekit.api.PlayerState
@@ -43,6 +44,8 @@ class FakePlayer internal constructor(
     private var sleepJob: Job? = null
     private var sleepEnd = false
     private var streamed: Long? = null
+    private var fails = PlayFails.NONE
+    private var failEdge = true
 
     override val state: StateFlow<PlayerState> = _state.asStateFlow()
     override val events: SharedFlow<EngineEvent> = bus.asSharedFlow()
@@ -343,6 +346,13 @@ class FakePlayer internal constructor(
         emit(EngineEvent.QueueChanged)
     }
 
+    private fun countFail(t: Track) {
+        val run = if (failEdge) fails.run + 1 else fails.run
+        val runN = if (failEdge) 1 else fails.runN + 1
+        failEdge = false
+        fails = PlayFails(fails.seq + 1, fails.cardSeq + 1, run, runN, failTitle(t.title, t.file, true), true)
+    }
+
     private fun emit(e: EngineEvent) {
         bus.tryEmit(e)
     }
@@ -355,6 +365,7 @@ class FakePlayer internal constructor(
             queueSize = queue.size,
             queueRevision = queue.revision,
             index = queue.slot,
+            fails = fails,
             track = current.takeIf { service == null },
             origin = origin,
             shuffle = queue.shuffle,
@@ -409,6 +420,7 @@ class FakePlayer internal constructor(
                 out = o
                 break
             }
+            if (found?.broken == true) countFail(found)
             emit(EngineEvent.Failed(id, if (found == null) MISSING else if (found.broken) UNREADABLE else ABOVE_CEILING))
             if (queue.slot + 1 >= queue.size) break
             queue.select(queue.slot + 1)
@@ -429,7 +441,10 @@ class FakePlayer internal constructor(
         emit(EngineEvent.RouteChanged(s.route, resampled))
         if (playing) {
             store.played(t.id)
-            if (t.id != streamed) emit(EngineEvent.Started(t.id))
+            if (t.id != streamed) {
+                failEdge = true
+                emit(EngineEvent.Started(t.id))
+            }
         }
         schedule()
     }
@@ -500,4 +515,12 @@ class FakePlayer internal constructor(
         const val MAX_SKIP = 24 * 60 * MINUTE
         val SPEEDS = listOf(50, 100, 150, 200)
     }
+}
+
+internal fun failTitle(title: String, file: String, card: Boolean): String {
+    if (title.isNotEmpty()) return title
+    if (!card) return ""
+    val name = file.substringAfterLast('/')
+    val dot = name.lastIndexOf('.')
+    return if (dot > 0) name.substring(0, dot) else name
 }

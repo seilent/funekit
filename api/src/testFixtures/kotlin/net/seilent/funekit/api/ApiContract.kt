@@ -304,6 +304,18 @@ abstract class ApiContract : SeamContract() {
     }
 
     @Test
+    fun aBrokenTrackCountsAFail() = runTest {
+        val s = open(Edge.Main)
+        val e = engine(s)
+        val ok = songs(s, 1).single()
+        val before = s.player.state.value.fails
+        s.player.play(listOf(e.brokenTrack, ok), 0, 0)
+        val st = routed(s, ok)
+        assertEquals("a failed track counts once (funeOS player/ui/player.cpp Player::count_fail :2092-2111, v0.4.5)", before.seq + 1, st.fails.seq)
+        assertTrue("in a run", st.fails.runN >= 1)
+    }
+
+    @Test
     fun routeTimeoutPauses() = runTest {
         val s = open(Edge.Main)
         val e = engine(s)
