@@ -97,6 +97,8 @@ class LyricsModel {
         private set
     var want by mutableStateOf(false)
         private set
+    internal var quiet by mutableStateOf(false)
+        private set
     internal var hand: Long? = null
     var phoneLyrics by mutableStateOf(false)
     var phoneMode by mutableStateOf(false)
@@ -183,15 +185,17 @@ class LyricsModel {
 
     fun timed(shown: Long?, phone: Boolean): Boolean = read(shown, phone) && lines.isNotEmpty()
 
-    fun target(shown: Long?, phone: Boolean): Boolean = want && timed(shown, phone)
+    fun target(shown: Long?, phone: Boolean): Boolean = want && !quiet && timed(shown, phone)
 
     internal fun wanted(on: Boolean): Boolean {
+        if (on) quiet = false
         if (want == on) return false
         want = on
         return true
     }
 
-    internal fun open(shown: Long?, variant: Boolean) {
+    internal fun open(shown: Long?, variant: Boolean, quiet: Boolean = false) {
+        this.quiet = quiet
         hand = null
         mode = target(shown, variant)
         lineTrack = null
@@ -342,6 +346,7 @@ class LyricsModel {
     }
 
     internal fun close() {
+        quiet = false
         hand = null
         mode = false
         lineTrack = null

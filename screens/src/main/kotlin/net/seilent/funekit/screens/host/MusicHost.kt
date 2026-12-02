@@ -596,6 +596,8 @@ class MusicHost<S : Any> internal constructor(
 
     private fun pageArtist(): Long? = (modelOf(stack.top) as? ArtistModel)?.id
 
+    private fun paused(): Boolean = src?.player?.state?.value?.playing == false
+
     private fun settingsOf(s: S?): SettingsModel? = s?.let(app::settings)?.let { models[it.entry] as? SettingsModel }
 
     private fun eqOf(s: S?): EqModel? = s?.let(app::eq)?.let { models[it.entry] as? EqModel }
@@ -664,7 +666,7 @@ class MusicHost<S : Any> internal constructor(
     fun enter(s: S) {
         val e = entryOf(s)
         if (e != null) {
-            if (e.page == MusicPage.NowPlaying) np.lyrics.open(np.shown.track, np.variant)
+            if (e.page == MusicPage.NowPlaying) np.lyrics.open(np.shown.track, np.variant, paused())
             val m = models.enter(e.entry, e.page)
             src?.let { m.card = it.library.state.value.card }
             types.enter(m, e)
@@ -1371,7 +1373,7 @@ class MusicHost<S : Any> internal constructor(
         opens++
         movePaint.npForm = form
         np.resetFocus(t)
-        np.lyrics.open(np.shown.track, np.variant)
+        np.lyrics.open(np.shown.track, np.variant, paused())
         env.poke()
         val h = stack.popToNp(kept, t, NowPlayingModel.HOLD_CAP)
         opened = h

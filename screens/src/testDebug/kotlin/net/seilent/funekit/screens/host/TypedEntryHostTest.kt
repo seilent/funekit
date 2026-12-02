@@ -53,6 +53,7 @@ import net.seilent.funekit.screens.eq.ask
 import net.seilent.funekit.screens.music.MusicPage
 import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.nowplaying.AdjustHud
+import net.seilent.funekit.screens.music.nowplaying.NpAct
 import net.seilent.funekit.screens.music.nowplaying.NpShown
 import net.seilent.funekit.screens.music.nowplaying.OffsetEdit
 import net.seilent.funekit.screens.music.nowplaying.offsetAsk
@@ -979,6 +980,8 @@ class TypedEntryHostTest {
             np.lyrics.open(1, false)
             app.host.resetNp(listOf(TestScreen.Music(MusicEntry(app.stack.entry(), MusicPage.Hub))))
         }
+        settle()
+        rule.runOnIdle { app.host.npTap(NpAct.Lyrics) }
         settle()
         rule.runOnIdle { app.host.openOffset() }
         settle()

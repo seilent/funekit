@@ -2229,7 +2229,7 @@ class HostTest {
         return ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }
 
-    private fun coverApp(art: Painted = Painted(png(Color.BLUE))): Pair<TestApp, Fake> {
+    private fun coverApp(art: Painted = Painted(png(Color.BLUE)), root: Boolean = false): Pair<TestApp, Fake> {
         val f = testFake(FakeSet.Demo)
         fun painted(v: LibraryView): LibraryView = object : LibraryView by v {
             override suspend fun art(ref: ArtRef, maxSide: Int): ByteArray = art.png
@@ -2241,7 +2241,7 @@ class HostTest {
         }
         val ts = runBlocking { f.library.view().page(Listing.Songs, 0, ART_SONGS).rows.filter { it.art != null }.map { it.id }.take(2) }
         runBlocking { f.player.play(ts, 0, 0) }
-        return modeCoverApp(MusicSource(lib, f.player, f.quickplay, f.favorites, f.playlists, timed(f))) to f
+        return modeCoverApp(MusicSource(lib, f.player, f.quickplay, f.favorites, f.playlists, timed(f)), root) to f
     }
 
     private fun timed(f: Fake): Lyrics = object : Lyrics by f.lyrics {
@@ -2250,12 +2250,12 @@ class HostTest {
         override suspend fun copy(track: Long): LyricCopy? = LyricCopy(LRC, null)
     }
 
-    private fun modeCoverApp(src: MusicSource): TestApp = TestApp(page, np, src, Level(START, null)) { rule.mainClock.currentTime }.also {
+    private fun modeCoverApp(src: MusicSource, root: Boolean = false): TestApp = TestApp(page, np, src, Level(START, null)) { rule.mainClock.currentTime }.also {
         it.lyricsOn = true
         it.modeAtStart = true
         it.music.np.workContext = Dispatchers.Unconfined
         it.backdropFlow.value = NpPicture(ImageBitmap(4, 4))
-        it.compose(rule)
+        it.compose(rule, root)
         rule.waitForIdle()
         rule.mainClock.autoAdvance = false
         rule.waitUntil(WAIT_MS) { rule.runOnIdle { it.music.np.lyrics.timed(it.music.np.shown.track, false) } }
@@ -4166,6 +4166,75 @@ class HostTest {
         rule.runOnIdle { app.host.showLyrics(false) }
         frames(OPEN_FRAMES)
         assertEquals("none when lyrics mode leaves", 2, app.songArts)
+    }
+
+    private fun npUp(app: TestApp): Boolean = app.stack.phase == Phase.Rest && app.stack.top?.let(app.host::isNp) == true
+
+    private fun pausedOpen(): Pair<TestApp, Fake> {
+        val (app, f) = coverApp()
+        rule.runOnIdle { app.stack.reset(listOf(hub(app))) }
+        frames(OPEN_FRAMES)
+        assertFalse("premise: now playing is closed", rule.runOnIdle { app.stack.pages.any(app.host::isNp) })
+        runBlocking { f.player.pause() }
+        frames(OPEN_FRAMES)
+        rule.runOnIdle { app.host.nowPlaying() }
+        until("premise: now playing is up") { npUp(app) }
+        assertTrue("premise: the lines are read", rule.runOnIdle { app.music.np.lyrics.timed(app.music.np.shown.track, false) })
+        return app to f
+    }
+
+    @Test
+    fun aNowPlayingOpenedWhilePausedShowsTheCoverWithTheModeWanted() {
+        val (app, _) = pausedOpen()
+        assertFalse("a paused open shows the cover (funeOS player/ui/app.cpp App::open_now_playing :24347, App::lyrics_on :8065-8068, v0.4.5)", mode(app))
+        assertTrue("with the lyrics mode still wanted", rule.runOnIdle { app.music.np.lyrics.want })
+    }
+
+    @Test
+    fun aPausedOpenKeepsTheCoverWhenPlayStarts() {
+        val (app, f) = pausedOpen()
+        runBlocking { f.player.resume() }
+        frames(OPEN_FRAMES)
+        assertFalse("play starting keeps the cover until lyrics are turned on", mode(app))
+    }
+
+    @Test
+    fun theLyricsKeyOnAPausedOpenEntersAndTheFollowKeepsIt() {
+        val (app, f) = pausedOpen()
+        rule.runOnIdle { app.host.npTap(NpAct.Lyrics) }
+        frames(OPEN_FRAMES)
+        assertTrue("the lyrics key enters the lyrics (funeOS player/ui/app.cpp App::set_lyrics_want :8149-8150, v0.4.5)", mode(app))
+        until("premise: the key's fade is over") { !app.music.np.lyrics.fading(rule.mainClock.currentTime) }
+        runBlocking { f.player.resume() }
+        rule.waitUntil(WAIT_MS) { rule.runOnIdle { app.music.np.artFor == app.music.np.shown.track } }
+        frames(OPEN_FRAMES)
+        assertTrue("and the follow keeps them", mode(app))
+    }
+
+    @Test
+    fun aPausedReturnToAKeptNowPlayingKeepsTheCover() {
+        val (app, f) = coverApp(root = true)
+        assertTrue("premise: a playing open shows the lines", mode(app))
+        rule.runOnIdle { app.stack.push(TestScreen.Music(MusicEntry(app.stack.entry(), MusicPage.Album(ALBUM))), MoveKind.T2) }
+        frames(OPEN_FRAMES)
+        assertFalse("premise: the album covers now playing", rule.runOnIdle { npUp(app) })
+        runBlocking { f.player.pause() }
+        frames(OPEN_FRAMES)
+        rule.runOnIdle { app.host.goNp() }
+        until("premise: back on the kept now playing") { npUp(app) }
+        assertFalse("a paused return to a kept now playing shows the cover (funeOS player/ui/app.cpp App::np_return :7648, v0.4.5)", mode(app))
+    }
+
+    @Test
+    fun aReopenWhilePlayingShowsTheLines() {
+        val (app, f) = pausedOpen()
+        rule.runOnIdle { app.host.back() }
+        until("premise: the back closes now playing") { app.stack.phase == Phase.Rest && app.stack.pages.none(app.host::isNp) }
+        runBlocking { f.player.resume() }
+        frames(OPEN_FRAMES)
+        rule.runOnIdle { app.host.nowPlaying() }
+        until("premise: now playing is up again") { npUp(app) }
+        assertTrue("an open while playing shows the lines (funeOS player/ui/app.cpp App::close_now_playing :24982, v0.4.5)", mode(app))
     }
 
     companion object {
