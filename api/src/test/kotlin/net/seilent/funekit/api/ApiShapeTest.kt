@@ -86,7 +86,7 @@ class ApiShapeTest {
             Page::class.java to listOf("generation", "offset", "total", "rows", "revision"),
             PlayerState::class.java to listOf(
                 "queueSize", "queueRevision", "index", "track", "origin", "playing", "anchor", "shuffle", "repeat", "route",
-                "resampled", "input", "output", "xruns", "book", "sleepAtNanos", "sleepEnd", "service", "fails",
+                "resampled", "input", "output", "xruns", "book", "sleepAtNanos", "sleepEnd", "service", "fails", "noOutput",
             ),
             PlayFails::class.java to listOf("seq", "cardSeq", "run", "runN", "title", "card"),
             Anchor::class.java to listOf("frame", "rate", "elapsedNanos", "running", "durationMs", "speedPct"),

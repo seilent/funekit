@@ -110,6 +110,7 @@ class NowPlayingModel {
     private var heldMark = false
     var heldPos = 0L
         private set
+    private var heldNout = false
     internal var keySeekPos by mutableLongStateOf(-1L)
         private set
     internal var keySeekDur by mutableLongStateOf(0L)
@@ -591,6 +592,7 @@ class NowPlayingModel {
         held = shown
         heldMark = mark
         heldPos = pos
+        heldNout = noOutputShown()
         bump()
         return true
     }
@@ -602,6 +604,10 @@ class NowPlayingModel {
         }
         return if (slide.live || slide.up) slide.d else 0f
     }
+
+    internal fun noOutputShown(): Boolean = !seeking && !keySeeking && state.noOutput
+
+    fun noOutAt(now: Long): Boolean = if (slideHeld(now)) heldNout else noOutputShown()
 
     fun slideHeld(now: Long): Boolean {
         val tg = slide.target ?: return false

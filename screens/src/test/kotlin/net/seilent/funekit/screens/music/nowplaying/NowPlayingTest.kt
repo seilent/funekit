@@ -338,6 +338,63 @@ class NowPlayingTest {
     }
 
     @Test
+    fun noAudioOutputTakesTheElapsedSlotAndDropsTheRemaining() {
+        val m = NowPlayingModel()
+        m.feed(PlayerState(queueSize = 1, index = 0, track = 1L, anchor = Anchor(HOLD_POS, 1000, 0, false, HOLD_DUR), noOutput = true))
+        m.sync(shown(1, HOLD_DUR), 0)
+        val t = npTimes(a105, m, AT, 0L)
+        assertEquals("the elapsed slot says no audio output (funeOS player/ui/nowplaying.cpp NowPlaying::ticks_of :1393-1395, v0.4.5)", NO_AUDIO_OUTPUT, t.left)
+        assertNull("no remaining time with no output", t.right)
+        assertEquals("the bar keeps its fill", (HOLD_POS * a105.bar.w / HOLD_DUR).toInt(), t.fill)
+        assertTrue(t.shown)
+    }
+
+    @Test
+    fun aSeekDragShowsItsTargetTimeOverNoAudioOutput() {
+        val m = NowPlayingModel()
+        m.feed(PlayerState(queueSize = 4, index = 0, track = 1, playing = true, anchor = Anchor(0, RATE, 0, true, DURATION), noOutput = true))
+        m.sync(shown(1), 0)
+        assertEquals("premise: the word shows at rest", NO_AUDIO_OUTPUT, npTimes(a105, m, HELD_AT, HELD_AT * MS_NANOS).left)
+        val x = { f: Float -> Tok.npArtX + f * a105.s.board.npArt }
+        m.down(a105, x(DRAG_FROM), SEEK_Y, 0)
+        assertTrue("premise: the down takes the band", m.seeking)
+        m.seekMove(a105, x(DRAG_TO))
+        val target = a105.seekAt(x(DRAG_TO), DURATION)
+        val held = npTimes(a105, m, HELD_AT, HELD_AT * MS_NANOS)
+        assertEquals("a seek drag shows its target time over the word (funeOS player/ui/nowplaying.h no_output_shown :905, v0.4.5)", npTime(target), held.left)
+        assertEquals(npRemaining(DURATION, target), held.right)
+    }
+
+    @Test
+    fun aSlideHeldKeepsTheWordOfTheTrackItLeft() {
+        val m = NowPlayingModel()
+        m.feed(PlayerState(queueSize = 4, index = 0, track = 1, playing = true, anchor = Anchor(0, RATE, 0, true, DURATION), noOutput = true))
+        m.sync(shown(1), 0)
+        m.down(a105, 100f, 200f, SLIDE_DOWN)
+        assertTrue(m.slideLock(100f))
+        m.slideDrag(40f, 240f)
+        assertTrue(m.slideUp(SLIDE_UP, 1, 240f, SLIDE_UP * MS_NANOS))
+        m.feed(PlayerState(queueSize = 4, index = 1, track = 2, playing = true, anchor = Anchor(0, RATE, SWAP * MS_NANOS, true, DURATION)))
+        m.changed(shown(2), SWAP)
+        assertEquals("the held slide keeps the word of the track it left (funeOS player/ui/nowplaying.h nout_at :906, nowplaying.cpp ticks_at :1379-1380, v0.4.5)", NO_AUDIO_OUTPUT, npTimes(a105, m, TEXT_AT - 1, (TEXT_AT - 1) * MS_NANOS).left)
+        assertEquals("the new track's time once the text delay ends", npTime(0), npTimes(a105, m, TEXT_AT, TEXT_AT * MS_NANOS).left)
+    }
+
+    @Test
+    fun aPhoneVariantWithNoDurationStillShowsNoAudioOutput() {
+        fun variant(nout: Boolean): NowPlayingModel = NowPlayingModel().also {
+            it.feed(PlayerState(noOutput = nout))
+            it.feed(PhoneTrack("Radio", "T", "A", "B", true, false, 0, 0, 0, 1f, false, PhoneRepeat.Off, 0, 0, null))
+            it.sync(NpShown.of(it.phone!!), 0)
+        }
+        assertFalse("premise: the variant with no duration shows no times", npTimes(a105, variant(false), AT, 0L).shown)
+        val t = npTimes(a105, variant(true), AT, 0L)
+        assertTrue("the variant with no duration still shows the word (funeOS player/ui/nowplaying.cpp NowPlaying::ticks_at :1381, v0.4.5)", t.shown)
+        assertEquals(NO_AUDIO_OUTPUT, t.left)
+        assertNull(t.right)
+    }
+
+    @Test
     fun aSeekDragShowsItsTargetTimeAndFillUntilTheUp() {
         val state = PlayerState(queueSize = 4, index = 0, track = 1, playing = true, anchor = Anchor(0, RATE, 0, true, DURATION))
         val m = NowPlayingModel()

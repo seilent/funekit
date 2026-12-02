@@ -65,6 +65,7 @@ data class PlayerState(
     val sleepEnd: Boolean = false,
     val service: Long? = null,
     val fails: PlayFails = PlayFails.NONE,
+    val noOutput: Boolean = false,
 ) {
     val durationMs: Long get() = anchor.durationMs
 

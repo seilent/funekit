@@ -246,7 +246,7 @@ class FakePlayer internal constructor(
         val s = _state.value
         if (s.input == null) return@withLock
         end?.cancel()
-        publish(s.copy(playing = false, anchor = frozen(s)))
+        publish(s.copy(playing = false, anchor = frozen(s), noOutput = true))
         emit(EngineEvent.OutputLost)
     }
 
@@ -315,7 +315,7 @@ class FakePlayer internal constructor(
         if (queue.current == null) return
         if (s.input == null || stopped || s.anchor.ms(clock()) >= s.durationMs) return load(0, true)
         stopped = false
-        publish(s.copy(playing = true, anchor = s.anchor.copy(elapsedNanos = clock(), running = true)))
+        publish(s.copy(playing = true, anchor = s.anchor.copy(elapsedNanos = clock(), running = true), noOutput = false))
         schedule()
     }
 
@@ -436,7 +436,7 @@ class FakePlayer internal constructor(
         val resampled = out.rate != input.rate
         val at = posMs.coerceIn(0, t.ms)
         val anchor = Anchor(at * input.rate / 1000, input.rate, clock(), playing, t.ms, if (t.book) bookSpeed else PERCENT)
-        publish(s.copy(playing = playing, anchor = anchor, input = input, output = out, resampled = resampled))
+        publish(s.copy(playing = playing, anchor = anchor, input = input, output = out, resampled = resampled, noOutput = s.noOutput && !playing))
         emit(EngineEvent.FormatChanged(input, out))
         emit(EngineEvent.RouteChanged(s.route, resampled))
         if (playing) {

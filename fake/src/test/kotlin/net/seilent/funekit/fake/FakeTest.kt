@@ -138,6 +138,17 @@ class FakeTest {
     }
 
     @Test
+    fun aLostOutputSaysNoOutputUntilPlayingResumes() = runTest {
+        val f = fake()
+        f.player.play(listOf(id(NEXT)), 0, 0)
+        assertFalse("premise: a playing track has its output", f.player.state.value.noOutput)
+        f.loseOutput()
+        assertTrue("a lost output says no output (funeOS player/ui/player.cpp Player::take_words :3861-3862, v0.4.5)", f.player.state.value.noOutput)
+        f.player.resume()
+        assertFalse("the next first frame clears it (funeOS player/ui/player.cpp Player::take_words :3859-3860, v0.4.5)", f.player.state.value.noOutput)
+    }
+
+    @Test
     fun aBrokenTrackCountsOneFailWithItsTitle() = runTest {
         val f = fake()
         f.player.play(listOf(id(Fixture.BROKEN), id(NEXT)), 0, 0)

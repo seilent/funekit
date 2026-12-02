@@ -91,15 +91,19 @@ class NpTimeInk(val t: NpTimes, val left: Word, val right: Word?)
 fun npTimes(g: NpLayout, m: NowPlayingModel, now: Long, nanos: Long): NpTimes {
     val n = m.shownAt(now)
     val dur = if (m.keySeeking && !m.seeking) m.keySeekDur else n.durationMs
-    if (m.variant && dur <= 0) return NpTimes("", null, 0, false)
+    val nout = m.noOutAt(now)
+    if (m.variant && dur <= 0 && !nout) return NpTimes("", null, 0, false)
     val tick = now - Math.floorMod(now, NowPlayingModel.TICK)
     val pos = if (m.slideHeld(now)) m.heldPos else m.position(tick, nanos - (now - tick) * NANOS_PER_MS)
     val w = g.bar.w
     val fill = if (dur > 0) (pos.coerceIn(0L, dur) * w / dur).toInt() else 0
+    if (nout) return NpTimes(NO_AUDIO_OUTPUT, null, fill, true)
     return NpTimes(npTime(pos), if (dur > 0) npRemaining(dur, pos) else null, fill, true)
 }
 
 private const val NANOS_PER_MS = 1000000L
+
+internal const val NO_AUDIO_OUTPUT = "NO AUDIO OUTPUT"
 
 fun npNanosAt(at: Long): Long = SystemClock.elapsedRealtimeNanos() - (SystemClock.uptimeMillis() - at) * NANOS_PER_MS
 
