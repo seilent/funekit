@@ -879,7 +879,7 @@ class MusicHost<S : Any> internal constructor(
     }
 
     fun openSheet(sheet: SettingSheet, pick: (Int) -> Boolean): Overlay? {
-        val o = openMenu(sheet.form, sheet.title, sheet.items, sheet.readOnly, sheet.mixedRow, sheet.lead, sheet.confirm, pick) { menu ->
+        val o = openMenu(sheet.form, sheet.title, sheet.items, sheet.readOnly, sheet.mixedRow, sheet.lead, sheet.confirm, pick, mixedTitle = sheet.mixedTitle) { menu ->
             if (sheet.focus >= 0) menu.value(sheet.focus, sheet.mark, sheet.wrap, now())
             if (sheet.values.isNotEmpty() || sheet.mixed.isNotEmpty()) menu.cells(sheet.values, sheet.mixed, -1)
             if (sheet.swatches.isNotEmpty()) menu.swatches(sheet.swatches)
@@ -900,7 +900,7 @@ class MusicHost<S : Any> internal constructor(
         val value = menu.valueSheet
         val t = now()
         env.a.cancel()
-        menu.open(sheet.form, sheet.title, sheet.items, t, sheet.readOnly, sheet.mixedRow, lead = sheet.lead, confirm = sheet.confirm)
+        menu.open(sheet.form, sheet.title, sheet.items, t, sheet.readOnly, sheet.mixedRow, sheet.mixedTitle, lead = sheet.lead, confirm = sheet.confirm)
         val f = if (sheet.focus >= 0) sheet.focus else menu.lead + focus - lead
         val k = if (sheet.mark >= 0) sheet.mark else if (mark >= 0) menu.lead + mark - lead else -1
         if (value || sheet.focus >= 0) {
@@ -1459,11 +1459,11 @@ class MusicHost<S : Any> internal constructor(
             if (swap) {
                 val o = stack.overlay
                 if (o == null || o !== over || o.closing) return@launch
-                stack.swapMenu(over) { t -> menuHost.menu.open(MenuForm.Sheet, title, lines.lines, t, true, lines.pathRow) }
+                stack.swapMenu(over) { t -> menuHost.menu.open(MenuForm.Sheet, title, lines.lines, t, true, lines.pathRow, true) }
                 menuHost.act = { true }
             } else {
                 if (stack.phase != Phase.Rest || stack.overlay != null) return@launch
-                openMenu(MenuForm.Sheet, title, lines.lines, true, lines.pathRow, 0, false, { true })?.let(::libraryOver)
+                openMenu(MenuForm.Sheet, title, lines.lines, true, lines.pathRow, 0, false, { true }, mixedTitle = true)?.let(::libraryOver)
             }
         }
     }
@@ -1492,7 +1492,7 @@ class MusicHost<S : Any> internal constructor(
         scope.launch(FailFast) {
             val p = act("picker", READ) { picker(s, t.listing) } ?: return@launch refuse(over)
             stack.swapMenu(over) { at ->
-                menuHost.menu.open(MenuForm.Sheet, t.title, p.items, at)
+                menuHost.menu.open(MenuForm.Sheet, t.title, p.items, at, mixedTitle = true)
                 menuHost.act = { k ->
                     menuHost.act = { false }
                     scope.launch(FailFast) {
@@ -1532,7 +1532,7 @@ class MusicHost<S : Any> internal constructor(
             if (rows.size == 1) return@launch sheetPush(MusicPage.Artist(rows[0].id), MoveKind.T3, -1, -1L, null, over)
             val names = rows.map { it.title }
             stack.swapMenu(over) { at ->
-                menuHost.menu.open(MenuForm.Sheet, t.title, names, at)
+                menuHost.menu.open(MenuForm.Sheet, t.title, names, at, mixedTitle = true)
                 menuHost.act = { k ->
                     menuHost.act = { false }
                     rows.getOrNull(k)?.let { r -> sheetPush(MusicPage.Artist(r.id), MoveKind.T3, -1, -1L, null, over) }
@@ -1804,7 +1804,7 @@ class MusicHost<S : Any> internal constructor(
         fun open(pinned: Boolean, del: SheetDelete?, goArtist: Boolean = false, goAlbum: Boolean = true) {
             val extras = app.sheetExtras(t)
             val words = sheetWords(t, pinned, del != null, extras, pins, s.playlists.renames, goArtist, goAlbum)
-            openMenu(MenuForm.Sheet, t.title, words, false, -1, 0, false, { i -> pickMusic(t, words, i, s, del, extras) })?.let(::libraryOver)
+            openMenu(MenuForm.Sheet, t.title, words, false, -1, 0, false, { i -> pickMusic(t, words, i, s, del, extras) }, mixedTitle = true)?.let(::libraryOver)
         }
         if (!offers) {
             t.pinned?.let {

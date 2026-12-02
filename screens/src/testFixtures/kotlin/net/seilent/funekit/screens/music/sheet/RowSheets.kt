@@ -38,7 +38,7 @@ class RowSheets(val sc: MusicScenes) {
             open = h.knobs(hs.steps, KNOBS_AT) + SHEET_OPEN
         }
         val t = h.target(h.m.pane.focus.row, col)
-        val ms = sc.menuShot(h.s, MenuForm.Sheet, t.title, h.items(t), open)
+        val ms = sc.menuShot(h.s, MenuForm.Sheet, t.title, h.items(t), open, mixedTitle = true)
         val shot = open + SHEET_SHOT
         val rec = if (paired) sc.regions(dev, h.s, listOf("sheet.thumb" to hs.why)).also { it.residualWhy = hs.why } else null
         return sc.tile(folder, dev, hs.kind, h.s, listOf("as funeOS ${hs.kind.replace('-', ':')}: ${hs.note}; shot 500 ms after the open", hs.why), rec) {

@@ -98,6 +98,14 @@ class MenuDrawTest {
     }
 
     @Test
+    fun aMixedTitleDrawsTheNameAsWritten() {
+        fun ink(mixed: Boolean) = menuInk(measurer, fonts, Menu().also { it.open(MenuForm.Sheet, NAME, listOf("play"), 0, mixedTitle = mixed) }, a105, unitDensity, true, covers)
+        assertEquals("a named sheet keeps the name's case (funeOS player/ui/overlay.cpp Menu::render :179-180, v0.4.5)", NAME, ink(true).title.text)
+        assertEquals("any other title draws lower (type.dialogTitle.case)", NAME.lowercase(), ink(false).title.text)
+        assertTrue("the cased title measures apart", ink(true).title.width != ink(false).title.width)
+    }
+
+    @Test
     fun theMenuTakesItsSizesFromTheTokensAtPagePx() {
         val ink = menuInk(measurer, fonts, menu(MenuForm.Sheet), a105, unitDensity, true, covers)
         assertEquals(43 * 3, ink.pitch)
@@ -332,5 +340,9 @@ class MenuDrawTest {
         assertEquals("a reopened menu holds no panel top of the sheet before it", -1, m.panelTop)
         m.settle(m.plan(menuInk(measurer, fonts, m, a105, unitDensity, true, covers)))
         assertTrue("the taller sheet's panel starts higher: $four then ${m.panelTop}", m.panelTop in 0 until four)
+    }
+
+    private companion object {
+        const val NAME = "Early Frost"
     }
 }

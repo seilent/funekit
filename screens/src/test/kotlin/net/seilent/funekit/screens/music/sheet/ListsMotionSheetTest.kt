@@ -76,7 +76,7 @@ class ListsMotionSheetTest {
         val h = sc.hubShot(dev, HUB_SONGS, nav)
         val open = h.knobs(SONG_STEPS, KNOBS_AT) + SHEET_OPEN
         val t = h.target(h.m.pane.focus.row)
-        val ms = sc.menuShot(h.s, MenuForm.Sheet, t.title, runBlocking { picker(sc.source) }.items, open + PICK_AFTER)
+        val ms = sc.menuShot(h.s, MenuForm.Sheet, t.title, runBlocking { picker(sc.source) }.items, open + PICK_AFTER, mixedTitle = true)
         val shot = open + PICK_AFTER + SHEET_SHOT
         sc.reviewTile(FOLDER, dev, "picker-${"$nav".lowercase()}", h.s, listOf("the picker swapped in over a hub song sheet, $nav navigation; shot at $shot")) {
             overPage(sc, null, ms, h.s, shot, null, null) { _ -> with(h) { page(shot, null) } }

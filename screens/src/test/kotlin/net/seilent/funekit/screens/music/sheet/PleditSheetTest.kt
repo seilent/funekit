@@ -78,7 +78,7 @@ class PleditSheetTest {
                 sceneToast(toast, h.s, shot, rec)
             }
         }
-        val ms = scenes.menuShot(h.s, MenuForm.Sheet, t.title, items, PICK_AT, steps = steps, stepAt = PICKED + steps * SHEET_KNOB - SHEET_KNOB)
+        val ms = scenes.menuShot(h.s, MenuForm.Sheet, t.title, items, PICK_AT, steps = steps, stepAt = PICKED + steps * SHEET_KNOB - SHEET_KNOB, mixedTitle = true)
         val more = if (steps > 0) ", six lists of one track each made at 900, $steps steps from $PICKED" else ""
         return scenes.s6Tile(FOLDER, dev, kind, h.s, listOf("as funeOS ${kind.replace('-', ':')}: $base$more; shot at $shot", S6_SHEET), rec) {
             overPage(scenes, rec, ms, h.s, shot, null, null) { pr -> with(h) { page(shot, pr) } }

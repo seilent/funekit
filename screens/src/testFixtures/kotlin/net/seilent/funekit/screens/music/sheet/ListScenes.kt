@@ -92,7 +92,7 @@ fun MusicScenes.reviewTile(folder: String, dev: Dev, name: String, s: Scale, not
 fun MusicScenes.goes(t: SheetTarget): Boolean = t.kind == SheetKind.Song && runBlocking { artistRows(t, source) }.isNotEmpty()
 
 fun MusicScenes.sheetOf(s: Scale, t: SheetTarget, at: Long, steps: Int = 0, stepAt: Long = at): MenuShot =
-    menuShot(s, MenuForm.Sheet, t.title, sheetItems(t, false, renames = source.playlists.renames, goArtist = goes(t)), at, steps = steps, stepAt = stepAt)
+    menuShot(s, MenuForm.Sheet, t.title, sheetItems(t, false, renames = source.playlists.renames, goArtist = goes(t)), at, steps = steps, stepAt = stepAt, mixedTitle = true)
 
 class PlaylistsShot(val sc: MusicScenes, dev: Dev, nav: Nav = Nav.None, origin: Listing? = null, v: LibraryView = sc.fake.library.view()) {
     val s = sc.pageScale(dev, nav)

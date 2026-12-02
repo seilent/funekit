@@ -66,6 +66,7 @@ open class SettingSheet(
     val edit: String? = null,
     val swatches: List<Color> = emptyList(),
     val wrapLead: Boolean = false,
+    val mixedTitle: Boolean = false,
 )
 
 fun valueSheet(row: SettingRow): SettingSheet {

@@ -173,9 +173,10 @@ fun MusicScenes.menuShot(
     steps: Int = 0,
     stepAt: Long = at,
     lead: Int = 0,
+    mixedTitle: Boolean = false,
 ): MenuShot {
     val m = Menu()
-    m.open(form, title, items, at, readOnly, mixedRow, lead = lead, confirm = confirm)
+    m.open(form, title, items, at, readOnly, mixedRow, mixedTitle, lead = lead, confirm = confirm)
     frameMenu(m, s)
     val ink = menuInk(measurer, fonts, m, s, density, false, covers)
     m.settle(m.plan(ink))

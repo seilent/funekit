@@ -430,7 +430,7 @@ class MotionSheetTest {
 
         private fun menuOf(form: MenuForm, title: String, items: List<String>): Triple<Menu, MenuInk, MenuPlan> {
             val m = Menu().also {
-                it.open(form, title, items, 0L)
+                it.open(form, title, items, 0L, mixedTitle = form == MenuForm.Sheet)
                 it.frame(px(Tok.statusTop + Tok.statusHeight, s.stdPpu), h)
             }
             val ink = menuInk(measurer, fonts, m, s, unitDensity, false, covers)

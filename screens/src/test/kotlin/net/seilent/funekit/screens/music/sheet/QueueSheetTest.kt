@@ -69,7 +69,7 @@ class QueueSheetTest {
             val open = k + SHEET_OPEN
             r.run(open)
             val t = r.target()
-            val ms = sc.menuShot(r.s, MenuForm.Sheet, t.title, sheetItems(t, false), open)
+            val ms = sc.menuShot(r.s, MenuForm.Sheet, t.title, sheetItems(t, false), open, mixedTitle = true)
             r.sheet = ms
             r.run(open + SHEET_SHOT)
             tiles += tile("queuesheet-500-$n", r, "as funeOS queuesheet:500:$n: $n knob steps from 6240 on the queue at rest, the row sheet opened 200 ms after ($open ms) with the items of funeOS sheet_target's queue row, which the kit builds alike; shot 500 ms after the open", null, SHEET_QUIET, ms)
