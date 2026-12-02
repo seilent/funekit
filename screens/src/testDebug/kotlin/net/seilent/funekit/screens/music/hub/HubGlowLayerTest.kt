@@ -185,7 +185,7 @@ class HubGlowLayerTest {
             m.poke()
         }
         frames(GLOW_FRAMES)
-        assertEquals("a page under a modal keeps the glow of its cover (funeOS player/ui/app.cpp App::snapshot_page :8690-8701, hold_presses :16679-16689, v0.4.5)", lit.getPixel(x, mid), shot().getPixel(x, mid))
+        assertEquals("a covered hub draws the still taken at its cover, which a hold takes after its reset_presses (funeOS player/ui/app.cpp App::long_press :17052, App::snapshot_page :8690-8701, v0.4.5)", lit.getPixel(x, mid), shot().getPixel(x, mid))
     }
 
     private companion object {
