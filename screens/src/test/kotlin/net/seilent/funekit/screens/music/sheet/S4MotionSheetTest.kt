@@ -15,9 +15,11 @@ import net.seilent.funekit.screens.music.artist.ArtistModel
 import net.seilent.funekit.screens.music.artist.RING_ADD
 import net.seilent.funekit.screens.music.artist.RING_PLAY
 import net.seilent.funekit.screens.music.artist.RING_SHUFFLE
-import net.seilent.funekit.screens.music.artist.artistAdd
 import net.seilent.funekit.screens.music.artist.artistPlay
 import net.seilent.funekit.screens.music.hub.HUB_ARTISTS
+import net.seilent.funekit.screens.music.overlay.ADD
+import net.seilent.funekit.screens.music.overlay.SheetDone
+import net.seilent.funekit.screens.music.overlay.runSheet
 import net.seilent.funekit.sheet.Dev
 import net.seilent.funekit.sheet.Sheet
 import net.seilent.funekit.sheet.Tile
@@ -188,7 +190,7 @@ class S4MotionSheetTest {
                         it += HEADER_TAP + ADD_SELECT to {
                             val m = r.model(top(r)) as ArtistModel
                             check(m.ring == RING_ADD)
-                            val words = requireNotNull(runBlocking { artistAdd(sc.fake.player, m) }) { "premise: the add ring adds songs" }
+                            val words = requireNotNull(runBlocking { (runSheet(ADD, requireNotNull(m.ringTarget(RING_ADD)), sc.source) as? SheetDone.Toast)?.line }) { "premise: the add ring adds songs" }
                             r.toast = sc.sceneToast(words, "", r.s, HEADER_TAP + ADD_SELECT, false, typed = true)
                         }
                     }

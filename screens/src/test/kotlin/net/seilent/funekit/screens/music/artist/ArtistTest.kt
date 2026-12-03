@@ -1,9 +1,12 @@
 package net.seilent.funekit.screens.music.artist
 
+import net.seilent.funekit.screens.music.overlay.ADD
 import net.seilent.funekit.screens.music.overlay.ADD_TOAST
 import net.seilent.funekit.screens.music.overlay.GO_TO_ALBUM
+import net.seilent.funekit.screens.music.overlay.SheetDone
 import net.seilent.funekit.screens.music.overlay.SheetFrom
 import net.seilent.funekit.screens.music.overlay.SheetKind
+import net.seilent.funekit.screens.music.overlay.runSheet
 import net.seilent.funekit.screens.music.overlay.sheetItems
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -30,7 +33,6 @@ import net.seilent.funekit.screens.music.artist.ArtistModel
 import net.seilent.funekit.screens.music.artist.RING_ADD
 import net.seilent.funekit.screens.music.artist.RING_PLAY
 import net.seilent.funekit.screens.music.artist.RING_SHUFFLE
-import net.seilent.funekit.screens.music.artist.artistAdd
 import net.seilent.funekit.screens.music.artist.artistPlay
 import net.seilent.funekit.screens.music.testFake
 import org.junit.Assert.assertEquals
@@ -50,6 +52,8 @@ class ArtistTest {
         val rows = v.page(Listing.Artists, 0, n).rows
         rows.first { pick(v.page(Listing.ArtistAlbums(it.id), 0, 0).total) }.id
     }
+
+    private fun source(f: Fake) = MusicSource(f.library, f.player, f.quickplay, f.favorites, f.playlists, f.lyrics)
 
     private fun model(f: Fake, id: Long, load: Boolean = true): ArtistModel = runBlocking {
         val m = ArtistModel(0L, id)
@@ -91,7 +95,7 @@ class ArtistTest {
         artistPlay(f.player, m, RING_SHUFFLE)
         assertEquals(songs, f.player.state.value.queueSize)
         assertTrue(f.player.state.value.shuffle)
-        assertEquals(ADD_TOAST, artistAdd(f.player, m))
+        assertEquals(SheetDone.Toast(ADD_TOAST, "", true), runSheet(ADD, requireNotNull(m.ringTarget(RING_ADD)), source(f)))
         assertEquals(2 * songs, f.player.state.value.queueSize)
     }
 
@@ -102,7 +106,7 @@ class ArtistTest {
         val n = v.page(Listing.Artists, 0, 0).total
         val id = v.page(Listing.Artists, 0, n).rows.first { v.page(Listing.ArtistTracks(it.id), 0, 0).total == 1 }.id
         val m = model(f, id)
-        assertEquals(ADD_TOAST, artistAdd(f.player, m))
+        assertEquals(SheetDone.Toast(ADD_TOAST, "", true), runSheet(ADD, requireNotNull(m.ringTarget(RING_ADD)), source(f)))
         assertEquals(1, f.player.state.value.queueSize)
     }
 
@@ -119,7 +123,7 @@ class ArtistTest {
         scheduler.advanceTimeBy(1_000)
         scheduler.runCurrent()
         assertFalse("premise: the queue ended", f.player.state.value.playing)
-        assertEquals(ADD_TOAST, artistAdd(f.player, m))
+        assertEquals(SheetDone.Toast(ADD_TOAST, "", true), runSheet(ADD, requireNotNull(m.ringTarget(RING_ADD)), source(f)))
         assertEquals(songs, f.player.state.value.queueSize)
     }
 
@@ -130,7 +134,7 @@ class ArtistTest {
         val gen = m.gen
         f.library.removeRoot(f.library.roots.value.last().uri)
         assertTrue("premise: the rescan moves the generation", f.library.view().generation != gen)
-        assertEquals(gen, m.pageView(MusicSource(f.library, f.player, f.quickplay, f.favorites, f.playlists, f.lyrics)).generation)
+        assertEquals(gen, m.pageView(source(f)).generation)
     }
 
     @Test

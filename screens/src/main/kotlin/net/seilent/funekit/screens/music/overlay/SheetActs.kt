@@ -150,8 +150,10 @@ private suspend fun listWrite(edit: suspend () -> Unit): SheetDone? = try {
 } catch (_: Busy) {
     SheetDone.Toast(CARD_GONE, "")
 } catch (e: Refused) {
-    if (e.text.isBlank()) SheetDone.Close else SheetDone.Toast(e.text, "")
+    refusal(e) ?: SheetDone.Close
 }
+
+private fun refusal(e: Refused): SheetDone.Toast? = if (e.text.isBlank()) null else SheetDone.Toast(e.text, "")
 
 suspend fun runSheet(word: String, t: SheetTarget, src: MusicSource): SheetDone {
     val p = src.player
@@ -165,10 +167,14 @@ suspend fun runSheet(word: String, t: SheetTarget, src: MusicSource): SheetDone 
         PLAY_NEXT, ADD -> {
             val one = t.kind == SheetKind.Song || t.kind == SheetKind.Entry || t.kind == SheetKind.Tile && t.pin == Kind.Song
             val next = word == PLAY_NEXT
-            val n = when {
-                one && t.track != null -> if (next) p.playNext(listOf(t.track)) else p.enqueue(listOf(t.track))
-                listing != null -> if (next) p.playNext(listing, t.generation) else p.enqueue(listing, t.generation)
-                else -> return SheetDone.Close
+            val n = try {
+                when {
+                    one && t.track != null -> if (next) p.playNext(listOf(t.track)) else p.enqueue(listOf(t.track))
+                    listing != null -> if (next) p.playNext(listing, t.generation) else p.enqueue(listing, t.generation)
+                    else -> return SheetDone.Close
+                }
+            } catch (e: Refused) {
+                return refusal(e) ?: throw e
             }
             if (n <= 0) return SheetDone.Close
             return SheetDone.Toast(if (next) PLAY_NEXT_TOAST else ADD_TOAST, "", typed = true)

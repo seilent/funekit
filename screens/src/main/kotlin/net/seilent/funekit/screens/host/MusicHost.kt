@@ -171,7 +171,6 @@ import net.seilent.funekit.screens.music.albcol.AlbumColModel
 import net.seilent.funekit.screens.music.album.AlbumModel
 import net.seilent.funekit.screens.music.artist.ArtistModel
 import net.seilent.funekit.screens.music.artist.RING_ADD
-import net.seilent.funekit.screens.music.artist.artistAdd
 import net.seilent.funekit.screens.music.artist.artistPlay
 import net.seilent.funekit.screens.music.hub.HubModel
 import net.seilent.funekit.screens.music.hub.LibraryMark
@@ -1952,15 +1951,7 @@ class MusicHost<S : Any> internal constructor(
     }
 
     private fun artistRing(am: ArtistModel, i: Int): Boolean {
-        if (i == RING_ADD) {
-            scope.launch(FailFast) {
-                act("artist add", ENQUEUE) {
-                    val p = src?.player ?: return@act
-                    artistAdd(p, am)?.let { toast.show(now(), it, "", typed = true) }
-                }
-            }
-            return true
-        }
+        if (i == RING_ADD) return ringAdd("artist add", am.ringTarget(i))
         return playOpen(NpForm.Page) { s ->
             artistPlay(s.player, am, i)
             true
@@ -2019,11 +2010,13 @@ class MusicHost<S : Any> internal constructor(
 
     override fun ring(m: ArtistModel, i: Int): Boolean = artistRing(m, i)
 
-    override fun albumAdd(m: AlbumModel): Boolean {
-        val t = m.albumTarget() ?: return false
+    override fun albumAdd(m: AlbumModel): Boolean = ringAdd("album add", m.albumTarget())
+
+    private fun ringAdd(what: String, t: SheetTarget?): Boolean {
+        if (t == null) return false
         val s = src ?: return false
         scope.launch(FailFast) {
-            when (val d = act("album add", ENQUEUE) { runSheet(ADD, t, s) }) {
+            when (val d = act(what, ENQUEUE) { runSheet(ADD, t, s) }) {
                 is SheetDone.Toast -> toast.show(now(), d.line, d.title, typed = d.typed)
                 else -> Unit
             }

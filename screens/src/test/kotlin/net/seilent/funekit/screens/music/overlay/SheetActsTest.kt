@@ -36,6 +36,7 @@ import net.seilent.funekit.screens.music.overlay.PLAY_NEXT_TOAST
 import net.seilent.funekit.screens.music.overlay.REMOVE
 import net.seilent.funekit.screens.music.overlay.SHUFFLE
 import net.seilent.funekit.screens.music.overlay.SheetDone
+import net.seilent.funekit.screens.music.overlay.SheetFrom
 import net.seilent.funekit.screens.music.overlay.SheetKind
 import net.seilent.funekit.screens.music.overlay.SheetTarget
 import net.seilent.funekit.screens.music.overlay.UNPIN_QP
@@ -197,6 +198,79 @@ class SheetActsTest {
         }
         val s = MusicSource(f.library, empty, f.quickplay, f.favorites, f.playlists, f.lyrics)
         assertEquals("nothing added shows nothing (funeOS player/ui/app.cpp App::add_tracks :8488-8489, v0.4.5)", SheetDone.Close, runBlocking { runSheet(ADD, albumTarget(album()), s) })
+    }
+
+    @Test
+    fun eachSheetAddTheDeviceRefusesShowsItsLine() {
+        val refusing = object : Player by recording {
+            override suspend fun enqueue(ids: List<Long>): Int = throw Refused(ADD_LINE)
+
+            override suspend fun enqueue(listing: Listing, generation: Long): Int = throw Refused(ADD_LINE)
+
+            override suspend fun playNext(ids: List<Long>): Int = throw Refused(ADD_LINE)
+
+            override suspend fun playNext(listing: Listing, generation: Long): Int = throw Refused(ADD_LINE)
+        }
+        val s = MusicSource(f.library, refusing, f.quickplay, f.favorites, f.playlists, f.lyrics)
+        val song = song(5)
+        val a = album()
+        val artist = runBlocking { f.library.view().page(Listing.Artists, 0, 1).rows.single() }
+        val list = lists().first { it.title == DRIVE }
+        val entries = ListViewModel(0L, Listing.PlaylistTracks(list.id))
+        entries.pane.geometry(RowSpec(PITCH, VIEW))
+        runBlocking { s.viewed { v -> entries.show(v, 0, ROWS) } }
+        val targets = listOf(
+            SheetTarget(SheetKind.Song, song.title, Listing.Songs, gen(), 5, song.id, Kind.Song, song.id, from = SheetFrom.Search),
+            requireNotNull(entries.target(1)),
+            SheetTarget(SheetKind.Tile, song.title, null, gen(), track = song.id, pin = Kind.Song, id = song.id, from = SheetFrom.Tile),
+            albumTarget(a),
+            SheetTarget(SheetKind.Artist, artist.title, Listing.ArtistTracks(artist.id), gen(), pin = Kind.Artist, id = artist.id, from = SheetFrom.Artist),
+            SheetTarget(SheetKind.Playlist, list.title, Listing.PlaylistTracks(list.id), gen(), id = list.id, songs = list.count ?: 0, writable = true),
+            SheetTarget(SheetKind.Tile, a.title, Listing.AlbumTracks(a.id), gen(), pin = Kind.Album, id = a.id, from = SheetFrom.Tile),
+        )
+        for (t in targets) {
+            for (word in listOf(PLAY_NEXT, ADD)) {
+                assertEquals(
+                    "${t.kind} ${t.pin} $word shows the device's line as a list edit shows its own (funeOS player/ui/app.cpp App::list_refused :18473-18484, v0.4.5)",
+                    SheetDone.Toast(ADD_LINE, ""),
+                    runBlocking { runCatching { runSheet(word, t, s) }.getOrElse { it } },
+                )
+            }
+        }
+    }
+
+    @Test
+    fun aSheetAddRefusedWithNoLineIsLeftToTheAct() {
+        var refusal = Refused()
+        val refusing = object : Player by recording {
+            override suspend fun enqueue(listing: Listing, generation: Long): Int = throw refusal
+        }
+        val s = MusicSource(f.library, refusing, f.quickplay, f.favorites, f.playlists, f.lyrics)
+        for (e in listOf(Refused(), Refused(" "))) {
+            refusal = e
+            assertSame(
+                "a refused add with no line is the act's to log and shows nothing, as funeOS's add (funeOS player/ui/app.cpp App::add_tracks :8487-8489, v0.4.5)",
+                e,
+                runCatching { runBlocking { runSheet(ADD, albumTarget(album()), s) } }.exceptionOrNull(),
+            )
+        }
+    }
+
+    @Test
+    fun aSheetAddWithNoCardOrBusyIsLeftToTheAct() {
+        var fault: Exception = NoCard()
+        val failing = object : Player by recording {
+            override suspend fun enqueue(listing: Listing, generation: Long): Int = throw fault
+        }
+        val s = MusicSource(f.library, failing, f.quickplay, f.favorites, f.playlists, f.lyrics)
+        for (e in listOf(NoCard(), Busy(BUSY_LINE))) {
+            fault = e
+            assertSame(
+                "${e::class.simpleName} is the act's to log: funeOS's add shows nothing for it (funeOS player/ui/player.cpp Player::add :1176-1179, v0.4.5)",
+                e,
+                runCatching { runBlocking { runSheet(ADD, albumTarget(album()), s) } }.exceptionOrNull(),
+            )
+        }
     }
 
     @Test
@@ -541,5 +615,7 @@ class SheetActsTest {
         private const val ROWS_DRIVE = 12
         private const val ALBUM_ROWS = 8
         private const val LINE = "card read only"
+        private const val ADD_LINE = "bad tracks"
+        private const val BUSY_LINE = "library loading"
     }
 }

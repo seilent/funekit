@@ -47,7 +47,6 @@ import net.seilent.funekit.screens.music.MusicPage
 import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.Paging
 import net.seilent.funekit.screens.music.PivotPage
-import net.seilent.funekit.screens.music.overlay.ADD_TOAST
 import net.seilent.funekit.screens.music.pivotSwitchEnd
 import net.seilent.funekit.screens.music.pivots
 import net.seilent.funekit.screens.music.staleIn
@@ -57,11 +56,6 @@ const val ARTIST_SONGS = 1
 const val RING_PLAY = 0
 const val RING_ADD = 1
 const val RING_SHUFFLE = 2
-
-suspend fun artistAdd(p: Player, am: ArtistModel): String? {
-    val added = p.enqueue(Listing.ArtistTracks(am.id), am.gen)
-    return if (added <= 0) null else ADD_TOAST
-}
 
 suspend fun artistPlay(p: Player, am: ArtistModel, ring: Int) = p.play(Listing.ArtistTracks(am.id), am.gen, -1, 0L, ring == RING_SHUFFLE)
 const val RINGS = 3
