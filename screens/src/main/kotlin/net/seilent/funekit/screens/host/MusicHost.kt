@@ -1633,7 +1633,7 @@ class MusicHost<S : Any> internal constructor(
             val sheet = extras[i - kit].act(now()) ?: return true
             val over = stack.overlay
             stack.swapMenu(over) { at ->
-                menuHost.menu.open(MenuForm.Sheet, sheet.title, sheet.items, at)
+                menuHost.menu.open(MenuForm.Sheet, sheet.title, sheet.items, at, mixedTitle = true)
                 menuHost.act = sheet.pick
             }
             return false

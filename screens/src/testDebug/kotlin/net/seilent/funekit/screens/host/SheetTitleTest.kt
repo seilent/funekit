@@ -20,9 +20,11 @@ import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.overlay.ADD_TO_PLAYLIST
 import net.seilent.funekit.screens.music.overlay.DELETE
 import net.seilent.funekit.screens.music.overlay.DeleteDone
+import net.seilent.funekit.screens.music.overlay.ExtraSheet
 import net.seilent.funekit.screens.music.overlay.GO_TO_ARTIST
 import net.seilent.funekit.screens.music.overlay.INFO
 import net.seilent.funekit.screens.music.overlay.SheetDelete
+import net.seilent.funekit.screens.music.overlay.SheetExtra
 import net.seilent.funekit.screens.music.overlay.SheetFrom
 import net.seilent.funekit.screens.music.overlay.SheetKind
 import net.seilent.funekit.screens.music.overlay.SheetTarget
@@ -151,6 +153,19 @@ class SheetTitleTest {
     }
 
     @Test
+    fun anAppSheetOpenedFromAnArtistSheetKeepsTheArtistsCase() {
+        launch()
+        app.extras = { t -> if (t.kind == SheetKind.Artist) listOf(SheetExtra(PICK) { ExtraSheet(t.title, listOf(ONE, TWO)) { true } }) else emptyList() }
+        on(MusicPage.Hub)
+        val a = rows(Listing.Artists).first { it.title.any(Char::isUpperCase) }
+        sheet(SheetTarget(SheetKind.Artist, a.title, Listing.ArtistTracks(a.id), gen(), pin = ApiKind.Artist, id = a.id, from = SheetFrom.Hub, pinned = false))
+        pick(PICK)
+        assertEquals("premise: the app sheet swapped in", listOf(ONE, TWO), rule.runOnIdle { app.menu.items })
+        assertEquals("premise: titled with the artist's name", a.title, title())
+        assertTrue("an app sheet off a library sheet keeps the name's case (funeOS player/ui/app.cpp App::open_artists :16327-16332, player/ui/overlay.cpp Menu::render :179-180, v0.4.5)", mixed())
+    }
+
+    @Test
     fun aValueSheetAndADeleteAskKeepTheLowerTitle() {
         launch()
         on(MusicPage.Hub)
@@ -177,5 +192,6 @@ class SheetTitleTest {
         private const val VALUE = "Sleep Timer"
         private const val ONE = "off"
         private const val TWO = "30 min"
+        private const val PICK = "pick image"
     }
 }
