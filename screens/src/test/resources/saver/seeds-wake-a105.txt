@@ -1,0 +1,16 @@
+saverwake--100-photo-accentoff 13920 13920 J 15217 
+saverwake--17-photo-accentoff 13920 13920 J 15217 
+saverwake-67-photo-accentoff 13920 13920 J 15217 
+saverwake-150-photo-accentoff 13920 13920 J 15217 
+saverwake-233-photo-accentoff 13920 13920 J 15217 
+saverwake-317-photo-accentoff 13920 13920 J 15217 
+saverwake-400-photo-accentoff 13920 13920 J 15217 
+saverwake-483-photo-accentoff 13920 13920 J 15217 
+saverwake--100-photo-blur-accentoff 13920 13920 J 15217 
+saverwake--17-photo-blur-accentoff 13920 13920 J 15217 
+saverwake-67-photo-blur-accentoff 13920 13920 J 15217 
+saverwake-150-photo-blur-accentoff 13920 13920 J 15217 
+saverwake-233-photo-blur-accentoff 13920 13920 J 15217 
+saverwake-317-photo-blur-accentoff 13920 13920 J 15217 
+saverwake-400-photo-blur-accentoff 13920 13920 J 15217 
+saverwake-483-photo-blur-accentoff 13920 13920 J 15217 

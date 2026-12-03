@@ -580,3 +580,47 @@ a105/sheet-long-scroll no funeOS reference in the set
 r1/sheet-long-scroll no funeOS reference in the set
 a105/dlg-long-scroll no funeOS reference in the set
 r1/dlg-long-scroll no funeOS reference in the set
+a105/saver-k-650-photo-blur-accentoff no funeOS reference in the set
+a105/saver-150-photo-blur-accentoff no funeOS reference in the set
+a105/saver-interlude-234-photo-blur-accentoff no funeOS reference in the set
+a105/saver-interlude-5850-photo-blur-accentoff no funeOS reference in the set
+r1/saver-k-650-photo-blur-accentoff no funeOS reference in the set
+r1/saver-150-photo-blur-accentoff no funeOS reference in the set
+r1/saver-interlude-234-photo-blur-accentoff no funeOS reference in the set
+r1/saver-interlude-5850-photo-blur-accentoff no funeOS reference in the set
+v1/saver-k-650-photo-blur-accentoff no funeOS reference in the set
+v1/saver-150-photo-blur-accentoff no funeOS reference in the set
+v1/saver-interlude-234-photo-blur-accentoff no funeOS reference in the set
+v1/saver-interlude-5850-photo-blur-accentoff no funeOS reference in the set
+a105/saverwake--100-photo-accentoff 100 ms before the tap the one lane in is saver.j1 of the J scene, which is text (reported), over the laid photo, which is excluded, so no region is gated
+a105/saverwake--100-photo-blur-accentoff 100 ms before the tap the one lane in is saver.j1 of the J scene, which is text (reported), over the photo's laid blurred frame, which is excluded, so no region is gated
+a105/saverwake--17-photo-accentoff 17 ms before the tap the one lane in is saver.j1 of the J scene, which is text (reported), over the laid photo, which is excluded, so no region is gated
+a105/saverwake--17-photo-blur-accentoff 17 ms before the tap the one lane in is saver.j1 of the J scene, which is text (reported), over the photo's laid blurred frame, which is excluded, so no region is gated
+a105/saverwake-67-photo-accentoff 67 ms after the tap the wake zoom's parts come in faint over the laid photo: each now playing region's measured ground reaches the half contrast or it runs off the top through the status band, and the ground is excluded, so no region is gated
+a105/saverwake-67-photo-blur-accentoff 67 ms after the tap the wake zoom's parts come in faint over the photo's laid blurred frame: each now playing region's measured ground reaches the half contrast or it runs off the top through the status band, and the ground is excluded, so no region is gated
+r1/saverwake--100-photo-accentoff 100 ms before the tap the one lane in is saver.j1 of the J scene, which is text (reported), over the laid photo, which is excluded, so no region is gated
+r1/saverwake--100-photo-blur-accentoff 100 ms before the tap the one lane in is saver.j1 of the J scene, which is text (reported), over the photo's laid blurred frame, which is excluded, so no region is gated
+r1/saverwake--17-photo-accentoff 17 ms before the tap the one lane in is saver.j1 of the J scene, which is text (reported), over the laid photo, which is excluded, so no region is gated
+r1/saverwake--17-photo-blur-accentoff 17 ms before the tap the one lane in is saver.j1 of the J scene, which is text (reported), over the photo's laid blurred frame, which is excluded, so no region is gated
+r1/saverwake-67-photo-accentoff 67 ms after the tap the wake zoom's parts come in faint over the laid photo: each now playing region's measured ground reaches the half contrast or it runs off the top through the status band, and the ground is excluded, so no region is gated
+r1/saverwake-67-photo-blur-accentoff 67 ms after the tap the wake zoom's parts come in faint over the photo's laid blurred frame: each now playing region's measured ground reaches the half contrast or it runs off the top through the status band, and the ground is excluded, so no region is gated
+v1/saverwake--100-photo-accentoff 100 ms before the tap the one lane in is saver.j1 of the J scene, which is text (reported), over the laid photo, which is excluded, so no region is gated
+v1/saverwake--100-photo-blur-accentoff 100 ms before the tap the one lane in is saver.j1 of the J scene, which is text (reported), over the photo's laid blurred frame, which is excluded, so no region is gated
+v1/saverwake--17-photo-accentoff 17 ms before the tap the one lane in is saver.j1 of the J scene, which is text (reported), over the laid photo, which is excluded, so no region is gated
+v1/saverwake--17-photo-blur-accentoff 17 ms before the tap the one lane in is saver.j1 of the J scene, which is text (reported), over the photo's laid blurred frame, which is excluded, so no region is gated
+v1/saverwake-67-photo-accentoff 67 ms after the tap the wake zoom's parts come in faint over the laid photo: each now playing region's measured ground reaches the half contrast or it runs off the top through the status band, and the ground is excluded, so no region is gated
+v1/saverwake-67-photo-blur-accentoff 67 ms after the tap the wake zoom's parts come in faint over the photo's laid blurred frame: each now playing region's measured ground reaches the half contrast or it runs off the top through the status band, and the ground is excluded, so no region is gated
+v1/saverwake-150-photo-accentoff open saver wake zoom stack9 np.ring0.glyph the wake zoom's first ring glyph reaches the edge of the window the zoom records for it in funeOS and in the kit alike, in the photo and the blur rows alike, so the miss is the zoom's own and not the ground's
+v1/saverwake-150-photo-blur-accentoff open saver wake zoom stack9 np.ring0.glyph the wake zoom's first ring glyph reaches the edge of the window the zoom records for it in funeOS and in the kit alike, in the photo and the blur rows alike, so the miss is the zoom's own and not the ground's
+v1/saverwake-233-photo-accentoff open saver wake zoom stack9 np.ring0.glyph the wake zoom's first ring glyph reaches the edge of the window the zoom records for it in funeOS and in the kit alike, in the photo and the blur rows alike, so the miss is the zoom's own and not the ground's
+v1/saverwake-233-photo-blur-accentoff open saver wake zoom stack9 np.ring0.glyph the wake zoom's first ring glyph reaches the edge of the window the zoom records for it in funeOS and in the kit alike, in the photo and the blur rows alike, so the miss is the zoom's own and not the ground's
+v1/saverwake-317-photo-accentoff open saver wake zoom stack9 np.ring0.glyph the wake zoom's first ring glyph reaches the edge of the window the zoom records for it in funeOS and in the kit alike, in the photo and the blur rows alike, so the miss is the zoom's own and not the ground's
+v1/saverwake-317-photo-blur-accentoff open saver wake zoom stack9 np.ring0.glyph the wake zoom's first ring glyph reaches the edge of the window the zoom records for it in funeOS and in the kit alike, in the photo and the blur rows alike, so the miss is the zoom's own and not the ground's
+v1/saverwake-400-photo-accentoff open saver wake zoom stack9 np.ring0.glyph the wake zoom's first ring glyph at rest has the kit's ink box equal to funeOS's and its peak within the peak bound, and in both images its ink reaches the edge of the window the zoom records for it, so the miss is the zoom's own region record
+v1/saverwake-400-photo-blur-accentoff open saver wake zoom stack9 np.ring0.glyph the wake zoom's first ring glyph at rest has the kit's ink box equal to funeOS's and its peak within the peak bound, and in both images its ink reaches the edge of the window the zoom records for it, so the miss is the zoom's own region record
+v1/saverwake-233-photo-accentoff open saver wake zoom stack9 np.back the back ring's slice inside its own wake band, under the status band, sits 1 to 2 px off funeOS's, the same in the photo and the blur rows, so the miss is the zoom's band geometry and not the ground's
+v1/saverwake-233-photo-blur-accentoff open saver wake zoom stack9 np.back the back ring's slice inside its own wake band, under the status band, sits 1 to 2 px off funeOS's, the same in the photo and the blur rows, so the miss is the zoom's band geometry and not the ground's
+v1/saverwake-317-photo-accentoff open saver wake zoom stack9 np.back the back ring's slice inside its own wake band, under the status band, sits 1 to 2 px off funeOS's, the same in the photo and the blur rows, so the miss is the zoom's band geometry and not the ground's
+v1/saverwake-317-photo-blur-accentoff open saver wake zoom stack9 np.back the back ring's slice inside its own wake band, under the status band, sits 1 to 2 px off funeOS's, the same in the photo and the blur rows, so the miss is the zoom's band geometry and not the ground's
+v1/saverwake-400-photo-accentoff open saver wake zoom stack9 np.back the back ring's slice inside its own wake band, under the status band, sits 1 to 2 px off funeOS's, the same in the photo and the blur rows, so the miss is the zoom's band geometry and not the ground's
+v1/saverwake-400-photo-blur-accentoff open saver wake zoom stack9 np.back the back ring's slice inside its own wake band, under the status band, sits 1 to 2 px off funeOS's, the same in the photo and the blur rows, so the miss is the zoom's band geometry and not the ground's
