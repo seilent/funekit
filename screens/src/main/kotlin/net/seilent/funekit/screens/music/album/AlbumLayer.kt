@@ -184,19 +184,21 @@ fun AlbumLayer(
             m.poke()
         }
     }
-    LaunchedEffect(m, source, m.head?.art, geo) {
+    val loads = m.loads
+    LaunchedEffect(m, source, m.head?.art, geo, loads) {
         val src = source ?: return@LaunchedEffect
         val ref = m.head?.art ?: return@LaunchedEffect
+        if (loads == 0) return@LaunchedEffect
         val cache = Art.get(context)
-        quiet {
-            withContext(Dispatchers.IO) {
-                m.pageView(src).let { v ->
-                    m.loadArt(v, cache, ref, geo.large)
-                    m.loadArt(v, cache, ref, geo.grid)
+        src.artWalk {
+            val refused = quiet {
+                withContext(Dispatchers.IO) {
+                    m.pageView(src).let { v -> m.loadArt(v, cache, ref, geo.large) or m.loadArt(v, cache, ref, geo.grid) }
                 }
-            }
+            } == true
+            m.poke()
+            refused
         }
-        m.poke()
     }
     LaunchedEffect(m, source) {
         val src = source ?: return@LaunchedEffect

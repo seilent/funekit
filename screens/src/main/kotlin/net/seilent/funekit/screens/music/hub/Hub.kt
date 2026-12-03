@@ -935,17 +935,18 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         }
     }
 
-    suspend fun art(v: LibraryView, cache: Art, ref: ArtRef, px: Int) {
+    suspend fun art(v: LibraryView, cache: Art, ref: ArtRef, px: Int): Boolean {
         val k = ArtKey.Cover(ref, px)
-        if (k in art) return
+        if (k in art) return false
         val b = try {
             cache.cover(ref, px) { v.art(ref, px) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            return
+            return true
         }
         art[k] = b?.asImageBitmap()
+        return false
     }
 
     suspend fun play(act: HubAct.Play, src: MusicSource) {

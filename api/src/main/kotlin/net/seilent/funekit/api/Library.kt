@@ -93,6 +93,8 @@ data class LibraryState(val card: Card = Card.Present, val first: Boolean = fals
 
 private val present: StateFlow<LibraryState> = MutableStateFlow(LibraryState()).asStateFlow()
 
+private val artFixed: StateFlow<Long> = MutableStateFlow(0L).asStateFlow()
+
 data class LibraryCaps(
     val genreAlbums: Boolean = true,
     val folderTracks: Boolean = true,
@@ -122,6 +124,7 @@ interface Library {
     val scan: StateFlow<ScanProgress>
     val caps: LibraryCaps get() = LibraryCaps()
     val state: StateFlow<LibraryState> get() = present
+    val artRevision: StateFlow<Long> get() = artFixed
 
     fun view(): LibraryView
     fun view(generation: Long): LibraryView

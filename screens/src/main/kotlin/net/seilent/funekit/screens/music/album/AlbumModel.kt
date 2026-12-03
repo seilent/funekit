@@ -372,19 +372,20 @@ class AlbumModel(entry: Long, val id: Long) : PageModel(entry, MusicPage.Album(i
         return true
     }
 
-    suspend fun loadArt(v: LibraryView, cache: Art, ref: ArtRef?, px: Int) {
-        if (ref == null) return
+    suspend fun loadArt(v: LibraryView, cache: Art, ref: ArtRef?, px: Int): Boolean {
+        if (ref == null) return false
         val k = ArtKey.Cover(ref, px)
-        if (k in art) return
+        if (k in art) return false
         val b = try {
             cache.cover(ref, px) { v.art(ref, px) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            return
+            return true
         }
         art[k] = b?.asImageBitmap()
         arts++
+        return false
     }
 
     fun tileArt(cache: Art, ref: ArtRef?, tile: Int): ImageBitmap? {

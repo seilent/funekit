@@ -252,17 +252,18 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
         pn.paging.show(v, max(0, first), last)
     }
 
-    suspend fun loadArt(v: LibraryView, cache: Art, ref: ArtRef, px: Int) {
+    suspend fun loadArt(v: LibraryView, cache: Art, ref: ArtRef, px: Int): Boolean {
         val k = ArtKey.Cover(ref, px)
-        if (k in art) return
+        if (k in art) return false
         val b = try {
             cache.cover(ref, px) { v.art(ref, px) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            return
+            return true
         }
         art[k] = b?.asImageBitmap()
+        return false
     }
 
     fun keepArt(keys: Set<ArtKey>) {

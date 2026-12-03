@@ -180,16 +180,20 @@ fun AlbumColLayer(
         val src = source ?: return@LaunchedEffect
         val cache = Art.get(context)
         snapshotFlow { (m.track.drawFirst to m.track.rowAt(m.track.q + geo.view - 1)) to m.paging.window }.distinctUntilChanged().collectLatest { (rows, _) ->
-            quiet {
-                withContext(Dispatchers.IO) {
-                    m.pageView(src).let { v ->
-                        for (r in maxOf(0, rows.first - AHEAD_ROWS)..minOf(m.count - 1, rows.second + AHEAD_ROWS)) m.row(r)?.art?.let { m.loadArt(v, cache, it, geo.side) }
+            src.artWalk {
+                var refused = false
+                quiet {
+                    withContext(Dispatchers.IO) {
+                        m.pageView(src).let { v ->
+                            for (r in maxOf(0, rows.first - AHEAD_ROWS)..minOf(m.count - 1, rows.second + AHEAD_ROWS)) m.row(r)?.art?.let { if (m.loadArt(v, cache, it, geo.side)) refused = true }
+                        }
                     }
                 }
+                m.keepArt(rows.first - AHEAD_ROWS, rows.second + AHEAD_ROWS, geo.side)
+                draw.keep((maxOf(0, rows.first - AHEAD_ROWS)..minOf(m.count - 1, rows.second + AHEAD_ROWS)).map { m.entry(it) }.toSet())
+                m.poke()
+                refused
             }
-            m.keepArt(rows.first - AHEAD_ROWS, rows.second + AHEAD_ROWS, geo.side)
-            draw.keep((maxOf(0, rows.first - AHEAD_ROWS)..minOf(m.count - 1, rows.second + AHEAD_ROWS)).map { m.entry(it) }.toSet())
-            m.poke()
         }
     }
     LaunchedEffect(m, source) {

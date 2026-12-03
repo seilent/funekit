@@ -482,9 +482,12 @@ fun HubLayer(
         snapshotFlow { Triple(pn.track.drawFirst to pn.track.rowAt(pn.track.q + geo.view - 1), pn.paging.window, pn.thumbsRead) }
             .distinctUntilChanged()
             .collectLatest { (rows, _, _) ->
-                val v = src.library.view(pn.gen)
-                quiet { withContext(Dispatchers.IO) { loadArt(m, v, cache, draw, p, rows.first, rows.second) } }
-                m.poke()
+                src.artWalk {
+                    val v = src.library.view(pn.gen)
+                    val refused = quiet { withContext(Dispatchers.IO) { loadArt(m, v, cache, draw, p, rows.first, rows.second) } } == true
+                    m.poke()
+                    refused
+                }
             }
     }
     LaunchedEffect(m, source) {
@@ -759,17 +762,18 @@ private fun switchThumb(m: HubModel, now: Long): Float {
     return (if (m.motion.thumbIn(now)) m.fade.at(now) else m.switchFade) * m.motion.thumbAlpha(now)
 }
 
-suspend fun loadArt(m: HubModel, v: LibraryView, cache: Art, draw: HubDraw, p: Int, f: Int, l: Int) {
+suspend fun loadArt(m: HubModel, v: LibraryView, cache: Art, draw: HubDraw, p: Int, f: Int, l: Int): Boolean {
     val geo = draw.geo
     val pn = m.panes[p]
-    val map = pn.map ?: return
+    val map = pn.map ?: return false
+    var refused = false
     if (m.grid(p)) {
         for (r in max(0, f - AHEAD_ROWS)..minOf(map.count - 1, l + AHEAD_ROWS)) {
-            for (k in 0 until map.cells(r)) m.cellAt(r, k)?.ref?.let { m.art(v, cache, it, geo.grid.tile) }
+            for (k in 0 until map.cells(r)) m.cellAt(r, k)?.ref?.let { if (m.art(v, cache, it, geo.grid.tile)) refused = true }
         }
-        return
+        return refused
     }
-    if (!hubThumbs(m.role(p))) return
+    if (!hubThumbs(m.role(p))) return false
     val side = geo.thumb
     val slots = geo.slots(draw.thumbX)
     for (r in max(0, f)..minOf(map.count - 1, l)) {
@@ -778,7 +782,7 @@ suspend fun loadArt(m: HubModel, v: LibraryView, cache: Art, draw: HubDraw, p: I
         var misses = 0
         for (ref in refs) {
             if (x + side > geo.thumbRight) break
-            if (ref != null) m.art(v, cache, ref, side)
+            if (ref != null && m.art(v, cache, ref, side)) refused = true
             val k = ref?.let { ArtKey.Cover(it, side) }
             if (k == null || (k in m.art && m.art[k] == null)) {
                 if (++misses >= slots) break
@@ -787,4 +791,5 @@ suspend fun loadArt(m: HubModel, v: LibraryView, cache: Art, draw: HubDraw, p: I
             x += side + geo.thumbGap
         }
     }
+    return refused
 }

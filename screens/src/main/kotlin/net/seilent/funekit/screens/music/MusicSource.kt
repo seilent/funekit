@@ -1,7 +1,9 @@
 package net.seilent.funekit.screens.music
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import net.seilent.funekit.api.Eq
 import net.seilent.funekit.api.Expired
@@ -16,6 +18,14 @@ import net.seilent.funekit.api.Playlists
 import net.seilent.funekit.api.Quickplay
 import net.seilent.funekit.api.Scrobbling
 import net.seilent.funekit.api.Settings
+
+suspend fun artWalk(revision: StateFlow<Long>, walk: suspend () -> Boolean) {
+    while (true) {
+        val at = revision.value
+        if (!walk()) return
+        revision.first { it != at }
+    }
+}
 
 class MusicSource(
     val library: Library,
@@ -38,6 +48,10 @@ class MusicSource(
                 continue
             }
         }
+    }
+
+    suspend fun artWalk(walk: suspend () -> Boolean) {
+        artWalk(library.artRevision, walk)
     }
 
     fun revisions(listing: Listing): Flow<Long>? = when (listing) {

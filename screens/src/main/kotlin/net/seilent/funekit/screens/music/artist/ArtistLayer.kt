@@ -189,23 +189,27 @@ fun ArtistLayer(
         val cache = Art.get(context)
         val albums = m.panes[ARTIST_ALBUMS]
         snapshotFlow { (albums.track.drawFirst to albums.track.rowAt(albums.track.q + geo.view - 1)) to albums.paging.window }.distinctUntilChanged().collectLatest { (rows, _) ->
-            val keys = HashSet<ArtKey>()
-            quiet {
-                withContext(Dispatchers.IO) {
-                    m.pageView(src).let { v ->
-                        for (r in maxOf(0, rows.first - AHEAD_ROWS)..minOf(albums.count - 1, rows.second + AHEAD_ROWS)) {
-                            val ref = albums.row(r)?.art ?: continue
-                            keys += ArtKey.Cover(ref, geo.side)
-                            m.loadArt(v, cache, ref, geo.side)
+            src.artWalk {
+                val keys = HashSet<ArtKey>()
+                var refused = false
+                quiet {
+                    withContext(Dispatchers.IO) {
+                        m.pageView(src).let { v ->
+                            for (r in maxOf(0, rows.first - AHEAD_ROWS)..minOf(albums.count - 1, rows.second + AHEAD_ROWS)) {
+                                val ref = albums.row(r)?.art ?: continue
+                                keys += ArtKey.Cover(ref, geo.side)
+                                if (m.loadArt(v, cache, ref, geo.side)) refused = true
+                            }
                         }
                     }
                 }
+                if (keys.isNotEmpty()) m.keepArt(keys)
+                val songs = m.panes[ARTIST_SONGS]
+                val near = { t: RowTrack, n: Int -> maxOf(0, t.drawFirst - AHEAD_ROWS)..minOf(n - 1, t.rowAt(t.q + geo.view - 1) + AHEAD_ROWS) }
+                draw.keep(near(albums.track, albums.count).mapNotNull { albums.row(it) }.toSet(), near(songs.track, songs.count).mapNotNull { m.songModel(it) }.toSet())
+                m.poke()
+                refused
             }
-            if (keys.isNotEmpty()) m.keepArt(keys)
-            val songs = m.panes[ARTIST_SONGS]
-            val near = { t: RowTrack, n: Int -> maxOf(0, t.drawFirst - AHEAD_ROWS)..minOf(n - 1, t.rowAt(t.q + geo.view - 1) + AHEAD_ROWS) }
-            draw.keep(near(albums.track, albums.count).mapNotNull { albums.row(it) }.toSet(), near(songs.track, songs.count).mapNotNull { m.songModel(it) }.toSet())
-            m.poke()
         }
     }
     LaunchedEffect(m, source) {
