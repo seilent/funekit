@@ -441,6 +441,7 @@ class HubSheetTest {
             "- `$FOLDER/navbar.png`: the hub with NAV BAR ON",
             "- `$FOLDER/folders-roots.png`: FALLBACK, FOLDERS at its root with one and two library roots, unpaired",
             "- `$FOLDER/hub/sizes.png`: the hub at 1080 x 2160 and 1080 x 2520, unpaired",
+            "- these tiles draw no STATUS row: the scenes' now playing draws none of its own, where funeOS draws now playing's row at rest (toast-2000), and no move draws an app row; the status band is outside the ink band check",
             "- every paired tile has `<tile>.regions.json` beside it for `kit/tools/inkband.py`",
         ))
     }

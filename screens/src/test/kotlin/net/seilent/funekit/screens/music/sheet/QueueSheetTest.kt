@@ -102,7 +102,7 @@ class QueueSheetTest {
         sc.render.index(FOLDER, listOf(
             "# Queue", "",
             "- `$FOLDER/queue.png`: R1 and A105 `queue-150`, `-1500`, `-1500-@1`, `-2500-7`, `-500-empty`, `nocard-500-queue`, `queuex-150`, `-500`, `queuesheet-500-0`, `-1`, `-3`, `rowpress-0-queue-down`, `-held`, `-tap`, `-up`",
-            "- the queue is this fixture's album at ALBUMS cell 2, 8 tracks as funeOS's 15 Dorro; the STATUS row is not drawn",
+            "- the queue is this fixture's album at ALBUMS cell 2, 8 tracks as funeOS's 15 Dorro; these tiles draw no STATUS row: the scenes' now playing draws none of its own, where funeOS draws now playing's row at rest, and no move draws an app row; the status band is outside the ink band check",
         ))
     }
 

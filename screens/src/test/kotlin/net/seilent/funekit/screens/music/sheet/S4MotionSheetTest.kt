@@ -160,6 +160,10 @@ class S4MotionSheetTest {
         write("t3zartist", "T3z from the artist's coverless album row to album detail and T4z back (funeOS t3zartist).",
             scene(a, off, series("t3zartist", listOf(33, 100, 200, 300, 417), ART_SELECT), TERRACE_NOTE) { artistAlbum(it, coverless) } +
                 scene(a, off, series("t3zartist", listOf(50, 83, 133, 217, 300, 317), ART_BACK, true), TERRACE_NOTE) { r -> artistAlbum(r, coverless).also { it += ART_BACK to { r.back() } } })
+        sc.render.index(FOLDER, listOf(
+            "# Album detail, the column page and the artist page moves", "",
+            "- these tiles draw no STATUS row: the scenes' now playing draws none of its own, where funeOS draws now playing's row at rest, and no move draws an app row; the status band is outside the ink band check",
+        ))
     }
 
     @Test

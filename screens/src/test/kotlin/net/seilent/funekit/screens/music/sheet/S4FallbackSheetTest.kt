@@ -118,6 +118,7 @@ class S4FallbackSheetTest {
             "- `$FOLDER/720x1280/t7-album/`: $t7Album frames; T7 from album detail into now playing, the play of track 1",
             "- `$FOLDER/720x1280/t7-artist/`: $t7Artist frames; T7 from the artist page into now playing, the play ring",
             "- `$FOLDER/${phone.id}/t7-album/`: $t7PhoneAlbum frames; T7 from album detail on the page base",
+            "- these tiles draw no STATUS row: the scenes' now playing draws none of its own, where funeOS draws now playing's row at rest, and no move draws an app row; the status band is outside the ink band check",
         ))
     }
 
