@@ -74,8 +74,8 @@ class PhoneScaleSheetTest {
     private val accent = Accent.forHue(Accent.defaultHue)
     private val a105 = Phones.a105
     private val p2160 = Phones.p2160Page
-    private val flip7 = Phones.flip7Page
-    private val zenfone9 = Phones.zenfone9Page
+    private val p2520 = Phones.p2520Page
+    private val p2400 = Phones.p2400Page
     private val songs = KitPages.songsLong
     private val artists = KitPages.artists
 
@@ -264,8 +264,8 @@ class PhoneScaleSheetTest {
             tile("a105-artists", "A105 artists hub, fit base", a105, shot(a105) { hub(it, artists) }, listOf(ARTISTS_NOTE)),
             tile("p2160-songs", "Mi MIX 2S songs hub, page base", p2160, shot(p2160) { hub(it, songs) }, listOf(KEPT_HEADER)),
             tile("p2160-artists", "Mi MIX 2S artists hub, page base", p2160, shot(p2160) { hub(it, artists) }, listOf(KEPT_HEADER, ARTISTS_NOTE)),
-            tile("flip7-songs", "Galaxy Z Flip7 main songs hub, page base", flip7, shot(flip7) { hub(it, songs) }),
-            tile("zenfone9-songs", "Zenfone 9 songs hub, page base", zenfone9, shot(zenfone9) { hub(it, songs) }),
+            tile("p2520-songs", "Galaxy Z Flip7 main songs hub, page base", p2520, shot(p2520) { hub(it, songs) }),
+            tile("p2400-songs", "Zenfone 9 songs hub, page base", p2400, shot(p2400) { hub(it, songs) }),
         )
         render.write(Sheet(F, "pages", listOf(PAGES_FORM, Phones.SAME_SIZE), pages))
 

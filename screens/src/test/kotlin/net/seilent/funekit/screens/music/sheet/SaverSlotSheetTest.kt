@@ -210,7 +210,7 @@ class SaverSlotSheetTest {
         val cases = listOf(
             Case(sc.r1, "r1", "1920", ALL),
             Case(sc.a105, "a105", "1920", ALL),
-            Case(Phones.zenfone9, "1080x2400", "1920", ALL),
+            Case(Phones.p2400, "1080x2400", "1920", ALL),
             Case(sc.r1, "r1", "500", listOf(SaverScene.K, SaverScene.E)),
             Case(sc.a105, "a105", "500", listOf(SaverScene.K, SaverScene.E)),
             Case(sc.r1, "r1", "330", listOf(SaverScene.K, SaverScene.R)),

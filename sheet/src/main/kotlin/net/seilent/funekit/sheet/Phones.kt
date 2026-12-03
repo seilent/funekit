@@ -10,17 +10,17 @@ import net.seilent.funekit.px
 
 object Phones {
     const val P2160_PPI = 403.411f
-    const val FLIP7_PPI = 397.3f
-    const val ZENFONE9_PPI = 446.1f
+    const val P2520_PPI = 397.3f
+    const val P2400_PPI = 446.1f
     const val ANDROID_14 = 34
     const val ANDROID_17 = 37
     const val P2160_BAR = 66
     const val P2160_NAV = 132
     const val P2160_EDGE = 82
     const val P2160_MANDATORY = 2072
-    const val FLIP7_STATUS = 109
-    const val FLIP7_NAV = 39
-    const val FLIP7_EDGE = 78
+    const val P2520_STATUS = 109
+    const val P2520_NAV = 39
+    const val P2520_EDGE = 78
     private const val P2160_STABLE = 440
     private const val NOT_READ = 0
     private val phone = listOf(Nav.Buttons, Nav.Gesture)
@@ -35,24 +35,24 @@ object Phones {
         "1080x2160", "Mi MIX 2S 3 button", 1080, 2160, listOf(Nav.Buttons), "Mi MIX 2S probed 2026-11-11", Nav.Buttons,
         sdk = ANDROID_14, statusPx = P2160_BAR, navPx = P2160_NAV,
     )
-    val flip7 = Dev(
+    val p2520 = Dev(
         "1080x2520", "Galaxy Z Flip7 main", 1080, 2520, phone, "Galaxy Z Flip7 probed 2026-11-09", Nav.Gesture,
-        sdk = ANDROID_17, statusPx = FLIP7_STATUS, navPx = FLIP7_NAV, gesturePx = FLIP7_EDGE, cutout = Rect(0, 0, 1080, FLIP7_STATUS),
+        sdk = ANDROID_17, statusPx = P2520_STATUS, navPx = P2520_NAV, gesturePx = P2520_EDGE, cutout = Rect(0, 0, 1080, P2520_STATUS),
     )
-    val zenfone9 = Dev("1080x2400", "Zenfone 9", 1080, 2400, listOf(Nav.None))
+    val p2400 = Dev("1080x2400", "Zenfone 9", 1080, 2400, listOf(Nav.None))
 
     private val p2160Dpi = Dpi(P2160_PPI, P2160_PPI, P2160_STABLE, 1080, 2160, 1, 1080, 2160)
     val p2160Page = p2160.withDpi(p2160Dpi)
     val p2160ButtonsPage = p2160Buttons.withDpi(p2160Dpi)
-    val flip7Page = flip7.withDpi(Dpi(FLIP7_PPI, FLIP7_PPI, NOT_READ, 1080, 2520, 1, 1080, 2520))
-    val zenfone9Page = zenfone9.withDpi(Dpi(ZENFONE9_PPI, ZENFONE9_PPI, NOT_READ, 1080, 2400, 1, 1080, 2400))
+    val p2520Page = p2520.withDpi(Dpi(P2520_PPI, P2520_PPI, NOT_READ, 1080, 2520, 1, 1080, 2520))
+    val p2400Page = p2400.withDpi(Dpi(P2400_PPI, P2400_PPI, NOT_READ, 1080, 2400, 1, 1080, 2400))
 
     fun ppi(d: Dev): Float = d.dpi?.x ?: A105_PPI
 
     private fun source(d: Dev): String = when (d) {
         p2160Page, p2160ButtonsPage -> "ppi probed 2026-11-11"
-        flip7Page -> "ppi from the panel spec, not read on the device; bars and cutout probed 2026-11-09"
-        zenfone9Page -> "ppi from the panel spec, not read on the device; bars and cutout not probed, so none drawn"
+        p2520Page -> "ppi from the panel spec, not read on the device; bars and cutout probed 2026-11-09"
+        p2400Page -> "ppi from the panel spec, not read on the device; bars and cutout not probed, so none drawn"
         else -> "ppi from the panel spec"
     }
 

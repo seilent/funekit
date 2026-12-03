@@ -43,7 +43,7 @@ class ScaleSheetTest {
     private val p2160Buttons = Phones.p2160Buttons
     private val d1920 = Dev("1080x1920", "DAP", 1080, 1920, all)
     private val d2340 = Dev("1080x2340", "DAP or phone", 1080, 2340, all)
-    private val flip7 = Phones.flip7
+    private val p2520 = Phones.p2520
     private val cover = Dev(
         "948x1048", "Galaxy Z Flip7 cover", 948, 1048, listOf(Nav.Gesture), "Galaxy Z Flip7 cover probed 2026-11-09", Nav.Gesture,
         sdk = ANDROID_17, gesturePx = COVER_EDGE, cutout = Rect(0, COVER_CUTOUT, 948, 1048),
@@ -52,7 +52,7 @@ class ScaleSheetTest {
     private val flip6 = Dev("720x748", "Flip6 cover, not probed", 720, 748, listOf(Nav.Gesture))
     private val land = Dev("2160x1080", "landscape or split screen", 2160, 1080, listOf(Nav.Gesture, Nav.None))
 
-    private val worked = listOf(v1, f20, r1, a105, d768, d750, d640, d720, p2160, d1920, d2340, flip7)
+    private val worked = listOf(v1, f20, r1, a105, d768, d750, d640, d720, p2160, d1920, d2340, p2520)
 
     private fun tile(
         folder: String, file: String, option: String, dev: Dev, nav: Nav, surface: Surface,
@@ -116,7 +116,7 @@ class ScaleSheetTest {
     fun s3Extrapolation() {
         val f = "s3"
         val q = "The 28 free tokens extrapolated along the R1 to A105 line above 426.67 u."
-        val heights = listOf(a105 to Nav.None, p2160 to Nav.Gesture, d2340 to Nav.None, flip7 to Nav.Gesture)
+        val heights = listOf(a105 to Nav.None, p2160 to Nav.Gesture, d2340 to Nav.None, p2520 to Nav.Gesture)
         val tiles = heights.map { (dev, nav) ->
             tile(f, "nowplaying-${dev.id}", "now playing, phone track variant", dev, nav, Surface.NowPlaying,
                 listOf("free tokens drawn: npFromBaseline, npArtistY, npAlbumY, npArtTop, npArt; seek band outlined"),
@@ -145,7 +145,7 @@ class ScaleSheetTest {
     private fun table(folder: String, free: List<String>): Tile {
         val ppu = render.sheetPpu
         val drawn = setOf("npArtistY", "npAlbumY", "npFromBaseline", "npArtTop", "npArt", "npSeekBandX1", "npSeekBandBottom")
-        val at = listOf(TokBoard.v1, TokBoard.r1, TokBoard.a105) + listOf(p2160, d2340, flip7).map { TokFit.at(it.h / it.stdPpu, it.stdPpu) }
+        val at = listOf(TokBoard.v1, TokBoard.r1, TokBoard.a105) + listOf(p2160, d2340, p2520).map { TokFit.at(it.h / it.stdPpu, it.stdPpu) }
         val head = listOf("token", "place", "V1 320", "R1 400", "A105 426.67", "480", "520", "560")
         val rows = listOf(head) + free.map { n ->
             val place = when {
@@ -181,7 +181,7 @@ class ScaleSheetTest {
         val f = "s4s"
         val q = "Android's status bar draws over funeOS's status band (statusTop + statusHeight, 22 u) and funeOS's page status strip is not drawn. The Galaxy Z Flip7's bar runs past the band."
         val index = mutableListOf("# Status band", "")
-        for (dev in listOf(a105, p2160, flip7)) {
+        for (dev in listOf(a105, p2160, p2520)) {
             val nav = dev.probed!!
             val over = dev.statusPx / dev.stdPpu - (Tok.statusTop + Tok.statusHeight)
             val note = "status bar ${"%.2f".format(dev.statusPx / dev.stdPpu)} u, band 22 u, " +
@@ -242,7 +242,7 @@ class ScaleSheetTest {
         val f = "q2"
         val q = "Now playing above 426.67 u: (a) the free token extrapolation, which is built, (b) art held at the A105 152.7 u with the spare above it, (c) art grown to W - 2 npArtX."
         val index = mutableListOf("# Now playing art above 426.67 u", "")
-        for ((dev, nav) in listOf(p2160 to Nav.Gesture, d2340 to Nav.None, flip7 to Nav.Gesture)) {
+        for ((dev, nav) in listOf(p2160 to Nav.Gesture, d2340 to Nav.None, p2520 to Nav.Gesture)) {
             val b = TokFit.at(dev.h / dev.stdPpu, dev.stdPpu)
             val bottom = b.npArtTop + b.npArt
             val wide = Tok.canvasW - Ink.HALF * Tok.npArtX
@@ -270,7 +270,7 @@ class ScaleSheetTest {
         val f = "q3"
         val q = "overlayAnchorScale (H / 480) and the other HR overlay places above 480 u (a) follow H, which is built, or (b) hold at 480 u; windows wider than 3:4 pillarbox the V1 canvas on every page."
         val index = mutableListOf("# Overlay places above 480 u and wide windows", "")
-        for ((dev, nav) in listOf(d2340 to Nav.None, flip7 to Nav.Gesture)) {
+        for ((dev, nav) in listOf(d2340 to Nav.None, p2520 to Nav.Gesture)) {
             val case = "h${(dev.h / dev.stdPpu).toInt()}"
             val hold = TokFit.at(Tok.overlayAnchorH, dev.stdPpu)
             val tiles = listOf(
@@ -308,7 +308,7 @@ class ScaleSheetTest {
         val q = "Now playing, lyrics and the saver (a) hide Android's status bar and draw funeOS's STATUS row, which is built, or (b) keep the system bar and drop the row."
         val index = mutableListOf("# Status row on now playing, lyrics and saver", "")
         val bar: (Mark) -> Boolean = { !it.label.startsWith("statusBars") }
-        for (dev in listOf(a105, p2160, flip7)) {
+        for (dev in listOf(a105, p2160, p2520)) {
             val nav = dev.probed!!
             val tiles = mutableListOf<Tile>()
             for ((surface, name) in listOf(Surface.NowPlaying to "now playing", Surface.Lyrics to "lyrics", Surface.Saver to "saver")) {
