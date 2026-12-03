@@ -14,6 +14,7 @@ import net.seilent.funekit.Window
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.TrackSet
 import net.seilent.funekit.fake.FakeSet
+import net.seilent.funekit.kit.motion.MorphKind
 import net.seilent.funekit.kit.motion.MoveKind
 import net.seilent.funekit.kit.stack.Phase
 import net.seilent.funekit.kit.stack.Turn
@@ -61,10 +62,10 @@ class ListRowPushTest {
         }
     }
 
-    private fun longEmptyList(): Long = runBlocking {
+    private fun emptyListNamed(name: String): Long = runBlocking {
         val song = fake.library.view().page(Listing.Songs, 0, 1).rows.single().id
         val id = checkNotNull(fake.playlists.create(TrackSet.Ids(listOf(song))))
-        fake.playlists.rename(id, LONG)
+        fake.playlists.rename(id, name)
         fake.playlists.remove(id, 0, fake.library.view().page(Listing.PlaylistTracks(id), 0, 1).revision)
         id
     }
@@ -96,9 +97,7 @@ class ListRowPushTest {
         assertEquals("premise: the tapped row's list opens", MusicPage.ListView(Listing.PlaylistTracks(id)), (t.to as TestScreen.Music).music.page)
     }
 
-    @Test
-    fun aHubPlaylistRowWithNoRowWordZoomsAboutTheMiddle() {
-        val id = longEmptyList()
+    private fun hubTap(id: Long): Pair<Int, Turn<TestScreen>> {
         val sc = launch(MusicPage.Hub)
         val m = rule.runOnIdle { app.models[sc.entry] as HubModel }
         rule.runOnIdle { m.select(HUB_PLAYLISTS) }
@@ -113,13 +112,10 @@ class ListRowPushTest {
         assertTrue("premise: the row is whole in view", top >= g.top && top + h <= g.bottom)
         val t = tapAt(top + h / 2f)
         pushesTheList(t, id)
-        assertEquals("a row whose title runs past the row keeps no row", -1, t.row)
-        assertEquals("so the pivot push zooms about the middle", page.heightPx / 2f, rule.runOnIdle { app.movePaint.ctx.ends.tapY }, 0f)
+        return r to t
     }
 
-    @Test
-    fun aPlaylistsPageRowWithNoRowWordPushesNoRow() {
-        val id = longEmptyList()
+    private fun playlistsTap(id: Long): Pair<Int, Turn<TestScreen>> {
         val sc = launch(MusicPage.Playlists)
         val m = rule.runOnIdle { app.models[sc.entry] as PlaylistsModel }
         until("premise: the playlists page loads") { m.size > 0 }
@@ -130,7 +126,34 @@ class ListRowPushTest {
         assertTrue("premise: the row is whole in view", top >= g.top && top + g.pitch <= g.bottom)
         val t = tapAt(top + g.pitch / 2f)
         pushesTheList(t, id)
+        return r to t
+    }
+
+    @Test
+    fun aHubPlaylistRowWithNoRowWordZoomsAboutTheMiddle() {
+        val (_, t) = hubTap(emptyListNamed(LONG))
         assertEquals("a row whose title runs past the row keeps no row", -1, t.row)
+        assertEquals("so the pivot push zooms about the middle", page.heightPx / 2f, rule.runOnIdle { app.movePaint.ctx.ends.tapY }, 0f)
+    }
+
+    @Test
+    fun aHubPlaylistRowWhoseTitleFitsPushesItsRowInTheRowForm() {
+        val (r, t) = hubTap(emptyListNamed(SHORT))
+        assertEquals("a row whose title fits keeps its row (funeOS player/ui/app.cpp App::stack_entry_for :7312-7313, v0.4.5)", r, t.row)
+        assertEquals("so the push morphs the row's title into the list's header", MorphKind.Row, rule.runOnIdle { app.movePaint.ctx.ends.morphKind })
+    }
+
+    @Test
+    fun aPlaylistsPageRowWithNoRowWordPushesNoRow() {
+        val (_, t) = playlistsTap(emptyListNamed(LONG))
+        assertEquals("a row whose title runs past the row keeps no row", -1, t.row)
+    }
+
+    @Test
+    fun aPlaylistsPageRowWhoseTitleFitsPushesItsRowInTheRowForm() {
+        val (r, t) = playlistsTap(emptyListNamed(SHORT))
+        assertEquals("a row whose title fits keeps its row (funeOS player/ui/app.cpp App::stack_entry_for :7312-7313, v0.4.5)", r, t.row)
+        assertEquals("so the push morphs the row's title into the list's header", MorphKind.Row, rule.runOnIdle { app.movePaint.ctx.ends.morphKind })
     }
 
     companion object {
@@ -140,5 +163,6 @@ class ListRowPushTest {
         private const val OPEN_FRAMES = 30
         private const val MAX_FRAMES = 600
         private const val LONG = "Aaa a playlist whose name runs on past the right edge of its row"
+        private const val SHORT = "Aaa night"
     }
 }
