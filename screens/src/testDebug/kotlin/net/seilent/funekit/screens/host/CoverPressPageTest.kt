@@ -7,6 +7,7 @@ import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
@@ -34,7 +35,13 @@ import net.seilent.funekit.screens.music.hub.HubGeo
 import net.seilent.funekit.screens.music.hub.HubModel
 import net.seilent.funekit.screens.music.hub.cellAt
 import net.seilent.funekit.screens.music.testFake
+import net.seilent.funekit.screens.settings.ArtBrowseId
+import net.seilent.funekit.screens.settings.ArtBrowseModel
+import net.seilent.funekit.screens.settings.BrowseItem
+import net.seilent.funekit.screens.settings.BrowseView
+import net.seilent.funekit.screens.settings.PickTile
 import net.seilent.funekit.screens.settings.SettingSheet
+import net.seilent.funekit.screens.settings.browseItems
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -215,6 +222,47 @@ class CoverPressPageTest {
         assertEquals("the page under the sheet is its still at the cover, drawn while pressed or not (funeOS player/ui/app.cpp App::snapshot_page :8690-8701, v0.4.5)", b.getPixel(x, y), a.getPixel(x, y))
     }
 
+    @Test
+    fun aBrowseTileHeldAcrossASheetOpenDrawsNoGlowUnderTheSheet() {
+        val sc = launch { TestScreen.ArtBrowse(it, BROWSE_ID) }
+        val m = app.models[sc.entry] as ArtBrowseModel
+        val d = rule.runOnUiThread { app.host.types.artBrowse.drawOf(m) }
+        val g = d.grid
+        assertTrue("premise: a browse row holds two tiles", g.cols >= 2)
+        val art = Bitmap.createBitmap(g.tile, g.tile, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GRAY) }.asImageBitmap()
+        val view = BrowseView(listOf(SECTION), List(g.cols) { PickTile(SECTION, CAPTION, art) }, ended = true)
+        rule.runOnUiThread { app.browseView.value = view }
+        settle()
+        val items = browseItems(view, g.cols)
+        val row = items.indexOfFirst { it is BrowseItem.Tiles }
+        val rowTop = d.top + items.take(row).sumOf { d.height(it) }
+        val e = g.tileAt(1, rowTop)
+        val x = e.x0 - EDGE_IN
+        val y = (e.y0 + e.y1) / 2
+        val xc = g.tileAt(0, rowTop).x0 - EDGE_IN
+        assertTrue("premise: the control lies out of the held tile's glow reach", xc >= 0 && xc < e.x0 - tileReach())
+        val at = Offset((e.x0 + e.x1) / 2f, y.toFloat())
+        val plain = { app.host.openSheet(SettingSheet(MenuForm.Sheet, "sheet", listOf("one", "two"))) { true } }
+        val rest = shot()
+        rule.onRoot().performTouchInput { down(at) }
+        repeat(PRESS_FRAMES) { frame() }
+        val lit = shot()
+        assertTrue("premise: the press shows at the compared pixel, ${red(lit, x, y)} against ${red(rest, x, y)}", red(lit, x, y) > red(rest, x, y) + LIFT)
+        rule.runOnUiThread { plain() }
+        val a = opened(y)
+        rule.onRoot().performTouchInput { up() }
+        close()
+        shot()
+        rule.onRoot().performTouchInput { down(at) }
+        repeat(PRESS_FRAMES) { frame() }
+        rule.runOnUiThread { plain() }
+        val b = opened(y)
+        rule.onRoot().performTouchInput { up() }
+        close()
+        assertTrue("a browse tile held across a sheet open draws no glow under the sheet, as every open's cut drops a held press (funeOS player/ui/app.cpp App::begin_overlay :8800, App::take_touch :16568-16594, v0.4.5): ${red(a, x, y)} against ${red(a, xc, y)}", abs(red(a, x, y) - red(a, xc, y)) < LIFT)
+        assertEquals("the page under the sheet is its still at the cover, drawn while pressed or not (funeOS player/ui/app.cpp App::snapshot_page :8690-8701, v0.4.5)", b.getPixel(x, y), a.getPixel(x, y))
+    }
+
     private companion object {
         const val SETTLE = 1000L
         const val MAX_FRAMES = 200
@@ -222,5 +270,8 @@ class CoverPressPageTest {
         const val FIRST_ROWS = 3
         const val EDGE_IN = 2
         const val LIFT = 20
+        const val SECTION = "commons"
+        const val CAPTION = "photo"
+        val BROWSE_ID = ArtBrowseId("Ash Lantern")
     }
 }

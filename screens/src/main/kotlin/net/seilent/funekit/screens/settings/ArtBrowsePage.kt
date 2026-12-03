@@ -415,7 +415,7 @@ fun ArtBrowseLayer(
             m.poke()
         },
         onCut = {
-            m.press.cancel(now())
+            m.press.drop()
             m.poke()
         },
     )
