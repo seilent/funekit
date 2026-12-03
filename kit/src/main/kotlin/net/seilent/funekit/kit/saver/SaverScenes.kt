@@ -138,6 +138,9 @@ class SaverScenes(
     internal var afterChange = false
     var shownAt = -1L
         internal set
+    val sceneStart: Long get() = sceneAt
+    var cuts = 0
+        private set
     internal var firstAt = -1L
     internal var cutDue = -1L
     var keyUntil = -1L
@@ -358,6 +361,7 @@ class SaverScenes(
     }
 
     private fun cut(now: Long) {
+        cuts++
         fromScale = 0
         fromPage = 0
         ilude = false
