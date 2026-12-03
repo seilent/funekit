@@ -246,6 +246,8 @@ class SettingsMovePaintTest {
         assertTrue(e.morphHeaderIn)
         assertEquals(-1, r.paint.ctx.hideRow)
         assertNull(st.d.hidden)
+        assertEquals("premise: the push carries its row", CROSSFEED_ROW, r.stack.turn?.row)
+        assertEquals("a settings page taps no row, so its pivot push zooms about the middle (funeOS player/ui/app.cpp App::move_start :32830-32837, v0.4.5)", s.heightPx / 2f, e.tapY, 0f)
     }
 
     @Test
