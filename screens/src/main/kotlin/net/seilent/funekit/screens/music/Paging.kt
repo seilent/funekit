@@ -24,7 +24,7 @@ class Window(val generation: Long, val revision: Long, val offset: Int, val tota
     fun has(first: Int, last: Int): Boolean = first >= offset && (last < end || end >= total)
 }
 
-data class Migration(val at: Int, val busy: Boolean = false)
+data class Migration(val at: Int, val busy: Boolean = false, val found: Boolean = false)
 
 class Paging(val listing: Listing, private val ahead: Int = WINDOW) {
     var window: Window? by mutableStateOf(null)
@@ -71,12 +71,12 @@ class Paging(val listing: Listing, private val ahead: Int = WINDOW) {
         take(mine, Window(w.generation, w.revision, before?.offset ?: w.offset, pages.lastOrNull()?.total ?: w.total, rows))
     }
 
-    suspend fun reload(view: LibraryView) {
+    suspend fun reload(view: LibraryView, union: Boolean = true) {
         if (asked == 0) return
         var lo = from
         var hi = to
         val w = window
-        if (w != null && hi >= w.offset && lo <= w.end) {
+        if (union && w != null && hi >= w.offset && lo <= w.end) {
             lo = min(lo, w.offset)
             hi = max(hi, w.end)
         }
@@ -98,9 +98,9 @@ class Paging(val listing: Listing, private val ahead: Int = WINDOW) {
             null
         }
         val at = found ?: index.coerceIn(0, max(0, view.page(listing, 0, 0).total - 1))
-        if (mine != asked) return Migration(at, busy)
+        if (mine != asked) return Migration(at, busy, found != null)
         window = null
         show(view, at, at)
-        return Migration(at, busy)
+        return Migration(at, busy, found != null)
     }
 }

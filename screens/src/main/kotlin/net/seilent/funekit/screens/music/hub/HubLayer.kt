@@ -424,11 +424,9 @@ fun HubLayer(
                     if (map != null && q != null) place(pn, tt, map.count, 0, q)
                 }
                 if (stale) {
-                    val first = pn.track.first
-                    val to = m.migrate(v, p, first, src.library.caps)
-                    val f = pn.followed
-                    pn.followed = null
-                    pn.map?.let { place(pn, tt, it.count, to ?: first, if (f != null && to != null) pn.track.topOf(to) + px(f.off, s.ppu) else null) }
+                    val to = m.migrate(v, p, s.ppu, src.library.caps)
+                    val held = frozenNow.value || tt?.moving == true || tt?.pressed == true
+                    pn.map?.let { if (held) place(pn, tt, it.count, pn.track.first) else place(pn, tt, it.count, to?.row ?: pn.track.first, to?.q) }
                     m.hold(p, mark)
                     settle()
                 } else {

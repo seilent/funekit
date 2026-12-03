@@ -60,10 +60,10 @@ class PagingTest {
         val v = fake.library.view()
         val p = Paging(Listing.Songs, AHEAD)
         val id = v.page(Listing.Songs, ROW, 1).rows.first().id
-        assertEquals(ROW, p.migrate(v, Kind.Song, id, 0).at)
+        assertEquals(Migration(ROW, found = true), p.migrate(v, Kind.Song, id, 0))
         assertEquals(id, requireNotNull(p.window).row(ROW)?.id)
         val total = v.page(Listing.Songs, 0, 1).total
-        assertEquals(total - 1, p.migrate(v, Kind.Song, -1, total + ROW).at)
+        assertEquals(Migration(total - 1), p.migrate(v, Kind.Song, -1, total + ROW))
         val w = requireNotNull(p.window)
         assertEquals(total, w.end)
         assertEquals(v.page(Listing.Songs, total - 1, 1).rows.first().id, w.row(total - 1)?.id)

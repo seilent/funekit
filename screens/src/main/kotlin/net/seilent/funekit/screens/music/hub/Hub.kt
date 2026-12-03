@@ -25,6 +25,7 @@ import net.seilent.funekit.kit.motion.PivotMotion
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowTrack
+import net.seilent.funekit.px
 import net.seilent.funekit.api.ArtRef
 import net.seilent.funekit.api.Busy
 import net.seilent.funekit.api.Kind
@@ -240,7 +241,6 @@ class HubPane(val pivot: Int, first: Listing = hubListing(pivot, 0L)) {
     var loads by mutableIntStateOf(0)
         private set
     var gen = -1L
-    internal var followed: HubFollow? = null
     val track = RowTrack(1, 0)
     var ppu = 0f
     var counted: HubMap? = null
@@ -294,7 +294,11 @@ class HubPane(val pivot: Int, first: Listing = hubListing(pivot, 0L)) {
 
     fun setFocus(row: Int, col: Int, now: Long, animate: Boolean) {
         val m = map ?: return
-        if (m.count == 0) return
+        if (m.count == 0) {
+            focus.attach()
+            this.col = 0
+            return
+        }
         val r = row.coerceIn(0, m.count - 1)
         focus.set(r, m.count, now, animate)
         this.col = col.coerceIn(0, max(0, m.cells(r) - 1))
@@ -350,6 +354,8 @@ class HubState(first: HubSet = HubSet.Music) {
 }
 
 internal class HubFollow(val id: Long, val index: Int, val off: Float, val pivots: Int)
+
+data class HubPlace(val row: Int, val q: Int)
 
 class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: HubState = HubState()) : PivotPage(entry, page) {
     val panes: List<HubPane> get() = st.panes
@@ -815,34 +821,54 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         pn.gen = v.generation
     }
 
-    suspend fun migrate(v: LibraryView, p: Int, first: Int, caps: LibraryCaps = LibraryCaps()): Int? {
+    suspend fun migrate(v: LibraryView, p: Int, ppu: Float, caps: LibraryCaps = LibraryCaps()): HubPlace? {
         val pn = panes[p]
         val old = pn.map ?: return null
         pn.pending = null
-        val hit = (max(0, first) until old.count).firstNotNullOfOrNull { row -> old.indexAt(row).takeIf { it >= 0 }?.let { i -> pn.row(i)?.let { i to it } } }
+        val fr = pn.focus.row
+        val fc = pn.col
+        val cell = old.at(fr, fc)
+        val i = old.indexAt(fr, fc)
+        val held = pn.row(i)
+        val top = set is HubSet.Search
+        fun d(): Int = if (top) 0 else pn.track.q - pn.track.topOf(fr)
         pn.thumbs.clear()
         pn.firsts.clear()
         load(v, p)
+        val m = pn.map ?: return null
         val f = noted?.takeIf { set == HubSet.Music && role(p) == HUB_PLAYLISTS && pn.whole == null }
         if (f != null) {
             noted = null
-            pn.followed = f
             val moved = pn.paging.migrate(v, Kind.Playlist, f.id, f.index, caps)
             if (moved.busy) pn.pending = Anchor(Kind.Playlist, f.id, f.off, moved.at)
-            val row = pn.map?.rowOfIndex(moved.at)?.takeIf { it >= 0 } ?: return null
+            val row = m.rowOfIndex(moved.at).takeIf { it >= 0 } ?: return null
             pn.setFocus(row, 0, 0L, false)
-            return row
+            return HubPlace(row, pn.track.topOf(row) + px(f.off, ppu))
         }
-        val (i, r) = hit ?: return null
-        val whole = pn.whole
-        val at = if (whole != null) {
-            whole.indexOfFirst { it.kind == r.kind && it.id == r.id }.takeIf { it >= 0 } ?: i.coerceIn(0, max(0, whole.size - 1))
-        } else {
-            val moved = pn.paging.migrate(v, r.kind, r.id, i, caps)
-            if (moved.busy) pn.pending = Anchor(r.kind, r.id, 0f, moved.at)
-            moved.at
+        if (held == null && pn.whole == null) pn.paging.reload(v, union = false)
+        val at = held?.let { r ->
+            val whole = pn.whole
+            if (whole != null) {
+                whole.indexOfFirst { it.kind == r.kind && it.id == r.id }
+            } else {
+                val moved = pn.paging.migrate(v, r.kind, r.id, i, caps)
+                if (moved.busy) pn.pending = Anchor(r.kind, r.id, d() / ppu, moved.at)
+                moved.at.takeIf { moved.found || moved.busy || !caps.indexOf(pn.listing) }
+            }
+        }?.takeIf { m.rowOfIndex(it) >= 0 } ?: -1
+        if (pn.focus.row != fr || pn.col != fc) return HubPlace(pn.focus.row, pn.track.q)
+        val l = letterOf(cell)
+        val (row, col) = when {
+            at >= 0 -> m.rowOfIndex(at) to m.colOfIndex(at)
+            l >= 0 && m.has(l) -> m.rowOf(l) to m.colOf(l)
+            top -> 0 to 0
+            else -> {
+                pn.setFocus(fr, fc, 0L, false)
+                return HubPlace(pn.focus.row, pn.track.q)
+            }
         }
-        return pn.map?.rowOfIndex(at)?.takeIf { it >= 0 }
+        pn.setFocus(row, col, 0L, false)
+        return HubPlace(pn.focus.row, pn.track.topOf(pn.focus.row) + d())
     }
 
     fun anchorAt(p: Int, t: RowTrack, ppu: Float): Anchor? {
@@ -858,20 +884,24 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         if (!restoring) return null
         restoring = false
         val a = anchor ?: return null
-        val l = panes[p].listing
+        val pn = panes[p]
+        val l = pn.listing
         suspend fun saved(): Int? = a.index.takeIf { it >= 0 }?.coerceAtMost(max(0, v.page(l, 0, 0).total - 1))
         val i = if (caps.indexOf(l)) {
             try {
                 v.indexOf(l, a.kind, a.id) ?: return null
             } catch (e: Busy) {
                 val at = saved()
-                panes[p].pending = a
+                pn.pending = a
                 at ?: return null
             }
         } else {
             saved() ?: return null
         }
-        return panes[p].map?.rowOfIndex(i)?.takeIf { it >= 0 }
+        val m = pn.map ?: return null
+        val row = m.rowOfIndex(i).takeIf { it >= 0 } ?: return null
+        pn.setFocus(row, m.colOfIndex(i), 0L, false)
+        return row
     }
 
     fun hold(p: Int, on: LibraryMark? = null) {
@@ -911,7 +941,17 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         cols = c
         val pn = panes[set.grid]
         val s = pn.sections ?: return
-        pn.map = hubMap(s, c, set.lead(set.grid, atRoot))
+        val old = pn.map
+        val cell = old?.at(pn.focus.row, pn.col) ?: NO_CELL
+        val i = old?.indexAt(pn.focus.row, pn.col) ?: -1
+        val m = hubMap(s, c, set.lead(set.grid, atRoot))
+        pn.map = m
+        val l = letterOf(cell)
+        when {
+            i >= 0 -> pn.setFocus(m.rowOfIndex(i), m.colOfIndex(i), 0L, false)
+            l >= 0 && m.has(l) -> pn.setFocus(m.rowOf(l), m.colOf(l), 0L, false)
+            else -> pn.afterScroll(0L)
+        }
     }
 
     suspend fun show(v: LibraryView, p: Int, firstRow: Int, lastRow: Int) {

@@ -10,6 +10,7 @@ import net.seilent.funekit.Window
 import net.seilent.funekit.core.Section
 import net.seilent.funekit.fx
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.focusAfterScroll
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.touch.RowTrack
 import net.seilent.funekit.px
@@ -41,7 +42,9 @@ import net.seilent.funekit.screens.music.hub.HubAct
 import net.seilent.funekit.screens.music.hub.HubGeo
 import net.seilent.funekit.screens.music.hub.HubGrid
 import net.seilent.funekit.screens.music.hub.HubModel
+import net.seilent.funekit.screens.music.hub.HubPane
 import net.seilent.funekit.screens.music.hub.HubPick
+import net.seilent.funekit.screens.music.hub.HubPlace
 import net.seilent.funekit.screens.music.hub.HubPlaying
 import net.seilent.funekit.screens.music.hub.LABEL_CELL
 import net.seilent.funekit.screens.music.hub.LibraryMark
@@ -67,6 +70,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
+import kotlin.math.min
 
 class HubTest {
     private val none = Insets(0, 0, 0, 0)
@@ -365,6 +369,12 @@ class HubTest {
 
     private fun dividedRow(s: ByteArray, index: Int): Int = index + (0..index).count { it == 0 || s[it] != s[it - 1] }
 
+    private fun placed(pn: HubPane, to: HubPlace?): Int {
+        pn.track.count(pn.map!!.count, to?.row ?: pn.track.first)
+        if (to != null) pn.track.at(to.q)
+        return pn.track.q
+    }
+
     @Test
     fun aNewGenerationKeepsTheAnchorRowWhenTheAnchorSurvives() = runBlocking {
         val f = fake(FakeSet.Main)
@@ -380,30 +390,103 @@ class HubTest {
         val first = dividedRow(v.sections(Listing.Artists), old)
         m.show(v, HUB_ARTISTS, first, first + WINDOW_ROWS)
         assertEquals(r.id, m.pane.row(m.pane.map!!.indexAt(first))?.id)
-        val to = m.migrate(v2, HUB_ARTISTS, first)
+        m.panes[HUB_ARTISTS].setFocus(first, 0, 0L, false)
+        val to = m.migrate(v2, HUB_ARTISTS, PPU)?.row
         val now = requireNotNull(v2.indexOf(Listing.Artists, r.kind, r.id))
         assertEquals(dividedRow(v2.sections(Listing.Artists), now), to)
         assertEquals(v2.generation, m.panes[HUB_ARTISTS].gen)
     }
 
     @Test
-    fun aNewGenerationWhoseAnchorIsGoneKeepsItsIndexClampedToTheNewTotal() = runBlocking {
+    fun aNewGenerationWhoseFocusedRowIsGoneKeepsTheScrollAndClampsTheFocus() = runBlocking {
+        val keep = "a gone key keeps the scroll and clamps the focus (funeOS player/ui/list.cpp ListView::reset_model :102-104, v0.4.5)"
         val f = fake(FakeSet.Main)
         val (m, v) = loaded(f, HUB_SONGS)
-        val gone = f.library.roots.value.last().uri
+        val pn = m.pane
         val total = v.page(Listing.Songs, 0, 0).total
         val songs = v.page(Listing.Songs, 0, total).rows
-        f.library.removeRoot(gone)
+        val sections = v.sections(Listing.Songs)
+        f.library.removeRoot(f.library.roots.value.last().uri)
         val v2 = f.library.view()
         val left = v2.page(Listing.Songs, 0, 0).total
         assertTrue(left < total)
-        val old = (total - 1 downTo left).first { v2.indexOf(Listing.Songs, songs[it].kind, songs[it].id) == null }
-        assertTrue(old >= left)
-        val first = dividedRow(v.sections(Listing.Songs), old)
-        m.show(v, HUB_SONGS, first, first + WINDOW_ROWS)
-        assertEquals(songs[old].id, m.pane.row(m.pane.map!!.indexAt(first))?.id)
-        val to = m.migrate(v2, HUB_SONGS, first)
-        assertEquals(dividedRow(v2.sections(Listing.Songs), left - 1), to)
+        val now = v2.sections(Listing.Songs)
+        val old = (0 until left).first { sections[it].toInt() in PQRS && dividedRow(sections, it) != dividedRow(now, it) && v2.indexOf(Listing.Songs, songs[it].kind, songs[it].id) == null }
+        val r = dividedRow(sections, old)
+        m.show(v, HUB_SONGS, r, r + WINDOW_ROWS)
+        assertEquals(songs[old].id, pn.row(pn.map!!.indexAt(r))?.id)
+        pn.track.resize(PITCH, VIEW)
+        pn.track.count(pn.map!!.count, 0)
+        pn.setFocus(r, 0, 0L, false)
+        pn.track.at(pn.track.topOf(r) - PITCH / 3)
+        val q = pn.track.q
+        val clamp = pn.track.topOf(dividedRow(now, old)) + q - pn.track.topOf(r)
+        val end = pn.track.topOf(hubMap(now).count) - VIEW
+        assertTrue("premise: the keep and the old index's row place the list apart in the new scroll range", q != clamp && q in 0..end && clamp in 0..end)
+        val to = m.migrate(v2, HUB_SONGS, PPU)
+        assertEquals("$keep: the list stays where it was", q, placed(pn, to))
+        assertEquals(keep, HubPlace(r, q), to)
+        assertEquals(keep, r, pn.focus.row)
+        assertEquals(null, pn.pending)
+
+        val scheduler = TestCoroutineScheduler()
+        val g = testFake(FakeSet.Main, scheduler)
+        val (fm, fv) = loaded(g, HUB_FOLDERS)
+        val fp = fm.pane
+        val roots = fp.map!!
+        val root = requireNotNull(fp.row(roots.indexAt((0 until roots.count).first { fp.row(roots.indexAt(it))?.kind == Kind.Folder })))
+        fm.enter(root.id, root.title)
+        fm.load(fv, HUB_FOLDERS)
+        val map = fp.map!!
+        val fr = (2 until map.count - 1).first { fp.row(map.indexAt(it)) != null && fp.row(map.indexAt(it - 1)) != null && map.isLetter(it + 1) }
+        val i = map.indexAt(fr)
+        val folder = requireNotNull(fp.row(i))
+        val albums = fv.page(Listing.Albums, 0, fv.page(Listing.Albums, 0, 0).total).rows
+        g.dropAtRescan(albums.first { it.title == folder.title }.id)
+        fp.track.resize(PITCH, VIEW)
+        fp.track.count(map.count, 0)
+        assertTrue("premise: the folder list runs past the view", fp.track.max > 0)
+        fp.setFocus(fr, 0, 0L, false)
+        fp.track.at(fp.track.topOf(fr) - PITCH / 3)
+        val fq = fp.track.q
+        g.library.rescan()
+        scheduler.advanceUntilIdle()
+        val nv = g.library.view()
+        val listing = Listing.Folder(root.id)
+        val rows = nv.page(listing, 0, nv.page(listing, 0, 0).total).rows
+        val after = hubMap(nv.sections(listing), 1, listOf(LABEL_CELL))
+        val fclamp = fp.track.topOf(after.rowOfIndex(i)) + fq - fp.track.topOf(fr)
+        val fend = fp.track.topOf(after.count) - VIEW
+        assertTrue("premise: the folder is gone", rows.none { it.id == folder.id })
+        assertTrue("premise: the keep and the old index's row place the list apart in the new scroll range", fq != fclamp && fq in 0..fend && fclamp in 0..fend)
+        val fto = fm.migrate(nv, HUB_FOLDERS, PPU)
+        assertEquals("$keep: the list stays where it was", fq, placed(fp, fto))
+        assertEquals(keep, HubPlace(fr, fq), fto)
+        assertEquals(keep, fr, fp.focus.row)
+        assertEquals(null, fp.pending)
+
+        val es = TestCoroutineScheduler()
+        val e = testFake(FakeSet.Main, es)
+        val (em, _) = loaded(e, HUB_SONGS)
+        val ep = em.pane
+        val emap = ep.map!!
+        val er = emap.count - 1
+        em.show(e.library.view(), HUB_SONGS, er - WINDOW_ROWS, er)
+        ep.track.resize(PITCH, VIEW)
+        ep.track.count(emap.count, 0)
+        ep.setFocus(er, 0, 0L, false)
+        ep.track.toRow(er)
+        val uris = e.library.roots.value.map { it.uri }
+        for (u in uris) e.library.removeRoot(u)
+        placed(ep, em.migrate(e.library.view(), HUB_SONGS, PPU))
+        assertEquals("premise: the pane is empty", 0, ep.map!!.count)
+        e.library.addRoot(uris.first())
+        es.advanceUntilIdle()
+        val back = em.migrate(e.library.view(), HUB_SONGS, PPU)
+        assertTrue("premise: the pane fills again", ep.map!!.count > 0)
+        assertEquals("the refilled list shows its top", 0, placed(ep, back))
+        assertEquals("with the focus at the top, set when the pane emptied (funeOS player/ui/list.cpp ListView::clamp_focus :66-68, v0.4.5)", 0 to 0, ep.focus.row to ep.col)
+        assertEquals("and in view", ep.focus.row, focusAfterScroll(ep.focus.row, ep.track))
     }
 
     @Test
@@ -411,14 +494,29 @@ class HubTest {
         val f = fake(FakeSet.Main)
         val (m, v) = loaded(f, HUB_SONGS)
         val total = v.page(Listing.Songs, 0, 0).total
+        val songs = v.page(Listing.Songs, 0, total).rows
+        val sections = v.sections(Listing.Songs)
         f.library.removeRoot(f.library.roots.value.last().uri)
         val v2 = f.library.view()
         val left = v2.page(Listing.Songs, 0, 0).total
         assertTrue("premise: the root change drops songs", left < total)
-        val first = dividedRow(v.sections(Listing.Songs), total - 1)
-        m.show(v, HUB_SONGS, first, first + WINDOW_ROWS)
-        val to = m.migrate(blind(v2), HUB_SONGS, first, LibraryCaps(unindexed = setOf(Listing.Songs::class)))
-        assertEquals(dividedRow(v2.sections(Listing.Songs), left - 1), to)
+        val now = v2.sections(Listing.Songs)
+        val old = (0 until left).first { sections[it].toInt() in PQRS && dividedRow(sections, it) != dividedRow(now, it) && v2.indexOf(Listing.Songs, songs[it].kind, songs[it].id) != null }
+        val r = dividedRow(sections, old)
+        m.show(v, HUB_SONGS, r, r + WINDOW_ROWS)
+        val pn = m.pane
+        pn.track.resize(PITCH, VIEW)
+        pn.track.count(pn.map!!.count, 0)
+        pn.setFocus(r, 0, 0L, false)
+        pn.track.at(pn.track.topOf(r) - PITCH / 3)
+        val q = pn.track.q
+        val d = q - pn.track.topOf(r)
+        val s = dividedRow(now, old)
+        val end = pn.track.topOf(hubMap(now).count) - VIEW
+        assertTrue("premise: the old index's row moves and both places sit in the new scroll range", s != r && q in 0..end && pn.track.topOf(s) + d in 0..end)
+        val to = m.migrate(blind(v2), HUB_SONGS, PPU, caps = LibraryCaps(unindexed = setOf(Listing.Songs::class)))
+        assertEquals("the list lands on the old index's row", pn.track.topOf(s) + d, placed(pn, to))
+        assertEquals(HubPlace(s, pn.track.topOf(s) + d), to)
     }
 
     @Test
@@ -434,10 +532,241 @@ class HubTest {
         assertEquals(3, old.size)
         val kept = old[1]
         val first = m.pane.map!!.rowOfIndex(1)
+        m.pane.setFocus(first, 0, 0L, false)
         f.library.removeRoot(f.library.roots.value.first().uri)
-        val to = m.migrate(blind(f.library.view()), HUB_FOLDERS, first)
+        val to = m.migrate(blind(f.library.view()), HUB_FOLDERS, PPU)?.row
         assertEquals(0, requireNotNull(m.pane.whole).indexOfFirst { it.id == kept.id })
         assertEquals(m.pane.map!!.rowOfIndex(0), to)
+    }
+
+    @Test
+    fun aNewGenerationKeepsTheAlbumsGridOnItsTopRowUnderItsFocusedLetterTile() = runBlocking {
+        val scheduler = TestCoroutineScheduler()
+        val f = testFake(FakeSet.Main, scheduler)
+        val (m, v) = loaded(f, HUB_ALBUMS)
+        val pn = m.pane
+        pn.track.resize(PITCH, VIEW)
+        pn.track.count(pn.map!!.count, 0)
+        assertTrue("premise: the grid opens on a letter tile", pn.map!!.isLetter(0, 0))
+        assertEquals("premise: the focus on it", 0 to 0, pn.focus.row to pn.col)
+        f.library.rescan()
+        scheduler.advanceUntilIdle()
+        assertTrue("premise: a new generation", f.library.generation.value > v.generation)
+        val place = m.migrate(f.library.view(), HUB_ALBUMS, PPU)
+        assertEquals("the grid stays at the top", 0, placed(pn, place))
+        assertEquals("the grid keeps its top row (funeOS player/ui/list.cpp ListView::reset_model :92-112, player/ui/hub.cpp Hub::build :696, v0.4.5)", HubPlace(0, 0), place)
+        assertEquals("the focus stays on the letter tile", 0 to 0, pn.focus.row to pn.col)
+    }
+
+    @Test
+    fun aNewGenerationKeepsALetterOrLeadRowAtTheTopOfAListPane() = runBlocking {
+        for (pivot in listOf(HUB_ARTISTS, HUB_SONGS, HUB_PLAYLISTS, HUB_FOLDERS)) {
+            val scheduler = TestCoroutineScheduler()
+            val f = testFake(FakeSet.Main, scheduler)
+            val (m, v) = loaded(f, pivot)
+            val pn = m.pane
+            if (pivot == HUB_FOLDERS) {
+                val map = pn.map!!
+                val row = (0 until map.count).first { pn.row(map.indexAt(it))?.kind == Kind.Folder }
+                val folder = pn.row(map.indexAt(row))!!
+                m.enter(folder.id, folder.title)
+                m.load(v, HUB_FOLDERS)
+            }
+            val lead = pivot == HUB_PLAYLISTS || pivot == HUB_FOLDERS
+            pn.track.resize(PITCH, if (lead) 2 * PITCH else VIEW)
+            pn.track.count(pn.map!!.count, 0)
+            when (pivot) {
+                HUB_PLAYLISTS -> assertEquals("premise: pivot $pivot opens on NOW PLAYING", NOW_CELL, pn.cell(0, 0))
+                HUB_FOLDERS -> assertEquals("premise: pivot $pivot opens on the folder label", LABEL_CELL, pn.cell(0, 0))
+                else -> assertTrue("premise: pivot $pivot opens on a letter row", pn.map!!.isLetter(0))
+            }
+            if (lead) assertTrue("premise: pivot $pivot runs past the view", pn.track.max > 0)
+            assertEquals("premise: pivot $pivot focused at the top", 0 to 0, pn.focus.row to pn.col)
+            assertEquals("premise: pivot $pivot at the top", 0, pn.track.q)
+            f.library.rescan()
+            scheduler.advanceUntilIdle()
+            assertTrue("premise: a new generation", f.library.generation.value > v.generation)
+            val place = m.migrate(f.library.view(), pivot, PPU)
+            assertEquals("pivot $pivot stays at the top", 0, placed(pn, place))
+            val form = if (lead) "list.cpp ListView::reset_model :102-104" else "list.cpp ListView::reset_model :92-112, player/ui/hub.cpp Hub::build :696"
+            assertEquals("pivot $pivot keeps its top row (funeOS player/ui/$form, v0.4.5)", HubPlace(0, 0), place)
+            assertEquals("pivot $pivot keeps its focus", 0 to 0, pn.focus.row to pn.col)
+        }
+    }
+
+    @Test
+    fun aNewGenerationMovesTheFocusWithItsAlbumAndKeepsItsRowWhereItWas() = runBlocking {
+        val f = fake(FakeSet.Main)
+        val (m, _) = loaded(f, HUB_ALBUMS)
+        val pn = m.pane
+        val old = pn.map!!
+        pn.track.resize(PITCH, VIEW)
+        pn.track.count(old.count, 0)
+        f.library.removeRoot(f.library.roots.value.last().uri)
+        val v2 = f.library.view()
+        val now = hubMap(v2.sections(Listing.Albums), GRID_COLS)
+        val cells = (FOCUS_ROW until old.count).flatMap { r -> (0 until old.cells(r)).map { r to it } }
+        val (r, c) = cells.first { (row, col) ->
+            val at = pn.row(old.indexAt(row, col))?.let { v2.indexOf(Listing.Albums, it.kind, it.id) }
+            at != null && (now.rowOfIndex(at) != row || now.colOfIndex(at) != col) && now.colOfIndex(at) != 0
+        }
+        val album = requireNotNull(pn.row(old.indexAt(r, c)))
+        val n = requireNotNull(v2.indexOf(Listing.Albums, album.kind, album.id))
+        val r2 = now.rowOfIndex(n)
+        pn.setFocus(r, c, 0L, false)
+        pn.track.at(pn.track.topOf(r - 1) + PITCH / 3)
+        val d = pn.track.q - pn.track.topOf(r)
+        assertEquals("premise: the focused row sits two thirds of a row below the view top", -2 * PITCH / 3, d)
+        val end = pn.track.topOf(now.count) - VIEW
+        assertTrue("premise: the album's new row and the old top sit in the new scroll range", pn.track.topOf(r2) + d in 0..end && pn.track.q in 0..end)
+        val place = m.migrate(v2, HUB_ALBUMS, PPU)
+        assertEquals("the focus moves with its album (funeOS player/ui/list.cpp ListView::reset_model :92-112, v0.4.5)", r2 to now.colOfIndex(n), pn.focus.row to pn.col)
+        assertEquals("the list keeps the album's row where it was", pn.track.topOf(r2) + d, placed(pn, place))
+        assertEquals("the album's row keeps its place on the screen", HubPlace(r2, pn.track.topOf(r2) + d), place)
+    }
+
+    @Test
+    fun aNewGenerationMovesTheFocusWithItsLetterTileAndKeepsTheScrollWhenItsSectionGoes() = runBlocking {
+        val f = fake(FakeSet.Main)
+        val (m, _) = loaded(f, HUB_ALBUMS)
+        val pn = m.pane
+        val old = pn.map!!
+        pn.track.resize(PITCH, VIEW)
+        pn.track.count(old.count, 0)
+        f.library.removeRoot(f.library.roots.value.last().uri)
+        val v2 = f.library.view()
+        val now = hubMap(v2.sections(Listing.Albums), GRID_COLS)
+        val moved = (0 until Section.count).first { old.has(it) && old.rowOf(it) > 0 && now.has(it) && (now.rowOf(it) != old.rowOf(it) || now.colOf(it) != old.colOf(it)) && now.colOf(it) != 0 }
+        val r = old.rowOf(moved)
+        pn.setFocus(r, old.colOf(moved), 0L, false)
+        pn.track.at(pn.track.topOf(r) - PITCH / 3)
+        val d = pn.track.q - pn.track.topOf(r)
+        assertEquals("premise: the letter tile's row sits a third of a row below the view top", -PITCH / 3, d)
+        val to = now.rowOf(moved)
+        val end = pn.track.topOf(now.count) - VIEW
+        assertTrue("premise: the letter tile's new row and the old top sit in the new scroll range", pn.track.topOf(to) + d in 0..end && pn.track.q in 0..end)
+        val place = m.migrate(v2, HUB_ALBUMS, PPU)
+        assertEquals("the focus moves with its letter tile (funeOS player/ui/hub.cpp Hub::build :696, kLetterKey :23, v0.4.5)", to to now.colOf(moved), pn.focus.row to pn.col)
+        assertEquals("the list keeps the letter tile's row where it was", pn.track.topOf(to) + d, placed(pn, place))
+        assertEquals("the letter tile's row keeps its place on the screen", HubPlace(to, pn.track.topOf(to) + d), place)
+
+        val scheduler = TestCoroutineScheduler()
+        val g = testFake(FakeSet.Main, scheduler)
+        val (gm, gv) = loaded(g, HUB_ALBUMS)
+        val gp = gm.pane
+        val map = gp.map!!
+        gp.track.resize(PITCH, VIEW)
+        gp.track.count(map.count, 0)
+        val total = gv.page(Listing.Albums, 0, 0).total
+        val albums = gv.page(Listing.Albums, 0, total).rows
+        val sections = gv.sections(Listing.Albums)
+        val gone = (0 until Section.count).filter { map.has(it) && map.rowOf(it) > 0 }.minBy { l -> sections.count { it.toInt() == l } }
+        for (i in albums.indices) if (sections[i].toInt() == gone) g.dropAtRescan(albums[i].id)
+        val gr = map.rowOf(gone)
+        gp.setFocus(gr, map.colOf(gone), 0L, false)
+        gp.track.at(gp.track.topOf(gr) - PITCH / 3)
+        val q = gp.track.q
+        g.library.rescan()
+        scheduler.advanceUntilIdle()
+        val nv = g.library.view()
+        assertFalse("premise: the section is gone", hubMap(nv.sections(Listing.Albums), GRID_COLS).has(gone))
+        val kept = gm.migrate(nv, HUB_ALBUMS, PPU)
+        val last = gp.map!!.count - 1
+        assertEquals("a gone section leaves the list where it was", q, placed(gp, kept))
+        assertEquals("a gone section keeps the scroll and clamps the focus (funeOS player/ui/list.cpp ListView::reset_model :102-104, v0.4.5)", HubPlace(min(gr, last), q), kept)
+        assertEquals(min(gr, last), gp.focus.row)
+    }
+
+    @Test
+    fun aBusyMigrationTakesTheClampedStandInAtTheFocusedRowsOffset() = runBlocking {
+        val f = fake(FakeSet.Main)
+        val (m, v) = loaded(f, HUB_SONGS)
+        val pn = m.pane
+        val total = v.page(Listing.Songs, 0, 0).total
+        val songs = v.page(Listing.Songs, 0, total).rows
+        val sections = v.sections(Listing.Songs)
+        f.library.removeRoot(f.library.roots.value.last().uri)
+        val v2 = f.library.view()
+        val left = v2.page(Listing.Songs, 0, 0).total
+        val now = v2.sections(Listing.Songs)
+        val old = (0 until left).first { sections[it].toInt() in PQRS && dividedRow(sections, it) != dividedRow(now, it) && v2.indexOf(Listing.Songs, songs[it].kind, songs[it].id) != null }
+        val r = dividedRow(sections, old)
+        m.show(v, HUB_SONGS, r, r + WINDOW_ROWS)
+        pn.track.resize(PITCH, VIEW)
+        pn.track.count(pn.map!!.count, 0)
+        pn.setFocus(r, 0, 0L, false)
+        pn.track.at(pn.track.topOf(r) - PITCH / 3)
+        val q = pn.track.q
+        val d = q - pn.track.topOf(r)
+        assertTrue("premise: the focused row sits off the view top", d != 0)
+        val s = dividedRow(now, old)
+        val end = pn.track.topOf(hubMap(now).count) - VIEW
+        assertTrue("premise: the stand-in sits on another row and both places sit in the new scroll range", s != r && q in 0..end && pn.track.topOf(s) + d in 0..end)
+        val busy = object : LibraryView by v2 {
+            override suspend fun indexOf(listing: Listing, kind: Kind, id: Long): Int? = throw Busy()
+        }
+        val place = m.migrate(busy, HUB_SONGS, PPU)
+        assertEquals("the list lands the stand-in at the focused row's offset", pn.track.topOf(s) + d, placed(pn, place))
+        assertEquals("the stand-in takes the focused row's place", HubPlace(s, pn.track.topOf(s) + d), place)
+        assertEquals("the focus goes to the stand-in", s to 0, pn.focus.row to pn.col)
+        assertEquals("the anchor keeps the song and its row's offset", Anchor(Kind.Song, songs[old].id, d / PPU, old), pn.pending)
+
+        val e = fake(FakeSet.DemoNoPlaylists)
+        val one = TrackSet.Ids(listOf(e.library.view().page(Listing.Songs, 0, 1).rows.single().id))
+        repeat(MADE_LISTS) { e.playlists.create(one) }
+        val (lm, lv) = loaded(e, HUB_PLAYLISTS)
+        val lp = lm.pane
+        lp.track.resize(PITCH, 2 * PITCH)
+        lp.track.count(lp.map!!.count, 0)
+        assertTrue("premise: the lists run past the view", lp.track.max > 0)
+        lp.setFocus(2, 0, 0L, false)
+        lp.track.toRow(2)
+        assertTrue("premise: row 2 holds a loaded list", lp.row(lp.cell(2, 0)) != null)
+        for (l in lv.page(Listing.Playlists, 0, MADE_LISTS).rows) e.playlists.delete(l.id)
+        val lq = lp.track.q
+        val emptied = object : LibraryView by e.library.view() {
+            override suspend fun indexOf(listing: Listing, kind: Kind, id: Long): Int? = throw Busy()
+        }
+        val lto = lm.migrate(emptied, HUB_PLAYLISTS, PPU)
+        assertEquals("a stand-in with no row clamps the focus to FAVORITES", 1, lp.focus.row)
+        assertEquals("a stand-in with no row keeps the scroll and clamps the focus (funeOS player/ui/list.cpp ListView::reset_model :102-104, v0.4.5)", HubPlace(1, lq), lto)
+    }
+
+    @Test
+    fun aNewGenerationOnAScrolledListRereadsOnlyItsLastShownRows() = runBlocking {
+        val scheduler = TestCoroutineScheduler()
+        val f = testFake(FakeSet.Demo, scheduler)
+        val (m, v) = loaded(f, HUB_SONGS)
+        val pn = m.pane
+        for (row in WINDOW_ROWS..FAR_ROW step WINDOW_ROWS) m.show(v, HUB_SONGS, row, row + WINDOW_ROWS)
+        assertEquals("premise: the scrolled window still starts at row 0", 0, requireNotNull(pn.paging.window).offset)
+        val map = pn.map!!
+        val letter = (FAR_ROW downTo 0).first { map.isLetter(it) }
+        pn.track.resize(PITCH, VIEW)
+        pn.track.count(map.count, 0)
+        pn.track.at(pn.track.topOf(letter) - PITCH / 3)
+        pn.setFocus(letter, 0, 0L, false)
+        f.library.rescan()
+        scheduler.advanceUntilIdle()
+        val nv = f.library.view()
+        m.migrate(nv, HUB_SONGS, PPU)
+        val w = requireNotNull(pn.paging.window)
+        assertEquals("premise: the window is read at the new generation", nv.generation, w.generation)
+        assertTrue("a pane whose focus holds no item rereads only the rows it last asked for, not every row it showed", w.offset > 0)
+    }
+
+    @Test
+    fun aRegridKeepsTheFocusOnItsAlbum() = runBlocking {
+        val (m, _) = loaded(fake(FakeSet.Main), HUB_ALBUMS)
+        val pn = m.pane
+        val old = pn.map!!
+        val (r, c) = (FOCUS_ROW until old.count).flatMap { row -> (0 until old.cells(row)).map { row to it } }.first { (row, col) -> old.indexAt(row, col) >= 0 }
+        val i = old.indexAt(r, c)
+        pn.setFocus(r, c, 0L, false)
+        m.regrid(GRID_COLS + 1)
+        val map = pn.map!!
+        assertTrue("premise: the album changes cell", map.rowOfIndex(i) != r || map.colOfIndex(i) != c)
+        assertEquals("the focus stays on its album when the grid takes another column count", i, pn.cell(pn.focus.row, pn.col))
     }
 
     @Test
@@ -595,7 +924,7 @@ class HubTest {
         m.revised(r.first, r.second)
         if (pn.gen < 0) {
             val v = f.library.view()
-            m.migrate(v, HUB_PLAYLISTS, 0)
+            m.migrate(v, HUB_PLAYLISTS, PPU)
             m.show(v, HUB_PLAYLISTS, 0, WINDOW_ROWS)
         }
     }
@@ -613,6 +942,7 @@ class HubTest {
         runBlocking { m.load(f.library.view(), HUB_PLAYLISTS) }
         m.revisions.let { assertEquals(it.first, m.panes[HUB_PLAYLISTS].lists) }
         val before = checkNotNull(m.pane.map).count
+        assertEquals("premise: the focus on NOW PLAYING", NOW_CELL, m.pane.cell(m.pane.focus.row, m.pane.col))
         val lists = runBlocking { f.library.view().page(Listing.Playlists, 0, 10).rows }
         assertEquals(5, lists.size)
         runBlocking { f.playlists.delete(lists[3].id) }
@@ -747,6 +1077,7 @@ class HubTest {
         m.anchor = a
         val map = m.pane.map!!
         assertEquals(map.rowOfIndex(SAVED_INDEX), m.restoreRow(once, HUB_SONGS))
+        assertEquals("the restore focuses the row it restores (funeOS player/ui/detail.cpp AlbumPage::restore :1155-1163, v0.4.5)", map.rowOfIndex(SAVED_INDEX), m.pane.focus.row)
         assertEquals(a, m.pane.pending)
         m.hold(HUB_SONGS)
         assertEquals(map.rowOfIndex(FAR_ROW), m.retry(once, HUB_SONGS))
@@ -764,7 +1095,8 @@ class HubTest {
             }
         }
         val first = m.pane.map!!.rowOfIndex(SAVED_INDEX)
-        assertEquals(first, m.migrate(busy, HUB_SONGS, first))
+        m.pane.setFocus(first, 0, 0L, false)
+        assertEquals(first, m.migrate(busy, HUB_SONGS, PPU)?.row)
         m.hold(HUB_SONGS)
         assertEquals(1, asks)
         val a = requireNotNull(m.pane.pending)
@@ -786,7 +1118,8 @@ class HubTest {
                 throw Busy()
             }
         }
-        m.migrate(busy, HUB_SONGS, m.pane.map!!.rowOfIndex(SAVED_INDEX))
+        m.pane.setFocus(m.pane.map!!.rowOfIndex(SAVED_INDEX), 0, 0L, false)
+        m.migrate(busy, HUB_SONGS, PPU)
         m.hold(HUB_SONGS)
         assertTrue(m.pane.pending != null)
         val next = object : LibraryView by v {
@@ -812,7 +1145,8 @@ class HubTest {
                 return null
             }
         }
-        m.migrate(gone, HUB_SONGS, m.pane.map!!.rowOfIndex(SAVED_INDEX))
+        m.pane.setFocus(m.pane.map!!.rowOfIndex(SAVED_INDEX), 0, 0L, false)
+        m.migrate(gone, HUB_SONGS, PPU)
         m.hold(HUB_SONGS)
         assertTrue(m.pane.pending != null)
         assertEquals(null, m.retry(gone, HUB_SONGS))
@@ -832,7 +1166,8 @@ class HubTest {
                 return v.indexOf(listing, kind, id)
             }
         }
-        m.migrate(swap, HUB_SONGS, m.pane.map!!.rowOfIndex(SAVED_INDEX))
+        m.pane.setFocus(m.pane.map!!.rowOfIndex(SAVED_INDEX), 0, 0L, false)
+        m.migrate(swap, HUB_SONGS, PPU)
         m.hold(HUB_SONGS)
         assertEquals(null, m.retry(swap, HUB_SONGS))
         assertEquals(2, asks)
@@ -979,5 +1314,7 @@ class HubTest {
         private const val SAVED_INDEX = 3
         private const val EXTRA_ROOT = "content://com.android.externalstorage.documents/tree/primary%3AExtra"
         private const val FOLDER_ROW = 20
+        private const val MADE_LISTS = 3
+        private val PQRS = Section.key("p").letter..Section.key("s").letter
     }
 }

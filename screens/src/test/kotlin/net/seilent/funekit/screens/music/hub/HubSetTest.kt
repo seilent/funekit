@@ -1,9 +1,11 @@
 package net.seilent.funekit.screens.music.hub
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.Listing
+import net.seilent.funekit.fake.Fake
 import net.seilent.funekit.fake.FakeSet
 import net.seilent.funekit.screens.music.HUB_ALBUMS
 import net.seilent.funekit.screens.music.MusicPage
@@ -16,6 +18,7 @@ import net.seilent.funekit.screens.music.hub.HUB_SONGS
 import net.seilent.funekit.screens.music.hub.HubAct
 import net.seilent.funekit.screens.music.hub.HubModel
 import net.seilent.funekit.screens.music.hub.HubPick
+import net.seilent.funekit.screens.music.hub.HubPlace
 import net.seilent.funekit.screens.music.hub.HubSet
 import net.seilent.funekit.screens.music.hub.HubState
 import net.seilent.funekit.screens.music.hub.LABEL_CELL
@@ -170,8 +173,44 @@ class HubSetTest {
         }
     }
 
-    private fun loaded(p: Int): HubModel = runBlocking {
-        val f = testFake()
+    @Test
+    fun aNewGenerationOnASearchSetPutsTheFocusedHitAtTheTopAndAGoneHitOnTheQueryRow() = runBlocking {
+        val l = search.listing(SEARCH_SONGS, 0L)
+        for (gone in listOf(false, true)) {
+            val scheduler = TestCoroutineScheduler()
+            val f = testFake(scheduler = scheduler)
+            val m = loaded(SEARCH_SONGS, f)
+            val pn = m.pane
+            val map = pn.map!!
+            pn.track.resize(PITCH, VIEW_ROWS * PITCH)
+            pn.track.count(map.count, 0)
+            assertTrue("premise: the hits run past the view", pn.track.max > 0)
+            val r = (2 until map.count).first { pn.row(map.indexAt(it)) != null }
+            val hit = requireNotNull(pn.row(map.indexAt(r)))
+            pn.setFocus(r, 0, 0L, false)
+            pn.track.at(pn.track.topOf(r) - PITCH)
+            if (gone) f.dropAtRescan(requireNotNull(f.library.view().trackIds(hit.id)?.album))
+            f.library.rescan()
+            scheduler.advanceUntilIdle()
+            val v = f.library.view()
+            val n = v.indexOf(l, hit.kind, hit.id)
+            val place = m.migrate(v, SEARCH_SONGS, PPU)
+            if (gone) {
+                assertNull("premise: the hit is gone", n)
+                assertEquals("a gone hit puts the focus on the query row at the top (funeOS player/ui/hub.cpp Hub::set_search :705-720, player/ui/list.cpp ListView::reset_model :102-104, v0.4.5)", HubPlace(0, 0), place)
+                assertEquals(0 to 0, pn.focus.row to pn.col)
+                assertEquals(QUERY_CELL, pn.cell(0, 0))
+            } else {
+                val after = hubMap(v.sections(l), 1, search.lead(SEARCH_SONGS, true))
+                val r2 = after.rowOfIndex(requireNotNull(n))
+                assertTrue("premise: the landed row sits above the end of the scroll", pn.track.topOf(r2) < pn.track.topOf(after.count) - pn.track.view)
+                assertEquals("the kept hit lands at the view top (funeOS player/ui/hub.cpp Hub::set_search :705-720, player/ui/list.cpp ListView::reset_model :92-112, v0.4.5)", HubPlace(r2, pn.track.topOf(r2)), place)
+                assertEquals(r2 to 0, pn.focus.row to pn.col)
+            }
+        }
+    }
+
+    private fun loaded(p: Int, f: Fake = testFake()): HubModel = runBlocking {
         val m = searchHub()
         m.select(p)
         m.cols = GRID
@@ -186,5 +225,8 @@ class HubSetTest {
         const val FOLDER = 7L
         const val GRID = 3
         const val ROWS = 20
+        const val PITCH = 120
+        const val PPU = 3f
+        const val VIEW_ROWS = 2
     }
 }

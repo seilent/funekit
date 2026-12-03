@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -14,6 +15,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import net.seilent.funekit.Insets
 import net.seilent.funekit.Nav
 import net.seilent.funekit.Surface
@@ -25,6 +27,7 @@ import net.seilent.funekit.api.Library
 import net.seilent.funekit.api.LibraryState
 import net.seilent.funekit.api.LibraryView
 import net.seilent.funekit.api.Listing
+import net.seilent.funekit.api.Row
 import net.seilent.funekit.fake.Fake
 import net.seilent.funekit.kit.Accent
 import net.seilent.funekit.kit.rememberChrome
@@ -33,6 +36,7 @@ import net.seilent.funekit.kit.touch.Swipes
 import net.seilent.funekit.kit.touch.arbiter
 import net.seilent.funekit.scale
 import net.seilent.funekit.screens.music.Anchor
+import net.seilent.funekit.screens.music.HUB_ALBUMS
 import net.seilent.funekit.screens.music.MusicPage
 import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.pivots
@@ -55,14 +59,20 @@ class HubBusyTest {
 
     private val none = Insets(0, 0, 0, 0)
     private val s = scale(Window(720, 1280, 35, none, none, none, none, none, null), Nav.None, Surface.Page)
+    private val scheduler = TestCoroutineScheduler()
 
     private fun settle() {
         repeat(SETTLE_FRAMES) { rule.mainClock.advanceTimeByFrame() }
         rule.waitForIdle()
     }
 
-    private class Rig(val f: Fake, val m: HubModel) {
+    private class Rig(val f: Fake, val m: HubModel, val row: Row?) {
         var asks = 0
+    }
+
+    private fun rescan(r: Rig) {
+        runBlocking { r.f.library.rescan() }
+        scheduler.advanceUntilIdle()
     }
 
     private fun frame() {
@@ -70,13 +80,22 @@ class HubBusyTest {
         rule.waitForIdle()
     }
 
-    private fun compose(premise: Boolean = true, ask: suspend Rig.(Int) -> Unit = { if (it == 1) throw Busy() }): Rig {
-        val f = testFake()
-        val song = runBlocking { f.library.view().page(Listing.Songs, FAR_ROW, 1).rows.single() }
-        val r = Rig(f, HubModel(0L))
+    private fun compose(
+        premise: Boolean = true,
+        pivot: Int = HUB_SONGS,
+        restore: Boolean = true,
+        far: Int = FAR_ROW,
+        saved: (Int) -> Int = { SAVED_INDEX },
+        off: Float = 0f,
+        ask: suspend Rig.(Int) -> Unit = { if (it == 1) throw Busy() },
+    ): Rig {
+        val f = testFake(scheduler = scheduler)
+        val shelf = if (pivot == HUB_ALBUMS) Listing.Albums else Listing.Songs
+        val row = if (restore) runBlocking { f.library.view().page(shelf, far, 1).rows.single() } else null
+        val r = Rig(f, HubModel(0L), row)
         fun busyOnce(v: LibraryView): LibraryView = object : LibraryView by v {
             override suspend fun indexOf(listing: Listing, kind: Kind, id: Long): Int? {
-                if (id == song.id) r.ask(++r.asks)
+                if (id == r.row?.id) r.ask(++r.asks)
                 return v.indexOf(listing, kind, id)
             }
         }
@@ -88,8 +107,8 @@ class HubBusyTest {
             override fun view(generation: Long): LibraryView = busyOnce(f.library.view(generation))
         }
         val src = MusicSource(library, f.player, f.quickplay, f.favorites, f.playlists, f.lyrics)
-        r.m.select(HUB_SONGS)
-        r.m.anchor = Anchor(Kind.Song, song.id, 0f, SAVED_INDEX)
+        r.m.select(pivot)
+        if (row != null) r.m.anchor = Anchor(row.kind, row.id, off, saved(runBlocking { f.library.view().page(shelf, 0, 0).total }))
         rule.setContent {
             val a = remember { Arbiter(s) }
             val chrome = rememberChrome(s, "music", MusicPage.Hub.pivots)
@@ -259,9 +278,154 @@ class HubBusyTest {
         assertEquals(2, r.asks)
     }
 
+    @Test
+    fun aRescanKeepsTheAlbumsGridOnItsTopRowWithItsLetterTile() {
+        val r = compose(premise = false, pivot = HUB_ALBUMS, restore = false, ask = {})
+        val pn = r.m.pane
+        val gen = pn.gen
+        assertTrue("premise: the grid opens on a letter tile", pn.map!!.isLetter(0, 0))
+        assertEquals("premise: the grid at the top", 0, pn.track.q)
+        assertEquals("premise: the focus on the letter tile", 0 to 0, pn.focus.row to pn.col)
+        assertTrue("premise: the grid runs past the view", pn.track.max > 0)
+        rescan(r)
+        settle()
+        assertTrue("premise: a new generation", pn.gen > gen)
+        assertEquals("the grid stays at the top $KEEP", 0, pn.track.q)
+        assertEquals("its top row stays row 0 $KEEP", 0, pn.track.first)
+        assertEquals("the focus stays on the letter tile $KEEP", 0 to 0, pn.focus.row to pn.col)
+    }
+
+    @Test
+    fun aRescanKeepsAScrolledGridWhereItWasWithItsFocusBelowTheTopRow() {
+        val r = compose(premise = false, pivot = HUB_ALBUMS, restore = false, ask = {})
+        val pn = r.m.pane
+        val t = pn.track
+        rule.runOnIdle {
+            r.m.lists[r.m.pivot].toPx(t.topOf(GRID_TOP) + t.pitch / 3)
+            pn.setFocus(GRID_TOP + 1, 1, rule.mainClock.currentTime, false)
+        }
+        settle()
+        val q = t.q
+        val gen = pn.gen
+        assertEquals("premise: the grid holds its place", t.topOf(GRID_TOP) + t.pitch / 3, q)
+        assertEquals("premise: the focus holds", GRID_TOP + 1 to 1, pn.focus.row to pn.col)
+        assertTrue("premise: the focused cell is an album", pn.map!!.indexAt(GRID_TOP + 1, 1) >= 0)
+        rescan(r)
+        settle()
+        assertTrue("premise: a new generation", pn.gen > gen)
+        assertEquals("the grid keeps its place $KEEP", q, t.q)
+        assertEquals("the focus stays $KEEP", GRID_TOP + 1 to 1, pn.focus.row to pn.col)
+    }
+
+    private fun readHeld(gate: CompletableDeferred<Unit>): Rig {
+        val r = compose(premise = false) { if (it == 2) gate.await() }
+        val v = r.f.library.view()
+        val song = requireNotNull(r.row)
+        val drop = runBlocking { requireNotNull(v.trackIds(v.page(Listing.Songs, 0, 1).rows.single().id)?.album) }
+        assertTrue("premise: the dropped album does not hold the song", drop != runBlocking { v.trackIds(song.id)?.album })
+        r.f.dropAtRescan(drop)
+        rescan(r)
+        settle()
+        assertEquals("premise: the migration's read is in flight", 2, r.asks)
+        return r
+    }
+
+    @Test
+    fun aDragHeldThroughAMigrationsAnswerKeepsTheListUnderTheFinger() {
+        val gate = CompletableDeferred<Unit>()
+        val r = readHeld(gate)
+        val pn = r.m.pane
+        val t = pn.track
+        val q0 = t.q
+        val row = pn.focus.row
+        assertEquals("premise: the focused row sits at the view top", t.topOf(row), q0)
+        val step = t.pitch / 2
+        val y = HubGeo(s).top + (t.topOf(row + 1) - t.topOf(row)) / 2f
+        rule.onRoot().performTouchInput { down(Offset(centerX, y)) }
+        frame()
+        repeat(DRAG_STEPS) {
+            rule.onRoot().performTouchInput { moveBy(Offset(0f, step.toFloat())) }
+            frame()
+        }
+        val held = t.q
+        assertTrue("premise: the finger moved the list and holds it", held < q0 && r.m.lists[r.m.pivot].pressed)
+        assertEquals("premise: the finger went down on the focused row, so the focus stays on that row", row, pn.focus.row)
+        val total = runBlocking { r.f.library.view().page(Listing.Songs, 0, 0).total }
+        assertTrue("premise: the songs count still reads the old generation", r.m.songs != total)
+        gate.complete(Unit)
+        frame()
+        assertEquals("premise: the answer landed (the layer sets the songs count after its place)", total, r.m.songs)
+        assertEquals("an answer that lands under the finger leaves the list where the finger has it", held, t.q)
+        rule.onRoot().performTouchInput { up() }
+        settle()
+    }
+
+    @Test
+    fun aListMovedDuringAMigrationsReadKeepsTheSongWhereTheMoveLeftIt() {
+        val gate = CompletableDeferred<Unit>()
+        val r = readHeld(gate)
+        val pn = r.m.pane
+        val t = pn.track
+        val row = pn.focus.row
+        rule.runOnIdle { r.m.lists[r.m.pivot].toPx(t.topOf(row) - t.pitch / 4) }
+        settle()
+        val off = t.q - t.topOf(row)
+        assertEquals("premise: the move kept the focus on the song", row, pn.focus.row)
+        assertTrue("premise: the move shifted the list", off != 0)
+        gate.complete(Unit)
+        settle()
+        val n = requireNotNull(runBlocking { r.f.library.view().indexOf(Listing.Songs, Kind.Song, requireNotNull(r.row).id) })
+        val to = pn.map!!.rowOfIndex(n)
+        assertTrue("premise: the song moved up", n < FAR_ROW)
+        assertEquals("the song keeps the screen offset the move left it at $KEEP", off, t.q - t.topOf(to))
+    }
+
+    @Test
+    fun aTapDuringAMigrationsReadKeepsItsFocus() {
+        val gate = CompletableDeferred<Unit>()
+        val r = readHeld(gate)
+        val pn = r.m.pane
+        rule.onRoot().performTouchInput { down(center) }
+        frame()
+        rule.onRoot().performTouchInput { up() }
+        frame()
+        val tapped = pn.down
+        assertEquals("premise: the tap moved the focus", tapped, pn.focus.row)
+        gate.complete(Unit)
+        settle()
+        assertEquals("a focus the user moved during the read stands", tapped, pn.focus.row)
+    }
+
+    @Test
+    fun aRestoredSongHoldsTheFocusAndARescanKeepsItWhereItWas() {
+        val r = compose(premise = false, ask = {})
+        val pn = r.m.pane
+        val song = requireNotNull(r.row)
+        val row = pn.map!!.rowOfIndex(FAR_ROW)
+        assertEquals("premise: the restore lands the song", row, pn.track.first)
+        assertEquals("the restore focuses the song (funeOS player/ui/detail.cpp AlbumPage::restore :1155-1163, v0.4.5)", row to 0, pn.focus.row to pn.col)
+        val off = pn.track.q - pn.track.topOf(row)
+        val v = r.f.library.view()
+        val drop = runBlocking { requireNotNull(v.trackIds(v.page(Listing.Songs, 0, 1).rows.single().id)?.album) }
+        assertTrue("premise: the dropped album does not hold the song", drop != runBlocking { v.trackIds(song.id)?.album })
+        r.f.dropAtRescan(drop)
+        val gen = pn.gen
+        rescan(r)
+        settle()
+        assertTrue("premise: a new generation", pn.gen > gen)
+        val n = requireNotNull(runBlocking { r.f.library.view().indexOf(Listing.Songs, Kind.Song, song.id) })
+        assertTrue("premise: the song moved up", n < FAR_ROW)
+        val to = pn.map!!.rowOfIndex(n)
+        assertEquals("the song's row keeps its place $KEEP", off, pn.track.q - pn.track.topOf(to))
+        assertEquals("the focus moves with the song $KEEP", to to 0, pn.focus.row to pn.col)
+    }
+
     private companion object {
         const val FAR_ROW = 800
         const val SAVED_INDEX = 3
         const val SETTLE_FRAMES = 120
+        const val GRID_TOP = 3
+        const val DRAG_STEPS = 3
+        const val KEEP = "(funeOS player/ui/list.cpp ListView::reset_model :92-112, v0.4.5)"
     }
 }
