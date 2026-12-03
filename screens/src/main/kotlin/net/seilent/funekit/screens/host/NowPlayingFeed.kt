@@ -1,5 +1,6 @@
 package net.seilent.funekit.screens.host
 
+import android.graphics.Bitmap
 import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -185,14 +186,17 @@ fun NowPlayingFeed(np: NowPlayingModel, g: NpLayout, src: MusicSource?, phone: P
             ref == null || source == null -> null
             else -> {
                 val config = configFor(Build.VERSION.SDK_INT, true)
-                val got = quietly { withContext(Dispatchers.IO) { listOf(largeArt(g.artSide, config, { pic = it }) { source.viewed { it.art(ref, g.artSide) } }) } }
-                if (got == null) {
-                    np.art = null
-                    np.artKey = null
-                    np.artFor = track
-                    return@LaunchedEffect
+                var got: List<Bitmap?>? = null
+                source.artWalk {
+                    got = quietly { withContext(Dispatchers.IO) { listOf(largeArt(g.artSide, config, { pic = it }) { source.viewed { it.art(ref, g.artSide) } }) } }
+                    if (got == null) {
+                        np.art = null
+                        np.artKey = null
+                        np.artFor = track
+                    }
+                    got == null
                 }
-                got.single()?.asImageBitmap()
+                got?.single()?.asImageBitmap()
             }
         }
         if (np.variant) {

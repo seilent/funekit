@@ -364,6 +364,46 @@ class NowPlayingFeedTest {
         assertEquals("b's red picture", Color.RED, colorOf(checkNotNull(last.shown)))
     }
 
+    private fun refGated(gate: RefGate, np: NowPlayingModel, row: Row) {
+        val gated = MusicSource(gate.library(fake.library), fake.player, fake.quickplay, fake.favorites, fake.playlists, fake.lyrics)
+        runBlocking { fake.player.play(listOf(row.id), 0, 0) }
+        rule.setContent { NowPlayingFeed(np, NpLayout(s), gated, null, log = {}) { 0L } }
+    }
+
+    @Test
+    fun aCoverReadThatThrowsReadsAgainAtTheNextArtStep() {
+        val np = NowPlayingModel()
+        val row = refRows(1).single()
+        val ref = checkNotNull(row.art)
+        val gate = RefGate(mapOf(ref to png(Color.BLUE)))
+        gate.refuse(ref)
+        refGated(gate, np, row)
+        rule.waitUntil(WAIT_MS) { np.artFor == row.id && gate.entered.count { it == ref } == 1 && np.art == null }
+        gate.lift(ref)
+        repeat(DRAWS) { rule.waitForIdle() }
+        assertNull("premise: no cover with no step", np.art)
+        assertEquals("premise: no read with no step", 1, gate.entered.count { it == ref })
+        gate.step()
+        rule.waitUntil("the cover reads again at the step", WAIT_MS) { np.art != null }
+        assertEquals("the cover is read once more", 2, gate.entered.count { it == ref })
+    }
+
+    @Test
+    fun aStepWhileTheCoverReadIsHeldKeepsTheRead() {
+        val np = NowPlayingModel()
+        val row = refRows(1).single()
+        val ref = checkNotNull(row.art)
+        val gate = RefGate(mapOf(ref to png(Color.BLUE)))
+        gate.hold(ref)
+        refGated(gate, np, row)
+        rule.waitUntil(WAIT_MS) { ref in gate.entered }
+        gate.step()
+        repeat(DRAWS) { rule.waitForIdle() }
+        gate.release(ref)
+        rule.waitUntil(WAIT_MS) { np.art != null }
+        assertEquals("the held read is the only read", 1, gate.entered.count { it == ref })
+    }
+
     @Test
     fun aPhoneTrackChangeDrawsItsArtWithNoGlyph() {
         val np = NowPlayingModel()
