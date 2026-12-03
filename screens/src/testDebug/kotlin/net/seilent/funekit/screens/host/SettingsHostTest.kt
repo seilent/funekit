@@ -1298,10 +1298,8 @@ class SettingsHostTest {
 
     @Test
     fun aVolumeOpenBehindAHeldSheetKeepsTheListDrag() {
-        val app = app(SettingsPage(ID, Rows(pivot(choice("a"))), HeaderLook.Settings))
-        val (_, m) = open(app)
-        val list = dragging()
-        m.lists = listOf(list)
+        val (app, m) = scrolling()
+        val list = dragList(m)
         rule.runOnIdle {
             app.stack.open(Overlay(OverKind.Sheet))
             app.host.openVolume(rule.mainClock.currentTime)
@@ -1309,6 +1307,8 @@ class SettingsHostTest {
         assertEquals("a volume open behind a held open keeps the list drag", true, list.scroll.dragging)
         frames(OPEN_FRAMES)
         assertEquals("the held sheet takes the slot", OverKind.Sheet, app.stack.overlay?.kind)
+        assertEquals("the list drag outlives the held sheet's landing", true, list.scroll.dragging)
+        rule.onRoot().performTouchInput { up() }
     }
 
     @Test

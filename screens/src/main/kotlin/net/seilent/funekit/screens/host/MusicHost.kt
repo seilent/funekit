@@ -1267,7 +1267,6 @@ class MusicHost<S : Any> internal constructor(
         }
         val o = stack.overlay
         if (o != null && o !== volumeOverlay) return
-        if (holding()) return
         fun show(at: Long) {
             val artist = leadOf(np)
             hud.show(at, volume.percent(), playOf(feed) == Play.Playing, artist, np.shown.title)
