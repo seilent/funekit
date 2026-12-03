@@ -1,6 +1,11 @@
 package net.seilent.funekit.screens.settings
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
@@ -41,6 +46,7 @@ import net.seilent.funekit.screens.eq.EqRow
 import net.seilent.funekit.screens.eq.EqRowsPane
 import net.seilent.funekit.screens.eq.StillRows
 import net.seilent.funekit.screens.eq.eqDraw
+import net.seilent.funekit.sheet.Regions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -135,6 +141,19 @@ class SettingsMovePaintTest {
 
     private fun run(settings: Settings, to: String, paint: () -> PagePaint) = Run(mapOf<String, () -> PagePaint>(SETTINGS to settings::paint, to to paint)).also { it.stack.pages.add(SETTINGS) }
 
+    private fun draw(block: DrawScope.() -> Unit) = CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(ImageBitmap(W, H)), Size(W.toFloat(), H.toFloat()), block)
+
+    private fun drawnWords(block: DrawScope.(Regions) -> Unit): Set<String> {
+        val rec = Regions(BOARD, W, H, s)
+        draw { block(rec) }
+        return rec.regions.map { it.name }.toSet()
+    }
+
+    private fun moveRow(st: Settings): Set<String> {
+        val p = st.paint()
+        return drawnWords { rec -> with(p) { row(EQ_ROW, p.rowY(EQ_ROW), LAND, rec, "arrive") } }
+    }
+
     private fun baseOf(m: SettingsModel, i: Int): Float {
         val asc = Metrics.ascent(rowPx)
         val desc = Metrics.descent(rowPx)
@@ -180,6 +199,36 @@ class SettingsMovePaintTest {
         assertEquals(rowPx.toFloat() / headerPx, e.morphS1, 1e-6f)
         assertEquals(baseOf(st.m, EQ_ROW), e.morphY1, 0f)
         assertEquals("the row's title hides until the word lands", EQ, st.d.hidden)
+    }
+
+    @Test
+    fun aT4BackDrawsTheArrivingEqRowWithNoTitleUntilTheWordLands() {
+        val st = Settings()
+        val r = run(st, EQ, Eq()::paint)
+        r.push(EQ, EQ_ROW)
+        r.landThenBack()
+        assertEquals("premise: the back takes the row form", MorphKind.Row, r.paint.ctx.ends.morphKind)
+        val up = moveRow(st)
+        assertTrue("premise: the move draws the row's value", "arrive.row1.value0" in up)
+        assertFalse("the move draws the row with no title while the word flies (funeOS player/ui/settings.cpp SettingsPage::draw_row :2032, player/ui/app.cpp App::move_render :31270, v0.4.5)", "arrive.row1.title0" in up)
+        r.paint.landed()
+        assertTrue("the move draws the row's title once the word lands", "arrive.row1.title0" in moveRow(st))
+    }
+
+    @Test
+    fun aRestRowDrawsItsTitleWhileAMoveHidesIt() {
+        val st = Settings()
+        st.paint().hideRow(EQ_ROW)
+        assertEquals("premise: the move hides the eq row's title", EQ, st.d.hidden)
+        val pivot = st.m.pivot
+        val row = st.m.rows(pivot)[EQ_ROW]
+        val drawn = drawnWords { rec ->
+            with(st.d) { row(row, st.d.look(pivot, EQ_ROW, 0L), rec, "page") }
+            with(st.d) { content(pivot, st.m.pane(pivot).px, rec, "switch") { i -> st.d.look(pivot, i, 0L) } }
+        }
+        assertTrue("premise: the rest row draws its value", "page.value0" in drawn)
+        assertTrue("the rest row draws its title while a move hides it, since only the move paint reads the hide (funeOS player/ui/app.cpp App::move_render :31270-31276, v0.4.5)", "page.title0" in drawn)
+        assertTrue("the pivot switch canvas draws the row's title while a move hides it", "switch.row1.title0" in drawn)
     }
 
     @Test
@@ -309,6 +358,7 @@ class SettingsMovePaintTest {
         private const val ROWS = 24
         private const val LAND = 2000L
         private const val FRAME = 16L
+        private const val BOARD = "a105"
         private val WORDS = listOf("off", "on")
     }
 }

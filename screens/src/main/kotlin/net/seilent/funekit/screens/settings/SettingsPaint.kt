@@ -58,7 +58,7 @@ class SettingsDraw(
 
     override fun look(p: Int, i: Int, now: Long): SettingLook = m.look(p, i, now)
 
-    override fun DrawScope.row(r: SettingRow, look: SettingLook, rec: DrawRecord?, name: String) = row(ink(r), look, r.swatch, r.key != hidden, rec, name)
+    override fun DrawScope.row(r: SettingRow, look: SettingLook, rec: DrawRecord?, name: String) = row(ink(r), look, r.swatch, rec = rec, name = name)
 
     fun DrawScope.row(ink: SettingInk, look: SettingLook, swatch: Color?, title: Boolean = true, rec: DrawRecord? = null, name: String = "") {
         settingValue(ink, look.value, if (look.edit) accent else Ink.white, rec, name)
@@ -75,7 +75,7 @@ class SettingsDraw(
                 val k = ink(rows[i])
                 val y = top + tops[i] - off
                 if (y + k.size.px <= top || y >= bottom) continue
-                shifted(rec, 0f, y.toFloat()) { row(k, look(i), rows[i].swatch, rows[i].key != hidden, rec, "$name.row$i") }
+                shifted(rec, 0f, y.toFloat()) { row(k, look(i), rows[i].swatch, rec = rec, name = "$name.row$i") }
             }
         }
     }
@@ -123,8 +123,12 @@ class SettingsPaint(
     bands: List<Band>,
     accent: Color,
 ) : RowsPaint<SettingRow, SettingLook>(d, chrome, item, bands, accent) {
-    private val p = d.m.pivot
     override val tapsRow: Boolean = false
+
+    override fun DrawScope.row(i: Int, y: Int, now: Long, rec: DrawRecord?, name: String) {
+        val r = d.m.rows(p).getOrNull(i) ?: return
+        shifted(rec, 0f, y.toFloat()) { with(d) { row(d.ink(r), d.look(p, i, now), r.swatch, r.key != d.hidden, rec, "$name.row$i") } }
+    }
 
     override fun rowSide(row: Int): WordSide? {
         val r = d.m.rows(p).getOrNull(row) ?: return null

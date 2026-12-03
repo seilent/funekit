@@ -25,7 +25,7 @@ open class RowsPaint<R : Any, L>(
     private val accent: Color,
 ) : PagePaint {
     private val m = d.m
-    private val p = m.pivot
+    protected val p = m.pivot
     private val tops = m.tops(p)
     override val header: Word = chrome.header
     override val grounded: Boolean = true
