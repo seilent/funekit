@@ -1293,6 +1293,16 @@ class PageStackTest {
     }
 
     @Test
+    fun aT3CutPushInsideARowOpenCarriesTheRow() {
+        val c = Cuts()
+        val t = c.open(OverKind.Sheet)
+        c.stack.fromRow(ARMED) { c.stack.cutPush("album", MoveKind.T3) }
+        c.stack.frame(t + STEP)
+        assertNull("premise: the cut push drops the sheet", c.stack.overlay)
+        assertEquals("a cut push made inside a row's open takes that row (funeOS player/ui/app.cpp App::push_page :7050-7051, v0.4.5)", ARMED, requireNotNull(c.stack.turn).row)
+    }
+
+    @Test
     fun aCutPushDropsASettledSheetWithNoCloseAndStartsThePushOnItsFrame() {
         val c = Cuts()
         val t = c.open(OverKind.Sheet)
@@ -1506,6 +1516,7 @@ class PageStackTest {
         private const val RETARGET_MS = 200L
         private const val NP_POP = 200
         private const val ALBUM = 7L
+        private const val ARMED = 4
         private const val LANDED = 5000L
         private const val ENTERED = 200L
         private const val EXITING = 50L
