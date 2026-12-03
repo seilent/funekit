@@ -197,6 +197,7 @@ data class MoveEnds(
     val tapY: Float = 0f,
     val lhead: Boolean = false,
     val slideX: Float = 0f,
+    val rowWord: String? = null,
 )
 
 fun npInk(l: NpLeave = NpLeave.Pane): Int = when (l) {

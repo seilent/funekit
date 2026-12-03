@@ -32,7 +32,9 @@ enum class Phase { Rest, Exit, Enter }
 
 enum class PageKind { Grid, Hub, Plain }
 
-class Turn<P : Any>(val kind: MoveKind, val from: P?, val to: P?, val popping: Boolean, val retarget: Boolean = false, val at: Long = 0L, val row: Int = -1, val album: Long = -1L, val morph: Boolean = true, val keep: P? = null)
+class Turn<P : Any>(val kind: MoveKind, val from: P?, val to: P?, val popping: Boolean, val retarget: Boolean = false, val at: Long = 0L, val row: Int = -1, val album: Long = -1L, val morph: Boolean = true, val keep: P? = null, val rowWord: String? = null)
+
+private class Kept<P : Any>(val page: P, val row: Int, val word: String?)
 
 private class Removal<P : Any>(val page: P, val still: Boolean, val popKind: (Turn<P>) -> MoveKind, val after: () -> Unit)
 
@@ -58,7 +60,7 @@ class PageStack<P : Any>(
     private val ends: (Turn<P>) -> MoveEnds,
 ) {
     val pages = mutableStateListOf<P>()
-    private val pushRows = ArrayList<Pair<P, Int>?>()
+    private val pushRows = ArrayList<Kept<P>?>()
     private var armedRow = -1
     var phase by mutableStateOf(Phase.Rest)
         private set
@@ -584,9 +586,11 @@ class PageStack<P : Any>(
         seq++
         swapHeld = false
         landAt = -1L
-        val row = if (from.popping && from.row < 0) from.from?.let { pushedRow(it) } ?: -1 else from.row
+        val popped = from.popping && from.row < 0
+        val kept = if (popped) from.from?.let { pushed(it) } else null
+        val row = if (popped) kept?.row ?: -1 else from.row
         val album = if (from.album >= 0) from.album else (if (from.popping) from.from else from.to)?.let(albumOf) ?: -1L
-        val t = Turn(from.kind, from.from, from.to, from.popping, retarget, now, row, album, from.morph, from.keep)
+        val t = Turn(from.kind, from.from, from.to, from.popping, retarget, now, row, album, from.morph, from.keep, if (popped) kept?.word else from.rowWord)
         turn = t
         started(t)
         starting(t)
@@ -699,23 +703,23 @@ class PageStack<P : Any>(
             }
         } else if (t.to != null && t.keep == null) {
             pages.add(t.to)
-            keepRow(t.to, t.row)
+            keepRow(t.to, t.row, moveEnds.rowWord)
         }
         phase = Phase.Enter
         (t.keep ?: top)?.let { swapped(it, at) }
     }
 
-    private fun keepRow(page: P, row: Int) {
+    private fun keepRow(page: P, row: Int, word: String?) {
         val i = pages.lastIndex
         while (pushRows.size > i) pushRows.removeAt(pushRows.lastIndex)
         while (pushRows.size < i) pushRows.add(null)
-        pushRows.add(if (row >= 0) page to row else null)
+        pushRows.add(if (row >= 0) Kept(page, row, word) else null)
     }
 
-    private fun pushedRow(page: P): Int {
+    private fun pushed(page: P): Kept<P>? {
         val i = pages.lastIndex
-        val r = pushRows.getOrNull(i) ?: return -1
-        return if (r.first === page && pages.getOrNull(i) === page) r.second else -1
+        val r = pushRows.getOrNull(i) ?: return null
+        return if (r.page === page && pages.getOrNull(i) === page) r else null
     }
 
     private fun land(now: Long) {

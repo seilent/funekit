@@ -422,15 +422,17 @@ class MovePaintTest {
         return r
     }
 
-    private class RowWord(d: PagePaint, val text: String, val hidden: MutableList<Int>) : PagePaint by d {
-        override fun rowSide(row: Int): WordSide? = if (row == ROW) WordSide(text, ROW_S, ROW_LOOK, ROW_X, ROW_Y, -1, false, header ?: Word.none) else null
+    private class RowWord(d: PagePaint, val text: () -> String, val hidden: MutableList<Int>) : PagePaint by d {
+        override fun rowSide(row: Int): WordSide? = if (row == ROW) WordSide(text(), ROW_S, ROW_LOOK, ROW_X, ROW_Y, -1, false, header ?: Word.none) else null
 
         override fun hideRow(row: Int) {
             hidden += row
         }
     }
 
-    private fun rowRun(text: String, hidden: MutableList<Int>, pivot: Boolean = false, bars: Map<String, Pair<ThumbRect, ThumbFade>> = emptyMap()) = Run(
+    private fun rowRun(text: String, hidden: MutableList<Int>, pivot: Boolean = false, bars: Map<String, Pair<ThumbRect, ThumbFade>> = emptyMap()) = rowRun({ text }, hidden, pivot, bars)
+
+    private fun rowRun(text: () -> String, hidden: MutableList<Int>, pivot: Boolean = false, bars: Map<String, Pair<ThumbRect, ThumbFade>> = emptyMap()) = Run(
         sides = mapOf("a" to { p: Boolean -> if (p && pivot) side(A, false) else null }, "b" to { p: Boolean -> if (p) null else side(B, true) }),
         wraps = mapOf("a" to { d: PagePaint -> RowWord(d, text, hidden) }),
         bars = bars,
@@ -2276,6 +2278,26 @@ class MovePaintTest {
         val rec = r.draw(LAND * 2 + MORPH_AT)
         assertEquals("the landing word is clipped at the row bottom", c.rowBottom.toFloat(), rec.wordClips.getValue("morph")[3], 0f)
         assertEquals("the push's hide is cleared, then the arriving row's title is hidden while the word lands", listOf(-1, ROW), hidden)
+    }
+
+    @Test
+    fun aT4BackOntoARowWhoseWordChangedSinceThePushTakesThePivotForm() {
+        var word = "Drawer"
+        val r = rowRun({ word }, mutableListOf(), pivot = true)
+        r.stack.pages.add("a")
+        r.stack.push("b", MoveKind.T3, row = ROW)
+        r.stack.frame(0L)
+        assertEquals("premise: the push morphs by its row", MorphKind.Row, r.paint.ctx.ends.morphKind)
+        assertEquals("the push keeps its row's word", word, r.paint.ctx.ends.rowWord)
+        r.stack.frame(LAND)
+        r.stack.frame(LAND + FRAME)
+        r.paint.landed()
+        word = "DRAWER"
+        r.stack.pop(MoveKind.T4)
+        r.stack.frame(LAND * 2)
+        assertEquals("premise: the back lands on the pushed row", ROW, r.row)
+        assertEquals("a back onto a row whose word is not the one kept at the push takes the pivot form (funeOS player/ui/app.cpp App::row_side :32381, v0.4.5)", MorphKind.Pivot, r.paint.ctx.ends.morphKind)
+        assertEquals(-1, r.paint.ctx.hideRow)
     }
 
     @Test

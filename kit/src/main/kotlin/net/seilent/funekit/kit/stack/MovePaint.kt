@@ -793,7 +793,8 @@ fun moveCtx(t: Turn<*>, home: HomeSide?, from: PageSide?, to: PageSide?, forms: 
         val push = k == MoveKind.T3
         val rp = if (push) from else to
         val hp = if (push) to else from
-        val rs = if (t.row >= 0) rp.paint.rowSide(t.row) else null
+        val rs = if (t.row >= 0) rp.paint.rowSide(t.row)?.takeIf { push || it.text == t.rowWord } else null
+        if (push) e = e.copy(rowWord = rs?.text)
         val hs = if (rs != null) hp.paint.wordSide(false) else null
         val byRow = rs != null && hs != null && hs.header && foldWord(rs.text) == foldWord(hs.text)
         val a = if (byRow) (if (push) rs else hs) else from.paint.wordSide(push)
