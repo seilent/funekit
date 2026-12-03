@@ -1140,7 +1140,8 @@ class MusicHost<S : Any> internal constructor(
 
     internal fun settingsTap(m: SettingsModel, row: SettingRow): Boolean {
         val rows = settingsPage(m.id).rows
-        if (stack.fromRow(m.rows(m.pivot).indexOf(row)) { rows.open(row) }) return true
+        val i = m.rows(m.pivot).indexOf(row)
+        if (stack.fromRow(if (types.settings.sideOf(m)?.rowSide(i) != null) i else -1) { rows.open(row) }) return true
         if (row.kind == SettingKind.Action) {
             rows.action(row.key)
             return true

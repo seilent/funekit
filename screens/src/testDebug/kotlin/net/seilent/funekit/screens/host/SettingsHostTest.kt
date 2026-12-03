@@ -1914,6 +1914,18 @@ class SettingsHostTest {
     }
 
     @Test
+    fun aTapOnARowWithNoRowWordThatOpensAPageCarriesNoRow() {
+        val rows = Rows(pivot(SettingRow(FOLDERS, "library folders", "1 on"), rescanRow()))
+        val app = app(SettingsPage(ID, rows, HeaderLook.Settings), SettingsPage(SettingsId(OTHER), Rows(pivot(choice("a"))), HeaderLook.Page), root = true)
+        val (_, m) = open(app)
+        assertNull("premise: the row's title takes two lines, so it gives no row word", rule.runOnIdle { app.host.types.settings.sideOf(m)?.rowSide(1) })
+        rows.opened = setOf(RESCAN)
+        rows.onOpen = { app.stack.push(TestScreen.Settings(app.stack.entry(), SettingsId(OTHER)), MoveKind.T3) }
+        assertTrue(rule.runOnIdle { app.host.settingsTap(m, m.rows(m.pivot)[1]) })
+        assertEquals("a tapped row with no row word arms no row (funeOS player/ui/app.cpp App::stack_entry_for :7312-7315, v0.4.5)", -1, moving(app).row)
+    }
+
+    @Test
     fun aRowThatOpensNothingLeavesTheNextPushRowless() {
         val rows = Rows(pivot(SettingRow(FOLDERS, "library folders", "1 on"), choice(PLAY, PLAY_WORDS)))
         val app = app(SettingsPage(ID, rows, HeaderLook.Settings), SettingsPage(SettingsId(OTHER), Rows(pivot(choice("a"))), HeaderLook.Page), root = true)
