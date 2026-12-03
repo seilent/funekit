@@ -389,9 +389,17 @@ internal val HEART: Set<KClass<out Exception>> = setOf(Disconnected::class, Busy
 
 private class OwedExit(val album: Long, val artist: Long?)
 
+private suspend fun albumListed(v: LibraryView, s: MusicSource, album: Long): Boolean =
+    if (s.library.caps.indexOf(Listing.Albums)) v.indexOf(Listing.Albums, ApiKind.Album, album) != null else v.page(Listing.AlbumTracks(album), 0, 0).total > 0
+
 private suspend fun exitRead(e: OwedExit, s: MusicSource): List<Long>? = s.viewed { v ->
-    val listed = if (s.library.caps.indexOf(Listing.Albums)) v.indexOf(Listing.Albums, ApiKind.Album, e.album) != null else v.page(Listing.AlbumTracks(e.album), 0, 0).total > 0
-    if (listed) null else listOfNotNull(e.artist?.takeIf { v.page(Listing.ArtistAlbums(it), 0, 0).total == 0 })
+    if (albumListed(v, s, e.album)) null else listOfNotNull(e.artist?.takeIf { v.page(Listing.ArtistAlbums(it), 0, 0).total == 0 })
+}
+
+private suspend fun pageListed(v: LibraryView, s: MusicSource, p: MusicPage): Boolean = when (p) {
+    is MusicPage.Album -> albumListed(v, s, p.id)
+    is MusicPage.Artist -> v.indexOf(Listing.Artists, ApiKind.Artist, p.id) != null
+    else -> true
 }
 
 class MusicHost<S : Any> internal constructor(
@@ -462,6 +470,10 @@ class MusicHost<S : Any> internal constructor(
     private val valueOvers = ArrayList<Overlay>()
     private val exits = ArrayList<OwedExit>()
     private var exitEpoch = 0
+    private var lost = emptySet<MusicPage>()
+    private var lostAt = -1L
+    private var shownAlbum: Long? = null
+    private var shownArtist: Long? = null
     private val backdrop = NpBackdrop()
     private var fieldRun by mutableStateOf<FieldRun?>(null)
     internal var entry by mutableStateOf<TypedRun?>(null)
@@ -670,6 +682,7 @@ class MusicHost<S : Any> internal constructor(
             val m = models.enter(e.entry, e.page)
             src?.let { m.card = it.library.state.value.card }
             types.enter(m, e)
+            shown(e, false)
             return
         }
         val sc = app.settings(s) ?: return enterEq(s)
@@ -740,6 +753,31 @@ class MusicHost<S : Any> internal constructor(
 
     fun albumOf(s: S): Long = (entryOf(s)?.page as? MusicPage.Album)?.id ?: -1L
 
+    fun found(s: S): Boolean {
+        val e = entryOf(s) ?: return true
+        val g = src?.library?.generation?.value
+        val gone = when (val m = models[e.entry]) {
+            is AlbumModel -> m.gone && m.gen == g
+            is ArtistModel -> m.gone && m.gen == g
+            else -> false
+        }
+        return !gone && (g != lostAt || e.page !in lost)
+    }
+
+    private fun shown(e: MusicEntry, reopen: Boolean) {
+        when (e.page) {
+            is MusicPage.Album -> {
+                if (reopen && shownAlbum != null && shownAlbum != e.entry) (models[e.entry] as? AlbumModel)?.reopen()
+                shownAlbum = e.entry
+            }
+            is MusicPage.Artist -> {
+                if (reopen && shownArtist != null && shownArtist != e.entry) (models[e.entry] as? ArtistModel)?.reopen(now())
+                shownArtist = e.entry
+            }
+            else -> Unit
+        }
+    }
+
     fun started(t: Turn<S>) {
         if (returnAsked) {
             returnAsked = false
@@ -747,6 +785,7 @@ class MusicHost<S : Any> internal constructor(
             if (c != null && t.to?.let(::isNp) == true) c.returnedAt(now())
         }
         npHides = t.kind == MoveKind.T7 || t.kind == MoveKind.T8
+        if (t.popping) entryOf(t.to)?.let { shown(it, true) }
         toastAtTurn(t, toast)
         npHalfInks.forEach { k -> npAtTurn(t, k, ::isNp) }
         if (listOfNotNull(t.from, t.to).any(::isNp)) npPrimed = np.shown.track
@@ -1779,6 +1818,17 @@ class MusicHost<S : Any> internal constructor(
         exitEpoch++
     }
 
+    private fun readLost(s: MusicSource) {
+        val pages = stack.pages.dropLast(1).mapNotNull { p -> entryOf(p)?.page?.takeIf { it is MusicPage.Album || it is MusicPage.Artist } }.toSet()
+        if (pages.isEmpty()) return
+        scope.launch(FailFast) {
+            val (at, gone) = act("back read", READ) { s.viewed { v -> v.generation to pages.filterNot { pageListed(v, s, it) }.toSet() } } ?: return@launch
+            if (src !== s || at < lostAt) return@launch
+            lost = gone
+            lostAt = at
+        }
+    }
+
     private fun cardOver(o: Overlay): Boolean {
         val r = fieldRun
         return eqSheets.any { it.over === o && it.card } || valueOvers.any { it === o } || r != null && r.over === o && !r.want && !r.sheet.hud.shown
@@ -2111,6 +2161,10 @@ class MusicHost<S : Any> internal constructor(
             combine(s.library.generation, s.library.state, s.library.scan) { g, state, scan -> g to LibraryMark(state, scan) }.distinctUntilChanged().collect { (_, mark) ->
                 if (mark.state.card != Card.Present) dropExits() else readExits(s)
             }
+        }
+        LaunchedEffect(src) {
+            val s = src ?: return@LaunchedEffect
+            s.library.generation.collect { readLost(s) }
         }
         LaunchedEffect(src) {
             val s = src ?: return@LaunchedEffect

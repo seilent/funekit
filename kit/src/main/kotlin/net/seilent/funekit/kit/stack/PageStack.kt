@@ -54,6 +54,7 @@ class PageStack<P : Any>(
     private val isNp: (P) -> Boolean = { false },
     private val gate: InputGate? = null,
     private val albumOf: (P) -> Long = { -1L },
+    private val found: (P) -> Boolean = { true },
     private val ends: (Turn<P>) -> MoveEnds,
 ) {
     val pages = mutableStateListOf<P>()
@@ -412,6 +413,7 @@ class PageStack<P : Any>(
         if (open != null) {
             closeOverlay(open, now)
         } else if (page != null && !pageBack(page, now)) {
+            while (pages.size > 1 && !found(pages[pages.lastIndex - 1])) erase(pages.lastIndex - 1)
             val t = Turn(MoveKind.None, page, under, popping = true)
             start(Turn(popKind(t), t.from, t.to, popping = true), now, retarget = false)
         }

@@ -418,6 +418,10 @@ class AlbumModel(entry: Long, val id: Long) : PageModel(entry, MusicPage.Album(i
         return true
     }
 
+    fun reopen() {
+        ring = ALBUM_PLAY
+    }
+
     private var kept: List<*>? = null
 
     override fun state(): List<Any>? = if (ppu > 0f) listOf(focus.row, track.q / ppu, onRings, ring) else null

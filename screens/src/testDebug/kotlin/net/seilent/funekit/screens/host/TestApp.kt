@@ -320,6 +320,7 @@ class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: Volu
                 isNp = h::isNp,
                 gate = if (root) gate else null,
                 albumOf = h::albumOf,
+                found = h::found,
             ) { t ->
                 movePaint.ends(t, hs?.let { HomeSide(it.scale, it.paint(h.feed != null), it.off()) } ?: HomeSide(page, home, 0f), t.from?.let { s -> h.side(s)?.let { PageSide(if (h.isNp(s)) np else page, it) } }, t.to?.let { s -> h.side(s)?.let { PageSide(if (h.isNp(s)) np else page, it) } }, MoveForms.board(page.board))
             }.also { h.stack = it }

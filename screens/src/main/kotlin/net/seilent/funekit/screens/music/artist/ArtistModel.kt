@@ -455,6 +455,15 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
         if (r != pn.focus.row) pn.focus.set(r, pn.count, now, false)
     }
 
+    fun reopen(now: Long) {
+        ring = RING_PLAY
+        for ((i, p) in panes.withIndex()) {
+            if (i == pivot || p.count == 0) continue
+            lists.getOrNull(i)?.toPx(0) ?: p.track.at(0)
+            p.focus.set(0, p.count, now, false)
+        }
+    }
+
     private var kept: List<*>? = null
 
     override fun state(): List<Any>? {
