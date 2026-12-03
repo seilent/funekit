@@ -366,6 +366,7 @@ fun ArtBrowseLayer(
     onTap: (Int) -> Unit,
     onSearch: (String) -> Unit,
     leavesLit: () -> Boolean = { false },
+    snap: Int = 0,
 ) {
     val s = draw.s
     val scope = rememberCoroutineScope()
@@ -439,7 +440,7 @@ fun ArtBrowseLayer(
                             }
                         }
                     }
-                    val lights = rememberLook(m, draw, covered = covered) { draw.glowsAt(m, frame, 0, "") }
+                    val lights = rememberLook(m, draw, snap, covered = covered) { draw.glowsAt(m, frame, 0, "") }
                     Canvas(Modifier.pxSize(s.widthPx, draw.view).graphicsLayer { translationY = -t.over }) { lights.value?.let { tileLights(it, draw.view, s, null) } }
                 }
             }

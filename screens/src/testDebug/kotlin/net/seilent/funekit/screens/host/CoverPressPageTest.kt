@@ -243,6 +243,9 @@ class CoverPressPageTest {
         assertTrue("premise: the control lies out of the held tile's glow reach", xc >= 0 && xc < e.x0 - tileReach())
         val at = Offset((e.x0 + e.x1) / 2f, y.toFloat())
         val plain = { app.host.openSheet(SettingSheet(MenuForm.Sheet, "sheet", listOf("one", "two"))) { true } }
+        rule.runOnUiThread { plain() }
+        val c = opened(y)
+        close()
         val rest = shot()
         rule.onRoot().performTouchInput { down(at) }
         repeat(PRESS_FRAMES) { frame() }
@@ -252,15 +255,8 @@ class CoverPressPageTest {
         val a = opened(y)
         rule.onRoot().performTouchInput { up() }
         close()
-        shot()
-        rule.onRoot().performTouchInput { down(at) }
-        repeat(PRESS_FRAMES) { frame() }
-        rule.runOnUiThread { plain() }
-        val b = opened(y)
-        rule.onRoot().performTouchInput { up() }
-        close()
         assertTrue("a browse tile held across a sheet open draws no glow under the sheet, as every open's cut drops a held press (funeOS player/ui/app.cpp App::begin_overlay :8800, App::take_touch :16568-16594, v0.4.5): ${red(a, x, y)} against ${red(a, xc, y)}", abs(red(a, x, y) - red(a, xc, y)) < LIFT)
-        assertEquals("the page under the sheet is its still at the cover, drawn while pressed or not (funeOS player/ui/app.cpp App::snapshot_page :8690-8701, v0.4.5)", b.getPixel(x, y), a.getPixel(x, y))
+        assertEquals("the held page under the sheet draws as a sheet opened with no press, its still taken at the cover (funeOS player/ui/app.cpp App::snapshot_page :8690-8701, v0.4.5)", c.getPixel(x, y), a.getPixel(x, y))
     }
 
     private companion object {

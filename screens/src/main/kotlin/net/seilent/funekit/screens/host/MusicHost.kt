@@ -2353,6 +2353,7 @@ class MusicHost<S : Any> internal constructor(
                     onTap = b.tap,
                     onSearch = b.search,
                     leavesLit = { stack.moving },
+                    snap = stack.snap,
                 )
             }
         }
