@@ -307,6 +307,18 @@ class NpMoveTest {
     }
 
     @Test
+    fun aT8DrawsNoStatusRowInAnyFrame() {
+        val ink = statusInk(HALF_BATTERY)
+        val rowed = npRun(MoveKind.T8, npPaint(ink))
+        val bare = npRun(MoveKind.T8, npPaint(null))
+        assertNotEquals("premise: the ink draws in the band", band(draw(bare, 0L)), band(drawWith(bare, 0L) { statusRow(ink, Color.Red, false, 1f) }))
+        val end = rowed.move.endAt
+        for (t in (0L..end step FRAME_MS) + end) {
+            assertEquals("no status row at $t (funeOS player/ui/pagemove.cpp PageMove::t8_legs :780, player/ui/app.cpp App::np_ops :35601-35605, v0.4.5)", band(draw(bare, t)), band(draw(rowed, t)))
+        }
+    }
+
+    @Test
     fun aT8BackRingDrawsUnpressedWithItsFocusShown() {
         val g = NpLayout(s)
         val density = Density(1f)
@@ -352,5 +364,6 @@ class NpMoveTest {
         const val LOW_BATTERY = 5
         const val STEP_MS = 617L
         const val REST_MS = 1000L
+        const val FRAME_MS = 16L
     }
 }

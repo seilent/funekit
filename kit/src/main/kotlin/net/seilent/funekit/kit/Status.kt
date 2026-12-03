@@ -42,9 +42,7 @@ class StatusState(
 
 class StatusText(val clock: Word?, val percent: Word?, val volume: Word?)
 
-class StatusInk(val state: StatusState, val text: StatusText, val line: StatusLine, val scale: Scale, val box: StatusBox) {
-    fun sameRow(o: StatusInk): Boolean = scale.ppu == o.scale.ppu && scale.stdPpu == o.scale.stdPpu && line == o.line
-}
+class StatusInk(val state: StatusState, val text: StatusText, val line: StatusLine, val scale: Scale, val box: StatusBox)
 
 @Composable
 fun rememberStatusInk(state: StatusState, scale: Scale, box: StatusBox): StatusInk {

@@ -4,7 +4,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import kotlinx.coroutines.runBlocking
-import net.seilent.funekit.Fonts
 import net.seilent.funekit.Nav
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
@@ -24,10 +23,6 @@ import net.seilent.funekit.kit.Menu
 import net.seilent.funekit.kit.MenuForm
 import net.seilent.funekit.kit.MenuInk
 import net.seilent.funekit.kit.MenuPlan
-import net.seilent.funekit.kit.Play
-import net.seilent.funekit.kit.StatusInk
-import net.seilent.funekit.kit.StatusState
-import net.seilent.funekit.kit.StatusText
 import net.seilent.funekit.kit.ThumbFade
 import net.seilent.funekit.kit.ThumbRect
 import net.seilent.funekit.kit.Toast
@@ -48,7 +43,6 @@ import net.seilent.funekit.kit.motion.Part
 import net.seilent.funekit.kit.motion.Prop
 import net.seilent.funekit.kit.np.NpLayout
 import net.seilent.funekit.kit.pageGround
-import net.seilent.funekit.kit.pageStatus
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.stack.DrawRecord
 import net.seilent.funekit.kit.stack.HomeMove
@@ -56,12 +50,10 @@ import net.seilent.funekit.kit.stack.HomePaint
 import net.seilent.funekit.kit.stack.HomeSide
 import net.seilent.funekit.kit.stack.InputGate
 import net.seilent.funekit.kit.stack.MovePaint
-import net.seilent.funekit.kit.stack.MoveStatus
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PageSide
 import net.seilent.funekit.kit.stack.PageStack
 import net.seilent.funekit.kit.stack.Phase
-import net.seilent.funekit.kit.statusLine
 import net.seilent.funekit.kit.thumb
 import net.seilent.funekit.kit.toast
 import net.seilent.funekit.kit.toastSurface
@@ -132,19 +124,6 @@ fun MusicScenes.forms(dev: Dev, s: Scale): MoveForms = MoveForms.board(
         else -> s.board
     },
 )
-
-fun MusicScenes.statusInk(s: Scale): StatusInk {
-    val box = pageStatus()
-    val line = statusLine(s, box)
-    val style = roleStyle(Roles.time, s, density, Ink.white, Tok.alpha_full).merge(Fonts.style(Roles.time, line.textPx, density, Roles.time.tracking * s.ppu))
-    fun w(t: String) = measurer.word(t, Roles.time, style, fonts, density, null, s.board.fontHanMinPx)
-    return StatusInk(StatusState(STATUS_CLOCK, STATUS_BATTERY, false, Play.Playing, false, -1, -1), StatusText(w(STATUS_CLOCK), w("$STATUS_BATTERY%"), null), line, s, box)
-}
-
-fun MusicScenes.moveStatus(s: Scale): MoveStatus = MoveStatus(statusInk(s), statusInk(s), accent, false)
-
-private const val STATUS_CLOCK = "12:00"
-private const val STATUS_BATTERY = 100
 
 fun MusicScenes.toastInk(t: Toast, s: Scale): ToastInk {
     fun word(text: String, r: Role) = measurer.word(text, r, roleStyle(r, s, density, Ink.white), fonts, density, null, s.board.fontHanMinPx)
@@ -348,8 +327,6 @@ class QueueRig(val sc: MusicScenes, val dev: Dev, nav: Nav = Nav.None, album: In
         override fun DrawScope.home(look: HomeMove, now: Long, rec: DrawRecord?) = Unit
     }
 
-    private val status = sc.moveStatus(s)
-
     private fun queueThumb(): PageThumb = PageThumb(q.fade, d.geo.thumb(q.size, q.track.q) != null, q::poke)
 
     private fun side(m: MusicEntry?): PageSide? = m?.let { if (it.page == MusicPage.NowPlaying) PageSide(npS, npPaint) else PageSide(s, paint) }
@@ -445,7 +422,7 @@ class QueueRig(val sc: MusicScenes, val dev: Dev, nav: Nav = Nav.None, album: In
     fun DrawScope.world(now: Long, rec: Regions?) {
         np.stepTo(now)
         when {
-            st.phase != Phase.Rest && st.turn != null -> with(mp) { drawMove(now, rec?.let { groundScaled(it, now) }, if (st.turn?.kind == MoveKind.T7) status else null) }
+            st.phase != Phase.Rest && st.turn != null -> with(mp) { drawMove(now, rec?.let { groundScaled(it, now) }) }
             st.top == npScreen -> npRest(now, rec)
             else -> queueRest(now, rec)
         }

@@ -135,7 +135,6 @@ import net.seilent.funekit.kit.saver.t16Parts
 import net.seilent.funekit.kit.statusRow
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.stack.MovePaint
-import net.seilent.funekit.kit.stack.MoveStatus
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PagePaint
 import net.seilent.funekit.kit.stack.PageStack
@@ -2487,11 +2486,11 @@ class MusicHost<S : Any> internal constructor(
     }
 
     @Composable
-    fun MoveCanvas(painter: Boolean, status: MoveStatus) {
+    fun MoveCanvas(painter: Boolean) {
         if (!painter) return
         Canvas(Modifier.pxSize(env.page.widthPx, env.page.heightPx)) {
             val t = stack.clock
-            with(movePaint) { drawMove(t, null, status) }
+            with(movePaint) { drawMove(t, null) }
         }
     }
 

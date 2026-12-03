@@ -2,7 +2,6 @@ package net.seilent.funekit.kit.stack
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -17,7 +16,6 @@ import net.seilent.funekit.kit.ChromePart
 import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.Metrics
-import net.seilent.funekit.kit.StatusInk
 import net.seilent.funekit.kit.Word
 import net.seilent.funekit.kit.chrome
 import net.seilent.funekit.kit.motion.ContentForm
@@ -42,7 +40,6 @@ import net.seilent.funekit.kit.proj.turn
 import net.seilent.funekit.kit.quickplay.menuPeek
 import net.seilent.funekit.kit.rolePx
 import net.seilent.funekit.kit.sprite
-import net.seilent.funekit.kit.statusRow
 import net.seilent.funekit.kit.wordBottom
 import net.seilent.funekit.px
 import kotlin.math.ceil
@@ -137,7 +134,6 @@ interface PagePaint {
     val tapsRow: Boolean get() = true
 
     val nowPlaying: Boolean get() = false
-    val ownStatus: Boolean get() = false
     val queue: Boolean get() = false
     val albumCol: Boolean get() = false
 
@@ -334,8 +330,6 @@ fun PagePaint.bandsOrRest(): Bands = bandsAt() ?: Bands(-1, restBand(), IntArray
 class HomeSide(val scale: Scale, val paint: HomePaint, val off: Float)
 
 class PageSide(val scale: Scale, val paint: PagePaint)
-
-class MoveStatus(val home: StatusInk, val page: StatusInk, val accent: Color, val accentOff: Boolean)
 
 class Morph(val a: WordSide, val b: WordSide, val push: Boolean) {
     val word: WordSide get() = if (push) b else a
@@ -1267,48 +1261,21 @@ class MovePaint(private val move: PageMove) {
     private fun DrawScope.leaving(rec: DrawRecord?, dx: Float, block: DrawScope.() -> Unit) =
         if (dx == 0f) block() else clipped(rec, 0f, 0f, size.width, size.height) { shifted(rec, dx, 0f, block) }
 
-    private fun npRowAlpha(m: MoveCtx, np: PageSide, now: Long): Float = when {
-        !np.paint.ownStatus -> 0f
-        move.kind == MoveKind.T7 || move.kind == MoveKind.T8 -> move.at(Part.NpStatus, Prop.A, now)
-        np === m.from -> move.at(Part.Leave, Prop.A, now)
-        else -> move.at(Part.Content, Prop.A, now)
-    }
-
-    private fun DrawScope.statusOf(st: MoveStatus, m: MoveCtx, now: Long) {
-        val np = listOfNotNull(m.from, m.to).firstOrNull { it.paint.nowPlaying }
-        if (np != null) {
-            val a = 1f - npRowAlpha(m, np, now)
-            if (a > 0f) statusRow(if (m.from == null || m.to == null) st.home else st.page, st.accent, st.accentOff, a)
-            return
-        }
-        val one = m.home == null || (m.from != null && m.to != null) || st.home.sameRow(st.page)
-        val h = if (one) 0f else move.at(Part.Home, Prop.A, now)
-        if (h > 0f) statusRow(st.home, st.accent, st.accentOff, h)
-        if (h < 1f) statusRow(st.page, st.accent, st.accentOff, 1f - h)
-    }
-
-    fun DrawScope.drawMove(now: Long, rec: DrawRecord?, status: MoveStatus? = null) {
+    fun DrawScope.drawMove(now: Long, rec: DrawRecord?) {
         val m = ctx
         val v = move
         val k = v.kind
         if (k == MoveKind.T7 || k == MoveKind.T8) {
             npMove(m, now, rec)
-            if (status != null) statusOf(status, m, now)
             return
         }
         if (k == MoveKind.T4n && m.ends.turn) {
             turnOf(m, now, rec)
-            if (status != null) statusOf(status, m, now)
             return
         }
-        val s = m.scale
-        if (s == null) {
-            if (status != null) statusOf(status, m, now)
-            return
-        }
+        val s = m.scale ?: return
         if (k == MoveKind.T2w) {
             slide(m, now, rec)
-            if (status != null) statusOf(status, m, now)
             return
         }
         if (m.tail < 0) m.tail = arriveTail(m, forms)
@@ -1450,7 +1417,6 @@ class MovePaint(private val move: PageMove) {
             val y = py + (m.zoomBase - py) * sc
             spriteAt(rec, "zoom", zw, sc, px + (m.zoomPen - px) * sc, y, m.zoomAlpha * v.at(Part.Zoom, Prop.A, now), Math.round(y + hext * sc))
         }
-        if (status != null) statusOf(status, m, now)
     }
 
     private fun progress(q: Prop, value: Float): Float {

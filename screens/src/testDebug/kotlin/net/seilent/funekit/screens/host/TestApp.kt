@@ -45,17 +45,14 @@ import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay
 import net.seilent.funekit.kit.motion.PageMove
 import net.seilent.funekit.kit.navBand
-import net.seilent.funekit.kit.pageStatus
 import net.seilent.funekit.kit.pxSize
 import net.seilent.funekit.kit.rememberCovers
-import net.seilent.funekit.kit.rememberStatusInk
 import net.seilent.funekit.kit.stack.DrawRecord
 import net.seilent.funekit.kit.stack.HomeMove
 import net.seilent.funekit.kit.stack.HomePaint
 import net.seilent.funekit.kit.stack.HomeSide
 import net.seilent.funekit.kit.stack.InputGate
 import net.seilent.funekit.kit.stack.MovePaint
-import net.seilent.funekit.kit.stack.MoveStatus
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PageSide
 import net.seilent.funekit.kit.stack.PageStack
@@ -408,7 +405,6 @@ class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: Volu
                 }
             },
         )
-        val statusInk = rememberStatusInk(status, page, pageStatus())
         Box(
             Modifier.pxSize(page.widthPx, page.heightPx)
                 .pointerInput(stack) {
@@ -440,7 +436,7 @@ class TestApp(page: Scale, np: Scale, src: MusicSource?, private val level: Volu
             h.ArtBrowsePages(pages)
             h.ArtPickPages(pages)
             h.MusicPages(pages, status)
-            h.MoveCanvas(!rest && turn != null, MoveStatus(statusInk, statusInk, accent, true))
+            h.MoveCanvas(!rest && turn != null)
             h.JumpHost({ null }) { _, _ -> }
             h.MenuOverlayHost()
             Entry(h)

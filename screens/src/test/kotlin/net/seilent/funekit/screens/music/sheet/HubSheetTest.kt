@@ -305,7 +305,7 @@ class HubSheetTest {
                 rec.edges("np.bar", Kind.Bar, Edges(b.x0, b.y0, b.x1, b.y1), KitInk.white, Tok.npBarTrack)
                 npPage(g, npFrame(m, g, scene.at, false), inks.ink(scene.at), inks.time(scene.at, 0L), null, null, accent, false, false, rec)
             } else {
-                with(mp) { drawMove(scene.at, rec, sc.moveStatus(s)) }
+                with(mp) { drawMove(scene.at, rec) }
             }
         }
     }

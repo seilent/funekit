@@ -167,7 +167,6 @@ class S4Rig(val sc: MusicScenes, val dev: Dev, nav: Nav = Nav.None, val accentOf
     private val move = PageMove()
     val mp = MovePaint(move)
     private val moving = mutableListOf<LongRange>()
-    private val status = sc.moveStatus(s)
     private var next = FIRST_ENTRY
     private var colLetter = -1
     private var colAt = -1L
@@ -539,9 +538,8 @@ class S4Rig(val sc: MusicScenes, val dev: Dev, nav: Nav = Nav.None, val accentOf
     fun DrawScope.world(now: Long, rec: Regions?) {
         np.stepTo(now)
         val hr = rec?.let { HubRegions(it) }
-        val turn = st.turn
-        if (st.phase != Phase.Rest && turn != null) {
-            with(mp) { drawMove(now, hr, if (turn.kind == MoveKind.T7 || turn.kind == MoveKind.T8) status else null) }
+        if (st.phase != Phase.Rest && st.turn != null) {
+            with(mp) { drawMove(now, hr) }
             rec?.let(::underFlight)
             rec?.let(::overLine)
             return
