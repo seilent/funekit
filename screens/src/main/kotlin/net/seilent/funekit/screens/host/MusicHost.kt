@@ -64,6 +64,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -142,6 +143,7 @@ import net.seilent.funekit.kit.stack.Phase
 import net.seilent.funekit.kit.stack.PlayOpen
 import net.seilent.funekit.kit.stack.Turn
 import net.seilent.funekit.kit.textWidth
+import net.seilent.funekit.kit.toastLineFits
 import net.seilent.funekit.kit.toastPlace
 import net.seilent.funekit.kit.toastSurface
 import net.seilent.funekit.kit.touch.BlockBelow
@@ -436,6 +438,9 @@ class MusicHost<S : Any> internal constructor(
     internal var jumpOwner: S? by mutableStateOf(null)
     internal var colFireAt: S? by mutableStateOf(null)
     internal var searchAt: S? by mutableStateOf(null)
+    private val fails = FailToast()
+    private var mounts = 0
+    private var trackOwed = false
     internal var volDue by mutableStateOf(false)
     var feed: NpFeed? = null
         private set
@@ -1448,6 +1453,29 @@ class MusicHost<S : Any> internal constructor(
         return true
     }
 
+    private fun failFits(): (String) -> Boolean {
+        val w = textWidth(Roles.toastLine, roleStyle(Roles.toastLine, env.page, env.density, Ink.white), env.fonts, env.density, env.covers, env.page.board.fontHanMinPx)
+        return { t -> toastLineFits(w(t), env.page) }
+    }
+
+    private fun trackToast() {
+        toast.show(now(), if (np.variant) np.shown.from else np.shown.artist, np.shown.title, track = true)
+    }
+
+    private fun failTick(fits: (String) -> Boolean) {
+        val t = now()
+        val kind = stack.overlay?.kind
+        val blocked = kind == OverKind.Dlg || kind == OverKind.Jump || kind == OverKind.Volume
+        fails.tick(toast, blocked, !blocked && stack.phase == Phase.Rest && !homeBusy(t), mounts, t, fits)
+        if (!trackOwed) return
+        if (listOfNotNull(stack.top, stack.turn?.to).any(::isNp)) {
+            trackOwed = false
+        } else if (!fails.busy(toast, t)) {
+            trackOwed = false
+            if (np.shown.track != null) trackToast()
+        }
+    }
+
     private fun infoWidth(): (String) -> Int {
         val w = textWidth(infoRole, roleStyle(infoRole, env.page, env.density, Ink.white), env.fonts, env.density, env.covers, env.page.board.fontHanMinPx)
         return { t -> pen64(w(t)) }
@@ -2043,7 +2071,33 @@ class MusicHost<S : Any> internal constructor(
                 val first = !seen
                 seen = true
                 if (first || listOfNotNull(stack.top, stack.turn?.to).any(::isNp)) return@collect
-                toast.show(now(), if (np.variant) np.shown.from else np.shown.artist, np.shown.title, track = true)
+                if (fails.busy(toast, now())) trackOwed = true else trackToast()
+            }
+        }
+        LaunchedEffect(src) {
+            val s = src ?: return@LaunchedEffect
+            val wake = Channel<Unit>(Channel.CONFLATED)
+            var card: Card? = null
+            launch {
+                s.library.state.map { it.card }.distinctUntilChanged().collect { c ->
+                    if (card != null && c != card) {
+                        mounts++
+                        if (c != Card.Present) fails.cardOut(toast, now())
+                    }
+                    card = c
+                    wake.trySend(Unit)
+                }
+            }
+            launch {
+                s.player.state.map { it.fails }.distinctUntilChanged().collect { f ->
+                    fails.read(f, card == Card.Present, mounts, toast, now())
+                    wake.trySend(Unit)
+                }
+            }
+            val fits = failFits()
+            while (true) {
+                if (!fails.active && !trackOwed) wake.receive()
+                withFrameMillis { failTick(fits) }
             }
         }
         LaunchedEffect(src) {

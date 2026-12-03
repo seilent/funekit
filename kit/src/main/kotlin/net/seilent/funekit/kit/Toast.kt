@@ -190,6 +190,13 @@ class Toast {
 
     fun visible(now: Long): Boolean = phase(now) != Phase.Hidden
 
+    fun showing(now: Long): Boolean {
+        val p = phase(now)
+        return p == Phase.In || p == Phase.Hold
+    }
+
+    fun holdEnd(): Long = holdAt + Tok.motion_toastHold.toLong()
+
     fun moving(now: Long): Boolean {
         val p = phase(now)
         val swap = swapAt?.let { now < it + SWAP_LEGS * Tok.motion_valueChange.toLong() } ?: false
