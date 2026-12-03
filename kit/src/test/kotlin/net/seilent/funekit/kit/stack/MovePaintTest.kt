@@ -54,6 +54,7 @@ import net.seilent.funekit.kit.motion.NpLeave
 import net.seilent.funekit.kit.motion.PageMove
 import net.seilent.funekit.kit.motion.Part
 import net.seilent.funekit.kit.motion.Prop
+import net.seilent.funekit.kit.motion.npInk
 import net.seilent.funekit.kit.proj.M3
 import net.seilent.funekit.kit.rolePx
 import net.seilent.funekit.kit.wordBottom
@@ -1214,6 +1215,20 @@ class MovePaintTest {
         assertTrue(pages.any { it.still > 0 })
         assertTrue("the T8 ring takes the still look", pages.all { it.live == 0 })
         assertTrue("the ring is gone at kT8RingGone", r.draw(RING_GONE).quads.none { it.name == NP_RING })
+    }
+
+    @Test
+    fun aT7DrawsTheBackRingAsItsStillLayer() {
+        val pages = mutableListOf<RingPage>()
+        val r = Run(wraps = mapOf("np" to { d: PagePaint -> RingPage(d, Edges(RING_X0, RING_Y0, RING_X1, RING_Y1)).also { pages += it } }))
+        r.stack.pages.add("a")
+        r.stack.push("np", MoveKind.T7)
+        r.stack.frame(0L)
+        val at = npInk() + T7_RING
+        val rec = r.draw(at)
+        assertTrue("premise: the ring draws on its own quad at $at", rec.quads.any { it.name == NP_RING })
+        assertTrue("the T7 ring draws the still layer (funeOS player/ui/app.cpp np_ring_render :34779-34801, ring_op :35571-35594, :35685, v0.4.5)", pages.any { it.still > 0 })
+        assertTrue("the T7 ring takes no live look", pages.all { it.live == 0 })
     }
 
     private fun t8Into(nb: NpBands): Run {
@@ -3111,6 +3126,7 @@ class MovePaintTest {
         private const val RING_Y1 = 130
         private const val RING_AT = 100L
         private const val RING_GONE = 170L
+        private const val T7_RING = 200L
         private const val FRAME = 16L
         private const val ROWS = 40
         private const val OFF = 7.3f

@@ -42,6 +42,8 @@ import net.seilent.funekit.kit.motion.MoveKind
 import net.seilent.funekit.kit.motion.NpForm
 import net.seilent.funekit.kit.motion.Part
 import net.seilent.funekit.kit.motion.PageMove
+import net.seilent.funekit.kit.motion.Prop
+import net.seilent.funekit.kit.motion.npInk
 import net.seilent.funekit.kit.np.NpLayout
 import net.seilent.funekit.kit.stack.DrawRecord
 import net.seilent.funekit.kit.stack.HomeMove
@@ -429,6 +431,38 @@ class NpMoveTest {
     }
 
     @Test
+    fun aT7DrawsTheBackRingAsItsWholeStillLayer() {
+        val g = NpLayout(s)
+        val paint = npPaint(null)
+        val r = npRun(MoveKind.T7, paint)
+        val at = npInk() + T7_RING_MS
+        val v = r.move
+        assertEquals("premise: the ring is unturned at $at", 0f, v.at(Part.NpRing, Prop.R, at), 0f)
+        val a = v.at(Part.NpRing, Prop.A, at)
+        assertTrue("premise: the ring alpha $a at $at is above alpha.mid", a > Tok.alpha_mid)
+        val ring = paint.npRing()
+        val cx = ((ring.x0 + ring.x1) / 2).toFloat()
+        val cy = ((ring.y0 + ring.y1) / 2).toFloat()
+        val k = v.at(Part.NpRing, Prop.S, at)
+        val dx = v.at(Part.NpRing, Prop.X, at)
+        val dy = v.at(Part.NpRing, Prop.Y, at)
+        fun screen(lx: Int, ly: Int) = Pair((cx + dx + k * (lx + 0.5f - cx)).toInt(), (cy + dy + k * (ly + 0.5f - cy)).toInt())
+        val left = g.backCx - (g.backSize - g.backStroke) / 2
+        assertTrue("premise: the arc point $left lies left of the page origin", left < 0)
+        val (lx, ly) = screen(left, g.backCy)
+        val (fx, fy) = screen(g.backCx + (g.backSize - g.backStroke - g.backStrokeIdle) / 2, g.backCy)
+        val b = draw(r, at)
+        val ink = Math.round(255 * a).toDouble()
+        val why = "(funeOS player/ui/app.cpp App::np_ring_render :34779-34801, v0.4.5; funeOS player/ui/app.cpp App::np_ops :35571-35594, :35685, v0.4.5; funeOS player/ui/detail.cpp draw_back_ring :131-143, v0.4.5)"
+        for ((name, c) in listOf("red" to b.red(lx, ly), "green" to b.green(lx, ly), "blue" to b.blue(lx, ly))) {
+            assertEquals("the T7 back ring's left arc at $lx, $ly is the whole still layer, white at full alpha ($name) $why", ink, c.toDouble(), INK_DELTA)
+        }
+        for ((name, c) in listOf("red" to b.red(fx, fy), "green" to b.green(fx, fy), "blue" to b.blue(fx, fy))) {
+            assertEquals("the T7 back ring's full stroke at $fx, $fy is the still layer's, white at full alpha ($name) $why", ink, c.toDouble(), INK_DELTA)
+        }
+    }
+
+    @Test
     fun aLowBatteryWithTheAccentOnDrawsTheOutline() {
         val ink = statusInk(LOW_BATTERY)
         val on = npRun(MoveKind.T7, npPaint(ink))
@@ -443,5 +477,6 @@ class NpMoveTest {
         const val REST_MS = 1000L
         const val FRAME_MS = 16L
         const val INK_DELTA = 2.0
+        const val T7_RING_MS = 200L
     }
 }

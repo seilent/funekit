@@ -1121,19 +1121,19 @@ class MovePaint(private val move: PageMove) {
             quadAt(rec, NP_PEEK, a, t, peekR) { with(h.paint) { frontPeek(Tok.motion_quickplayAlpha, now) } }
             cuts.forEachIndexed { i, c -> if (c != null) quadAt(rec, NP_PEEK_CUT + i, a, t, c) { with(h.paint) { frontPeek(Tok.motion_quickplayAlpha, now) } } }
         }
-        fun DrawScope.backRing(still: Boolean) {
+        fun DrawScope.backRing() {
             val ring = np.paint.npRing() ?: return
             val rs = v.at(Part.NpRing, Prop.S, now).let { if (it > 0f) it else 1f }
             val rcx = ((ring.x0 + ring.x1) / MID).toFloat()
             val rcy = ((ring.y0 + ring.y1) / MID).toFloat()
             val t = M3.translate((1 - rs) * rcx + v.at(Part.NpRing, Prop.X, now), (1 - rs) * rcy + v.at(Part.NpRing, Prop.Y, now)) *
                 M3.scale(rs) * turn(v.at(Part.NpRing, Prop.R, now), rcx, rcy, d)
-            quadAt(rec, NP_RING, v.at(Part.NpRing, Prop.A, now), t) { with(np.paint) { if (still) npStillRing(now, null) else npPart(Part.NpRing, now, null) } }
+            quadAt(rec, NP_RING, v.at(Part.NpRing, Prop.A, now), t) { with(np.paint) { npStillRing(now, null) } }
         }
         if (v.kind == MoveKind.T8) {
             val out = npEye(p, s.heightPx, Tok.motion_t8OutHinge, Tok.motion_t8OutEye)
             quadAt(rec, NP_OUT, v.at(Part.NpOut, Prop.A, now), quad(v.at(Part.NpOut, Prop.R, now), out, 0f, 0f)) { with(np.paint) { npPart(Part.NpOut, now, null) } }
-            backRing(true)
+            backRing()
             val to = m.to
             val ua = v.at(Part.NpUnder, Prop.A, now)
             when {
@@ -1193,7 +1193,7 @@ class MovePaint(private val move: PageMove) {
         if (opaque) leave()
         val camIn = cam(Part.NpIn, max(1f, whole(Tok.motion_t7Persp, p)), peye, cx, now)
         for (part in NP_PARTS) quadAt(rec, NP_PART + part.name, v.at(part, Prop.A, now), camIn) { with(np.paint) { npPart(part, now, null) } }
-        backRing(false)
+        backRing()
         if (!opaque) leave()
     }
 
