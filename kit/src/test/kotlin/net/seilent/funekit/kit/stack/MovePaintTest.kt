@@ -2492,6 +2492,24 @@ class MovePaintTest {
         assertTrue(pairRun(side(A, false), side(OTHER, true)).paint.ctx.ends.morph)
     }
 
+    @Test
+    fun aPushFromAPageWithNoPivotsLeavesNoOldHeaderWord() {
+        val c = pairRun(side(A, true), side(OTHER, true)).paint.ctx
+        assertTrue(c.ends.morph)
+        assertTrue(c.ends.morphHeaderOut)
+        assertFalse("a header leaving side morphs its own header word", c.ends.lhead)
+        assertNull(c.leaveWord)
+    }
+
+    @Test
+    fun aPushFromAPivotLeavesTheOldHeaderWord() {
+        val c = pairRun(side(A, false), side(OTHER, true)).paint.ctx
+        assertTrue(c.ends.morph)
+        assertFalse(c.ends.morphHeaderOut)
+        assertTrue(c.ends.lhead)
+        assertEquals(chrome.header.text, requireNotNull(c.leaveWord).word.text)
+    }
+
     private class TilePage(
         d: PagePaint,
         val name: String,

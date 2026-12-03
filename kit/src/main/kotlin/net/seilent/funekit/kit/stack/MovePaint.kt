@@ -816,7 +816,7 @@ fun moveCtx(t: Turn<*>, home: HomeSide?, from: PageSide?, to: PageSide?, forms: 
                 pivotPush = !byRow
                 val fc = from.paint.chrome
                 val hw = from.paint.header
-                if (fc != null && hw != null && (byRow || hw.text != m.word.text)) {
+                if (fc != null && hw != null && (byRow || (!a.header && hw.text != m.word.text))) {
                     val base = headerBase(from.scale)
                     leaveWord = LeaveWord(hw, fc.headerRestX(), base, if (lit) Tok.alpha_full else fc.headerAlpha)
                     e = e.copy(lhead = true, lheadBase = base)
