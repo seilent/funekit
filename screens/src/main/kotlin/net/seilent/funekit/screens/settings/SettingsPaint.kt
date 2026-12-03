@@ -114,4 +114,6 @@ class SettingsPaint(
     item: Int,
     bands: List<Band>,
     accent: Color,
-) : RowsPaint<SettingRow, SettingLook>(d, chrome, item, bands, accent)
+) : RowsPaint<SettingRow, SettingLook>(d, chrome, item, bands, accent) {
+    override val tapsRow: Boolean = false
+}

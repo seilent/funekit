@@ -93,10 +93,13 @@ class SettingsHostTest {
         var onSet: () -> Unit = {}
         val holds = mutableListOf<String>()
         var holding = false
+        var onOpen: () -> Unit = {}
 
         override fun open(row: SettingRow): Boolean {
             opens += row.key
-            return row.key in opened
+            if (row.key !in opened) return false
+            onOpen()
+            return true
         }
 
         override suspend fun set(key: String, value: String): Boolean {
@@ -1885,6 +1888,39 @@ class SettingsHostTest {
         }
         assertFalse(rule.runOnIdle { app.host.settingsHold(m, m.rows(m.pivot)[0]) })
         assertTrue("the hold reaches nothing", rows.holds.isEmpty())
+    }
+
+    private fun moving(app: TestApp): Turn<TestScreen> {
+        var n = 0
+        while (rule.runOnIdle { app.stack.phase == Phase.Rest }) {
+            frames(1)
+            assertTrue("premise: the push moves", ++n < OPEN_FRAMES)
+        }
+        return rule.runOnIdle { checkNotNull(app.stack.turn) }
+    }
+
+    @Test
+    fun aTapOnARowThatOpensAPageCarriesTheRowIntoThePush() {
+        val rows = Rows(pivot(SettingRow(FOLDERS, "library folders", "1 on"), choice(PLAY, PLAY_WORDS)))
+        val app = app(SettingsPage(ID, rows, HeaderLook.Settings), SettingsPage(SettingsId(OTHER), Rows(pivot(choice("a"))), HeaderLook.Page), root = true)
+        val (_, m) = open(app)
+        rows.opened = setOf(PLAY)
+        rows.onOpen = { app.stack.push(TestScreen.Settings(app.stack.entry(), SettingsId(OTHER)), MoveKind.T3) }
+        assertTrue(rule.runOnIdle { app.host.settingsTap(m, m.rows(m.pivot)[1]) })
+        val t = moving(app)
+        assertEquals(MoveKind.T3, t.kind)
+        assertEquals("the push takes the tapped row", 1, t.row)
+    }
+
+    @Test
+    fun aRowThatOpensNothingLeavesTheNextPushRowless() {
+        val rows = Rows(pivot(SettingRow(FOLDERS, "library folders", "1 on"), choice(PLAY, PLAY_WORDS)))
+        val app = app(SettingsPage(ID, rows, HeaderLook.Settings), SettingsPage(SettingsId(OTHER), Rows(pivot(choice("a"))), HeaderLook.Page), root = true)
+        val (_, m) = open(app)
+        assertFalse("premise: an info row opens nothing", rule.runOnIdle { app.host.settingsTap(m, m.rows(m.pivot)[0]) })
+        assertEquals(listOf(FOLDERS), rows.opens)
+        rule.runOnIdle { app.stack.push(TestScreen.Settings(app.stack.entry(), SettingsId(OTHER)), MoveKind.T3) }
+        assertEquals("a push after the tap carries no row", -1, moving(app).row)
     }
 
     @Test

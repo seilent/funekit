@@ -238,7 +238,7 @@ class HubType(types: MusicTypes, private val hub: Chrome, private val search: Ch
             },
             onAlbum = { row, r -> acts.album(row, hubRowAt(m, drawOf(m), r), HubPaint(drawOf(m), chrome(m), -1, env.bands, env.accent).tileRect(row.id) != null) },
             onArtist = { row, r, thumb -> acts.artist(row, hubRowAt(m, drawOf(m), r), thumb) },
-            onList = acts::list,
+            onList = { t, r -> acts.list(t, hubRowAt(m, drawOf(m), r)) },
             onNowPlaying = acts::nowPlaying,
             onCommit = acts::commit,
         )
@@ -419,7 +419,7 @@ class PlaylistsType(types: MusicTypes, private val chrome: Chrome) : MusicPageTy
                     true
                 }
             },
-            onList = acts::list,
+            onList = { t, r -> acts.list(t, playlistsRowAt(m, drawOf(m), r)) },
         )
     }
 }

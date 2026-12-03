@@ -17,6 +17,8 @@ import net.seilent.funekit.screens.music.hub.HubDraw
 import net.seilent.funekit.screens.music.hub.HubModel
 import net.seilent.funekit.screens.music.hub.SEARCH_ALBUMS
 import net.seilent.funekit.screens.music.hub.rowModel
+import net.seilent.funekit.screens.music.lists.PlaylistsDraw
+import net.seilent.funekit.screens.music.lists.PlaylistsModel
 import net.seilent.funekit.screens.music.pushFrom
 
 data class MusicEntry(val entry: Long, val page: MusicPage, val from: PushFrom? = null, val tile: Boolean = false, val head: Row? = null)
@@ -45,6 +47,12 @@ fun hubRowAt(m: HubModel, d: HubDraw, r: Int): Int {
     val model = m.rowModel(p, r)
     val g = d.geo
     return if (listRowWord(m.panes[p].track, g.top, g.bottom, r, m.gridRow(p, r), model, model?.let { d.ink(it) }, d.s) != null) r else -1
+}
+
+fun playlistsRowAt(m: PlaylistsModel, d: PlaylistsDraw, r: Int): Int {
+    val model = m.rowModel(r)
+    val g = d.geo
+    return if (listRowWord(m.track, g.top, g.bottom, r, false, model, model?.let { d.ink(it) }, g.s) != null) r else -1
 }
 
 fun colFire(h: HubModel, onTop: Boolean, rest: Boolean, overlay: Boolean): Int {
