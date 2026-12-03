@@ -212,6 +212,10 @@ class MovePaintTest {
         override val item = -1
     }
 
+    private class NoTap(d: PagePaint) : PagePaint by d {
+        override val tapsRow = false
+    }
+
     private inner class ListPage(
         val n: Int,
         val drawn: MutableList<Drawn>,
@@ -725,6 +729,23 @@ class MovePaintTest {
         assertEquals(ls, leave[0].k, 0f)
         assertEquals(-39.6f, leave[0].dx, 0.01f)
         assertEquals("about y ${c.ends.tapY}, not ${s.heightPx / 2f}", -103.125f, leave[0].dy, 0.01f)
+    }
+
+    @Test
+    fun aPivotPushFromAPageThatTapsNoRowZoomsAboutTheMiddle() {
+        val r = Run(
+            sides = mapOf("a" to { p: Boolean -> if (p) side(A, false) else null }, "b" to { p: Boolean -> if (p) null else side(B, true) }),
+            wraps = mapOf("a" to { d: PagePaint -> NoTap(d) }),
+        )
+        r.stack.pages.add("a")
+        r.stack.push("b", MoveKind.T3, row = 3)
+        r.stack.frame(0L)
+        val c = r.paint.ctx
+        assertTrue(c.ends.morph)
+        assertEquals(MorphKind.Pivot, c.ends.morphKind)
+        assertEquals("premise: the push keeps its row", 3, r.row)
+        assertEquals("a page with no list view zooms about the middle", s.heightPx / 2f, c.ends.tapY, 0f)
+        assertEquals(s.widthPx / 2f, c.ends.tapX, 0f)
     }
 
     @Test

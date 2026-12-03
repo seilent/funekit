@@ -59,6 +59,7 @@ class PageStack<P : Any>(
 ) {
     val pages = mutableStateListOf<P>()
     private val pushRows = ArrayList<Pair<P, Int>?>()
+    private var armedRow = -1
     var phase by mutableStateOf(Phase.Rest)
         private set
     var turn: Turn<P>? by mutableStateOf(null)
@@ -164,20 +165,35 @@ class PageStack<P : Any>(
         ask(a)
     }
 
-    fun push(page: P, kind: MoveKind, row: Int = -1, album: Long = -1L) = ask { now ->
-        if (phase != Phase.Rest || overlay != null) return@ask
-        start(Turn(kind, top, page, popping = false, row = row, album = album), now, retarget = false)
+    fun push(page: P, kind: MoveKind, row: Int = -1, album: Long = -1L) {
+        val r = armed(kind, row)
+        ask { now ->
+            if (phase != Phase.Rest || overlay != null) return@ask
+            start(Turn(kind, top, page, popping = false, row = r, album = album), now, retarget = false)
+        }
     }
 
     fun cutPush(page: P, kind: MoveKind, row: Int = -1, album: Long = -1L) {
         val o = overlay ?: opening
+        val r = armed(kind, row)
         ask { now ->
             if (o == null || overlay !== o || !cuttable(o, now)) return@ask
             o.drop()
             dropOverlay(show = false)
-            start(Turn(kind, top, page, popping = false, row = row, album = album), now, retarget = false)
+            start(Turn(kind, top, page, popping = false, row = r, album = album), now, retarget = false)
         }
     }
+
+    fun <T> fromRow(row: Int, block: () -> T): T {
+        armedRow = row
+        try {
+            return block()
+        } finally {
+            armedRow = -1
+        }
+    }
+
+    private fun armed(kind: MoveKind, row: Int): Int = if (row < 0 && kind == MoveKind.T3) armedRow else row
 
     fun cut() {
         val o = overlay ?: opening

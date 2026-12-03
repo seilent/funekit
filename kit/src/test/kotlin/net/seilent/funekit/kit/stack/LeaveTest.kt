@@ -219,8 +219,35 @@ class LeaveTest {
         assertTrue("no turn starts", l.starts.isEmpty())
     }
 
+    @Test
+    fun aT3PushInsideARowOpenCarriesTheRowAndAPushAfterItCarriesNone() {
+        val l = Leaving("settings")
+        val eq = Pg("eq")
+        l.stack.fromRow(ARMED) { l.stack.push(eq, MoveKind.T3) }
+        l.rest()
+        assertEquals(listOf("settings", "eq"), l.names())
+        assertEquals("the push takes the row it was opened from", ARMED, l.starts.last().row)
+        l.stack.back(l.kind)
+        l.rest()
+        assertEquals("the back lands on that row", ARMED, l.starts.last().row)
+        l.stack.push(Pg("rescan"), MoveKind.T3)
+        l.rest()
+        assertEquals("the arm ends with its block", -1, l.starts.last().row)
+    }
+
+    @Test
+    fun aT2PushInsideARowOpenCarriesNoRow() {
+        val l = Leaving("settings")
+        l.stack.fromRow(ARMED) { l.stack.push(Pg("led"), MoveKind.T2) }
+        l.rest()
+        assertEquals(listOf("settings", "led"), l.names())
+        assertEquals(MoveKind.T2, l.starts.last().kind)
+        assertEquals("only a T3 takes the armed row", -1, l.starts.last().row)
+    }
+
     private companion object {
         const val STEP = 16L
         const val LANDED = 5000L
+        const val ARMED = 4
     }
 }

@@ -134,6 +134,8 @@ interface PagePaint {
 
     fun hideRow(row: Int) {}
 
+    val tapsRow: Boolean get() = true
+
     val nowPlaying: Boolean get() = false
     val ownStatus: Boolean get() = false
     val queue: Boolean get() = false
@@ -824,7 +826,7 @@ fun moveCtx(t: Turn<*>, home: HomeSide?, from: PageSide?, to: PageSide?, forms: 
                 if (!byRow) {
                     val fp = from.paint
                     var tapY = s.heightPx / HALF
-                    if (t.row >= 0 && t.row < fp.count) tapY = fp.rowTop(t.row) + (fp.rowY(t.row + 1) - fp.rowY(t.row)) / HALF
+                    if (fp.tapsRow && t.row >= 0 && t.row < fp.count) tapY = fp.rowTop(t.row) + (fp.rowY(t.row + 1) - fp.rowY(t.row)) / HALF
                     e = e.copy(tapX = s.widthPx / HALF, tapY = tapY)
                     val th = if (t.row >= 0) fp.thumbRect(t.row) else null
                     val tr = if (th != null) to.paint.tileRect(album) else null
