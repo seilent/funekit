@@ -452,10 +452,12 @@ fun HubLayer(
         combine(snapshotFlow { still() }, src.library.state, src.library.scan) { at, state, scan -> at to LibraryMark(state, scan) }.collect { (at, mark) ->
             if (!at || !m.kept(p) || pn.heldOn == mark) return@collect
             pn.heldOn = mark
-            val to = quiet { src.viewed { v -> m.retry(v, p) } } ?: return@collect
+            val i = quiet { src.viewed { v -> m.retry(v, p) } } ?: return@collect
             val map = pn.map ?: return@collect
             if (!still() || !m.kept(p)) return@collect
+            val to = map.rowOfIndex(i)
             place(pn, m.lists.getOrNull(p), map.count, to, pn.track.topOf(to) + px(a.off, s.ppu))
+            if (a.index < 0 || pn.cell(pn.focus.row, pn.col) == a.index) pn.setFocus(to, map.colOfIndex(i), now(), false) else pn.afterScroll(now())
             pn.pending = null
             m.poke()
         }

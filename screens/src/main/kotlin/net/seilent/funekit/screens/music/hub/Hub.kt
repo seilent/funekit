@@ -892,7 +892,7 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
                 v.indexOf(l, a.kind, a.id) ?: return null
             } catch (e: Busy) {
                 val at = saved()
-                pn.pending = a
+                pn.pending = a.copy(index = at ?: -1)
                 at ?: return null
             }
         } else {
@@ -931,9 +931,9 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
             return null
         }
         if (v.generation != pn.gen || pn.pending !== a) return null
-        val row = i?.let { pn.map?.rowOfIndex(it) }?.takeIf { it >= 0 }
-        if (row == null) pn.pending = null
-        return row
+        val at = i?.takeIf { (pn.map?.rowOfIndex(it) ?: -1) >= 0 }
+        if (at == null) pn.pending = null
+        return at
     }
 
     fun regrid(c: Int) {

@@ -30,10 +30,12 @@ import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.Row
 import net.seilent.funekit.fake.Fake
 import net.seilent.funekit.kit.Accent
+import net.seilent.funekit.kit.focusAfterScroll
 import net.seilent.funekit.kit.rememberChrome
 import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.kit.touch.Swipes
 import net.seilent.funekit.kit.touch.arbiter
+import net.seilent.funekit.px
 import net.seilent.funekit.scale
 import net.seilent.funekit.screens.music.Anchor
 import net.seilent.funekit.screens.music.HUB_ALBUMS
@@ -50,6 +52,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w720dp-h1280dp-mdpi")
@@ -74,6 +77,15 @@ class HubBusyTest {
         runBlocking { r.f.library.rescan() }
         scheduler.advanceUntilIdle()
     }
+
+    private fun dropBefore(r: Rig, fewest: Boolean = false) {
+        val v = r.f.library.view()
+        val own = runBlocking { v.trackIds(requireNotNull(r.row).id)?.album }
+        val albums = runBlocking { v.page(Listing.Songs, 0, FAR_ROW).rows.map { requireNotNull(v.trackIds(it.id)?.album) } }.filter { it != own }
+        r.f.dropAtRescan(if (fewest) albums.groupingBy { it }.eachCount().minBy { it.value }.key else albums.first())
+    }
+
+    private fun movedTo(r: Rig): Int = requireNotNull(runBlocking { r.f.library.view().indexOf(Listing.Songs, Kind.Song, requireNotNull(r.row).id) })
 
     private fun frame() {
         rule.mainClock.advanceTimeByFrame()
@@ -418,6 +430,141 @@ class HubBusyTest {
         val to = pn.map!!.rowOfIndex(n)
         assertEquals("the song's row keeps its place $KEEP", off, pn.track.q - pn.track.topOf(to))
         assertEquals("the focus moves with the song $KEEP", to to 0, pn.focus.row to pn.col)
+    }
+
+    @Test
+    fun aBusyMigrationLandsTheFocusedSongWhereTheFocusWasAndMovesTheFocusWithIt() {
+        val r = compose(premise = false) { if (it == 2) throw Busy() }
+        val pn = r.m.pane
+        val t = pn.track
+        val row = pn.map!!.rowOfIndex(FAR_ROW)
+        assertEquals("premise: the restore lands the song", row, t.first)
+        assertEquals("premise: the focus on it", row to 0, pn.focus.row to pn.col)
+        val half = t.pitch / 2
+        rule.runOnIdle { r.m.lists[r.m.pivot].toPx(t.topOf(row) - half) }
+        settle()
+        dropBefore(r)
+        rescan(r)
+        settle()
+        assertEquals("premise: the migration asks once", 2, r.asks)
+        assertTrue("premise: the busy migration keeps its anchor", pn.pending != null)
+        assertEquals("premise: the focus on the stand-in", FAR_ROW, pn.cell(pn.focus.row, pn.col))
+        val n = movedTo(r)
+        assertTrue("premise: the song moved", n != FAR_ROW)
+        r.f.card(Card.Held)
+        settle()
+        assertEquals(3, r.asks)
+        assertNull(pn.pending)
+        val map = pn.map!!
+        assertEquals("the focus moves with the song (funeOS player/ui/list.cpp ListView::reset_model :92-112, v0.4.5)", map.rowOfIndex(n) to map.colOfIndex(n), pn.focus.row to pn.col)
+        assertTrue("the song lands where the focus was", abs(t.q - t.topOf(pn.focus.row) + half) <= 1)
+    }
+
+    @Test
+    fun aBusyMigrationWhoseFocusMovedDuringTheAskLandsTheSongAndKeepsThatFocus() {
+        val r = compose(premise = false) { if (it == 2) throw Busy() }
+        val pn = r.m.pane
+        val t = pn.track
+        val row = pn.map!!.rowOfIndex(FAR_ROW)
+        assertEquals("premise: the restore lands the song", row, t.first)
+        val half = t.pitch / 2
+        rule.runOnIdle { r.m.lists[r.m.pivot].toPx(t.topOf(row) - half) }
+        settle()
+        dropBefore(r, fewest = true)
+        rescan(r)
+        settle()
+        assertEquals("premise: the migration asks once", 2, r.asks)
+        assertTrue("premise: the busy migration keeps its anchor", pn.pending != null)
+        val standIn = pn.focus.row
+        assertEquals("premise: the focus on the stand-in", FAR_ROW, pn.cell(standIn, pn.col))
+        val n = movedTo(r)
+        assertTrue("premise: the song moved", n != FAR_ROW)
+        rule.runOnIdle { pn.setFocus(standIn + 1, 0, rule.mainClock.currentTime, false) }
+        val map = pn.map!!
+        val landed = t.topOf(map.rowOfIndex(n)) - half
+        assertTrue("premise: the row below the stand-in lies whole in the view the land places", t.topOf(standIn + 1) >= landed && t.topOf(standIn + 2) <= landed + t.view)
+        r.f.card(Card.Held)
+        settle()
+        assertEquals(3, r.asks)
+        assertNull(pn.pending)
+        assertTrue("the song lands where the focus was", abs(t.q - t.topOf(map.rowOfIndex(n)) + half) <= 1)
+        assertEquals("a focus moved during the ask stays (funeOS player/ui/list.cpp ListView::focus_after_scroll :259-276, v0.4.5)", standIn + 1 to 0, pn.focus.row to pn.col)
+    }
+
+    @Test
+    fun aBusyRestoreWithNoSavedIndexFocusesItsSongWhenTheRetryLandsIt() {
+        val off = -2f * HubGeo(s).pitch(HUB_SONGS) / s.ppu
+        val r = compose(premise = false, saved = { -1 }, off = off)
+        val pn = r.m.pane
+        assertEquals(1, r.asks)
+        assertTrue("premise: the busy restore keeps its anchor", pn.pending != null)
+        assertEquals("premise: the restore placed nothing", 0, pn.track.q)
+        assertEquals("premise: the focus at the top", 0 to 0, pn.focus.row to pn.col)
+        assertTrue("premise: the focus on a letter", pn.map!!.isLetter(0))
+        r.f.card(Card.Held)
+        settle()
+        assertEquals(2, r.asks)
+        assertNull(pn.pending)
+        val to = pn.map!!.rowOfIndex(FAR_ROW)
+        assertEquals("the song lands two rows below the view top", pn.track.topOf(to) + px(off, s.ppu), pn.track.q)
+        assertEquals("an anchor with no stand-in takes the focus to its song (funeOS player/ui/detail.cpp AlbumPage::restore :1155-1163, v0.4.5)", to to 0, pn.focus.row to pn.col)
+    }
+
+    @Test
+    fun aBusyRestorePastTheTotalFocusesItsSongWhenTheRetryLandsIt() {
+        val r = compose(premise = false, saved = { it + FAR_ROW })
+        val pn = r.m.pane
+        assertEquals(1, r.asks)
+        assertTrue("premise: the busy restore keeps its anchor", pn.pending != null)
+        assertEquals("premise: the focus on the last song's row, the stand-in", pn.map!!.count - 1, pn.focus.row)
+        r.f.card(Card.Held)
+        settle()
+        assertEquals(2, r.asks)
+        assertNull(pn.pending)
+        val to = pn.map!!.rowOfIndex(FAR_ROW)
+        assertEquals("the retry lands the song", to, pn.track.first)
+        assertEquals("the focus moves with it from the stand-in (funeOS player/ui/detail.cpp AlbumPage::restore :1155-1163, v0.4.5)", to to 0, pn.focus.row to pn.col)
+    }
+
+    @Test
+    fun aTapDuringABusyAskKeepsTheFocusInViewWhenTheRetryLands() {
+        val r = compose()
+        val pn = r.m.pane
+        rule.onRoot().performTouchInput { down(center) }
+        frame()
+        rule.onRoot().performTouchInput { up() }
+        settle()
+        val a = requireNotNull(pn.pending)
+        assertEquals("premise: the tap asks nothing", 1, r.asks)
+        assertEquals("premise: the focus on the tapped row", pn.down, pn.focus.row)
+        assertTrue("premise: the focus off the stand-in", pn.cell(pn.focus.row, pn.col) != a.index)
+        r.f.card(Card.Held)
+        settle()
+        assertEquals(2, r.asks)
+        assertEquals(pn.map!!.rowOfIndex(FAR_ROW), pn.track.first)
+        assertEquals("the focus stays whole in view (funeOS player/ui/list.cpp ListView::focus_after_scroll :259-276, v0.4.5)", pn.focus.row, focusAfterScroll(pn.focus.row, pn.track))
+    }
+
+    @Test
+    fun aBusyRestoreOnTheAlbumsGridFocusesTheCellsOfItsStandInAndItsAlbum() {
+        val v = testFake().library.view()
+        val total = runBlocking { v.page(Listing.Albums, 0, 0).total }
+        val grid = hubMap(runBlocking { v.sections(Listing.Albums) }, HubGrid(s).cols)
+        val geo = HubGeo(s)
+        val shown = geo.view / geo.pitch(HUB_ALBUMS)
+        val album = (0 until total).first { grid.rowOfIndex(it) > shown && grid.colOfIndex(it) != 0 }
+        val stand = (0 until total).first { grid.colOfIndex(it) != 0 && grid.rowOfIndex(it) != grid.rowOfIndex(album) }
+        val r = compose(premise = false, pivot = HUB_ALBUMS, far = album, saved = { stand })
+        val pn = r.m.pane
+        val map = pn.map!!
+        assertEquals(1, r.asks)
+        assertTrue("premise: the busy restore keeps its anchor", pn.pending != null)
+        assertTrue("premise: both cells sit off column 0 on two rows", map.colOfIndex(album) != 0 && map.colOfIndex(stand) != 0 && map.rowOfIndex(album) != map.rowOfIndex(stand))
+        assertEquals("the restore focuses its stand-in's cell (funeOS player/ui/detail.cpp AlbumPage::restore :1155-1163, v0.4.5)", map.rowOfIndex(stand) to map.colOfIndex(stand), pn.focus.row to pn.col)
+        r.f.card(Card.Held)
+        settle()
+        assertEquals(2, r.asks)
+        assertEquals("the retry focuses its album's cell", map.rowOfIndex(album) to map.colOfIndex(album), pn.focus.row to pn.col)
     }
 
     private companion object {

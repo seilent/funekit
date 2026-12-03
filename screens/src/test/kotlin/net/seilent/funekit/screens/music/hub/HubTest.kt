@@ -1080,7 +1080,7 @@ class HubTest {
         assertEquals("the restore focuses the row it restores (funeOS player/ui/detail.cpp AlbumPage::restore :1155-1163, v0.4.5)", map.rowOfIndex(SAVED_INDEX), m.pane.focus.row)
         assertEquals(a, m.pane.pending)
         m.hold(HUB_SONGS)
-        assertEquals(map.rowOfIndex(FAR_ROW), m.retry(once, HUB_SONGS))
+        assertEquals(FAR_ROW, m.retry(once, HUB_SONGS))
         assertEquals(2, asks)
     }
 
