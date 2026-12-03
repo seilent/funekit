@@ -284,6 +284,23 @@ class SettingsMovePaintTest {
     }
 
     @Test
+    fun aPivotSideAskedOfADrawWithNoWordMeasureOffersTheHeaderWord() {
+        val st = Settings()
+        assertFalse("premise: a measured draw offers the active pivot", requireNotNull(st.paint().wordSide(true)).header)
+        val bare = SettingsDraw(st.m, s, st.d.measure, st.d::ink, Ink.white)
+        assertTrue("a draw with no word measure offers the header (funeOS player/ui/app.cpp App::morph_side :32345-32363, v0.4.5)", requireNotNull(SettingsPaint(bare, st.chrome, 0, bands, Ink.white).wordSide(true)).header)
+    }
+
+    @Test
+    fun aPageWithNoHeaderWordOffersNoHeaderSide() {
+        val st = Settings(names = listOf(""))
+        val c = settingsChrome(chromeOf(measurer, fonts, s, density, "", emptyList(), null), HeaderLook.Settings)
+        val p = SettingsPaint(st.d, c, 0, bands, Ink.white)
+        assertNull("an empty header word offers no side (funeOS player/ui/app.cpp App::morph_side :32356-32357, v0.4.5)", p.wordSide(false))
+        assertNull(p.wordSide(true))
+    }
+
+    @Test
     fun aRowPartlyBelowTheContentBottomOffersNoRowWord() {
         val st = Settings(List(ROWS) { choice("r$it") })
         val p = st.paint()

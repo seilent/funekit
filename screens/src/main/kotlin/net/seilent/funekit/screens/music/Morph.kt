@@ -51,4 +51,4 @@ fun pageSideOf(m: TextMeasurer, fonts: FontFamily.Resolver, s: Scale, density: D
     morphSide(m, fonts, s, density, covers, text, role, false, look, x, y, pivot)
 }
 
-fun headerSide(c: Chrome, s: Scale): WordSide = WordSide(c.header.text, 1f, c.headerAlpha, c.headerRestX(), px(Tok.page_headerBaseline, s.stdPpu).toFloat(), -1, true, c.header)
+fun headerSide(c: Chrome, s: Scale): WordSide? = if (c.header.text.isEmpty()) null else WordSide(c.header.text, 1f, c.headerAlpha, c.headerRestX(), px(Tok.page_headerBaseline, s.stdPpu).toFloat(), -1, true, c.header)

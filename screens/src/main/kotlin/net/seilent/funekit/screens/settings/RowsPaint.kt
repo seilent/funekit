@@ -40,10 +40,11 @@ open class RowsPaint<R : Any, L>(
     override fun DrawScope.ground(leave: Float, arrive: Float) = pageGround(bands, accent, leave, arrive)
 
     override fun wordSide(pivot: Boolean): WordSide? {
-        if (!pivot || chrome.count == 0) return headerSide(chrome, d.s)
         val a = chrome.active
-        val w = chrome.pivots.getOrNull(a) ?: return null
-        return d.side?.invoke(w.active.text, Roles.pivotActive, Roles.pivotActive.alpha, chrome.pivotX(a), px(d.s.board.page_pivotBaseline, d.s.ppu).toFloat(), a)
+        val w = if (pivot) chrome.pivots.getOrNull(a) else null
+        val side = d.side
+        if (w == null || side == null) return headerSide(chrome, d.s)
+        return side(w.active.text, Roles.pivotActive, Roles.pivotActive.alpha, chrome.pivotX(a), px(d.s.board.page_pivotBaseline, d.s.ppu).toFloat(), a)
     }
 
     override fun DrawScope.row(i: Int, y: Int, now: Long, rec: DrawRecord?, name: String) {
