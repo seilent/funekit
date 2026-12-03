@@ -42,6 +42,7 @@ import net.seilent.funekit.kit.stack.DrawRecord
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PageLayer
 import net.seilent.funekit.kit.stack.PagePaint
+import net.seilent.funekit.kit.stack.WordSide
 import net.seilent.funekit.kit.stack.shifted
 import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.kit.touch.Tap
@@ -51,6 +52,7 @@ import net.seilent.funekit.px
 import net.seilent.funekit.px64
 import net.seilent.funekit.screens.music.PageId
 import net.seilent.funekit.screens.music.PageModel
+import net.seilent.funekit.screens.music.headerSide
 import net.seilent.funekit.screens.music.hub.songsLabel
 
 const val RESCAN_HEADER = "library"
@@ -142,6 +144,8 @@ class RescanPaint(
     override fun rowY(i: Int): Int = d.top
 
     override fun DrawScope.ground(leave: Float, arrive: Float) = pageGround(bands, d.accent, leave, arrive)
+
+    override fun wordSide(pivot: Boolean): WordSide? = headerSide(chrome, d.s)
 
     override fun DrawScope.row(i: Int, y: Int, now: Long, rec: DrawRecord?, name: String) {
         if (i != 0) return

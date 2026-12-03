@@ -43,6 +43,7 @@ import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.Tap
 import net.seilent.funekit.kit.touch.rememberCoast
 import net.seilent.funekit.kit.touch.tapTarget
+import net.seilent.funekit.screens.music.PageSideOf
 import net.seilent.funekit.screens.music.pivotChromeAt
 import net.seilent.funekit.screens.music.pivotWatch
 
@@ -55,6 +56,7 @@ interface RowsDraw<R : Any, L> {
     val bottom: Int
     val view: Int
     val accent: Color
+    val side: PageSideOf? get() = null
 
     fun look(p: Int, i: Int, now: Long): L
 

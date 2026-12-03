@@ -2,6 +2,7 @@ package net.seilent.funekit.screens.settings
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import net.seilent.funekit.Roles
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Band
 import net.seilent.funekit.kit.Chrome
@@ -10,7 +11,10 @@ import net.seilent.funekit.kit.pageGround
 import net.seilent.funekit.kit.stack.DrawRecord
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PagePaint
+import net.seilent.funekit.kit.stack.WordSide
 import net.seilent.funekit.kit.stack.shifted
+import net.seilent.funekit.px
+import net.seilent.funekit.screens.music.headerSide
 import net.seilent.funekit.kit.thumb as drawThumb
 
 open class RowsPaint<R : Any, L>(
@@ -34,6 +38,13 @@ open class RowsPaint<R : Any, L>(
     override fun rowY(i: Int): Int = d.top + if (i < tops.size) tops[i] else m.content(p)
 
     override fun DrawScope.ground(leave: Float, arrive: Float) = pageGround(bands, accent, leave, arrive)
+
+    override fun wordSide(pivot: Boolean): WordSide? {
+        if (!pivot || chrome.count == 0) return headerSide(chrome, d.s)
+        val a = chrome.active
+        val w = chrome.pivots.getOrNull(a) ?: return null
+        return d.side?.invoke(w.active.text, Roles.pivotActive, Roles.pivotActive.alpha, chrome.pivotX(a), px(d.s.board.page_pivotBaseline, d.s.ppu).toFloat(), a)
+    }
 
     override fun DrawScope.row(i: Int, y: Int, now: Long, rec: DrawRecord?, name: String) {
         val r = m.rows(p).getOrNull(i) ?: return

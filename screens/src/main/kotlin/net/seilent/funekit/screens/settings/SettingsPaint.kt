@@ -18,6 +18,8 @@ import net.seilent.funekit.kit.RowGlow
 import net.seilent.funekit.kit.SettingInk
 import net.seilent.funekit.kit.SettingMeasure
 import net.seilent.funekit.kit.ThumbRect
+import net.seilent.funekit.kit.pen64
+import net.seilent.funekit.kit.penPx
 import net.seilent.funekit.kit.settingInk
 import net.seilent.funekit.kit.settingMeasure
 import net.seilent.funekit.kit.settingSub
@@ -25,8 +27,12 @@ import net.seilent.funekit.kit.settingSwatch
 import net.seilent.funekit.kit.settingTitle
 import net.seilent.funekit.kit.settingValue
 import net.seilent.funekit.kit.stack.DrawRecord
+import net.seilent.funekit.kit.stack.WordSide
+import net.seilent.funekit.kit.stack.rowTop
 import net.seilent.funekit.kit.thumbOf
 import net.seilent.funekit.px
+import net.seilent.funekit.screens.music.PageSideOf
+import net.seilent.funekit.screens.music.pageSideOf
 
 class SettingsDraw(
     override val m: SettingsModel,
@@ -34,11 +40,13 @@ class SettingsDraw(
     val measure: SettingMeasure,
     private val inkOf: (SettingRow) -> SettingInk,
     override val accent: Color,
+    override val side: PageSideOf? = null,
 ) : RowsDraw<SettingRow, SettingLook> {
     override val top: Int = px(s.board.page_contentTop, s.ppu)
     override val bottom: Int = px(s.stdContentBottom, s.stdPpu)
     override val view: Int = bottom - top
     private val inks = HashMap<SettingRow, SettingInk>()
+    var hidden: String? = null
 
     fun ink(r: SettingRow): SettingInk = inks.getOrPut(r) { inkOf(r) }
 
@@ -50,13 +58,13 @@ class SettingsDraw(
 
     override fun look(p: Int, i: Int, now: Long): SettingLook = m.look(p, i, now)
 
-    override fun DrawScope.row(r: SettingRow, look: SettingLook, rec: DrawRecord?, name: String) = row(ink(r), look, r.swatch)
+    override fun DrawScope.row(r: SettingRow, look: SettingLook, rec: DrawRecord?, name: String) = row(ink(r), look, r.swatch, r.key != hidden)
 
-    fun DrawScope.row(ink: SettingInk, look: SettingLook, swatch: Color?) {
+    fun DrawScope.row(ink: SettingInk, look: SettingLook, swatch: Color?, title: Boolean = true) {
         settingValue(ink, look.value, if (look.edit) accent else Ink.white)
         if (swatch != null) settingSwatch(ink, swatch, look.swatch)
         settingSub(ink, look.sub)
-        settingTitle(ink, look.title, look.glow?.let { RowGlow(m.glow, it) })
+        if (title) settingTitle(ink, look.title, look.glow?.let { RowGlow(m.glow, it) })
     }
 
     override fun DrawScope.content(p: Int, off: Int, rec: DrawRecord?, name: String, look: (Int) -> SettingLook) {
@@ -67,7 +75,7 @@ class SettingsDraw(
                 val k = ink(rows[i])
                 val y = top + tops[i] - off
                 if (y + k.size.px <= top || y >= bottom) continue
-                translate(0f, y.toFloat()) { row(k, look(i), rows[i].swatch) }
+                translate(0f, y.toFloat()) { row(k, look(i), rows[i].swatch, rows[i].key != hidden) }
             }
         }
     }
@@ -84,7 +92,7 @@ fun settingsDraw(
     accentOff: Boolean,
 ): SettingsDraw {
     val meas = settingMeasure(s, fonts, density, covers, accentOff)
-    val d = SettingsDraw(m, s, meas, { r -> settingInk(measurer, fonts, density, covers, meas, r.title, r.live ?: r.value, r.words + r.shows + listOfNotNull(r.live?.let { r.value }), r.sub, r.editable, r.tall, swatch = r.swatch != null) }, accent)
+    val d = SettingsDraw(m, s, meas, { r -> settingInk(measurer, fonts, density, covers, meas, r.title, r.live ?: r.value, r.words + r.shows + listOfNotNull(r.live?.let { r.value }), r.sub, r.editable, r.tall, swatch = r.swatch != null) }, accent, pageSideOf(measurer, fonts, s, density, covers))
     m.heightOf = { d.ink(it).size.px }
     m.view = d.view
     m.scale(s.ppu)
@@ -109,11 +117,26 @@ fun settingsChrome(c: Chrome, look: HeaderLook): Chrome = c.also {
 }
 
 class SettingsPaint(
-    d: SettingsDraw,
+    private val d: SettingsDraw,
     chrome: Chrome,
     item: Int,
     bands: List<Band>,
     accent: Color,
 ) : RowsPaint<SettingRow, SettingLook>(d, chrome, item, bands, accent) {
+    private val p = d.m.pivot
     override val tapsRow: Boolean = false
+
+    override fun rowSide(row: Int): WordSide? {
+        val r = d.m.rows(p).getOrNull(row) ?: return null
+        if (d.m.editing != null || r.swatch != null) return null
+        val k = d.ink(r)
+        val y = rowTop(row)
+        if (k.lines.size != 1 || y < top || y + k.size.px > bottom) return null
+        if (k.titleX64 + pen64(k.title[0].width) > pen64(k.clipX.toFloat())) return null
+        return d.side?.invoke(k.lines[0], Roles.pageRowTitle, Roles.settingsItem.alpha, penPx(k.titleX64), (y + k.titleBase[0]).toFloat(), -1)
+    }
+
+    override fun hideRow(row: Int) {
+        d.hidden = d.m.rows(p).getOrNull(row)?.key
+    }
 }

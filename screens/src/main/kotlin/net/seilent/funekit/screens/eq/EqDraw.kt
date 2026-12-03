@@ -15,6 +15,8 @@ import net.seilent.funekit.kit.stack.clipped
 import net.seilent.funekit.kit.stack.shifted
 import net.seilent.funekit.kit.thumbOf
 import net.seilent.funekit.px
+import net.seilent.funekit.screens.music.PageSideOf
+import net.seilent.funekit.screens.music.pageSideOf
 import net.seilent.funekit.screens.settings.RowsDraw
 
 class EqDraw(
@@ -23,6 +25,7 @@ class EqDraw(
     val measure: EqMeasure,
     private val paneOf: () -> EqPane,
     override val accent: Color,
+    override val side: PageSideOf? = null,
 ) : RowsDraw<EqLine, EqLook> {
     override val top: Int = px(s.board.page_contentTop, s.ppu)
     override val bottom: Int = px(s.stdContentBottom, s.stdPpu)
@@ -82,7 +85,7 @@ fun eqDraw(
     pane: () -> EqPane,
 ): EqDraw {
     val rows = settingMeasure(s, fonts, density, covers, accentOff)
-    val d = EqDraw(m, s, EqMeasure(s, measurer, fonts, density, covers, rows, accent, accentOff), pane, accent)
+    val d = EqDraw(m, s, EqMeasure(s, measurer, fonts, density, covers, rows, accent, accentOff), pane, accent, pageSideOf(measurer, fonts, s, density, covers))
     m.heightOf = { d.ink(it).height }
     m.view = d.view
     m.scale(s.ppu)

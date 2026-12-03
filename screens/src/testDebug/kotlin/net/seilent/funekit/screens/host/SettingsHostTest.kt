@@ -25,6 +25,7 @@ import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Accent
 import net.seilent.funekit.kit.Chrome
 import net.seilent.funekit.kit.MenuForm
+import net.seilent.funekit.kit.motion.MorphKind
 import net.seilent.funekit.kit.motion.MoveKind
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay
@@ -1924,6 +1925,33 @@ class SettingsHostTest {
     }
 
     @Test
+    fun aBackFromThePushedEqPageMorphsTheHeaderOntoTheRow() {
+        val eq = SettingsId(EQ)
+        val rows = Rows(pivot(choice(CROSSFEED), choice(EQ)))
+        val app = app(SettingsPage(ID, rows, HeaderLook.Settings), SettingsPage(eq, Rows(pivot(choice("a"))), HeaderLook.Page), root = true)
+        val (sc, m) = open(app)
+        rows.opened = setOf(EQ)
+        rows.onOpen = { app.stack.push(TestScreen.Settings(app.stack.entry(), eq), MoveKind.T3) }
+        assertTrue(rule.runOnIdle { app.host.settingsTap(m, m.rows(m.pivot)[1]) })
+        moving(app)
+        assertEquals("the push morphs the row word into the header", MorphKind.Row, rule.runOnIdle { app.movePaint.ctx.ends.morphKind })
+        var n = 0
+        while (rule.runOnIdle { app.stack.phase != Phase.Rest }) {
+            frames(1)
+            assertTrue("premise: the push lands", ++n < SETTLE_FRAMES)
+        }
+        assertEquals("premise: the eq page is up", eq, rule.runOnIdle { (app.stack.top as TestScreen.Settings).page })
+        rule.runOnIdle { app.stack.back(app.host.popKind) }
+        val t = moving(app)
+        assertEquals(MoveKind.T4, t.kind)
+        assertSame(sc, t.to)
+        assertEquals("the back lands on the pushed row", 1, t.row)
+        val e = rule.runOnIdle { app.movePaint.ctx.ends }
+        assertEquals(MorphKind.Row, e.morphKind)
+        assertTrue(e.morphHeaderOut)
+    }
+
+    @Test
     fun aTapOnAHoldableRowStillTaps() {
         val rows = Rows(pivot(rescanRow())).also { it.holding = true }
         val app = app(SettingsPage(ID, rows, HeaderLook.Settings), root = true)
@@ -1991,6 +2019,7 @@ class SettingsHostTest {
         private const val EFFECTS = "effects"
         private const val EAR = "earEq"
         private const val CROSSFEED = "crossfeed"
+        private const val EQ = "eq"
         private const val TALL_TAP = 190
         private const val SLACK_ROWS = 7
         private const val ONE_OVER_H = 1262
