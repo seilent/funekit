@@ -46,6 +46,7 @@ import net.seilent.funekit.screens.host.VolumeLevel
 import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.nowplaying.NowPlayingModel
 import net.seilent.funekit.screens.music.nowplaying.NpBackdrop
+import net.seilent.funekit.screens.music.nowplaying.NpFeed
 import net.seilent.funekit.screens.music.nowplaying.NpShown
 import net.seilent.funekit.screens.music.nowplaying.PhoneRepeat
 import net.seilent.funekit.screens.music.nowplaying.PhoneTrack
@@ -78,6 +79,7 @@ class LockScreenTest {
     private val level = Level()
     private val owner = Owner()
     private var size by mutableStateOf(lockScale)
+    private var lockFeeds by mutableStateOf(feedsOf(NowPlayingModel()))
     private var opens = 0
     private var downs = 0
     private var reads = 0
@@ -131,13 +133,17 @@ class LockScreenTest {
         it.lyrics.load(TRACK, LRC, 0)
     }
 
-    private fun lock(np: NowPlayingModel = NowPlayingModel(), started: Boolean = true, src: MusicSource? = null): LockState {
+    private fun feedsOf(np: NowPlayingModel, src: MusicSource? = null) = NpFeeds(np, NpLayout(npScale), NpBackdrop(), src)
+
+    private fun lock(np: NowPlayingModel = NowPlayingModel(), started: Boolean = true, src: MusicSource? = null): LockState = lock(feedsOf(np, src), started)
+
+    private fun lock(feeds: NpFeeds, started: Boolean = true): LockState {
         val st = LockState()
-        val feeds = NpFeeds(np, NpLayout(npScale), NpBackdrop(), src)
+        lockFeeds = feeds
         rule.runOnUiThread { owner.reg.currentState = if (started) Lifecycle.State.RESUMED else Lifecycle.State.CREATED }
         rule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                LockScreen(st, feeds, size, { reads++; clockText() }, level, false, { downs++ }, { opens++ }, { logs += it }, ::now, ::wall, Dispatchers.Unconfined)
+                LockScreen(st, lockFeeds, size, { reads++; clockText() }, level, false, { downs++ }, { opens++ }, { logs += it }, ::now, ::wall, Dispatchers.Unconfined)
             }
         }
         frames(2)
@@ -163,6 +169,74 @@ class LockScreenTest {
         assertEquals("funeOS player/ui/app.cpp App::open_volume :25017-25046, v0.4.5", 1, level.steps)
         assertTrue(rule.runOnIdle { st.hud.visible(now()) })
         assertEquals("the plate shows the stepped level", START_PCT + 1, st.hud.percent)
+    }
+
+    @Test
+    fun aPhoneTrackThatPausesUnderTheLockPlateTurnsItsGlyphAndItsNextTitleCrossesIn() {
+        begin()
+        val np = NowPlayingModel()
+        val p = PhoneTrack("Radio", "Song", "Artist", "Album", true, false, DURATION, 0L, 0L, 1f, false, PhoneRepeat.Off, 0, 0, null)
+        np.feed(p)
+        np.sync(NpShown.of(p), now())
+        val feeds = feedsOf(np)
+        feeds.feed = NpFeed.Phone(p)
+        val st = lock(feeds)
+        assertTrue("premise: a key on the lock is taken", rule.runOnIdle { st.volume(1) })
+        frames(2)
+        rule.runOnIdle {
+            assertTrue("premise: the plate shows", st.hud.visible(now()))
+            assertTrue("premise: the plate opens on the pause glyph", st.hud.playing)
+        }
+        val paused = p.copy(playing = false, paused = true)
+        rule.runOnIdle {
+            np.feed(paused)
+            feeds.feed = NpFeed.Phone(paused)
+        }
+        frames(2)
+        rule.runOnIdle {
+            assertFalse("the lock plate turns to the play glyph (funeOS player/ui/app.cpp App::vol_ops :37075-37076, v0.4.5)", st.hud.playing)
+            assertEquals("the lock plate's lead line is the variant's (funeOS player/ui/app.cpp App::track_text :25003-25015, v0.4.5)", "from Radio", st.hud.artist)
+            assertEquals("a play flip alone crosses no line (funeOS player/ui/hud.cpp VolumeHud::set_track :219-240, v0.4.5)", "", st.hud.oldTitle)
+        }
+        val next = paused.copy(title = "Next")
+        rule.runOnIdle {
+            np.feed(next)
+            np.changed(NpShown.of(next), now())
+            feeds.feed = NpFeed.Phone(next)
+        }
+        frames(2)
+        rule.runOnIdle {
+            assertEquals("the lock plate takes the next title (funeOS player/ui/app.cpp App::take_bt :40996-41001, v0.4.5)", "Next", st.hud.title)
+            assertEquals("the lock plate keeps the variant's lead line", "from Radio", st.hud.artist)
+            assertEquals("its lines cross from the last title", "Song", st.hud.oldTitle)
+            assertTrue("the plate is still up", st.hud.visible(now()))
+        }
+    }
+
+    @Test
+    fun aVolumeKeyAfterTheFeedsAreRebuiltOpensThePlateOnTheirPlayState() {
+        begin()
+        val np = NowPlayingModel()
+        val p = PhoneTrack("Radio", "Song", "Artist", "Album", true, false, DURATION, 0L, 0L, 1f, false, PhoneRepeat.Off, 0, 0, null)
+        np.feed(p)
+        np.sync(NpShown.of(p), now())
+        val feeds = feedsOf(np)
+        feeds.feed = NpFeed.Phone(p)
+        val st = lock(feeds)
+        val paused = p.copy(playing = false, paused = true)
+        val rebuilt = feedsOf(np)
+        rebuilt.feed = NpFeed.Phone(paused)
+        rule.runOnIdle {
+            np.feed(paused)
+            lockFeeds = rebuilt
+        }
+        frames(2)
+        assertTrue("premise: a key on the lock is taken", rule.runOnIdle { st.volume(1) })
+        frames(2)
+        rule.runOnIdle {
+            assertTrue("premise: the plate shows", st.hud.visible(now()))
+            assertFalse("a key after the feeds are rebuilt opens the plate on their play glyph (funeOS player/ui/app.cpp App::open_volume :25017-25046, v0.4.5)", st.hud.playing)
+        }
     }
 
     @Test

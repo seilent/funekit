@@ -60,6 +60,7 @@ import net.seilent.funekit.screens.host.LEVEL
 import net.seilent.funekit.screens.host.NpFeeds
 import net.seilent.funekit.screens.host.VolumeLevel
 import net.seilent.funekit.screens.host.acted
+import net.seilent.funekit.screens.host.leadOf
 import net.seilent.funekit.screens.host.playOf
 import net.seilent.funekit.screens.music.nowplaying.npBackdrop
 import kotlin.coroutines.CoroutineContext
@@ -173,9 +174,13 @@ fun LockScreen(
     LaunchedEffect(b) {
         snapshotFlow { b.revision }.collect { tick = now() }
     }
-    DisposableEffect(state, volume, scope) {
+    LaunchedEffect(state, feeds) {
+        snapshotFlow { Triple(playOf(feeds.feed) == Play.Playing, leadOf(np), np.shown.title) }
+            .collect { (p, a, t) -> hud.setTrack(p, a, t, now()) }
+    }
+    DisposableEffect(state, volume, scope, feeds) {
         fun show(t: Long) {
-            hud.show(t, volume.percent(), playOf(feeds.feed) == Play.Playing, if (np.variant) np.shown.from else np.shown.artist, np.shown.title)
+            hud.show(t, volume.percent(), playOf(feeds.feed) == Play.Playing, leadOf(np), np.shown.title)
         }
         val press: (Int) -> Unit = { d ->
             val t = now()
