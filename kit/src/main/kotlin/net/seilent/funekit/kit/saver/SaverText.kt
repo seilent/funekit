@@ -7,6 +7,9 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.icu.lang.UCharacter
+import android.icu.lang.UCharacterEnums.ECharacterDirection
+import android.icu.text.Bidi
 import android.icu.text.BreakIterator
 import android.util.LongSparseArray
 import androidx.compose.ui.text.font.FontFamily
@@ -27,8 +30,20 @@ class GlyphRun(val g: List<RunGlyph>, val width64: Int)
 
 class SaverRaster(val bitmap: Bitmap, val x: Int, val y: Int)
 
+open class SaverLayout internal constructor(val text: String)
+
 interface SaverGlyphs {
     fun run(st: SaverStyle, s: String): GlyphRun
+
+    fun layout(st: SaverStyle, s: String): SaverLayout = SaverLayout(s)
+
+    fun run(st: SaverStyle, l: SaverLayout, b0: Int, b1: Int): GlyphRun {
+        val b = utf8(l.text)
+        val e = minOf(b1, b.size)
+        if (e <= b0) return GlyphRun(emptyList(), 0)
+        val r = run(st, bytesOf(b, b0, e))
+        return GlyphRun(r.g.map { RunGlyph(it.face, it.gid, it.x64, it.dx64, it.dy64, it.byte + b0) }, r.width64)
+    }
 
     fun width64(st: SaverStyle, s: String): Int
 
@@ -60,6 +75,18 @@ private const val QX_BITS = 47
 private const val QY_BITS = 49
 private const val FULL_TURN = 360
 private const val BASE_MASK = (1L shl ANGLE_BITS) - 1
+private const val ARABIC = 0x0600
+private const val ARABIC_END = 0x06FF
+private const val ARABIC_SUP = 0x0750
+private const val ARABIC_SUP_END = 0x077F
+private const val ARABIC_EXT = 0x0870
+private const val ARABIC_EXT_END = 0x08FF
+private const val ARABIC_FORMS_A = 0xFB50
+private const val ARABIC_FORMS_A_END = 0xFDFF
+private const val ARABIC_FORMS_B = 0xFE70
+private const val ARABIC_FORMS_B_END = 0xFEFF
+private const val ARABIC_SYMBOLS = 0x10EFD
+private const val ARABIC_SYMBOLS_END = 0x10EFF
 
 private fun px64(v: Int): Int = ((v + SUB_HALF) shr SUB_BITS) * SUB
 
@@ -67,7 +94,47 @@ private class Face(val type: Typeface, val em: Float, val rise: Float)
 
 private class Ink(val box: SaverRect, val h: IntArray?, val v: IntArray?)
 
-private class Shaped(val t: String, val starts: List<Int>, val face: IntArray, val adv: FloatArray)
+private fun joinCp(c: Int): Boolean =
+    c in ARABIC..ARABIC_END || c in ARABIC_SUP..ARABIC_SUP_END || c in ARABIC_EXT..ARABIC_EXT_END ||
+        c in ARABIC_FORMS_A..ARABIC_FORMS_A_END || c in ARABIC_FORMS_B..ARABIC_FORMS_B_END || c in ARABIC_SYMBOLS..ARABIC_SYMBOLS_END
+
+private fun tailDir(d: Int): Boolean =
+    d == ECharacterDirection.WHITE_SPACE_NEUTRAL || d == ECharacterDirection.BOUNDARY_NEUTRAL ||
+        d == ECharacterDirection.FIRST_STRONG_ISOLATE.toInt() || d == ECharacterDirection.LEFT_TO_RIGHT_ISOLATE.toInt() ||
+        d == ECharacterDirection.RIGHT_TO_LEFT_ISOLATE.toInt() || d == ECharacterDirection.POP_DIRECTIONAL_ISOLATE.toInt()
+
+private fun sepDir(d: Int): Boolean = d == ECharacterDirection.SEGMENT_SEPARATOR || d == ECharacterDirection.BLOCK_SEPARATOR
+
+private fun rtlDir(d: Int): Boolean =
+    d == ECharacterDirection.RIGHT_TO_LEFT || d == ECharacterDirection.RIGHT_TO_LEFT_ARABIC || d == ECharacterDirection.ARABIC_NUMBER ||
+        d == ECharacterDirection.RIGHT_TO_LEFT_EMBEDDING || d == ECharacterDirection.RIGHT_TO_LEFT_OVERRIDE ||
+        d == ECharacterDirection.RIGHT_TO_LEFT_ISOLATE.toInt()
+
+private fun plainLtr(s: String): Boolean {
+    var i = 0
+    while (i < s.length) {
+        val c = s.codePointAt(i)
+        if (rtlDir(UCharacter.getDirection(c))) return false
+        i += Character.charCount(c)
+    }
+    return true
+}
+
+private class Shaped(
+    text: String,
+    val t: String,
+    val starts: IntArray,
+    val bytes: IntArray,
+    val face: IntArray,
+    val adv: FloatArray,
+    val level: ByteArray,
+    val join: BooleanArray,
+    val tail: BooleanArray,
+    val sep: BooleanArray,
+    val base: Byte,
+) : SaverLayout(text) {
+    fun end(k: Int): Int = if (k + 1 < starts.size) starts[k + 1] else t.length
+}
 
 class SaverText(fonts: FontFamily.Resolver) : SaverGlyphs {
     private val lock = Any()
@@ -81,6 +148,7 @@ class SaverText(fonts: FontFamily.Resolver) : SaverGlyphs {
         Face(Typeface.DEFAULT, Tok.fontHanEm, Tok.fontHanRise),
     )
     private val paints = HashMap<Long, Paint>()
+    private val widths = HashMap<Long, Float>()
     private val ids = HashMap<String, Int>()
     private val texts = ArrayList<String>()
     private val inks = HashMap<Long, Ink>()
@@ -117,66 +185,125 @@ class SaverText(fonts: FontFamily.Resolver) : SaverGlyphs {
     private fun upper(s: String): String = buildString(s.length) { for (c in s) append(if (c in 'a'..'z') c.uppercaseChar() else c) }
 
     private fun shape(st: SaverStyle, s: String): Shaped {
-        val t = upper(s)
+        val up = upper(s)
+        val bidi = if (plainLtr(up)) null else Bidi().also { it.setPara(up, Bidi.LEVEL_DEFAULT_LTR, null) }
+        val lv = bidi?.levels ?: ByteArray(up.length)
+        val t = if (bidi == null) up else buildString(up.length) {
+            var i = 0
+            while (i < up.length) {
+                val c = up.codePointAt(i)
+                appendCodePoint(if (lv[i].toInt() and 1 == 1) UCharacter.getMirror(c) else c)
+                i += Character.charCount(c)
+            }
+        }
         val bi = BreakIterator.getCharacterInstance()
-        bi.setText(t)
-        val starts = ArrayList<Int>()
+        bi.setText(up)
+        val at = ArrayList<Int>()
         var b = bi.first()
-        while (b != BreakIterator.DONE && b < t.length) {
-            starts += b
+        while (b != BreakIterator.DONE && b < up.length) {
+            at += b
             b = bi.next()
         }
-        val n = starts.size
+        val n = at.size
+        val starts = at.toIntArray()
+        val bytes = IntArray(n + 1)
+        for (k in 0 until n) bytes[k + 1] = bytes[k] + utf8(up.substring(starts[k], if (k + 1 < n) starts[k + 1] else up.length)).size
         val face = IntArray(n) { k -> faceOf(st, t.codePointAt(starts[k])) }
+        val level = ByteArray(n) { k -> lv[starts[k]] }
+        val dir = IntArray(n) { k -> UCharacter.getDirection(up.codePointAt(starts[k])) }
         val adv = FloatArray(n)
         var k = 0
         while (k < n) {
             var e = k + 1
-            while (e < n && face[e] == face[k]) e++
+            while (e < n && face[e] == face[k] && level[e] == level[k]) e++
             val a = starts[k]
             val z = if (e < n) starts[e] else t.length
             val p = paint(face[k], st.px)
+            val rtl = level[k].toInt() and 1 == 1
             var x = 0f
             for (j in k until e) {
-                val to = p.getRunAdvance(t, a, z, a, z, false, if (j + 1 < n) starts[j + 1] else t.length)
+                val to = p.getRunAdvance(t, a, z, a, z, rtl, if (j + 1 < n) starts[j + 1] else t.length)
                 adv[j] = to - x
                 x = to
             }
             k = e
         }
-        return Shaped(t, starts, face, adv)
+        return Shaped(
+            s, t, starts, bytes, face, adv, level, BooleanArray(n) { joinCp(up.codePointAt(starts[it])) },
+            BooleanArray(n) { tailDir(dir[it]) }, BooleanArray(n) { sepDir(dir[it]) }, bidi?.paraLevel ?: 0.toByte(),
+        )
     }
 
     private fun adv64(face: Int, adv: Float): Int = if (face >= HAN) px64((adv * SUB).roundToInt()) else (adv * SUB).toInt()
 
+    override fun layout(st: SaverStyle, s: String): SaverLayout = synchronized(lock) { shape(st, s) }
+
     override fun run(st: SaverStyle, s: String): GlyphRun = synchronized(lock) {
         val sh = shape(st, s)
+        place(st, sh, 0, sh.bytes[sh.starts.size])
+    }
+
+    override fun run(st: SaverStyle, l: SaverLayout, b0: Int, b1: Int): GlyphRun = synchronized(lock) {
+        val sh = l as Shaped
+        place(st, sh, b0, b1)
+    }
+
+    private fun gid(text: String): Int = ids.getOrPut(text) { texts.size.also { texts += text } }
+
+    private fun place(st: SaverStyle, sh: Shaped, b0: Int, b1: Int): GlyphRun {
         val t = sh.t
-        val starts = sh.starts
-        val face = sh.face
-        val adv = sh.adv
-        val n = starts.size
-        val out = ArrayList<RunGlyph>(n)
+        var k0 = 0
+        while (k0 < sh.starts.size && sh.bytes[k0] < b0) k0++
+        var k1 = k0
+        while (k1 < sh.starts.size && sh.bytes[k1] < b1) k1++
+        val lv = sh.level.copyOfRange(k0, k1)
+        var tail = true
+        for (k in k1 - 1 downTo k0) {
+            if (sh.sep[k]) {
+                lv[k - k0] = sh.base
+                tail = true
+            } else if (tail && sh.tail[k]) {
+                lv[k - k0] = sh.base
+            } else {
+                tail = false
+            }
+        }
+        val first = ArrayList<Int>()
+        val last = ArrayList<Int>()
+        var k = k0
+        while (k < k1) {
+            var e = k + 1
+            if (sh.join[k]) while (e < k1 && sh.join[e] && sh.level[e] == sh.level[k] && sh.face[e] == sh.face[k]) e++
+            first += k
+            last += e
+            k = e
+        }
+        if (first.isEmpty()) return GlyphRun(emptyList(), 0)
+        val levels = ByteArray(first.size) { lv[first[it] - k0] }
+        val order = Bidi.reorderVisual(levels)
+        val out = ArrayList<RunGlyph>(order.size)
         var pen = 0
         var track = 0
         var x = 0
         var w = 0
-        var byte = 0
-        for (j in 0 until n) {
-            val a = starts[j]
-            val z = if (j + 1 < n) starts[j + 1] else t.length
-            val text = t.substring(a, z)
-            val gid = ids.getOrPut(text) { texts.size.also { texts += text } }
+        for (j in order.indices) {
+            val a = first[order[j]]
+            val z = last[order[j]]
+            val f = sh.face[a]
+            val text = t.substring(sh.starts[a], sh.end(z - 1))
+            val gid = gid(text)
             if (j > 0) track += st.track64
-            w = adv64(face[j], adv[j])
-            if (face[j] >= HAN) pen = px64(pen + track) - track
+            w = if (sh.join[a]) adv64(f, joined(f, st.px, gid, text, sh.level[a].toInt() and 1 == 1)) else adv64(f, sh.adv[a])
+            if (f >= HAN) pen = px64(pen + track) - track
             x = pen + track
-            out += RunGlyph(face[j], gid, x, 0, 0, byte)
+            out += RunGlyph(f, gid, x, 0, 0, sh.bytes[a])
             pen += w
-            byte += text.toByteArray(Charsets.UTF_8).size
         }
-        GlyphRun(out, x + w)
+        return GlyphRun(out, x + w)
     }
+
+    private fun joined(face: Int, px: Int, gid: Int, text: String, rtl: Boolean): Float =
+        widths.getOrPut(key(face, px, gid)) { paint(face, px).getRunAdvance(text, 0, text.length, 0, text.length, rtl, text.length) }
 
     override fun width64(st: SaverStyle, s: String): Int = synchronized(lock) {
         val sh = shape(st, s)
@@ -233,6 +360,7 @@ class SaverText(fonts: FontFamily.Resolver) : SaverGlyphs {
     override fun sweep() {
         synchronized(lock) {
             inks.keys.retainAll(kept)
+            widths.keys.retainAll(kept)
             synchronized(drawn) {
                 for (i in paths.size() - 1 downTo 0) if (paths.keyAt(i) !in kept) paths.removeAt(i)
                 for (i in rasters.size() - 1 downTo 0) if ((rasters.keyAt(i) and BASE_MASK) !in kept) rasters.removeAt(i)
@@ -255,6 +383,7 @@ class SaverText(fonts: FontFamily.Resolver) : SaverGlyphs {
     override fun drop() {
         synchronized(lock) {
             inks.clear()
+            widths.clear()
             synchronized(drawn) {
                 paths.clear()
                 rasters.clear()
