@@ -55,6 +55,8 @@ fun playOf(feed: NpFeed?): Play = when (feed) {
     null -> Play.None
 }
 
+internal fun leadOf(np: NowPlayingModel): String = if (np.variant) np.shown.from else np.shown.artist
+
 fun nextRepeat(r: Repeat): Repeat = when (r) {
     Repeat.Off -> Repeat.All
     Repeat.All -> Repeat.One

@@ -2935,12 +2935,86 @@ class HostTest {
         rule.runOnIdle { app.host.openVolume(rule.mainClock.currentTime) }
         frames(OPEN_FRAMES)
         assertEquals("premise: the plate is up", OverKind.Volume, rule.runOnIdle { app.stack.overlay?.kind })
-        rule.onRoot().performTouchInput {
-            down(plateRingAt)
-            up()
-        }
+        plateTap(plateRingAt)
         until("the ring answers") { app.logs.any { it.startsWith("ring:") } }
         assertEquals(listOf("ring: busy"), app.logs.filter { it.startsWith("ring:") })
+    }
+
+    private fun playingPlate(): TestApp {
+        val app = playingApp()
+        rule.runOnIdle { app.host.openVolume(rule.mainClock.currentTime) }
+        frames(OPEN_FRAMES)
+        rule.runOnIdle {
+            assertEquals("premise: the plate is up", OverKind.Volume, app.stack.overlay?.kind)
+            assertTrue("premise: the plate opens on the pause glyph", app.host.hud.playing)
+        }
+        return app
+    }
+
+    private fun plateTap(at: Offset) = rule.onRoot().performTouchInput {
+        down(at)
+        up()
+    }
+
+    @Test
+    fun aRingTapWhileThePlateShowsTurnsItsGlyphWithThePlayer() {
+        val app = playingPlate()
+        val player = rule.runOnIdle { app.source!!.player }
+        plateTap(plateRingAt)
+        until("premise: the ring pauses the player") { !player.state.value.playing }
+        until("the plate turns to the play glyph (funeOS player/ui/app.cpp App::vol_ops :37075-37076, v0.4.5)") { !app.host.hud.playing }
+        assertTrue("the plate is still up", rule.runOnIdle { app.host.hud.visible(rule.mainClock.currentTime) })
+        plateTap(plateRingAt)
+        until("premise: the ring plays again") { player.state.value.playing }
+        until("the plate turns back to the pause glyph (funeOS player/ui/app.cpp App::vol_ops :37075-37076, v0.4.5)") { app.host.hud.playing }
+    }
+
+    @Test
+    fun aPauseFromOutsideThePlateTurnsItsGlyph() {
+        val app = playingPlate()
+        runBlocking { app.source!!.player.pause() }
+        until("the plate turns to the play glyph (funeOS player/ui/app.cpp App::vol_ops :37075-37076, v0.4.5)") { !app.host.hud.playing }
+        assertTrue("the plate is still up", rule.runOnIdle { app.host.hud.visible(rule.mainClock.currentTime) })
+    }
+
+    @Test
+    fun aNextTapOnThePlateCrossesItsLinesToTheNextSong() {
+        val app = playingPlate()
+        val m = app.music.np
+        val (track, title) = rule.runOnIdle { m.shown.track to m.shown.title }
+        assertEquals("premise: the plate names the playing song", title, rule.runOnIdle { app.host.hud.title })
+        plateTap(nextAt)
+        until("premise: now playing shows the next song") { m.shown.track != track }
+        until("the plate takes the next song's title (funeOS player/ui/app.cpp App::transport :18828-18834, v0.4.5)") { app.host.hud.title == m.shown.title }
+        rule.runOnIdle {
+            assertEquals("the plate's lead line is the next song's artist", m.shown.artist, app.host.hud.artist)
+            assertEquals("the plate's lines cross from the last song", title, app.host.hud.oldTitle)
+        }
+    }
+
+    @Test
+    fun aPhoneTrackThatPausesUnderThePlateTurnsItsGlyphAndItsNextTitleCrossesIn() {
+        val app = app(Level(START, null))
+        frames(OPEN_FRAMES)
+        val track = PhoneTrack("Radio", "Song", "Artist", "Album", true, false, DURATION, 0L, 0L, 1f, false, PhoneRepeat.Off, 0, 0, null)
+        rule.runOnIdle { app.phone.value = PhoneSession(track, {}) {} }
+        frames(OPEN_FRAMES)
+        rule.runOnIdle { app.host.openVolume(rule.mainClock.currentTime) }
+        frames(OPEN_FRAMES)
+        rule.runOnIdle {
+            assertTrue("premise: the session shows as the variant", app.music.np.variant)
+            assertEquals("premise: the plate is up", OverKind.Volume, app.stack.overlay?.kind)
+            assertTrue("premise: the plate opens on the pause glyph", app.host.hud.playing)
+        }
+        val paused = track.copy(playing = false, paused = true)
+        rule.runOnIdle { app.phone.value = PhoneSession(paused, {}) {} }
+        until("the plate turns to the play glyph (funeOS player/ui/app.cpp App::vol_ops :37075-37076, v0.4.5)") { !app.host.hud.playing }
+        rule.runOnIdle { app.phone.value = PhoneSession(paused.copy(title = "Next"), {}) {} }
+        until("the plate takes the next title (funeOS player/ui/app.cpp App::take_bt :40996-41001, v0.4.5)") { app.host.hud.title == "Next" }
+        rule.runOnIdle {
+            assertEquals("the plate's lead line is the variant's (funeOS player/ui/app.cpp App::track_text :25003-25015, v0.4.5)", "from Radio", app.host.hud.artist)
+            assertEquals("its lines cross from the last title", "Song", app.host.hud.oldTitle)
+        }
     }
 
     @Test

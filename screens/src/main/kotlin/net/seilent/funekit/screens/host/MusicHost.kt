@@ -35,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -547,6 +548,9 @@ class MusicHost<S : Any> internal constructor(
         np.phoneRepeat = phone?.repeat != null
         this.feed = feed
         saver.playing = playOf(feed) == Play.Playing
+        val lead = leadOf(np)
+        val title = np.shown.title
+        Snapshot.withoutReadObservation { hud.setTrack(playOf(feed) == Play.Playing, lead, title, now()) }
         this.npGeo = npGeo
         this.npHalves = npHalves
         this.npHalfInks = npHalfInks
@@ -1265,7 +1269,7 @@ class MusicHost<S : Any> internal constructor(
         if (o != null && o !== volumeOverlay) return
         if (holding()) return
         fun show(at: Long) {
-            val artist = if (np.variant) np.shown.from else np.shown.artist
+            val artist = leadOf(np)
             hud.show(at, volume.percent(), playOf(feed) == Play.Playing, artist, np.shown.title)
         }
         if (o == null) {
@@ -1509,7 +1513,7 @@ class MusicHost<S : Any> internal constructor(
     }
 
     private fun trackToast() {
-        toast.show(now(), if (np.variant) np.shown.from else np.shown.artist, np.shown.title, track = true)
+        toast.show(now(), leadOf(np), np.shown.title, track = true)
     }
 
     private fun failTick(fits: (String) -> Boolean) {
