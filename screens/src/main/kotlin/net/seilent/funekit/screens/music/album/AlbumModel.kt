@@ -153,10 +153,13 @@ class AlbumGeo(val s: Scale, val rings: Boolean = true) {
         return ALBUM_RING_X.indices.lastOrNull { sx >= ALBUM_RING_X[it] - half && sx < ALBUM_RING_X[it] + half } ?: -1
     }
 
-    fun headAt(x: Float, y: Float, liftPx: Int): Boolean {
+    fun artAt(x: Float, y: Float, liftPx: Int): Boolean {
         val a = artRect(liftPx)
-        return (x >= a.x0 && x < a.x1 && y >= a.y0 && y < a.y1) || (x >= textClip(liftPx) && x < clipRight && y >= linesTop && y < linesBottom)
+        return x >= a.x0 && x < a.x1 && y >= a.y0 && y < a.y1
     }
+
+    fun headAt(x: Float, y: Float, liftPx: Int): Boolean =
+        artAt(x, y, liftPx) || (x >= textClip(liftPx) && x < clipRight && y >= linesTop && y < linesBottom)
 
     fun thumb(t: RowTrack): ThumbRect? {
         if (t.max <= above) return null
@@ -256,6 +259,14 @@ class AlbumModel(entry: Long, val id: Long) : PageModel(entry, MusicPage.Album(i
     fun ringAt(x: Float, y: Float): Int = if (count == 0) -1 else geo?.ringAt(x, y, track.lift, track.q) ?: -1
 
     fun headAt(x: Float, y: Float): Boolean = geo?.headAt(x, y, track.lift) == true
+
+    fun artAt(x: Float, y: Float): Boolean = geo?.artAt(x, y, track.lift) == true
+
+    fun artTap() {
+        val g = geo ?: return
+        val docked = min(g.above, track.max)
+        if (scrollTarget < docked) aimTo(docked)
+    }
 
     fun ringDown(i: Int, now: Long) {
         onRings = true

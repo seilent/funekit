@@ -291,6 +291,7 @@ fun AlbumLayer(
         var started = false
         var i = -1
         var head = false
+        var art = false
         return Tap(
             onPress = { started = false },
             onCancel = {
@@ -306,6 +307,7 @@ fun AlbumLayer(
                     m.rings.tap(now())
                     if (!onRing(i)) m.rings.untap(now())
                 }
+                if (art) m.artTap()
                 m.poke()
             },
             onLong = {
@@ -323,6 +325,7 @@ fun AlbumLayer(
                     started = true
                     i = m.ringAt(o.x, o.y)
                     head = i < 0 && m.headAt(o.x, o.y)
+                    art = head && m.artAt(o.x, o.y)
                     if (i >= 0) m.ringDown(i, now())
                     m.poke()
                 }
