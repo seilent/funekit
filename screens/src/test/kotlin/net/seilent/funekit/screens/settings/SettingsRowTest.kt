@@ -1,5 +1,9 @@
 package net.seilent.funekit.screens.settings
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
@@ -14,6 +18,7 @@ import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.penFloor
 import net.seilent.funekit.px
 import net.seilent.funekit.scale
+import net.seilent.funekit.sheet.Regions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -377,6 +382,27 @@ class SettingsRowTest {
         assertEquals("a row that would pass the content top by more than a gutter stays (funeOS player/ui/settings.cpp SettingsPage::lift_focus :816-817, v0.4.5)", 0, settingsLift(LIFT_TOPS, LIFT_HEIGHTS, LIFT_ROW, 0, LIFT_CONTENT_TOP, y, LIFT_GUTTER))
         val below = LIFT_CONTENT_TOP + LIFT_TOPS[LIFT_ROW] + LIFT_H - LIFT_H / 2
         assertEquals("premise: a row half under the panel lifts by whole rows", LIFT_TOPS[1], settingsLift(LIFT_TOPS, LIFT_HEIGHTS, LIFT_ROW, 0, LIFT_CONTENT_TOP, below, LIFT_GUTTER))
+    }
+
+    @Test
+    fun aSettingsPageRecordsEachShownRowsWordsAtItsPageYAndClip() {
+        val m = model()
+        val d = draw(m)
+        m.pivots = listOf(SettingPivot(LIBRARY, (0 until ROWS).map { SettingRow("k$it", "row $it", "off") }))
+        val off = m.heights(0)[0] / 2
+        val rec = Regions("a105", A105_W, A105_H, a105)
+        CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(ImageBitmap(A105_W, A105_H)), Size(A105_W.toFloat(), A105_H.toFloat())) {
+            with(d) { content(0, off, rec, "settings") { i -> d.look(0, i, 0L) } }
+        }
+        val byName = rec.regions.associateBy { it.name }
+        val one = d.ink(m.rows(0)[1])
+        val title = byName.getValue("settings.row1.title0")
+        assertEquals("the title records at its page y", (d.top + m.tops(0)[1] - off + one.titleBase[0]).toFloat() + one.title[0].inkBottom, title.box.y1, 1e-3f)
+        assertTrue(byName.containsKey("settings.row1.value0"))
+        val cut = byName.getValue("settings.row0.title0")
+        assertEquals("the row the band cuts records cut at the content top", d.top.toFloat(), cut.box.y0, 0f)
+        assertTrue("premise: some of its title shows", cut.box.y1 > d.top)
+        assertTrue("every word records inside the band", rec.regions.all { it.box.y0 >= d.top && it.box.y1 <= d.bottom })
     }
 
     private companion object {

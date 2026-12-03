@@ -20,7 +20,9 @@ import net.seilent.funekit.Window
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.px
 import net.seilent.funekit.scale
+import net.seilent.funekit.sheet.Kind
 import net.seilent.funekit.sheet.Phones
+import net.seilent.funekit.sheet.Regions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -236,6 +238,25 @@ class SettingRowsTest {
         val desc = Metrics.descent(m.titlePx)
         assertEquals("the value centres on the title's ascent and descent (funeOS player/ui/rows.cpp draw_settings_value :1005-1006, v0.4.5)", k.size.pad + (k.size.band - asc - desc) / 2 + asc, k.valueBase.single())
         assertEquals(k.titleBase.single(), k.valueBase.single())
+    }
+
+    @Test
+    fun aSettingRowRecordsItsTitleValueAndSubWords() {
+        val m = measure(a105)
+        val k = ink(m, "resume", "position", "restores the queue at power on")
+        val rec = Regions("a105", a105.widthPx, a105.heightPx, a105)
+        drawn(a105.widthPx, k.size.px) {
+            settingValue(k, 1f, rec = rec, name = "row")
+            settingSub(k, 1f, rec, "row")
+            settingTitle(k, 1f, rec = rec, name = "row")
+        }
+        assertEquals(listOf("row.value0", "row.sub", "row.title0"), rec.regions.map { it.name })
+        assertTrue(rec.regions.all { it.kind == Kind.Text })
+        val t = rec.regions[2]
+        assertEquals(penPx(k.titleX64) + k.title[0].inkLeft, t.box.x0, 1e-3f)
+        assertEquals(k.titleBase[0] + k.title[0].inkBottom, t.box.y1, 1e-3f)
+        val v = rec.regions[0]
+        assertEquals(penPx(k.valueX64[0]) + k.value[0].inkLeft, v.box.x0, 1e-3f)
     }
 
     private companion object {

@@ -4,7 +4,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
@@ -15,6 +14,8 @@ import net.seilent.funekit.Scale
 import net.seilent.funekit.fx
 import net.seilent.funekit.fxMul
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.stack.DrawRecord
+import net.seilent.funekit.kit.stack.clipped
 import net.seilent.funekit.px
 import kotlin.math.max
 import kotlin.math.min
@@ -218,8 +219,13 @@ fun settingInk(
     )
 }
 
-fun DrawScope.settingValue(ink: SettingInk, alpha: Float, color: Color = Ink.white) {
-    for (i in ink.value.indices) word(ink.value[i], penPx(ink.valueX64[i]), ink.valueBase[i].toFloat(), color, alpha)
+fun DrawScope.settingValue(ink: SettingInk, alpha: Float, color: Color = Ink.white, rec: DrawRecord? = null, name: String = "") {
+    for (i in ink.value.indices) {
+        val x = penPx(ink.valueX64[i])
+        val y = ink.valueBase[i].toFloat()
+        word(ink.value[i], x, y, color, alpha)
+        rec?.word("$name.value$i", ink.value[i], x, y, alpha, color)
+    }
 }
 
 fun DrawScope.settingSwatch(ink: SettingInk, color: Color, alpha: Float) {
@@ -227,17 +233,24 @@ fun DrawScope.settingSwatch(ink: SettingInk, color: Color, alpha: Float) {
     drawRect(color, Offset(sq.x0.toFloat(), sq.y0.toFloat()), Size(sq.w.toFloat(), sq.h.toFloat()), alpha)
 }
 
-fun DrawScope.settingTitle(ink: SettingInk, alpha: Float, glow: RowGlow? = null) {
+fun DrawScope.settingTitle(ink: SettingInk, alpha: Float, glow: RowGlow? = null, rec: DrawRecord? = null, name: String = "") {
     val c = ink.glowClip
     if (glow != null) pressGlow(glow.glow, ink.glowText, c, ink.s.ppu, glow.level)
-    clipRect(c.x0.toFloat(), c.y0.toFloat(), c.x1.toFloat(), c.y1.toFloat()) {
-        for (i in ink.title.indices) word(ink.title[i], penPx(ink.titleX64), ink.titleBase[i].toFloat(), Ink.white, alpha)
+    clipped(rec, c.x0.toFloat(), c.y0.toFloat(), c.x1.toFloat(), c.y1.toFloat()) {
+        val x = penPx(ink.titleX64)
+        for (i in ink.title.indices) {
+            val y = ink.titleBase[i].toFloat()
+            word(ink.title[i], x, y, Ink.white, alpha)
+            rec?.word("$name.title$i", ink.title[i], x, y, alpha)
+        }
     }
 }
 
-fun DrawScope.settingSub(ink: SettingInk, alpha: Float) {
+fun DrawScope.settingSub(ink: SettingInk, alpha: Float, rec: DrawRecord? = null, name: String = "") {
     val w = ink.sub ?: return
-    clipRect(0f, 0f, ink.right.toFloat(), px(ink.size.height, ink.s.ppu).toFloat()) {
-        word(w, penPx(ink.titleX64), ink.subBase.toFloat(), Ink.white, alpha)
+    clipped(rec, 0f, 0f, ink.right.toFloat(), px(ink.size.height, ink.s.ppu).toFloat()) {
+        val x = penPx(ink.titleX64)
+        word(w, x, ink.subBase.toFloat(), Ink.white, alpha)
+        rec?.word("$name.sub", w, x, ink.subBase.toFloat(), alpha)
     }
 }

@@ -2,8 +2,6 @@ package net.seilent.funekit.screens.settings
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
@@ -28,7 +26,9 @@ import net.seilent.funekit.kit.settingTitle
 import net.seilent.funekit.kit.settingValue
 import net.seilent.funekit.kit.stack.DrawRecord
 import net.seilent.funekit.kit.stack.WordSide
+import net.seilent.funekit.kit.stack.clipped
 import net.seilent.funekit.kit.stack.rowTop
+import net.seilent.funekit.kit.stack.shifted
 import net.seilent.funekit.kit.thumbOf
 import net.seilent.funekit.px
 import net.seilent.funekit.screens.music.PageSideOf
@@ -58,24 +58,24 @@ class SettingsDraw(
 
     override fun look(p: Int, i: Int, now: Long): SettingLook = m.look(p, i, now)
 
-    override fun DrawScope.row(r: SettingRow, look: SettingLook, rec: DrawRecord?, name: String) = row(ink(r), look, r.swatch, r.key != hidden)
+    override fun DrawScope.row(r: SettingRow, look: SettingLook, rec: DrawRecord?, name: String) = row(ink(r), look, r.swatch, r.key != hidden, rec, name)
 
-    fun DrawScope.row(ink: SettingInk, look: SettingLook, swatch: Color?, title: Boolean = true) {
-        settingValue(ink, look.value, if (look.edit) accent else Ink.white)
+    fun DrawScope.row(ink: SettingInk, look: SettingLook, swatch: Color?, title: Boolean = true, rec: DrawRecord? = null, name: String = "") {
+        settingValue(ink, look.value, if (look.edit) accent else Ink.white, rec, name)
         if (swatch != null) settingSwatch(ink, swatch, look.swatch)
-        settingSub(ink, look.sub)
-        if (title) settingTitle(ink, look.title, look.glow?.let { RowGlow(m.glow, it) })
+        settingSub(ink, look.sub, rec, name)
+        if (title) settingTitle(ink, look.title, look.glow?.let { RowGlow(m.glow, it) }, rec, name)
     }
 
     override fun DrawScope.content(p: Int, off: Int, rec: DrawRecord?, name: String, look: (Int) -> SettingLook) {
         val rows = m.rows(p)
         val tops = m.tops(p)
-        clipRect(0f, top.toFloat(), size.width, bottom.toFloat()) {
+        clipped(rec, 0f, top.toFloat(), size.width, bottom.toFloat()) {
             for (i in rows.indices) {
                 val k = ink(rows[i])
                 val y = top + tops[i] - off
                 if (y + k.size.px <= top || y >= bottom) continue
-                translate(0f, y.toFloat()) { row(k, look(i), rows[i].swatch, rows[i].key != hidden) }
+                shifted(rec, 0f, y.toFloat()) { row(k, look(i), rows[i].swatch, rows[i].key != hidden, rec, "$name.row$i") }
             }
         }
     }

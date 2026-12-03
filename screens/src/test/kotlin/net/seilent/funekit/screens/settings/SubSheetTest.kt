@@ -114,7 +114,7 @@ class SubSheetTest {
                 "# Kit settings sub lines",
                 "",
                 "- `settings-subs/subs.png`: the library pivot with its sub rows at A105, the output and effects sub rows, a clipped long sub",
-                "- Not ink gated: the settings row draw records no region",
+                "- Not ink gated: these tiles are drawn with no region record",
             ),
         )
     }
