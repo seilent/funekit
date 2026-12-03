@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
@@ -183,17 +184,18 @@ private fun glyphOf(name: String): Glyph = when (name) {
     else -> Glyphs.repeat
 }
 
-fun DrawScope.npBackRing(g: NpLayout, l: NpBackLook, alpha: Float, rec: DrawRecord?) {
+fun DrawScope.npBackRing(g: NpLayout, l: NpBackLook, alpha: Float, rec: DrawRecord?, originClip: Boolean = true) {
     val c = Offset(g.backCx.toFloat(), g.backCy.toFloat())
     val a = (if (l.hidden) Tok.alpha_mid else Tok.alpha_full) * alpha
     if (a <= 0f) return
     val d = g.backSize.toFloat()
     val stroke = (if (l.hidden) g.backStrokeIdle else g.backStroke).toFloat()
-    clipRect(0f, 0f, g.backClip.x1.toFloat(), g.backClip.y1.toFloat()) {
+    val draw: DrawScope.() -> Unit = {
         ringPress(g.backSize, stroke.toInt(), g.backCx, g.backCy, l.press, alpha)
         ring(c, d, stroke, Ink.white, a)
         glyph(Glyphs.back, c, g.backGlyph.toFloat(), Ink.white, a)
     }
+    if (originClip) clipRect(0f, 0f, g.backClip.x1.toFloat(), g.backClip.y1.toFloat()) { draw() } else draw()
     rec?.ring("np.back", c, d, a)
     rec?.glyphs("np.back.glyph", listOf(Glyphs.back), c, g.backGlyph.toFloat(), a, d, stroke)
 }
@@ -448,7 +450,15 @@ class NpPaint(
 
     override fun DrawScope.npPart(part: Part, now: Long, rec: DrawRecord?) = partAt(part, 1f, null, now, rec)
 
-    override fun DrawScope.npStillRing(now: Long, rec: DrawRecord?) = page(now, rec, { h -> h.g.ringRect }, still = true) { it intersect setOf(NpPart.Back) }
+    override fun DrawScope.npStillRing(now: Long, rec: DrawRecord?) {
+        val h = halves.map { it.first }.holding(NpPart.Back)
+        val r = h.g.ringRect
+        translate(h.x.toFloat(), (h.y - h.dy).toFloat()) {
+            clipRect(r.x0.toFloat(), r.y0.toFloat(), r.x1.toFloat(), r.y1.toFloat()) {
+                npBackRing(h.g, NpBackLook(false, 0f), 1f, rec, originClip = false)
+            }
+        }
+    }
 
     fun DrawScope.npPartZoom(part: Part, a: Float, zoom: (NpLayout) -> NpZoom, now: Long, rec: DrawRecord?) {
         if (a > 0f) partAt(part, a, zoom, now, rec)
@@ -488,7 +498,6 @@ class NpPaint(
         clip: ((NpHalf) -> NpRect?)? = null,
         zoom: ((NpLayout) -> NpZoom)? = null,
         a: Float = 1f,
-        still: Boolean = false,
         parts: (Set<NpPart>) -> Set<NpPart>,
     ) {
         for ((h, k) in halves) {
@@ -499,7 +508,7 @@ class NpPaint(
             npHalf(h) {
                 val draw: DrawScope.() -> Unit = {
                     val a = art()
-                    val f = npFrame(m, h.g, now, hideFocus()).let { if (still) NpFrame(it.text, NpBackLook(false, 0f), it.mark, it.rings, it.status, it.art) else it }
+                    val f = npFrame(m, h.g, now, hideFocus())
                     npParts(h.g, f, k.shownInk(now), k.shownTime(now), a, status(), accent, accentOff, m.variant, rec, shown)
                 }
                 val cut: DrawScope.() -> Unit = {

@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
@@ -246,6 +247,38 @@ class NpMoveTest {
         assertEquals(up.y + up.g.ringRect.y0, ring.y0)
     }
 
+    @Test
+    fun theStillBackRingOfASplitPageDrawsWholeInItsUpperHalf() {
+        val w = Window(1080, 2520, 35, none, none, none, none, none, null)
+        val flat = NpLayout(scale(w, Nav.None, Surface.NowPlaying))
+        val split = NpSplit.of(w, Nav.None, Fold(1260, 1260), 0)
+        assertNotNull(split)
+        val density = Density(1f)
+        val fonts = createFontFamilyResolver(RuntimeEnvironment.getApplication())
+        val m = NowPlayingModel()
+        m.sync(NpShown.of(listOf(Row(1, Kind.Song, "Song", "Artist", null, durationMs = 180000))), 0)
+        val halves = split!!.halves.map { h -> h to NpInks(NpMeasure(h.g, TextMeasurer(fonts, density, LayoutDirection.Ltr), fonts, density, null), m) }
+        val paint = NpPaint(flat, m, halves, { null }, Color.Red)
+        val up = split.upper
+        val g = up.g
+        val pad = maxOf(-g.ringRect.x0, -g.ringRect.y0)
+        val ox = pad + up.x
+        val oy = pad + up.y - up.dy
+        val img = ImageBitmap(ox + g.ringRect.x1, oy + g.ringRect.y1)
+        CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(img), Size(img.width.toFloat(), img.height.toFloat())) {
+            drawRect(Color.Black, Offset.Zero, size)
+            translate(pad.toFloat(), pad.toFloat()) { with(paint) { npStillRing(REST_MS, null) } }
+        }
+        val b = img.asAndroidBitmap()
+        val arc = (g.backSize - g.backStroke) / 2
+        val left = g.backCx - arc
+        val top = g.backCy - arc
+        assertTrue("premise: the arc points $left and $top lie left of and above the upper half's origin", left < 0 && top < 0)
+        val why = "the split page's upper ring is the same whole layer as the flat page's, uncut by its half (funeOS player/ui/app.cpp App::np_ring_render :34779-34801, v0.4.5; funeOS player/ui/app.cpp App::np_ops :35571-35594, v0.4.5)"
+        assertEquals("the split page's still ring's top arc at local y $top is white: $why", 255.0, b.red(ox + g.backCx, oy + top).toDouble(), INK_DELTA)
+        assertEquals("the split page's still ring's left arc at local x $left is white: $why", 255.0, b.red(ox + left, oy + g.backCy).toDouble(), INK_DELTA)
+    }
+
     private fun statusInk(battery: Int): StatusInk {
         val box = npStatus(s)
         val line = statusLine(s, box)
@@ -352,6 +385,50 @@ class NpMoveTest {
     }
 
     @Test
+    fun theStillBackRingDrawsWholeWhereItsRectLeavesTheScreen() {
+        val g = NpLayout(s)
+        val paint = npPaint(null)
+        val pad = maxOf(-g.ringRect.x0, -g.ringRect.y0)
+        val img = ImageBitmap(pad + g.ringRect.x1, pad + g.ringRect.y1)
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(img), Size(img.width.toFloat(), img.height.toFloat())) {
+            drawRect(Color.Black, Offset.Zero, size)
+            translate(pad.toFloat(), pad.toFloat()) { with(paint) { npStillRing(REST_MS, null) } }
+        }
+        val b = img.asAndroidBitmap()
+        val arc = (g.backSize - g.backStroke) / 2
+        val left = g.backCx - arc
+        val top = g.backCy - arc
+        val full = g.backCx + (g.backSize - g.backStroke - g.backStrokeIdle) / 2
+        assertTrue("premise: the arc points $left and $top lie left of and above the page origin", left < 0 && top < 0)
+        val why = "funeOS draws the ring at x 0, y 0 of its own s by s layer with hide_focus false, so its clip is the layer and its stroke and alpha are full (funeOS player/ui/app.cpp App::np_ring_render :34784-34800, v0.4.5; funeOS player/ui/detail.cpp back_ring_clip :124-129, v0.4.5; funeOS player/ui/detail.cpp draw_back_ring :131-143, v0.4.5)"
+        assertEquals("the still ring's left arc at local x $left is white: $why", 255.0, b.red(pad + left, pad + g.backCy).toDouble(), INK_DELTA)
+        assertEquals("the still ring's top arc at local y $top is white: $why", 255.0, b.red(pad + g.backCx, pad + top).toDouble(), INK_DELTA)
+        assertEquals("the still ring's full stroke at local x $full is white: $why", 255.0, b.red(pad + full, pad + g.backCy).toDouble(), INK_DELTA)
+    }
+
+    @Test
+    fun theRestCutsTheBackRingAtTheScreenOrigin() {
+        val g = NpLayout(s)
+        val paint = npPaint(null)
+        val pad = maxOf(-g.ringRect.x0, -g.ringRect.y0)
+        fun shot(block: DrawScope.() -> Unit): Bitmap {
+            val img = ImageBitmap(pad + g.ringRect.x1, pad + g.ringRect.y1)
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(img), Size(img.width.toFloat(), img.height.toFloat())) {
+                drawRect(Color.Black, Offset.Zero, size)
+                translate(pad.toFloat(), pad.toFloat()) { block() }
+            }
+            return img.asAndroidBitmap()
+        }
+        val x = pad + g.backCx - (g.backSize - g.backStroke) / 2
+        val y = pad + g.backCy
+        val rx = pad + g.backCx + (g.backSize - g.backStrokeIdle) / 2
+        assertTrue("premise: the still ring inks its left arc at $x, $y", shot { with(paint) { npStillRing(REST_MS, null) } }.red(x, y) > 0)
+        val drawn = shot { with(paint) { rest(REST_MS, null, "np") } }
+        assertTrue("premise: the rest draws its back ring, its right arc inks at $rx, $y", drawn.red(rx, y) > 0)
+        assertEquals("the rest cuts the back ring at the screen origin, as funeOS draws kNpBackRing at its own x and y inside back_ring_clip (funeOS player/ui/nowplaying.cpp NowPlaying::render :1678, v0.4.5; funeOS player/ui/detail.cpp back_ring_clip :124-129, v0.4.5)", 0, drawn.red(x, y))
+    }
+
+    @Test
     fun aLowBatteryWithTheAccentOnDrawsTheOutline() {
         val ink = statusInk(LOW_BATTERY)
         val on = npRun(MoveKind.T7, npPaint(ink))
@@ -365,5 +442,6 @@ class NpMoveTest {
         const val STEP_MS = 617L
         const val REST_MS = 1000L
         const val FRAME_MS = 16L
+        const val INK_DELTA = 2.0
     }
 }
