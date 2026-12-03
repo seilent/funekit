@@ -1,16 +1,40 @@
 package net.seilent.funekit.screens.saver
 
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import net.seilent.funekit.fxInt
+import net.seilent.funekit.fxProgress
+import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Ink
+import net.seilent.funekit.kit.np.NP_OPAQUE
+import net.seilent.funekit.kit.saver.SaverLeg
+import net.seilent.funekit.kit.saver.SaverScenes
+import net.seilent.funekit.kit.saver.SaverStage
+import net.seilent.funekit.kit.saver.t16Parts
+import net.seilent.funekit.kit.saver.wakeLeg
 import net.seilent.funekit.screens.music.nowplaying.NpBackdrop
 import net.seilent.funekit.screens.music.nowplaying.NpLayerTo
 import net.seilent.funekit.screens.music.nowplaying.NpPicture
 import net.seilent.funekit.screens.music.nowplaying.npLayer
 import net.seilent.funekit.screens.music.nowplaying.npShade
 import net.seilent.funekit.screens.music.nowplaying.npSource
+import kotlin.math.min
 import kotlin.math.roundToInt
+
+internal const val GROUND_LEAD_MS = 500L
+
+private const val BANDS = 2
+
+private val ONE = fxInt(1)
+private val FADE = Tok.motion_saverFade.toLong()
+private val BACKDROP_FADE = Tok.motion_backdropFade.toLong()
+private val CONTENT_DELAY = Tok.motion_npWakeContentDelay.toLong()
+private val CONTENT_MS = Tok.motion_npWakeContent.toLong()
+
+private enum class GLeg { None, Content, Landing }
 
 private class SaverSource {
     private var pic: NpPicture? = null
@@ -34,10 +58,245 @@ private class SaverSource {
     }
 }
 
-internal class SaverGround : NpLayerTo {
+internal class SaverGround(private val rows: Boolean) : NpLayerTo {
+    private val laidSrc = SaverSource()
+    private val frameSrc = SaverSource()
     private val sources = arrayOf(SaverSource(), SaverSource())
+    private val fade = Paint()
     private var scope: DrawScope? = null
     private var n = 0
+    private var src: NpPicture? = null
+    private var fsrc: NpPicture? = null
+    private var srcSet = false
+    private var byFrame = false
+    private var laid: NpPicture? = null
+    private var latched: NpPicture? = null
+    private var sharp = false
+    private var stepped = false
+    private var leg = GLeg.None
+    private var legAt = -1L
+    private var laidAt = -1L
+    private var shownAt = -1L
+    private var scene = Long.MIN_VALUE
+    private var cuts = 0
+    private var cutSeen = false
+    private var bandOf: NpPicture? = null
+    private var bandN = -1
+    private var bandAt = Long.MIN_VALUE
+
+    var frame: NpPicture? = null
+        private set
+
+    val laidGround: NpPicture? get() = laid ?: frame
+
+    val paired: Boolean get() = laid != null && frame != null
+
+    private fun sync(e: SaverScenes): Boolean {
+        val show = e.shownAt != shownAt
+        if (show) {
+            shownAt = e.shownAt
+            stepped = false
+            leg = GLeg.None
+            scene = e.sceneStart
+            cuts = e.cuts
+        }
+        if (e.cuts != cuts) {
+            cuts = e.cuts
+            cutSeen = true
+            drop()
+        }
+        return show
+    }
+
+    private fun set(p: NpPicture?) {
+        if (srcSet && !byFrame && src === p) return
+        src = p
+        fsrc = null
+        srcSet = true
+        byFrame = false
+    }
+
+    private fun setFrame(f: NpPicture?) {
+        if (srcSet && byFrame && fsrc === f) return
+        fsrc = f
+        src = null
+        srcSet = true
+        byFrame = true
+    }
+
+    fun feed(e: SaverScenes, now: Long, b: NpBackdrop, made: NpPicture?, blur: Boolean, staged: Boolean) {
+        val show = sync(e)
+        val shown = b.shown
+        if (!blur || shown == null || shown.whole) {
+            set(shown)
+            return
+        }
+        if (e.startAt >= 0 && frame == null && (made == null || e.stage(now) != SaverStage.Black)) {
+            set(shown)
+        } else if (made != null && !(staged && !show && frame !== made)) {
+            setFrame(made)
+        } else if (made == null && show) {
+            setFrame(null)
+        } else if (byFrame && fsrc !== frame && fsrc !== made) {
+            fsrc = null
+        }
+    }
+
+    fun step(e: SaverScenes, now: Long, hiding: Boolean) {
+        sync(e)
+        val cut = cutSeen
+        cutSeen = false
+        if (!e.visible(now) || hiding) return
+        val st = e.stage(now)
+        val same = if (byFrame) (laid == null || frame != null) && fsrc === frame else frame == null && src === latched
+        val fill = (laid == null || (byFrame && sharp)) && frame == null &&
+            (st == SaverStage.Gap || st == SaverStage.Scene || st == SaverStage.Whoosh)
+        val ilude = st == SaverStage.Cut || st == SaverStage.In || st == SaverStage.Hold || st == SaverStage.Out
+        if (!same && (fill || st == SaverStage.Black || (st == SaverStage.Scene && scene != e.sceneStart) || (ilude && !byFrame))) {
+            if (!byFrame && (ilude || st == SaverStage.Black)) {
+                band(e, now, cut)
+            } else {
+                lay()
+                if (laidGround != null) {
+                    laidAt = now
+                    grounded(e, now)
+                }
+            }
+        }
+        if (paired && pairF(now) >= NP_OPAQUE) {
+            laid = null
+            latched = null
+            sharp = false
+        }
+        if (st == SaverStage.Scene) scene = e.sceneStart
+    }
+
+    private fun lay() {
+        if (byFrame) {
+            val f = fsrc
+            if (laid == null || !sharp || f == null) {
+                laid = null
+                latched = null
+                sharp = false
+            }
+            frame = f
+            if (f == null) fsrc = null
+            return
+        }
+        frame = null
+        laid = src
+        latched = src
+        sharp = false
+        bandN = -1
+    }
+
+    private fun band(e: SaverScenes, now: Long, cut: Boolean) {
+        val b = src
+        if (rows && b != null && cut) return
+        if (b == null || rows) {
+            bandN = -1
+            latched = b
+            if (b == null) return
+        } else {
+            if (now == bandAt) return
+            if (bandN < 0 || bandOf !== b) {
+                bandN = 0
+                bandOf = b
+            }
+            bandAt = now
+            bandN++
+            if (bandN < BANDS) return
+            bandN = -1
+            latched = b
+        }
+        frame = null
+        laid = b
+        sharp = true
+        laidAt = now
+        grounded(e, now)
+    }
+
+    private fun grounded(e: SaverScenes, now: Long) {
+        if (!stepped) return
+        stepped = false
+        val st = e.stage(now)
+        val content = e.startAt >= 0 && (st == SaverStage.Cut || (st == SaverStage.In && now < e.npZoom() + CONTENT_DELAY))
+        leg = if (content) GLeg.Content else GLeg.Landing
+        legAt = if (content) -1 else now
+    }
+
+    private fun drop() {
+        laid = null
+        frame = null
+        latched = null
+        src = null
+        fsrc = null
+        srcSet = false
+        sharp = false
+        leg = GLeg.None
+        legAt = -1
+        stepped = true
+        bandN = -1
+    }
+
+    fun release() {
+        laid = null
+        frame = null
+        latched = null
+        src = null
+        fsrc = null
+        srcSet = false
+        stepped = false
+        sharp = false
+        leg = GLeg.None
+        legAt = -1
+        laidAt = -1
+        bandN = -1
+        laidSrc.drop()
+        frameSrc.drop()
+        for (s in sources) s.drop()
+    }
+
+    fun keep(e: SaverScenes, now: Long) {
+        if (leg != GLeg.Content || legAt >= 0) return
+        if (e.startAt < 0) leg = GLeg.None else legAt = if (e.lightAt >= 0 && e.stage(now) != SaverStage.Cut) e.npZoom() else now
+    }
+
+    fun latches(photo: NpPicture?, made: NpPicture?): Boolean =
+        (photo != null && laid != null && latched === photo) || (made != null && frame === made)
+
+    fun groundA(e: SaverScenes, now: Long): Int {
+        if (leg == GLeg.Landing) return ((fxProgress(now - legAt, BACKDROP_FADE) * NP_OPAQUE + (ONE shr 1)) / ONE).toInt()
+        if (leg != GLeg.Content) return NP_OPAQUE
+        var z = legAt
+        if (z < 0) {
+            if (e.startAt < 0) return NP_OPAQUE
+            if (e.stage(now) == SaverStage.Cut) return 0
+            z = e.npZoom()
+        }
+        return wakeLeg(SaverLeg.Content, now - z)
+    }
+
+    fun pairF(now: Long): Int {
+        if (!paired || laidAt < 0) return 0
+        return if (FADE > 0) ((now - laidAt) * NP_OPAQUE / FADE).coerceIn(0L, NP_OPAQUE.toLong()).toInt() else NP_OPAQUE
+    }
+
+    fun moving(e: SaverScenes, now: Long): Boolean {
+        if (paired && pairF(now) < NP_OPAQUE) return true
+        if (leg == GLeg.Landing) return now - legAt < BACKDROP_FADE
+        if (leg != GLeg.Content) return false
+        val z = if (legAt >= 0) legAt else if (e.startAt >= 0 && e.lightAt >= 0) e.npZoom() else -1
+        return z >= 0 && now < z + CONTENT_DELAY + CONTENT_MS
+    }
+
+    private fun under(g: Int, f: Int): Int {
+        val fg = f * g
+        val all = NP_OPAQUE * NP_OPAQUE
+        return if (fg >= all) 0 else (g.toLong() * (NP_OPAQUE - f) * NP_OPAQUE / (all - fg)).toInt()
+    }
+
+    private fun over(g: Int, f: Int): Int = f * g / NP_OPAQUE
 
     override fun layer(p: NpPicture, alpha: Float) {
         val d = scope ?: return
@@ -46,16 +305,95 @@ internal class SaverGround : NpLayerTo {
         if (src != null) d.npLayer(p.image, src, alpha)
     }
 
-    fun drop() {
-        for (s in sources) s.drop()
+    private fun DrawScope.faded(a: Int, block: DrawScope.() -> Unit) {
+        if (a >= NP_OPAQUE) {
+            block()
+            return
+        }
+        fade.alpha = a / NP_OPAQUE.toFloat()
+        drawContext.canvas.saveLayer(Rect(0f, 0f, size.width, size.height), fade)
+        block()
+        drawContext.canvas.restore()
     }
 
-    fun DrawScope.ground(backdrop: NpBackdrop, now: Long, black: Boolean = false) {
-        drawRect(if (black && backdrop.shown == null && !backdrop.fading(now)) Ink.black else Ink.bg)
-        n = 0
-        scope = this
-        backdrop.each(now, this@SaverGround)
-        scope = null
-        if (n > 0) drawRect(npShade)
+    private fun sourceOf(p: NpPicture): SaverSource = if (p === frame) frameSrc else laidSrc
+
+    private fun DrawScope.shaded(p: NpPicture, a: Int) {
+        val src = sourceOf(p).of(p, size.width.roundToInt(), size.height.roundToInt()) ?: return
+        faded(a) {
+            drawRect(Ink.bg)
+            npLayer(p.image, src, 1f)
+            drawRect(npShade)
+        }
+    }
+
+    private fun DrawScope.backdrop(b: NpBackdrop, now: Long, a: Int) {
+        faded(a) {
+            drawRect(Ink.bg)
+            n = 0
+            scope = this
+            b.each(now, this@SaverGround)
+            scope = null
+            if (n > 0) drawRect(npShade)
+        }
+    }
+
+    private fun DrawScope.ops(e: SaverScenes, b: NpBackdrop?, now: Long, fv: Int) {
+        val g = laidGround ?: return
+        val pair = paired
+        val bd = fv >= 0 && !pair
+        val ga = groundA(e, now)
+        val f = if (fv < 0) pairF(now) else fv
+        val a1 = under(ga, f)
+        val a2 = over(ga, f)
+        if (a1 > 0) {
+            if (bd && b != null) backdrop(b, now, a1) else shaded(g, a1)
+        }
+        val fr = frame
+        if ((pair || bd) && a2 > 0 && fr != null) shaded(fr, a2)
+    }
+
+    fun DrawScope.ground(e: SaverScenes, now: Long) {
+        val st = e.stage(now)
+        val scene = st == SaverStage.Scene || st == SaverStage.Whoosh || st == SaverStage.Gap
+        val g = laidGround
+        val ga = groundA(e, now)
+        val f = pairF(now)
+        if (g != null && under(ga, f) >= NP_OPAQUE && over(ga, f) <= 0) {
+            shaded(g, NP_OPAQUE)
+            return
+        }
+        drawRect(if (scene || g != null) Ink.bg else Ink.black)
+        ops(e, null, now, -1)
+    }
+
+    fun DrawScope.staged(b: NpBackdrop, now: Long, t16: Long, blur: Boolean, photo: Boolean) {
+        drawRect(Ink.bg)
+        val content = t16Parts(now - t16).content
+        if (blur) {
+            if (b.shown != null) backdrop(b, now, NP_OPAQUE)
+            val a = NP_OPAQUE - content
+            val fr = frame
+            if (a > 0) if (fr != null) shaded(fr, a) else drawRect(Ink.bg, alpha = a / NP_OPAQUE.toFloat())
+            return
+        }
+        val g = laidGround ?: return
+        val a = if (photo) NP_OPAQUE else NP_OPAQUE - content
+        if (a > 0) shaded(g, a)
+    }
+
+    fun DrawScope.wake(e: SaverScenes, b: NpBackdrop, now: Long, w: SaverWakeGround, art: Int) {
+        if (!w.keep || groundA(e, now) <= 0) return
+        if (!w.blur) {
+            ops(e, b, now, -1)
+            return
+        }
+        ops(e, b, now, min(w.groundF, NP_OPAQUE - art).coerceIn(0, NP_OPAQUE))
+    }
+}
+
+internal class SaverWakeGround(val keep: Boolean, val blur: Boolean, val groundF: Int) {
+    companion object {
+        val NONE = SaverWakeGround(false, false, NP_OPAQUE)
     }
 }

@@ -18,6 +18,7 @@ data class SaverGate(
     val plugged: Int = 0,
     val offAfterMs: Long = 0L,
     val keepOn: KeepOn = KeepOn(),
+    val blur: Boolean = false,
 )
 
 fun charges(c: KeepCharge, plugged: Int): Boolean = when (c) {

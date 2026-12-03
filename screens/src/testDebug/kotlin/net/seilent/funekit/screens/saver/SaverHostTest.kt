@@ -9,10 +9,12 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import net.seilent.funekit.Insets
@@ -42,12 +44,15 @@ import net.seilent.funekit.screens.host.TestScreen
 import net.seilent.funekit.screens.host.npHasTrack
 import net.seilent.funekit.screens.music.MusicPage
 import net.seilent.funekit.screens.music.MusicSource
+import net.seilent.funekit.screens.music.nowplaying.CoverBlur
+import net.seilent.funekit.screens.music.nowplaying.NpPicture
 import net.seilent.funekit.screens.music.nowplaying.PhoneRepeat
 import net.seilent.funekit.screens.music.nowplaying.PhoneTrack
 import net.seilent.funekit.screens.music.testFake
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -59,6 +64,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -98,13 +104,14 @@ class SaverHostTest {
         return i
     }
 
-    private fun launch(clock: IdleClock? = idle, g: SaverGate = SaverGate(), song: Int = 0, lib: Library = fake.library) {
+    private fun launch(clock: IdleClock? = idle, g: SaverGate = SaverGate(), song: Int = 0, lib: Library = fake.library, work: CoroutineContext? = null) {
         runBlocking { fake.player.play(Listing.Songs, fake.library.generation.value, song, 0) }
         gate.value = g
         val src = MusicSource(lib, fake.player, fake.quickplay, fake.favorites, fake.playlists, fake.lyrics)
         app = TestApp(page, np, src, StillLevel) { now() }.also {
             it.idle = clock
             it.saverGate = gate
+            if (work != null) it.music.np.workContext = work
             it.compose(rule, true)
             rule.waitForIdle()
             rule.mainClock.autoAdvance = false
@@ -138,6 +145,18 @@ class SaverHostTest {
         until("premise: the saver shows") { app.host.saverShown }
         frames(1)
     }
+
+    private fun asks(): Int = rule.runOnIdle { app.host.saver.store?.asks ?: 0 }
+
+    private fun held(p: NpPicture): NpPicture? = rule.runOnIdle { app.host.saver.store?.of(p) }
+
+    private fun shows(p: NpPicture) {
+        rule.runOnIdle { app.backdropFlow.value = p }
+        idleFor(BACKDROP_MS)
+        until("premise: the picture shows and its fade ran out") { app.host.npBackdrop.shown === p && !app.host.npBackdrop.fading(now()) }
+    }
+
+    private fun photo(): NpPicture = NpPicture(ImageBitmap(PHOTO_W, PHOTO_H)).also(::shows)
 
     private fun key(action: Int, code: Int, repeat: Int = 0): Boolean = rule.runOnIdle { app.host.saverKey(KeyEvent(0L, now(), action, code, repeat)) }
 
@@ -910,6 +929,97 @@ class SaverHostTest {
         assertSame("an equal read keeps the slot, so no lane recuts", first, slot())
     }
 
+    @Test
+    fun theStagedShowLaysThePhotoBeforeItsFirstFrame() {
+        launch()
+        val p = photo()
+        toDue(stamped(), 0)
+        until("premise: the saver shows") { app.host.saverShown }
+        val t16 = rule.runOnIdle { app.host.saver.t16At }
+        assertTrue("premise: the show is staged", t16 >= 0)
+        assertSame("the show lays the photo before the first frame", p, rule.runOnIdle { app.host.saver.ground?.laidGround })
+        assertEquals("the first frame draws at the show time", t16, rule.runOnIdle { app.host.saver.tick })
+    }
+
+    @Test
+    fun leavingCompositionDropsTheFrame() {
+        launch(g = SaverGate(blur = true), work = Dispatchers.Unconfined)
+        val p = photo()
+        showNow()
+        val store = checkNotNull(rule.runOnIdle { app.host.saver.store }) { "premise: the host holds its store" }
+        assertNotNull("premise: the show holds the photo's frame", rule.runOnIdle { store.of(p) })
+        rule.runOnIdle { app.hosted = false }
+        frames(1)
+        assertNull("premise: the host left composition", rule.runOnIdle { app.host.saver.store })
+        assertNull("leaving composition drops the frame", rule.runOnIdle { store.of(p) })
+    }
+
+    @Test
+    fun theFrameIsAskedHalfASecondBeforeTheDueTimeAndHeldBeforeIt() {
+        launch(g = SaverGate(blur = true), work = Dispatchers.Unconfined)
+        val p = photo()
+        val from = stamped()
+        toDue(from, GROUND_LEAD_MS + EARLY_MS)
+        assertEquals("no frame is asked ${GROUND_LEAD_MS + EARLY_MS} ms before the due time", 0, asks())
+        toDue(from, GROUND_LEAD_MS - EARLY_MS)
+        assertFalse("premise: the saver is not up before its due time", shown())
+        assertEquals("the frame is asked once at the lead", 1, asks())
+        assertNotNull("and held ${GROUND_LEAD_MS - EARLY_MS} ms before the due time", held(p))
+    }
+
+    @Test
+    fun noFrameIsAskedOrSetAsTheSourceWhileNoPhotoShows() {
+        launch(g = SaverGate(blur = true), work = Dispatchers.Unconfined)
+        shows(NpPicture(ImageBitmap(PHOTO_W, PHOTO_H), whole = true))
+        showNow()
+        frames(READ_FRAMES)
+        assertEquals("no frame is asked with the cover shown", 0, asks())
+        assertNull("and none is laid", rule.runOnIdle { app.host.saver.ground?.frame })
+        rule.runOnIdle { app.backdropFlow.value = null }
+        idleFor(BACKDROP_MS)
+        until("premise: no picture shows") { app.host.npBackdrop.shown == null }
+        frames(READ_FRAMES)
+        assertEquals("nor with no picture", 0, asks())
+        assertNull("and none is laid", rule.runOnIdle { app.host.saver.ground?.frame })
+    }
+
+    @Test
+    fun aFoldOrPostureChangeRebuildsTheFrame() {
+        launch(g = SaverGate(blur = true), work = Dispatchers.Unconfined)
+        val p = photo()
+        showNow()
+        val first = checkNotNull(held(p)) { "premise: the show holds the photo's frame" }
+        val folded = scale(Window(W, H - NAV_CUT, SDK, none, none, none, none, none), Nav.None, Surface.NowPlaying)
+        rule.runOnIdle { app.np = folded }
+        frames(2)
+        assertFalse("premise: the window change lands the saver", shown())
+        assertNull("the window change drops the old window's frame", held(p))
+        showNow()
+        val next = checkNotNull(held(p)) { "the next show holds a frame" }
+        assertNotSame("the frame is built again", first, next)
+        assertEquals("for the new window", CoverBlur.grid(folded.widthPx, folded.heightPx)[1], next.image.height)
+    }
+
+    @Test
+    fun blurOffOrSaverOffDropsTheFrame() {
+        launch(g = SaverGate(blur = true), work = Dispatchers.Unconfined)
+        val p = photo()
+        showNow()
+        assertNotNull("premise: the show holds the photo's frame", held(p))
+        rule.runOnIdle { gate.value = SaverGate(blur = false) }
+        frames(2)
+        assertNull("SAVER BLUR off drops the frame", held(p))
+        rule.runOnIdle { gate.value = SaverGate(blur = true) }
+        frames(2)
+        assertNotNull("SAVER BLUR on asks it again while shown", held(p))
+        rule.runOnIdle { app.host.saver.land(now()) }
+        frames(2)
+        assertNotNull("a land keeps the frame", held(p))
+        rule.runOnIdle { gate.value = SaverGate(mode = SaverMode.Off, blur = true) }
+        frames(2)
+        assertNull("SAVER OFF drops the frame", held(p))
+    }
+
     private companion object {
         const val W = 720
         const val H = 1280
@@ -942,5 +1052,8 @@ class SaverHostTest {
         const val ALL_SONGS = 1000
         const val JUNK = 64
         const val PHONE_ART = 300
+        const val PHOTO_W = 48
+        const val PHOTO_H = 80
+        val BACKDROP_MS = Tok.motion_backdropFade.toLong()
     }
 }

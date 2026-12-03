@@ -97,6 +97,7 @@ import net.seilent.funekit.api.Stale
 import net.seilent.funekit.core.AutoEq
 import net.seilent.funekit.core.PlaylistName
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.gen.TokBoard
 import net.seilent.funekit.kit.Chrome
 import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.Ink
@@ -116,6 +117,7 @@ import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay
 import net.seilent.funekit.kit.motion.rememberOverlayFrame
 import net.seilent.funekit.kit.np.NpLayout
+import net.seilent.funekit.kit.np.NpWakeBand
 import net.seilent.funekit.kit.npStatus
 import net.seilent.funekit.kit.overlay.VolumeHud
 import net.seilent.funekit.kit.overlay.VolumeLayer
@@ -193,6 +195,7 @@ import net.seilent.funekit.screens.music.nowplaying.NpInks
 import net.seilent.funekit.screens.music.nowplaying.NpMeasure
 import net.seilent.funekit.screens.music.nowplaying.NpPaint
 import net.seilent.funekit.screens.music.nowplaying.NpPart
+import net.seilent.funekit.screens.music.nowplaying.NpPicture
 import net.seilent.funekit.screens.music.nowplaying.NpSplit
 import net.seilent.funekit.screens.music.nowplaying.OffsetSheet
 import net.seilent.funekit.screens.music.nowplaying.holding
@@ -248,8 +251,11 @@ import net.seilent.funekit.screens.music.search.ImeInsets
 import net.seilent.funekit.screens.music.search.SearchQuery
 import net.seilent.funekit.screens.music.search.rememberIme
 import net.seilent.funekit.screens.music.search.searchBytes
+import net.seilent.funekit.screens.saver.GROUND_LEAD_MS
+import net.seilent.funekit.screens.saver.SaverFrames
 import net.seilent.funekit.screens.saver.SaverGate
 import net.seilent.funekit.screens.saver.SaverGround
+import net.seilent.funekit.screens.saver.SaverMode
 import net.seilent.funekit.screens.saver.SaverRun
 import net.seilent.funekit.screens.saver.SaverSlotFeed
 import net.seilent.funekit.screens.saver.gateArms
@@ -3271,12 +3277,24 @@ class MusicHost<S : Any> internal constructor(
         np.lyricsShown(), seekHold.dir, saver.playStart, saver.landedAt,
     )
 
+    private fun saverPhoto(): NpPicture? = backdrop.shown?.takeIf { !it.whole }
+
+    private fun saverGround(soon: Boolean) {
+        val f = saver.store ?: return
+        val g = saver.gate?.value
+        val shown = saver.up && !saver.hiding
+        val live = shown || (g != null && g.mode != SaverMode.Off)
+        val s = env.np
+        f.tick(saverPhoto()?.takeIf { g?.blur == true && live }, s.widthPx, s.heightPx, shown || soon, s, np.workContext)
+    }
+
     private suspend fun saverArm(c: IdleClock) {
         try {
             while (true) {
                 val g = saver.gate?.value
                 if (!saverArmed(c, g) || g == null) {
                     saver.soon = false
+                    saver.groundSoon = false
                     snapshotFlow { saverArmed(c, saver.gate?.value) }.first { it }
                     continue
                 }
@@ -3284,22 +3302,38 @@ class MusicHost<S : Any> internal constructor(
                 val t = now()
                 if (offRefuses(g, c.last, due, keepScreenOn)) {
                     saver.soon = false
+                    saver.groundSoon = false
                     snapshotFlow { saverInputs(c) }.drop(1).first()
                     continue
                 }
                 val from = saver.lay?.aheadFrom(due) ?: due
+                val soonAt = due - GROUND_LEAD_MS
                 if (t < due) {
                     saver.soon = t >= from
+                    saver.groundSoon = t >= soonAt
                     if (t >= from) saver.lay?.ahead(t, due)
-                    withTimeoutOrNull(if (t < from) from - t else due - t) { snapshotFlow { saverInputs(c) }.drop(1).first() }
+                    if (t >= soonAt) saverGround(true)
+                    val p = saverPhoto()
+                    val lead = if (g.blur && p != null && saver.store?.of(p) == null) soonAt else due
+                    val at = if (t < from) from else due
+                    withTimeoutOrNull((if (t < lead) minOf(at, lead) else at) - t) { snapshotFlow { saverInputs(c) }.drop(1).first() }
                     continue
                 }
-                saver.show(t, due, Tok.motion_saverFadeForm == "staged" && !backdrop.fading(t) && np.lyrics.dim(t) == 0L)
+                saver.show(t, due, Tok.motion_saverFadeForm == "staged" && !backdrop.fading(t) && np.lyrics.dim(t) == 0L, saverPhoto() != null)
+                val e = saver.scenes
+                val ground = saver.ground
+                if (e != null && ground != null) {
+                    ground.feed(e, t, backdrop, saver.store?.of(saverPhoto()), g.blur, false)
+                    ground.step(e, t, false)
+                }
+                saver.tick = t
                 saver.soon = false
+                saver.groundSoon = false
                 snapshotFlow { saver.up }.first { !it }
             }
         } finally {
             saver.soon = false
+            saver.groundSoon = false
         }
     }
 
@@ -3312,7 +3346,8 @@ class MusicHost<S : Any> internal constructor(
         val work = np.workContext
         val e = remember(s.board, s.stdPpu, s.widthPx, s.heightPx, fonts) { SaverScenes(s.board, s.stdPpu, s.widthPx, s.heightPx, SaverText(fonts)) }
         val tiles = remember(e, work) { SaverTiles(e, work, r::poke) }
-        val ground = remember { SaverGround() }
+        val ground = remember(s.board) { SaverGround(s.board === TokBoard.v1 || s.board === TokBoard.r1) }
+        val store = remember { SaverFrames(r::poke) }
         val lay = remember(e, tiles) { SaverLay(e, Executor { run -> scope.launch(work) { run.run() } }, tiles::ask) }
         DisposableEffect(e, lay) {
             r.land(now())
@@ -3320,6 +3355,8 @@ class MusicHost<S : Any> internal constructor(
             r.lay = lay
             r.tiles = tiles
             r.ground = ground
+            r.store = store
+            r.photo = ::saverPhoto
             r.onSkip = { d -> skipBy(d, src) }
             r.onSeek = { d, held -> seekKey(d, held) }
             e.setPosition { np.position(now(), npNanosAt(now())) }
@@ -3331,10 +3368,15 @@ class MusicHost<S : Any> internal constructor(
                     r.lay = null
                     r.tiles = null
                     r.ground = null
+                    r.store = null
+                    r.photo = { null }
                     r.onSkip = {}
                     r.onSeek = { _, _ -> }
                 }
             }
+        }
+        DisposableEffect(store) {
+            onDispose { store.drop() }
         }
         LaunchedEffect(e) {
             var seen: Long? = null
@@ -3355,6 +3397,12 @@ class MusicHost<S : Any> internal constructor(
         SaverSlotFeed(e, r.up || r.soon, np.shown.track, np.shown.art, generation, phone?.track?.art, np.variant, src, app::log, r)
         LaunchedEffect(backdrop) {
             snapshotFlow { backdrop.revision }.collect { r.poke() }
+        }
+        LaunchedEffect(this) {
+            snapshotFlow { listOf(gate.value, backdrop.revision, r.up, r.hiding, r.groundSoon, env.np) }.collect {
+                saverGround(r.groundSoon)
+                r.poke()
+            }
         }
         LaunchedEffect(this) {
             snapshotFlow { np.artFor }.collect { r.poke() }
@@ -3412,7 +3460,9 @@ class MusicHost<S : Any> internal constructor(
                     }
                     continue
                 }
+                ground.feed(e, t, backdrop, store.of(saverPhoto()), gate.value.blur, r.t16At >= 0 && e.progress(t) < 1f)
                 e.step(t)
+                ground.step(e, t, r.hiding)
                 r.npReady(t, np.artFor == np.shown.track)
                 r.tick = t
                 if (r.t16At >= 0 && t - r.t16At >= Tok.motion_saverFade.toLong()) r.t16At = -1
@@ -3421,7 +3471,7 @@ class MusicHost<S : Any> internal constructor(
                     break
                 }
                 r.full = !r.hiding && (r.t16At >= 0 || e.progress(t) >= 1f)
-                if (!r.full || backdrop.fading(t) || r.t16At >= 0 || e.npShown(t)) continue
+                if (!r.full || r.t16At >= 0 || e.npShown(t) || ground.moving(e, t)) continue
                 val w = r.wakeAt(t)
                 if (w < 0) r.frames.receive() else if (w > t) withTimeoutOrNull(w - t, await)
             }
@@ -3436,18 +3486,18 @@ class MusicHost<S : Any> internal constructor(
             val z = r.zoom
             val t16 = r.t16At
             if (z != null) {
-                with(ground) { ground(b, t) }
+                drawRect(Ink.bg)
+                with(ground) { wake(e, b, t, r.wakeGround, z.alpha(NpWakeBand.Art, t)) }
                 wakeOps(paint, z, t)
                 return@Canvas
             }
             if (t16 >= 0) {
-                with(ground) { ground(b, t) }
+                with(ground) { staged(b, t, t16, gate.value.blur && saverPhoto() != null, r.t16Photo) }
                 npZoomOps(paint, t16Parts(t - t16), t - t16, t)
                 return@Canvas
             }
-            val st = e.stage(t)
-            with(ground) { ground(b, t, st != SaverStage.Scene && st != SaverStage.Whoosh && st != SaverStage.Gap) }
-            if (!iludeOps(paint, e, st, t, null)) saverLanes(e, t, null)
+            with(ground) { ground(e, t) }
+            if (!iludeOps(paint, e, e.stage(t), t, null)) saverLanes(e, t, null)
         }
     }
 

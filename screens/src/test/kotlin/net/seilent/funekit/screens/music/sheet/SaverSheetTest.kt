@@ -19,6 +19,7 @@ import net.seilent.funekit.api.Anchor
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.PlayerState
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.gen.TokBoard
 import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.Play
@@ -162,6 +163,13 @@ class SaverSheetTest {
         e.show(shot.show, shot.seed)
         val next = shot.show + ILUDE_NEXT
         val t = next + ms
+        val ground = SaverGround(s.board === TokBoard.v1 || s.board === TokBoard.r1)
+        fun step(at: Long) {
+            ground.feed(e, at, backdrop, null, false, false)
+            e.step(at)
+            ground.step(e, at, false)
+            m.stepTo(at)
+        }
         var k = shot.show
         var started = false
         while (k < t) {
@@ -171,22 +179,19 @@ class SaverSheetTest {
                 e.trackStart(next)
                 e.npReady(next)
             }
-            e.step(k)
-            m.stepTo(k)
+            step(k)
             k += FRAME_MS
         }
-        e.step(t)
-        m.stepTo(t)
+        step(t)
         require(e.npShown(t) && iludeRests(e, t)) { "${shot.kind}: the interlude shows now playing at rest $ms ms after the next track" }
         val rec = sc.regions(dev, npS, if (dev == sc.v1) listOf(NP_RING0_GLYPH to V1_RING_GLYPH, NP_RING1_GLYPH to V1_RING_GLYPH) else emptyList())
         rec.residual = true
         rec.residualWhy = NP_REST
         val notes = listOf("seed ${shot.seed}, the next track at $ILUDE_NEXT ms after the show, drawn $ms ms after it", ILUDE_GROUND)
-        val ground = SaverGround()
-        val under = sc.draw(dev) { with(SaverGround()) { ground(backdrop, t, true) } }
+        val under = sc.draw(dev) { with(ground) { ground(e, t) } }
         val bar = Edges(g.bar.x0, g.bar.y0, g.bar.x1, g.bar.y1)
         return sc.tile(FOLDER, dev, shot.kind, s, notes, rec) {
-            with(ground) { ground(backdrop, t, true) }
+            with(ground) { ground(e, t) }
             iludeOps(paint, e, e.stage(t), t, rec)
             val cover = Edges(g.artX, g.artY, g.artX + g.artSide, g.artY + g.artSide)
             val times = rec.regions.filter { it.name == NP_TIME_LEFT || it.name == NP_TIME_RIGHT }.map { Edges(floor(it.box.x0).toInt(), floor(it.box.y0).toInt(), ceil(it.box.x1).toInt(), ceil(it.box.y1).toInt()) }
@@ -285,7 +290,7 @@ class SaverSheetTest {
         const val NEXT_TITLE = "1 Next Title Long Enough To Clip At The Right Edge"
         const val SHEET_TITLE = "The saver kinds of funeOS v0.4.5's shot list, the generator kinds at their recorded seeds and the templates pinned"
         const val GROUND = "ground color.bg; the shot library's strings at position 0"
-        const val ILUDE_GROUND = "art: the shot library's cover600.jpg, a #3050a0 to #e0a030 vertical gradient (funeOS v0.4.5 player/dev/pb-walklib.sh:20); ground: its cover blur under now playing at rest, as saver_np_ops draws it; each region's ref is the ground at its center"
+        const val ILUDE_GROUND = "art: the shot library's cover600.jpg, a #3050a0 to #e0a030 vertical gradient (funeOS v0.4.5 player/dev/pb-walklib.sh:20); ground: its cover blur laid at the cut and drawn on the interlude's content leg under now playing at rest, as saver_np_ops draws it; each region's ref is the ground at its center"
         const val NP_REST = "now playing at rest shows only its status row, back ring, art, bar, rings, mark and text lines over the cover blur, idle and with its focus shown as funeOS np_source draws it, so every funeOS mark outside them is a difference"
         const val PHOTO = "funeOS draws its photo backdrop under the lanes; the kit sheet draws color.bg, so only the lane regions are read"
     }

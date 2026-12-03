@@ -9,6 +9,7 @@ import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.channels.Channel
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.np.NP_OPAQUE
 import net.seilent.funekit.kit.saver.SaverLay
 import net.seilent.funekit.kit.saver.SaverScenes
 import net.seilent.funekit.kit.saver.SaverSlot
@@ -18,6 +19,7 @@ import net.seilent.funekit.kit.saver.SaverZoom
 import net.seilent.funekit.kit.saver.t16Page
 import net.seilent.funekit.kit.saver.t16Parts
 import net.seilent.funekit.kit.saver.t16Scale
+import net.seilent.funekit.screens.music.nowplaying.NpPicture
 
 internal const val HOLD_CAP_MS = 500L
 private const val NO_TAP = -1
@@ -38,6 +40,7 @@ internal class SaverRun {
     var up by mutableStateOf(false)
         private set
     var soon by mutableStateOf(false)
+    var groundSoon by mutableStateOf(false)
     var slot: SaverSlot? = null
     var slotFailed = false
     var full by mutableStateOf(false)
@@ -53,9 +56,15 @@ internal class SaverRun {
     var lay: SaverLay? = null
     var tiles: SaverTiles? = null
     var ground: SaverGround? = null
+    var store: SaverFrames? = null
+    var photo: () -> NpPicture? = { null }
+    var wakeGround = SaverWakeGround.NONE
+        private set
     var hiding by mutableStateOf(false)
         private set
     var t16At by mutableLongStateOf(-1L)
+    var t16Photo = false
+        private set
     var zoom: SaverZoom? by mutableStateOf(null, referentialEqualityPolicy())
         private set
     private val eaten = HashSet<Int>()
@@ -64,12 +73,13 @@ internal class SaverRun {
     var onSkip: (Int) -> Unit = {}
     var onSeek: (Int, () -> Boolean) -> Unit = { _, _ -> }
 
-    fun show(now: Long, seed: Long, staged: Boolean = false) {
+    fun show(now: Long, seed: Long, staged: Boolean, photoShown: Boolean) {
         val s = scenes ?: return
         wakeLand()
         s.show(now, seed)
         hiding = false
         t16At = if (staged) now else -1
+        t16Photo = photoShown
         full = staged
         up = true
     }
@@ -97,8 +107,19 @@ internal class SaverRun {
             st == SaverStage.Out -> SaverZoom(now, st, -1, s.npParts(now), t16Scale(now - s.outAt()), t16Page(now - s.outAt()))
             else -> SaverZoom(now, st, now)
         }
-        land(now)
-        if (st == SaverStage.Hold && t16 < 0 && now >= w.end()) return
+        val rests = st == SaverStage.Hold && t16 < 0 && now >= w.end()
+        val g = ground
+        val p = photo()
+        val keep = !rests && g != null && p != null && g.latches(p, store?.of(p))
+        val f = when {
+            g == null -> NP_OPAQUE
+            t16 >= 0 -> NP_OPAQUE - t16Parts(now - t16).content
+            g.paired -> g.pairF(now)
+            else -> NP_OPAQUE
+        }
+        wakeGround = SaverWakeGround(keep, keep && gate?.value?.blur == true && g?.frame != null, f)
+        land(now, keep)
+        if (rests) return
         zoom = w
         full = true
         poke()
@@ -108,6 +129,8 @@ internal class SaverRun {
         if (zoom == null) return
         zoom = null
         full = false
+        ground?.release()
+        wakeGround = SaverWakeGround.NONE
         poke()
     }
 
@@ -131,19 +154,20 @@ internal class SaverRun {
         t16At = -1
         scenes?.land()
         tiles?.drop()
-        ground?.drop()
+        ground?.release()
         hiding = false
         full = false
         up = false
     }
 
-    fun land(now: Long) {
+    fun land(now: Long, keep: Boolean = false) {
         wakeLand()
         t16At = -1
         if (!up) return
-        scenes?.land()
+        val s = scenes
+        if (keep && s != null) ground?.keep(s, now) else ground?.release()
+        s?.land()
         tiles?.drop()
-        ground?.drop()
         hiding = false
         full = false
         up = false
