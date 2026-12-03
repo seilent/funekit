@@ -16,6 +16,7 @@ import net.seilent.funekit.api.TrackSet
 import net.seilent.funekit.fake.FakeSet
 import net.seilent.funekit.kit.motion.MorphKind
 import net.seilent.funekit.kit.motion.MoveKind
+import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.stack.Phase
 import net.seilent.funekit.kit.stack.Turn
 import net.seilent.funekit.scale
@@ -27,6 +28,8 @@ import net.seilent.funekit.screens.music.hub.HubGeo
 import net.seilent.funekit.screens.music.hub.HubModel
 import net.seilent.funekit.screens.music.lists.PlaylistsGeo
 import net.seilent.funekit.screens.music.lists.PlaylistsModel
+import net.seilent.funekit.screens.music.overlay.OPEN_PLAYLIST
+import net.seilent.funekit.screens.music.overlay.SheetTarget
 import net.seilent.funekit.screens.music.testFake
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -92,12 +95,25 @@ class ListRowPushTest {
         return rule.runOnIdle { checkNotNull(app.stack.turn) }
     }
 
+    private fun openPlaylist(t: SheetTarget): Turn<TestScreen> {
+        assertTrue("premise: the list's sheet opens", rule.runOnIdle { app.host.openMusic(t) })
+        until("premise: the sheet is up") { app.stack.overlay?.kind == OverKind.Sheet }
+        frames(OPEN_FRAMES)
+        rule.runOnIdle {
+            val i = app.menu.items.indexOf(OPEN_PLAYLIST)
+            assertTrue("premise: open playlist is on ${app.menu.items}", i >= 0)
+            if (app.menuHost.act(i)) app.stack.accept()
+        }
+        until("premise: open playlist pushes the list") { app.stack.phase != Phase.Rest }
+        return rule.runOnIdle { checkNotNull(app.stack.turn) }
+    }
+
     private fun pushesTheList(t: Turn<TestScreen>, id: Long) {
         assertEquals(MoveKind.T3, t.kind)
         assertEquals("premise: the tapped row's list opens", MusicPage.ListView(Listing.PlaylistTracks(id)), (t.to as TestScreen.Music).music.page)
     }
 
-    private fun hubTap(id: Long): Pair<Int, Turn<TestScreen>> {
+    private fun hubTap(id: Long, sheet: Boolean = false): Pair<Int, Turn<TestScreen>> {
         val sc = launch(MusicPage.Hub)
         val m = rule.runOnIdle { app.models[sc.entry] as HubModel }
         rule.runOnIdle { m.select(HUB_PLAYLISTS) }
@@ -110,12 +126,17 @@ class ListRowPushTest {
         val top = rule.runOnIdle { g.top + pn.track.topOf(r) - pn.track.q }
         val h = rule.runOnIdle { pn.track.topOf(r + 1) - pn.track.topOf(r) }
         assertTrue("premise: the row is whole in view", top >= g.top && top + h <= g.bottom)
-        val t = tapAt(top + h / 2f)
+        val t = if (sheet) {
+            rule.runOnIdle { pn.setFocus(r, 0, rule.mainClock.currentTime, false) }
+            openPlaylist(rule.runOnIdle { checkNotNull(m.target(HUB_PLAYLISTS, r, 0)) })
+        } else {
+            tapAt(top + h / 2f)
+        }
         pushesTheList(t, id)
         return r to t
     }
 
-    private fun playlistsTap(id: Long): Pair<Int, Turn<TestScreen>> {
+    private fun playlistsTap(id: Long, sheet: Boolean = false): Pair<Int, Turn<TestScreen>> {
         val sc = launch(MusicPage.Playlists)
         val m = rule.runOnIdle { app.models[sc.entry] as PlaylistsModel }
         until("premise: the playlists page loads") { m.size > 0 }
@@ -124,7 +145,12 @@ class ListRowPushTest {
         val g = PlaylistsGeo(page)
         val top = rule.runOnIdle { g.top + r * g.pitch - m.track.q }
         assertTrue("premise: the row is whole in view", top >= g.top && top + g.pitch <= g.bottom)
-        val t = tapAt(top + g.pitch / 2f)
+        val t = if (sheet) {
+            rule.runOnIdle { m.pane.focus.set(r, m.size, rule.mainClock.currentTime, false) }
+            openPlaylist(rule.runOnIdle { checkNotNull(m.target(r)) })
+        } else {
+            tapAt(top + g.pitch / 2f)
+        }
         pushesTheList(t, id)
         return r to t
     }
@@ -154,6 +180,33 @@ class ListRowPushTest {
         val (r, t) = playlistsTap(emptyListNamed(SHORT))
         assertEquals("a row whose title fits keeps its row (funeOS player/ui/app.cpp App::stack_entry_for :7312-7313, v0.4.5)", r, t.row)
         assertEquals("so the push morphs the row's title into the list's header", MorphKind.Row, rule.runOnIdle { app.movePaint.ctx.ends.morphKind })
+    }
+
+    @Test
+    fun aHubSheetOpenPlaylistOfARowWithNoRowWordZoomsAboutTheMiddle() {
+        val (_, t) = hubTap(emptyListNamed(LONG), sheet = true)
+        assertEquals("the sheet's push keeps the focused row only with its row word (funeOS player/ui/app.cpp App::accept_menu :17763-17766, App::stack_entry_for :7312-7315, v0.4.5)", -1, t.row)
+        assertEquals("so the pivot push zooms about the middle", page.heightPx / 2f, rule.runOnIdle { app.movePaint.ctx.ends.tapY }, 0f)
+    }
+
+    @Test
+    fun aHubSheetOpenPlaylistOfARowWhoseTitleFitsPushesItsRowInTheRowForm() {
+        val (r, t) = hubTap(emptyListNamed(SHORT), sheet = true)
+        assertEquals("the sheet's push keeps the focused row with its row word", r, t.row)
+        assertEquals(MorphKind.Row, rule.runOnIdle { app.movePaint.ctx.ends.morphKind })
+    }
+
+    @Test
+    fun aPlaylistsSheetOpenPlaylistOfARowWithNoRowWordPushesNoRow() {
+        val (_, t) = playlistsTap(emptyListNamed(LONG), sheet = true)
+        assertEquals("the sheet's push keeps the focused row only with its row word (funeOS player/ui/app.cpp App::accept_menu :17763-17766, App::stack_entry_for :7312-7315, v0.4.5)", -1, t.row)
+    }
+
+    @Test
+    fun aPlaylistsSheetOpenPlaylistOfARowWhoseTitleFitsPushesItsRowInTheRowForm() {
+        val (r, t) = playlistsTap(emptyListNamed(SHORT), sheet = true)
+        assertEquals("the sheet's push keeps the focused row with its row word", r, t.row)
+        assertEquals(MorphKind.Row, rule.runOnIdle { app.movePaint.ctx.ends.morphKind })
     }
 
     companion object {

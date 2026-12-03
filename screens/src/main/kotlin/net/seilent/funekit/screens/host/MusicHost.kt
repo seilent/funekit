@@ -1566,8 +1566,8 @@ class MusicHost<S : Any> internal constructor(
     }
 
     private fun sourceRow(t: SheetTarget): Int = when (t.from) {
-        SheetFrom.Playlists -> playlistsOf(stack.top)?.pane?.focus?.row ?: -1
-        SheetFrom.Hub -> hubOf(stack.top)?.let { it.panes[it.pivot].focus.row } ?: -1
+        SheetFrom.Playlists -> playlistsOf(stack.top)?.let { playlistsRowAt(it, types.playlists.drawOf(it), it.pane.focus.row) } ?: -1
+        SheetFrom.Hub -> hubOf(stack.top)?.let { hubRowAt(it, types.hub.drawOf(it), it.panes[it.pivot].focus.row) } ?: -1
         else -> -1
     }
 

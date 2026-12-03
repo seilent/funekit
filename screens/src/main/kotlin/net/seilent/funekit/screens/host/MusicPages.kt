@@ -568,13 +568,15 @@ class ArtPickType(types: MusicTypes) : PageType<ArtPickModel, ArtPickDraw>(types
 }
 
 class MusicTypes(var env: MusicEnv, var homeItem: (String) -> Int, val chromes: MusicChromes, context: Context) {
+    val hub = HubType(this, chromes.hub, chromes.search)
+    val playlists = PlaylistsType(this, chromes.playlists)
     val music: List<MusicPageType<*, *>> = listOf(
-        HubType(this, chromes.hub, chromes.search),
+        hub,
         QueueType(this, chromes.queue),
         AlbumType(this, chromes.album, context),
         AlbumColType(this, chromes.album),
         ArtistType(this, chromes.artist),
-        PlaylistsType(this, chromes.playlists),
+        playlists,
         ListViewType(this),
         HistoryType(this, chromes.history),
     )
