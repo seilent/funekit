@@ -1,6 +1,9 @@
 package net.seilent.funekit.screens.host
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
@@ -21,10 +24,14 @@ import net.seilent.funekit.api.history
 import net.seilent.funekit.api.newAlbums
 import net.seilent.funekit.api.pins
 
+private val qpArtFixed: StateFlow<Long> = MutableStateFlow(0L).asStateFlow()
+
 interface QpSource {
     val changes: Flow<Any>
 
     val ready: Flow<Boolean> get() = flowOf(true)
+
+    val artRevision: StateFlow<Long> get() = qpArtFixed
 
     suspend fun load(tiles: Int): QpData
 
@@ -43,6 +50,8 @@ class ApiQuickplay(private val library: Library, private val player: Player, pri
     ) { g, r, t -> Triple(g, r, t) }
 
     override val ready: Flow<Boolean> = library.generation.map { it > 0 }.distinctUntilChanged()
+
+    override val artRevision: StateFlow<Long> get() = library.artRevision
 
     private suspend fun <T> viewed(block: suspend (LibraryView) -> T): T {
         while (true) {

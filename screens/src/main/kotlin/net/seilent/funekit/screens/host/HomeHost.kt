@@ -110,6 +110,7 @@ import net.seilent.funekit.kit.touch.Tap
 import net.seilent.funekit.kit.touch.rememberListTouch
 import net.seilent.funekit.kit.touch.tapTarget
 import net.seilent.funekit.screens.music.MusicSource
+import net.seilent.funekit.screens.music.artWalk
 import net.seilent.funekit.screens.music.hub.cardLine
 import net.seilent.funekit.screens.music.lists.playlistsCount
 import net.seilent.funekit.screens.music.lists.quiet
@@ -629,13 +630,21 @@ fun rememberHomeState(
     LaunchedEffect(source, qpLayout) {
         val src = source ?: return@LaunchedEffect
         qp.keep(qpLayout)
-        for (i in 0 until qpLayout.count) {
-            val ref = qpLayout.tiles[i].item.art as? ArtRef ?: continue
-            val side = qpLayout.rect(i, 0L).w
-            if (qp.tried(ref, side)) continue
-            val got = quiet { withContext(Dispatchers.IO) { listOfNotNull(Art.get(context).cover(ref, side) { src.art(ref, side) }?.asImageBitmap()) } } ?: continue
-            qp.putArt(ref, side, got.firstOrNull())
-            poke()
+        artWalk(src.artRevision) {
+            var refused = false
+            for (i in 0 until qpLayout.count) {
+                val ref = qpLayout.tiles[i].item.art as? ArtRef ?: continue
+                val side = qpLayout.rect(i, 0L).w
+                if (qp.tried(ref, side)) continue
+                val got = quiet { withContext(Dispatchers.IO) { listOfNotNull(Art.get(context).cover(ref, side) { src.art(ref, side) }?.asImageBitmap()) } }
+                if (got == null) {
+                    refused = true
+                    continue
+                }
+                qp.putArt(ref, side, got.firstOrNull())
+                poke()
+            }
+            refused
         }
     }
     LaunchedEffect(qp, qpTouch, qpLayout) {

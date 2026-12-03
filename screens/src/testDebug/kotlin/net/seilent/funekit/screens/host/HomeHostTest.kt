@@ -1,5 +1,7 @@
 package net.seilent.funekit.screens.host
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -55,6 +57,7 @@ import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.MenuForm
 import net.seilent.funekit.kit.Scheme
+import net.seilent.funekit.kit.art.Art
 import net.seilent.funekit.kit.home.HomeEntry
 import net.seilent.funekit.kit.home.HomeGeo
 import net.seilent.funekit.kit.home.HomeMenu
@@ -104,9 +107,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowSystemClock
+import java.io.ByteArrayOutputStream
 import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
@@ -1500,6 +1505,58 @@ class HomeHostTest {
         assertEquals("a source with no quickplay is asked no pinned", 0, reads)
     }
 
+    private fun clearArt() {
+        val art = Art.get(RuntimeEnvironment.getApplication())
+        for (k in art.keys()) art.remove(k)
+    }
+
+    private fun png(): ByteArray {
+        val b = Bitmap.createBitmap(PNG_SIDE, PNG_SIDE, Bitmap.Config.ARGB_8888)
+        b.eraseColor(Color.BLUE)
+        return ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }
+
+    @Test
+    fun aQuickplayTileRefusedDrawsAtTheNextArtStepWithNoLayoutChange() {
+        clearArt()
+        val f = testFake(FakeSet.Demo)
+        val refs = RefGate(emptyMap(), png())
+        val lib = refs.library(f.library)
+        val loaded = runBlocking { ApiQuickplay(f.library, f.player, f.quickplay).load(Tok.quickplay_tiles.toInt()) }
+        val all = qpTiles(loaded).tiles.mapNotNull { it.item.art as? ArtRef }
+        val ref = all.first { r -> all.count { it == r } == 1 }
+        refs.refuse(ref)
+        launcher(ApiQuickplay(lib, f.player, f.quickplay), MusicSource(lib, f.player, f.quickplay, f.favorites, f.playlists, f.lyrics))
+        until("premise: the load lands") { !state.quickplay.waiting && state.qpLayout.count > 0 }
+        val layout = state.qpLayout
+        val tiles = (0 until layout.count).mapNotNull { i -> (layout.tiles[i].item.art as? ArtRef)?.let { it to layout.rect(i, 0L).w } }
+        val side = tiles.first { it.first == ref }.second
+        val others = tiles.filter { it.first != ref }
+        val passed = { refs.refusals(ref, side) >= 1 && others.all { (r, w) -> state.quickplay.tried(r, w) } }
+        rule.waitUntil("premise: the pass asks every tile and is refused at T", WAIT_MS) {
+            frame()
+            rule.runOnUiThread { passed() }
+        }
+        settle()
+        assertSame("premise: the load's layout stays", layout, state.qpLayout)
+        assertEquals("premise: T is asked once at its side", 1, refs.asks(ref, side).size)
+        assertFalse("premise: a refused tile is not tried", state.quickplay.tried(ref, side))
+        refs.lift(ref)
+        repeat(GAP_SETTLES) { settle() }
+        assertFalse("premise: no answer lands with no step", state.quickplay.tried(ref, side))
+        assertEquals("premise: no ask with no step", 1, refs.asks(ref, side).size)
+        clearArt()
+        val before = refs.counts()
+        refs.step()
+        rule.waitUntil("the quickplay tile draws at the step", WAIT_MS) {
+            frame()
+            rule.runOnUiThread { state.quickplay.art(ref, side) != null }
+        }
+        assertEquals("T is asked once more", 2, refs.asks(ref, side).size)
+        assertEquals("no other tile is asked again", 0, refs.counts().count { (k, n) -> k != (ref to side) && n != (before[k] ?: 0) })
+        assertSame("the draw came from the step, not a new layout", layout, state.qpLayout)
+    }
+
     private fun blank() = Offset(a105Page.widthPx - BLANK, a105Page.heightPx - BLANK)
 
     companion object {
@@ -1531,5 +1588,8 @@ class HomeHostTest {
         private const val OPEN_MS = 400L
         private const val SEEK_PX = 240f
         private const val STEPS = 8
+        private const val WAIT_MS = 5_000L
+        private const val GAP_SETTLES = 3
+        private const val PNG_SIDE = 64
     }
 }
