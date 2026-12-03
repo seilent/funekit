@@ -88,6 +88,17 @@ a105/rowpress-0-album-tap T7 of the play open from album detail turns it out on 
 a105/rowpress-0-album-up T7 of the play open from album detail turns it out on the NpLeave pane inside a kit quad that records no region, so no region gates
 a105/rowpress-0-artistsongs-tap T7 of the play open from the artist page turns it out on the NpLeave pane inside a kit quad that records no region, so no region gates
 a105/rowpress-0-artistsongs-up T7 of the play open from the artist page turns it out on the NpLeave pane inside a kit quad that records no region, so no region gates
+a105/t3-0-settings-accentoff a move frame: the moving layers record only 1 text region; leave.zoom excluded (runs off the top through the status band), so no region gates
+a105/t3-100-settings-accentoff a move frame: the moving layers record only 7 text regions, so no region gates
+a105/t3-117-settings-accentoff a move frame: the moving layers record only 7 text regions, so no region gates
+a105/t3-167-settings-accentoff a move frame: the moving layers record only 7 text regions, so no region gates
+a105/t3-200-settings-accentoff a move frame: the moving layers record only 8 text regions; morph excluded (runs off the top through the status band), so no region gates
+a105/t3-233-settings-accentoff a move frame: the moving layers record only 8 text regions; morph excluded (runs off the top through the status band), so no region gates
+a105/t3-267-settings-accentoff a move frame: the moving layers record only 8 text regions; morph excluded (runs off the top through the status band), so no region gates
+a105/t3-33-settings-accentoff a move frame: the moving layers record only 1 text region; arrive.rowN.titleN, arrive.rowN.valueN excluded (contrast under two levels); leave.zoom excluded (runs off the top through the status band), so no region gates
+a105/t3-383-settings-accentoff a move frame: the moving layers record only 8 text regions; morph excluded (runs off the top through the status band), so no region gates
+a105/t3-400-settings-accentoff a move frame: the moving layers record only 8 text regions; morph excluded (runs off the top through the status band), so no region gates
+a105/t3-67-settings-accentoff a move frame: the moving layers record only 7 text regions; leave.zoom excluded (runs off the top through the status band), so no region gates
 a105/t3c-300-accentoff a move frame: the moving layers record only 1 text region; leave.chrome.header excluded (runs off the top through the status band); the column page arrives inside the kit zoom layer, so no region gates
 a105/t3c-300-back-accentoff a move frame: the moving layers record only 1 text region; arrive.chrome.header excluded (runs off the top through the status band); the column page arrives inside the kit zoom layer, so no region gates
 a105/t3c-500-accentoff a move frame: the moving layers record only word excluded (runs off the top through the status band); the column page arrives inside the kit zoom layer, so no region gates
@@ -96,8 +107,15 @@ a105/t3c-617-accentoff a move frame: the moving layers record only word excluded
 a105/t3zartist-133-back-accentoff a move frame: the moving layers record only 2 text regions; arrive.chrome.header excluded (runs off the top through the status band), so no region gates
 a105/t3zartist-217-back-accentoff a move frame: the moving layers record only 2 text regions; arrive.chrome.header excluded (runs off the top through the status band), so no region gates
 a105/t3zartist-83-back-accentoff a move frame: the moving layers record no region, so no region gates
+a105/t4-0-settings-accentoff a move frame: the moving layers record only 8 text regions; morph excluded (runs off the top through the status band), so no region gates
+a105/t4-117-settings-accentoff a move frame: the moving layers record only 7 text regions, so no region gates
+a105/t4-17-settings-accentoff a move frame: the moving layers record only 8 text regions; morph excluded (runs off the top through the status band), so no region gates
+a105/t4-183-settings-accentoff a move frame: the moving layers record only 1 text region, so no region gates
 a105/t4-200 a move frame: the moving layers record only zoom excluded (runs off the top through the status band), so no region gates
+a105/t4-200-settings-accentoff a move frame: the moving layers record only 1 text region, so no region gates
 a105/t4-250-accentoff a move frame: the moving layers record only zoom excluded (runs off the top through the status band), so no region gates
+a105/t4-300-settings-accentoff a move frame: the moving layers record only 1 text region; arrive.chrome.header excluded (runs off the top through the status band), so no region gates
+a105/t4-50-settings-accentoff a move frame: the moving layers record only 9 text regions, so no region gates
 a105/t4m-183-accentoff a move frame: the moving layers record only 1 text region; zoom excluded (runs off the top through the status band); no tile flies in T4m and funeOS's leaving album art is gone from 133 ms, so no region gates
 a105/t4m-350-accentoff a move frame: the moving layers record only 5 text regions; arrive.rowN.cellN, arrive.rowN.cellN.sub, arrive.rowN.cellN.tile.bottom, arrive.rowN.cellN.tile.left, arrive.rowN.cellN.tile.right, arrive.rowN.cellN.tile.top, arrive.rowN.cellN.title excluded (contrast under two levels); arrive.rowN.cellN.focusN excluded (the arriving grid is at alpha 0.0086 here: the focus ring reads 19 over the 17 ground in the kit and 18 over 17 in funeOS, a contrast of 1 level, under the half contrast); arrive.chrome.header excluded (runs off the top through the status band), so no region gates
 a105/t4mtile-183-accentoff a move frame: the moving layers record only 1 text region; zoom excluded (runs off the top through the status band); no tile flies in T4m and funeOS's leaving album art is gone from 133 ms, so no region gates
@@ -114,8 +132,27 @@ r1/rowpress-0-album-tap T7 of the play open from album detail turns it out on th
 r1/rowpress-0-album-up T7 of the play open from album detail turns it out on the NpLeave pane inside a kit quad that records no region, so no region gates
 r1/rowpress-0-artistsongs-tap T7 of the play open from the artist page turns it out on the NpLeave pane inside a kit quad that records no region, so no region gates
 r1/rowpress-0-artistsongs-up T7 of the play open from the artist page turns it out on the NpLeave pane inside a kit quad that records no region, so no region gates
+r1/t3-100-settings-accentoff a move frame: the moving layers record only 7 text regions, so no region gates
 r1/t4-200 a move frame: the moving layers record only zoom excluded (runs off the top through the status band), so no region gates
+v1/t3-0-settings-accentoff a move frame: the moving layers record only 1 text region; leave.zoom excluded (runs off the top through the status band), so no region gates
+v1/t3-100-settings-accentoff a move frame: the moving layers record only 7 text regions, so no region gates
+v1/t3-117-settings-accentoff a move frame: the moving layers record only 7 text regions, so no region gates
+v1/t3-167-settings-accentoff a move frame: the moving layers record only 7 text regions, so no region gates
+v1/t3-200-settings-accentoff a move frame: the moving layers record only 8 text regions; morph excluded (runs off the top through the status band), so no region gates
+v1/t3-233-settings-accentoff a move frame: the moving layers record only 8 text regions; morph excluded (runs off the top through the status band), so no region gates
+v1/t3-267-settings-accentoff a move frame: the moving layers record only 8 text regions; morph excluded (runs off the top through the status band), so no region gates
+v1/t3-33-settings-accentoff a move frame: the moving layers record only 1 text region; arrive.rowN.titleN, arrive.rowN.valueN excluded (contrast under two levels); leave.zoom excluded (runs off the top through the status band), so no region gates
+v1/t3-383-settings-accentoff a move frame: the moving layers record only 8 text regions; morph excluded (runs off the top through the status band), so no region gates
+v1/t3-400-settings-accentoff a move frame: the moving layers record only 8 text regions; morph excluded (runs off the top through the status band), so no region gates
+v1/t3-67-settings-accentoff a move frame: the moving layers record only 7 text regions; leave.zoom excluded (runs off the top through the status band), so no region gates
+v1/t4-0-settings-accentoff a move frame: the moving layers record only 8 text regions; morph excluded (runs off the top through the status band), so no region gates
+v1/t4-117-settings-accentoff a move frame: the moving layers record only 7 text regions, so no region gates
+v1/t4-17-settings-accentoff a move frame: the moving layers record only 8 text regions; morph excluded (runs off the top through the status band), so no region gates
+v1/t4-183-settings-accentoff a move frame: the moving layers record only 1 text region, so no region gates
 v1/t4-200 a move frame: the moving layers record only zoom excluded (runs off the top through the status band), so no region gates
+v1/t4-200-settings-accentoff a move frame: the moving layers record only 1 text region, so no region gates
+v1/t4-300-settings-accentoff a move frame: the moving layers record only 1 text region; arrive.chrome.header excluded (runs off the top through the status band), so no region gates
+v1/t4-50-settings-accentoff a move frame: the moving layers record only 8 text regions; morph excluded (runs off the top through the status band), so no region gates
 a105/playlists-500 no funeOS reference in the set
 a105/playlists-500-1 no funeOS reference in the set
 a105/playlists-500-2 no funeOS reference in the set
