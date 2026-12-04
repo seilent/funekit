@@ -1328,7 +1328,7 @@ class MusicHost<S : Any> internal constructor(
         if (holding() && !stack.holds(volumeOverlay)) return
         val t = now()
         val k = stack.turn?.kind
-        if (stack.phase != Phase.Rest && k != MoveKind.T7 && k != MoveKind.T8 && !homeBusy(t)) return
+        if (stack.phase != Phase.Rest && k != MoveKind.T7 && k != MoveKind.T8 && !homeBusy(t)) stack.touch()
         if (stack.phase == Phase.Rest && stack.top?.let(::isNp) == true) np.keyed(t)
         volStep(d)
     }
