@@ -177,7 +177,7 @@ class PhoneScaleSheetTest {
 
     private fun line(case: String, look: String) = "- ${Render.BASE}/$F `$F/$case.png`: $look."
 
-    private val cover = Dev("948x1048", "Galaxy Z Flip7 cover", 948, 1048, listOf(Nav.None))
+    private val cover = Dev("948x1048", "Flip B cover", 948, 1048, listOf(Nav.None))
     private val widget = Dev("720x748", "cover sheet window", 720, 748, listOf(Nav.None))
     private val tall = Dev("1080x1600", "1080 x 1600 window", 1080, 1600, listOf(Nav.None))
 
@@ -205,18 +205,18 @@ class PhoneScaleSheetTest {
 
     @Test
     fun textFloor() {
-        val tiles = floorPair("p2160-songs", "Mi MIX 2S songs hub, page base", p2160, Surface.Page) { hub(it, songs) } +
-            floorPair("p2160-sheet", "Mi MIX 2S sheet over the songs hub, page base", p2160, Surface.Page) { hub(it, songs); menu(it, OverKind.Sheet) } +
-            floorPair("p2160-home-songs", "Mi MIX 2S songs hub on the fit base, as home's size", p2160, Surface.Home) { hub(it, songs) } +
-            floorPair("cover-songs", "Galaxy Z Flip7 cover songs hub, fit by height", cover, Surface.Page) { hub(it, songs) } +
-            floorPair("cover-sheet", "Galaxy Z Flip7 cover sheet over the songs hub", cover, Surface.Page) { hub(it, songs); menu(it, OverKind.Sheet) }
+        val tiles = floorPair("p2160-songs", "Phone A songs hub, page base", p2160, Surface.Page) { hub(it, songs) } +
+            floorPair("p2160-sheet", "Phone A sheet over the songs hub, page base", p2160, Surface.Page) { hub(it, songs); menu(it, OverKind.Sheet) } +
+            floorPair("p2160-home-songs", "Phone A songs hub on the fit base, as home's size", p2160, Surface.Home) { hub(it, songs) } +
+            floorPair("cover-songs", "Flip B cover songs hub, fit by height", cover, Surface.Page) { hub(it, songs) } +
+            floorPair("cover-sheet", "Flip B cover sheet over the songs hub", cover, Surface.Page) { hub(it, songs); menu(it, OverKind.Sheet) }
         render.write(Sheet(FLOOR, "textfloor", listOf(FLOOR_FORM, Phones.SAME_SIZE), tiles))
         render.index(FLOOR, listOf(
             "# Text floor (FB-textfloor)",
             "",
             FLOOR_FORM,
             "",
-            "- ${Render.BASE}/$FLOOR `$FLOOR/textfloor.png`: each pair the rule (left) against Gen's class (right): the Mi MIX 2S page base 23.7 px against 40 px, its fit base 36 px against 40 px, the Galaxy Z Flip7 cover 26.2 px against 10 px.",
+            "- ${Render.BASE}/$FLOOR `$FLOOR/textfloor.png`: each pair the rule (left) against Gen's class (right): the Phone A page base 23.7 px against 40 px, its fit base 36 px against 40 px, the Flip B cover 26.2 px against 10 px.",
             "- clean tiles at device px: ${Render.BASE}/$FLOOR/tiles",
         ))
     }
@@ -252,7 +252,7 @@ class PhoneScaleSheetTest {
             "",
             FIT_FORM,
             "",
-            "- ${Render.BASE}/$FIT `$FIT/fitbyheight.png`: each pair with the R1 and A105 values (left) against the rule (right): the album caption pitch, the caption band (the green line, which on a 320 u canvas runs past the hit cell, as funeOS draws it) and the coming up lines, on the Galaxy Z Flip7 cover, the 720 x 748 cover sheet window and a 1080 x 1600 window.",
+            "- ${Render.BASE}/$FIT `$FIT/fitbyheight.png`: each pair with the R1 and A105 values (left) against the rule (right): the album caption pitch, the caption band (the green line, which on a 320 u canvas runs past the hit cell, as funeOS draws it) and the coming up lines, on the Flip B cover, the 720 x 748 cover sheet window and a 1080 x 1600 window.",
             "- clean tiles at device px: ${Render.BASE}/$FIT/tiles",
         ))
     }
@@ -262,51 +262,51 @@ class PhoneScaleSheetTest {
         val pages = listOf(
             tile("a105-songs", "A105 songs hub, fit base (the reference)", a105, shot(a105) { hub(it, songs) }),
             tile("a105-artists", "A105 artists hub, fit base", a105, shot(a105) { hub(it, artists) }, listOf(ARTISTS_NOTE)),
-            tile("p2160-songs", "Mi MIX 2S songs hub, page base", p2160, shot(p2160) { hub(it, songs) }, listOf(KEPT_HEADER)),
-            tile("p2160-artists", "Mi MIX 2S artists hub, page base", p2160, shot(p2160) { hub(it, artists) }, listOf(KEPT_HEADER, ARTISTS_NOTE)),
-            tile("p2520-songs", "Galaxy Z Flip7 main songs hub, page base", p2520, shot(p2520) { hub(it, songs) }),
-            tile("p2400-songs", "Zenfone 9 songs hub, page base", p2400, shot(p2400) { hub(it, songs) }),
+            tile("p2160-songs", "Phone A songs hub, page base", p2160, shot(p2160) { hub(it, songs) }, listOf(KEPT_HEADER)),
+            tile("p2160-artists", "Phone A artists hub, page base", p2160, shot(p2160) { hub(it, artists) }, listOf(KEPT_HEADER, ARTISTS_NOTE)),
+            tile("p2520-songs", "Flip B main songs hub, page base", p2520, shot(p2520) { hub(it, songs) }),
+            tile("p2400-songs", "Phone C songs hub, page base", p2400, shot(p2400) { hub(it, songs) }),
         )
         render.write(Sheet(F, "pages", listOf(PAGES_FORM, Phones.SAME_SIZE), pages))
 
         val overlays = listOf(
             tile("a105-sheet", "A105 sheet (T12), fit base", a105, shot(a105) { hub(it, songs); menu(it, OverKind.Sheet) }),
-            tile("p2160-sheet", "Mi MIX 2S sheet (T12), page base", p2160, shot(p2160) { hub(it, songs); menu(it, OverKind.Sheet) }),
+            tile("p2160-sheet", "Phone A sheet (T12), page base", p2160, shot(p2160) { hub(it, songs); menu(it, OverKind.Sheet) }),
             tile("a105-dialog", "A105 dialog (T13), fit base", a105, shot(a105) { hub(it, songs); menu(it, OverKind.Dlg) }),
-            tile("p2160-dialog", "Mi MIX 2S dialog (T13), page base", p2160, shot(p2160) { hub(it, songs); menu(it, OverKind.Dlg) }, listOf(KEPT_TITLE)),
+            tile("p2160-dialog", "Phone A dialog (T13), page base", p2160, shot(p2160) { hub(it, songs); menu(it, OverKind.Dlg) }, listOf(KEPT_TITLE)),
             tile("a105-toast", "A105 track toast, fit base", a105, shot(a105) { hub(it, songs); trackToast(it) }),
-            tile("p2160-toast", "Mi MIX 2S track toast, page base", p2160, shot(p2160) { hub(it, songs); trackToast(it) }, listOf(TOAST_NOTE)),
+            tile("p2160-toast", "Phone A track toast, page base", p2160, shot(p2160) { hub(it, songs); trackToast(it) }, listOf(TOAST_NOTE)),
         )
         render.write(Sheet(F, "overlays", listOf("Overlays over the songs hub at rest.", Phones.SAME_SIZE), overlays))
 
         val jumps = listOf(
             tile("a105-jump", "A105 jump grid, fit base", a105, shot(a105) { jump(it) }),
-            tile("p2160-jump", "Mi MIX 2S jump grid, fit base over the drawer's page base", p2160, shot(p2160, base = { it.kept() }) { jump(it) }, listOf(JUMP_NOTE)),
+            tile("p2160-jump", "Phone A jump grid, fit base over the drawer's page base", p2160, shot(p2160, base = { it.kept() }) { jump(it) }, listOf(JUMP_NOTE)),
         )
         render.write(Sheet(F, "jump", listOf(JUMP_FORM, Phones.SAME_SIZE), jumps))
 
         val albums = listOf(
             tile("a105-albums", "A105 ALBUMS grid stub, fit base", a105, shot(a105) { albums(it, Tok.gridCols.toInt(), Tok.gridX) }, listOf(STUB_NOTE)),
-            tile("p2160-albums", "Mi MIX 2S ALBUMS grid stub, page base, columns from the width", p2160, shot(p2160) { albums(it, gridCols(it), Tok.gridX) }, listOf(ALBUMS_NOTE, STUB_NOTE)),
+            tile("p2160-albums", "Phone A ALBUMS grid stub, page base, columns from the width", p2160, shot(p2160) { albums(it, gridCols(it), Tok.gridX) }, listOf(ALBUMS_NOTE, STUB_NOTE)),
         )
         render.write(Sheet(F, "albums", listOf(ALBUMS_FORM, Phones.SAME_SIZE), albums))
 
         val marks = listOf(
-            tile("p2160-songs-marks", "Mi MIX 2S songs hub, page base, with every outline", p2160, shot(p2160) { hub(it, songs) }, outlined = true),
+            tile("p2160-songs-marks", "Phone A songs hub, page base, with every outline", p2160, shot(p2160) { hub(it, songs) }, outlined = true),
         )
         render.write(Sheet(F, "marks", listOf(Phones.MARKS, Phones.SAME_SIZE), marks))
 
         render.index(F, listOf(
             "# Phone scale",
             "",
-            "Home keeps the fit size. Pages, their overlays and the drawer take the A105's physical size on a canvas as wide as the window. The Mi MIX 2S is at its probed 403.411 ppi (2.96669 px/u, 364.04 x 728.08 u); the Galaxy Z Flip7 main (397.3 ppi) and the Zenfone 9 (446.1 ppi) are at their panel spec, their densities not read yet. Under Waydroid the Zenfone 9 may report a copied density, which the rule rejects, and it would keep the fit size.",
+            "Home keeps the fit size. Pages, their overlays and the drawer take the A105's physical size on a canvas as wide as the window. The Phone A is at its probed 403.411 ppi (2.96669 px/u, 364.04 x 728.08 u); the Flip B main (397.3 ppi) and the Phone C (446.1 ppi) are at their panel spec, their densities not read yet. Under Waydroid the Phone C may report a copied density, which the rule rejects, and it would keep the fit size.",
             "",
-            line("pages", "the songs and artists hubs on the page base on the Mi MIX 2S, the Galaxy Z Flip7 main and the Zenfone 9, beside the A105 at the same mm scale"),
-            line("overlays", "the sheet, the dialog and the toast on the Mi MIX 2S page base, each beside the A105's"),
+            line("pages", "the songs and artists hubs on the page base on the Phone A, the Flip B main and the Phone C, beside the A105 at the same mm scale"),
+            line("overlays", "the sheet, the dialog and the toast on the Phone A page base, each beside the A105's"),
             "- ${Render.BASE}/$LAUNCHER `$LAUNCHER/home-drawer.png`: home at the fit size beside the drawer on the page base, gesture and 3 button navigation, beside the A105's",
-            line("jump", "the drawer's jump grid on the fit base on the Mi MIX 2S beside the A105's"),
-            line("albums", "the ALBUMS grid token stub with columns from the width on the Mi MIX 2S beside the A105's"),
-            "- where the system bands sit: ${Render.BASE}/$F `$F/marks.png` (the songs hub) and ${Render.BASE}/$LAUNCHER `$LAUNCHER/marks.png` (the drawer), the Mi MIX 2S page base with every outline and the funeOS 240 u line drawn; the other sheets draw none, their captions list the same outlines as text",
+            line("jump", "the drawer's jump grid on the fit base on the Phone A beside the A105's"),
+            line("albums", "the ALBUMS grid token stub with columns from the width on the Phone A beside the A105's"),
+            "- where the system bands sit: ${Render.BASE}/$F `$F/marks.png` (the songs hub) and ${Render.BASE}/$LAUNCHER `$LAUNCHER/marks.png` (the drawer), the Phone A page base with every outline and the funeOS 240 u line drawn; the other sheets draw none, their captions list the same outlines as text",
             "- clean tiles at device px: ${Render.BASE}/$F/tiles and ${Render.BASE}/$LAUNCHER/tiles",
             "",
             FALLBACKS,
@@ -327,7 +327,7 @@ class PhoneScaleSheetTest {
         private const val JUMP_NOTE = "4.5 px/u over a drawer at 2.96669 px/u: the grid draws 1.52 times larger than the page under it"
         private const val JUMP_FORM = "The jump grid on the drawer takes the fit base: the grid over the full width, funeOS's kept rule."
         private const val ALBUMS_NOTE = "4 columns ending at 313.5 u: 50.5 u to the right edge, against 7 u at 240 u"
-        private const val ALBUMS_FORM = "The ALBUMS grid takes its columns from the width: 4 on the Mi MIX 2S."
+        private const val ALBUMS_FORM = "The ALBUMS grid takes its columns from the width: 4 on the Phone A."
         private const val KEPT_HEADER = "the header word is a kept block drawn at the page base's STANDARD px (FALLBACK)"
         private const val KEPT_TITLE = "dialogTitle is a kept block drawn at the page base's STANDARD px (FALLBACK)"
         private const val ARTISTS_NOTE = "the kit artists page has 4 rows"

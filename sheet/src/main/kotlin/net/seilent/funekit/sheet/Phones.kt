@@ -27,19 +27,19 @@ object Phones {
 
     val a105 = Dev("720x1280", "A105", 720, 1280, listOf(Nav.None))
     val p2160 = Dev(
-        "1080x2160", "Mi MIX 2S", 1080, 2160, phone, "Mi MIX 2S probed 2026-11-09", Nav.Gesture,
+        "1080x2160", "Phone A", 1080, 2160, phone, "Phone A probed 2026-11-09", Nav.Gesture,
         sdk = ANDROID_14, statusPx = P2160_BAR, navPx = P2160_BAR, gesturePx = P2160_EDGE,
         extra = listOf(Mark("mandatorySystemGestures ${2160 - P2160_MANDATORY} px", 0, P2160_MANDATORY, 1080, 2160, Tok.accent_h50)),
     )
     val p2160Buttons = Dev(
-        "1080x2160", "Mi MIX 2S 3 button", 1080, 2160, listOf(Nav.Buttons), "Mi MIX 2S probed 2026-11-11", Nav.Buttons,
+        "1080x2160", "Phone A 3 button", 1080, 2160, listOf(Nav.Buttons), "Phone A probed 2026-11-11", Nav.Buttons,
         sdk = ANDROID_14, statusPx = P2160_BAR, navPx = P2160_NAV,
     )
     val p2520 = Dev(
-        "1080x2520", "Galaxy Z Flip7 main", 1080, 2520, phone, "Galaxy Z Flip7 probed 2026-11-09", Nav.Gesture,
+        "1080x2520", "Flip B main", 1080, 2520, phone, "Flip B probed 2026-11-09", Nav.Gesture,
         sdk = ANDROID_17, statusPx = P2520_STATUS, navPx = P2520_NAV, gesturePx = P2520_EDGE, cutout = Rect(0, 0, 1080, P2520_STATUS),
     )
-    val p2400 = Dev("1080x2400", "Zenfone 9", 1080, 2400, listOf(Nav.None))
+    val p2400 = Dev("1080x2400", "Phone C", 1080, 2400, listOf(Nav.None))
 
     private val p2160Dpi = Dpi(P2160_PPI, P2160_PPI, P2160_STABLE, 1080, 2160, 1, 1080, 2160)
     val p2160Page = p2160.withDpi(p2160Dpi)
@@ -88,5 +88,5 @@ object Phones {
 
     const val MARKS = "Where the system bands sit: Android's bars, gesture bands and cutout as probed, and the funeOS canvasW line, each outline's label in the caption list with its colour. The other sheets draw none of them."
 
-    const val SAME_SIZE = "Every tile is drawn at the Mi MIX 2S's px per mm: a tile's px are scaled by its ppi against the Mi MIX 2S's 403.411, so a u looks as large on the sheet as on the device."
+    const val SAME_SIZE = "Every tile is drawn at the Phone A's px per mm: a tile's px are scaled by its ppi against the Phone A's 403.411, so a u looks as large on the sheet as on the device."
 }

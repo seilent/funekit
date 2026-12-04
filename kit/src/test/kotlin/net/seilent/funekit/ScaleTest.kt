@@ -112,18 +112,18 @@ class ScaleTest {
 
     @Test
     fun wideWindowsPillarboxTheV1Canvas() {
-        val flip7 = page(window(948, 1048))
-        near(3.275f, flip7.ppu, 0.0005f, "Flip7 cover ppu")
-        near(320f, flip7.stdH, 0.005f, "Flip7 cover H")
-        near(91.5f, flip7.board.npArt, 0.005f, "Flip7 cover npArt")
-        assertEquals(786, flip7.widthPx)
-        assertEquals(81, flip7.left)
-        assertEquals(81, 948 - flip7.left - flip7.widthPx)
-        val flip6 = page(window(720, 748))
-        near(2.338f, flip6.ppu, 0.001f, "Flip6 cover ppu")
-        near(320f, flip6.stdH, 0.005f, "Flip6 cover H")
-        assertEquals(561, flip6.widthPx)
-        assertTrue(abs(flip6.left - (720 - flip6.left - flip6.widthPx)) <= 1)
+        val flipB = page(window(948, 1048))
+        near(3.275f, flipB.ppu, 0.0005f, "Flip B cover ppu")
+        near(320f, flipB.stdH, 0.005f, "Flip B cover H")
+        near(91.5f, flipB.board.npArt, 0.005f, "Flip B cover npArt")
+        assertEquals(786, flipB.widthPx)
+        assertEquals(81, flipB.left)
+        assertEquals(81, 948 - flipB.left - flipB.widthPx)
+        val flipD = page(window(720, 748))
+        near(2.338f, flipD.ppu, 0.001f, "Flip D cover ppu")
+        near(320f, flipD.stdH, 0.005f, "Flip D cover H")
+        assertEquals(561, flipD.widthPx)
+        assertTrue(abs(flipD.left - (720 - flipD.left - flipD.widthPx)) <= 1)
         val land = page(window(2160, 1080))
         near(3.375f, land.ppu, 0.0005f, "landscape ppu")
         near(320f, land.stdH, 0.005f, "landscape H")
@@ -431,11 +431,11 @@ class ScaleTest {
         val small = page(window(480, 854, dpi = dpi(326.6f, 480, 854, stable = 240)))
         assertNull(small.fit)
         assertEquals(2f, small.stdPpu)
-        val flip7 = page(window(948, 1048, dpi = dpi(344.7f, 948, 1048, stable = 420)))
-        assertNull(flip7.fit)
-        near(3.275f, flip7.ppu, 0.0005f, "Flip7 cover ppu")
-        assertEquals(786, flip7.widthPx)
-        assertEquals(81, flip7.left)
+        val flipB = page(window(948, 1048, dpi = dpi(344.7f, 948, 1048, stable = 420)))
+        assertNull(flipB.fit)
+        near(3.275f, flipB.ppu, 0.0005f, "Flip B cover ppu")
+        assertEquals(786, flipB.widthPx)
+        assertEquals(81, flipB.left)
     }
 
     @Test
@@ -509,10 +509,10 @@ class ScaleTest {
         assertTrue(land.coast)
         val turned = dpi(403.411f, 1080, 2160, stable = 440, logicalW = 2160, logicalH = 1080)
         assertTrue(scale(window(2160, 1080, sdk = 34, dpi = turned), Nav.None, Surface.Page).coast)
-        val flip7 = page(window(948, 1048, dpi = dpi(344.7f, 948, 1048, stable = 420)))
-        assertNull(flip7.fit)
-        assertTrue(flip7.coast)
-        assertTrue(flip7.kept().coast)
+        val flipB = page(window(948, 1048, dpi = dpi(344.7f, 948, 1048, stable = 420)))
+        assertNull(flipB.fit)
+        assertTrue(flipB.coast)
+        assertTrue(flipB.kept().coast)
     }
 
     @Test

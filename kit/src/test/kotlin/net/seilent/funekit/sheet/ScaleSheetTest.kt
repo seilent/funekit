@@ -45,11 +45,11 @@ class ScaleSheetTest {
     private val d2340 = Dev("1080x2340", "DAP or phone", 1080, 2340, all)
     private val p2520 = Phones.p2520
     private val cover = Dev(
-        "948x1048", "Galaxy Z Flip7 cover", 948, 1048, listOf(Nav.Gesture), "Galaxy Z Flip7 cover probed 2026-11-09", Nav.Gesture,
+        "948x1048", "Flip B cover", 948, 1048, listOf(Nav.Gesture), "Flip B cover probed 2026-11-09", Nav.Gesture,
         sdk = ANDROID_17, gesturePx = COVER_EDGE, cutout = Rect(0, COVER_CUTOUT, 948, 1048),
         extra = listOf(Mark("navigationBars ${1048 - COVER_NAV} px, not visible", 0, COVER_NAV, 948, 1048, Tok.accent_h120)),
     )
-    private val flip6 = Dev("720x748", "Flip6 cover, not probed", 720, 748, listOf(Nav.Gesture))
+    private val flipD = Dev("720x748", "Flip D cover, not probed", 720, 748, listOf(Nav.Gesture))
     private val land = Dev("2160x1080", "landscape or split screen", 2160, 1080, listOf(Nav.Gesture, Nav.None))
 
     private val worked = listOf(v1, f20, r1, a105, d768, d750, d640, d720, p2160, d1920, d2340, p2520)
@@ -92,7 +92,7 @@ class ScaleSheetTest {
     fun s1pBands() {
         val f = "s1p"
         val q = "Windows wider than 3:4 draw the V1 canvas centered between the side insets with color.bg bands."
-        val cases = listOf(cover to Nav.Gesture, flip6 to Nav.Gesture, land to Nav.None, land to Nav.Gesture)
+        val cases = listOf(cover to Nav.Gesture, flipD to Nav.Gesture, land to Nav.None, land to Nav.Gesture)
         val index = mutableListOf("# Pillarbox bands", "")
         for ((dev, nav) in cases) {
             val case = "${dev.id}-${nav.name.lowercase()}"
@@ -173,13 +173,13 @@ class ScaleSheetTest {
                 x += widths[i]
             }
         }
-        return render.tile(folder, "table", "free tokens, values in u", listOf("480 u 1080x2160, 520 u 1080x2340, 560 u Galaxy Z Flip7 main, all at ppu 4.5"), bmp, emptyList(), ppu)
+        return render.tile(folder, "table", "free tokens, values in u", listOf("480 u 1080x2160, 520 u 1080x2340, 560 u Flip B main, all at ppu 4.5"), bmp, emptyList(), ppu)
     }
 
     @Test
     fun s4sStatusBand() {
         val f = "s4s"
-        val q = "Android's status bar draws over funeOS's status band (statusTop + statusHeight, 22 u) and funeOS's page status strip is not drawn. The Galaxy Z Flip7's bar runs past the band."
+        val q = "Android's status bar draws over funeOS's status band (statusTop + statusHeight, 22 u) and funeOS's page status strip is not drawn. The Flip B's bar runs past the band."
         val index = mutableListOf("# Status band", "")
         for (dev in listOf(a105, p2160, p2520)) {
             val nav = dev.probed!!
@@ -297,8 +297,8 @@ class ScaleSheetTest {
             tile(f, "cover-volume", "volume overlay", dev, nav, Surface.Page) { ink, s -> hub(ink, s); Stubs.volume(ink) },
             tile(f, "cover-keyboard", "keyboard band (KB1)", dev, nav, Surface.Page) { ink, s -> Stubs.keyboard(ink, contentBottom(s)) },
         )
-        render.write(Sheet(f, "cover", listOf(q, "Every page on the Galaxy Z Flip7 cover 948x1048, pillarboxed.", cutoutRule, outlines), tiles))
-        index += line(f, "cover", "every page on the Galaxy Z Flip7 cover with its bottom cutout and the side bands", q)
+        render.write(Sheet(f, "cover", listOf(q, "Every page on the Flip B cover 948x1048, pillarboxed.", cutoutRule, outlines), tiles))
+        index += line(f, "cover", "every page on the Flip B cover with its bottom cutout and the side bands", q)
         render.index(f, index)
     }
 

@@ -107,7 +107,7 @@ class SizeTest {
     }
 
     @Test
-    fun aDeezerLargerFormIsAskedAtTheFlip7Side() {
+    fun aDeezerLargerFormIsAskedAtTheFlipBSide() {
         deezer(one)
         serve(dz(one), "1000x1000@5")
         serve(dz(one, 1680), "1680x1680@5")
