@@ -358,7 +358,7 @@ fun TextMeasurer.word(
         val face = if (r.han) covered.copy(fontSize = covered.fontSize * Tok.fontHanEm) else covered
         val dy = if (r.han) -rise else 0f
         val own = lacked == null && !split && !fixed
-        val st = if (own) face else face.copy(textDirection = if (r.rtl) TextDirection.Rtl else TextDirection.Ltr)
+        val st = if (own) face.copy(textDirection = TextDirection.ContentOrLtr) else face.copy(textDirection = if (r.rtl) TextDirection.Rtl else TextDirection.Ltr)
         val layout = measure(part, st, softWrap = false, maxLines = 1, density = density, fontFamilyResolver = fonts)
         val c = leftInked(p, part, if (own) base else if (r.rtl) Bidi.DIRECTION_RIGHT_TO_LEFT else Bidi.DIRECTION_LEFT_TO_RIGHT)
         var dx = 0f
