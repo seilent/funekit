@@ -362,8 +362,10 @@ internal fun JumpGridOverlay(
         val d = Tok.motion_scroll
         var t0 = -1L
         var e = 0f
-        while (e < d) {
+        touch.aiming = true
+        while (e < d && touch.aiming) {
             withFrameMillis {
+                if (!touch.aiming) return@withFrameMillis
                 if (t0 < 0) t0 = it
                 e = (it - t0).toFloat()
                 val want = lerp(from, to, Curves.easeIn.at((e / d).coerceIn(0f, 1f)))
@@ -371,6 +373,8 @@ internal fun JumpGridOverlay(
                 g.offset = offset()
             }
         }
+        if (!touch.aiming) g.follow(offset())
+        touch.aiming = false
     }
     val frame = rememberOverlayFrame(overlay, now, { t -> touch.moving || touch.dragging || g.animating(t) }, g::wakeAt, { g.press.revision to touch.dragging }) { t ->
         g.press.look(t)

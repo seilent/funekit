@@ -101,6 +101,7 @@ class ListTouch(
     private var lift: Float? = null
     private var clock: Job? = null
     private var stopped = false
+    internal var aiming = false
 
     val px: Int get() = checkNotNull(rows).q
     val first: Int get() = checkNotNull(rows).first
@@ -146,9 +147,11 @@ class ListTouch(
         val v = lift
         lift = null
         if (v != null) scroll.release(at, v)
+        val caught = kind == Kind.Grid && (scroll.moving || aiming)
+        aiming = false
         val fast = scroll.grab(at)
         sync()
-        return fast
+        return fast || caught
     }
 
     fun land() {
