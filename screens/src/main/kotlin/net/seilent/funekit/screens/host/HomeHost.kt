@@ -49,6 +49,7 @@ import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.Scheme
 import net.seilent.funekit.kit.Toast
 import net.seilent.funekit.kit.art.Art
+import net.seilent.funekit.kit.art.ArtKey
 import net.seilent.funekit.kit.art.cover
 import net.seilent.funekit.kit.home.HomeEntry
 import net.seilent.funekit.kit.home.HomeGeo
@@ -109,6 +110,7 @@ import net.seilent.funekit.kit.touch.Swipe
 import net.seilent.funekit.kit.touch.Tap
 import net.seilent.funekit.kit.touch.rememberListTouch
 import net.seilent.funekit.kit.touch.tapTarget
+import net.seilent.funekit.px
 import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.artWalk
 import net.seilent.funekit.screens.music.hub.cardLine
@@ -628,25 +630,56 @@ fun rememberHomeState(
             poke()
         }
     }
-    LaunchedEffect(source, qpLayout, quickplay) {
+    LaunchedEffect(source, qpLayout, qpTouch, quickplay) {
         val src = source ?: return@LaunchedEffect
         if (!quickplay) return@LaunchedEffect
         qp.keep(qpLayout)
-        artWalk(src.artRevision) {
-            var refused = false
-            for (i in 0 until qpLayout.count) {
-                val ref = qpLayout.tiles[i].item.art as? ArtRef ?: continue
-                val side = qpLayout.rect(i, 0L).w
-                if (qp.tried(ref, side)) continue
-                val got = quiet { withContext(Dispatchers.IO) { listOfNotNull(Art.get(context).cover(ref, side) { src.art(ref, side) }?.asImageBitmap()) } }
-                if (got == null) {
-                    refused = true
-                    continue
+        val b = px(Tok.focus_border, qpLayout.s.stdPpu)
+        val h = qpLayout.s.heightPx
+        val refusals = HashSet<ArtKey.Cover>()
+        var seen = src.artRevision.value
+        snapshotFlow {
+            var first = -1
+            var last = -1
+            if (!qp.waiting) {
+                val off = qpOff(qpTouch, qp, qpLayout)
+                for (i in 0 until qpLayout.count) {
+                    val y0 = qpLayout.pxOf(qpLayout.tileTop(i) - off)
+                    if (y0 >= h) break
+                    if (y0 + qpLayout.pxOf(qpLayout.tileSide(i)) + b <= 0) continue
+                    if (first < 0) first = i
+                    last = i
                 }
-                qp.putArt(ref, side, got.firstOrNull())
-                poke()
             }
-            refused
+            if (first < 0) IntRange.EMPTY else first..last
+        }.collectLatest { drawn ->
+            artWalk(src.artRevision) {
+                val rev = src.artRevision.value
+                if (rev != seen) {
+                    refusals.clear()
+                    seen = rev
+                }
+                var refused = false
+                for (i in drawn) {
+                    val ref = qpLayout.tiles[i].item.art as? ArtRef ?: continue
+                    val side = qpLayout.rect(i, 0L).w
+                    if (qp.tried(ref, side)) continue
+                    val key = ArtKey.Cover(ref, side)
+                    if (key in refusals) {
+                        refused = true
+                        continue
+                    }
+                    val got = quiet { withContext(Dispatchers.IO) { listOfNotNull(Art.get(context).cover(ref, side) { src.art(ref, side) }?.asImageBitmap()) } }
+                    if (got == null) {
+                        refusals += key
+                        refused = true
+                        continue
+                    }
+                    qp.putArt(ref, side, got.firstOrNull())
+                    poke()
+                }
+                refused
+            }
         }
     }
     LaunchedEffect(qp, qpTouch, qpLayout) {
