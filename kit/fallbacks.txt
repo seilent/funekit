@@ -5,7 +5,6 @@ FB-lit-1 pending the pillarbox offset is half the spare width
 FB-lit-2 pending Selawik SemiLight keyed at weight 350
 FB-lit-3 pending the battery nub at a third of its height, cited at the funeOS seed set, a token at v0.4.5
 FB-lit-5 pending the toast expOut6 inverse in 17 bisections, cited at the funeOS seed set, absent at v0.4.5
-FB-lit-6 pending the toast text swap over two valueChange legs, cited at the funeOS seed set, absent at v0.4.5
 FB-lit-7 pending icons and software covers share 1/16 of the memory class, provisional
 FB-lit-8 pending a low RAM device gives icons and covers 1/32 of the memory class, provisional
 FB-lit-9 pending the T7 pane scales about its vertical centre, cited at the funeOS seed set, the funeOS T7 differs

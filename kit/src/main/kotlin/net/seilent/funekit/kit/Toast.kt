@@ -27,7 +27,6 @@ import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.motion.Curves
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Press
-import net.seilent.funekit.kit.motion.lerp
 import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.kit.touch.Tap
 import net.seilent.funekit.kit.touch.tapTarget
@@ -39,7 +38,6 @@ import kotlin.math.roundToInt
 
 private const val BISECT = 17
 private const val HALF = 2
-private const val SWAP_LEGS = 2
 
 enum class ToastPlace { Top, Bottom }
 
@@ -76,18 +74,13 @@ class Toast {
     private var inFrom = 0f
     private var fadeFrom = 0f
     private var holdAt = 0L
-    private var swapAt: Long? = null
     var artist by mutableStateOf("")
         private set
     var title by mutableStateOf("")
         private set
     var typed by mutableStateOf(false)
         private set
-    private var nextArtist = ""
-    private var nextTitle = ""
     private var track = false
-    private var nextTrack = false
-    private var nextTyped = false
     private var target = false
     var placed by mutableStateOf(false)
         private set
@@ -95,7 +88,6 @@ class Toast {
         private set
     private var drawnE = -1f
     private var drawnF = -1f
-    private var drawnTa = -1f
     var shows by mutableIntStateOf(0)
         private set
     private var bottomPx = 0
@@ -104,7 +96,7 @@ class Toast {
 
     val bottom: Boolean get() = placed && place == ToastPlace.Bottom
 
-    val isTrack: Boolean get() = if (swapAt != null) nextTrack else track
+    val isTrack: Boolean get() = track
 
     private fun inMs(): Long = Tok.motion_toastRise.toLong()
 
@@ -115,16 +107,15 @@ class Toast {
     fun show(now: Long, artist: String, title: String, track: Boolean = false, typed: Boolean = false) {
         shows++
         val p = phase(now)
+        this.typed = typed
         if (p == Phase.In || p == Phase.Hold) {
-            nextArtist = artist
-            nextTitle = title
-            nextTrack = track
-            nextTyped = typed
+            this.artist = artist
+            this.title = title
+            this.track = track
             if (!track) {
                 press.drop()
                 target = false
             }
-            swapAt = now
             if (p == Phase.Hold) holdAt = now
             return
         }
@@ -133,11 +124,9 @@ class Toast {
         inAt = now
         placed = p == Phase.Out
         holdAt = now + (inMs() * (1 - inFrom)).toLong()
-        swapAt = null
         this.artist = artist
         this.title = title
         this.track = track
-        this.typed = typed
         reset()
         phase0 = Phase.In
     }
@@ -150,16 +139,6 @@ class Toast {
             inAt = now
             holdAt = now + (inMs() * (1 - inFrom)).toLong()
         }
-        val at = swapAt
-        val d = Tok.motion_valueChange.toLong()
-        if (at != null && now >= at + d) {
-            artist = nextArtist
-            title = nextTitle
-            track = nextTrack
-            typed = nextTyped
-        }
-        drawnTa = textAlpha(now)
-        if (at != null && now >= at + SWAP_LEGS * d) swapAt = null
         drawnE = pos(now)
         drawnF = fade(now)
     }
@@ -199,9 +178,7 @@ class Toast {
 
     fun moving(now: Long): Boolean {
         val p = phase(now)
-        val swap = swapAt?.let { now < it + SWAP_LEGS * Tok.motion_valueChange.toLong() } ?: false
-        return p == Phase.In || p == Phase.Out || swap ||
-            (p != Phase.Hidden && (press.stale(now.toFloat()) || pos(now) != drawnE || fade(now) != drawnF || textAlpha(now) != drawnTa))
+        return p == Phase.In || p == Phase.Out || (p != Phase.Hidden && (press.stale(now.toFloat()) || pos(now) != drawnE || fade(now) != drawnF))
     }
 
     fun wakeAt(now: Long): Long? {
@@ -261,14 +238,6 @@ class Toast {
         return 1 - Curves.easeOut.at(progress(t, Tok.motion_toastOut.toLong()))
     }
 
-    fun textAlpha(now: Long): Float {
-        val at = swapAt ?: return 1f
-        val e = now - at
-        val d = Tok.motion_valueChange.toLong()
-        if (e < d) return lerp(1f, Tok.motion_valueDip, progress(e, d))
-        return lerp(Tok.motion_valueDip, 1f, progress(e - d, d))
-    }
-
     fun heightPx(s: Scale): Int = px(if (typed) Tok.toastLineHeight else Tok.toastHeight, s.ppu)
 
     fun stripY(s: Scale, e: Float): Int {
@@ -299,7 +268,7 @@ class Toast {
         } else {
             Edges(px(Tok.edge, s.ppu), y, px(s.w - Tok.edge, s.ppu), bottomEdge)
         }
-        return ToastLook(y, h, bottomEdge, f, clip, f * textAlpha(now), press.look(now.toFloat()))
+        return ToastLook(y, h, bottomEdge, f, clip, f, press.look(now.toFloat()))
     }
 }
 
