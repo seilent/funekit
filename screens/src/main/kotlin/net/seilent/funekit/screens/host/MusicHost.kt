@@ -465,6 +465,7 @@ class MusicHost<S : Any> internal constructor(
     var opened: PlayOpen? = null
         private set
     private var opens = 0
+    private var resumeFrom: PlayerState? = null
     private var returnAsked = false
     private var owed by mutableLongStateOf(0L)
     internal val saver = SaverRun()
@@ -619,7 +620,10 @@ class MusicHost<S : Any> internal constructor(
 
     private fun pageArtist(): Long? = (modelOf(stack.top) as? ArtistModel)?.id
 
-    private fun paused(): Boolean = src?.player?.state?.value?.playing == false
+    private fun paused(): Boolean {
+        val st = src?.player?.state?.value ?: return false
+        return !st.playing && st !== resumeFrom
+    }
 
     private fun settingsOf(s: S?): SettingsModel? = s?.let(app::settings)?.let { models[it.entry] as? SettingsModel }
 
@@ -689,7 +693,10 @@ class MusicHost<S : Any> internal constructor(
     fun enter(s: S) {
         val e = entryOf(s)
         if (e != null) {
-            if (e.page == MusicPage.NowPlaying) np.lyrics.open(np.shown.track, np.variant, paused())
+            if (e.page == MusicPage.NowPlaying) {
+                np.lyrics.open(np.shown.track, np.variant, paused())
+                resumeFrom = null
+            }
             val m = models.enter(e.entry, e.page)
             src?.let { m.card = it.library.state.value.card }
             types.enter(m, e)
@@ -1258,8 +1265,14 @@ class MusicHost<S : Any> internal constructor(
     }
 
     internal fun openNp(form: NpForm, resume: suspend () -> Unit) {
-        scope.launch(FailFast) { carded(app::log, toast, ::now, "resume") { resume() } }
+        val from = src?.player?.state?.value
+        resumeFrom = from
+        scope.launch(FailFast) {
+            if (carded(app::log, toast, ::now, "resume") { resume() } == null && resumeFrom === from) resumeFrom = null
+        }
+        val asked = opens
         openNp(form)
+        if (opens == asked) resumeFrom = null
     }
 
     fun resetNp(under: List<S>) {
