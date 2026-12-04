@@ -21,7 +21,9 @@ object Lrc {
 
     enum class Have { None, Synced, Plain }
 
-    data class Line(val ms: Long, val text: String)
+    data class Word(val byte: Int, val ms: Int)
+
+    data class Line(val ms: Long, val text: String, val words: List<Word> = emptyList(), val endMs: Int = -1)
 
     data class Parsed(val lines: List<Line>, val plain: List<String>) {
         val have: Have get() = if (lines.isNotEmpty()) Have.Synced else if (plain.isNotEmpty()) Have.Plain else Have.None
@@ -94,13 +96,13 @@ object Lrc {
                 if ((rest.size > 0 || ids < tags || tags == 0) && plain.size < MAX_LINES) plain += (if (tags > 0) line.trim() else rest).text()
                 continue
             }
-            val (words, records) = clean(line.sub(i))
-            val said = words.text()
-            val cost = words.size + WORD * records
+            val s = strip(line.sub(i), stamps)
+            val said = s.text.text()
+            val cost = s.text.size + WORD * s.words.size
             for (v in stamps) {
                 if (out.size >= MAX_LINES || kept + cost > CAP) break
                 kept += cost
-                out += Line(v, said)
+                out += Line(v, said, s.words, s.end)
             }
         }
         if (out.isNotEmpty()) plain.clear()
@@ -110,47 +112,89 @@ object Lrc {
         return Parsed(lines, if (first < 0) emptyList() else plain.subList(first, plain.size).toList())
     }
 
-    private fun clean(r: Bytes): Pair<Bytes, Int> {
-        val out = ByteArray(r.size)
+    private class Stripped(val text: Bytes, val words: List<Word>, val end: Int)
+
+    private fun strip(s: Bytes, stamps: List<Long>): Stripped {
+        val text = ByteArray(s.size)
+        val gap = ByteArray(s.size)
+        val bytes = ArrayList<Int>()
+        val times = ArrayList<Long>()
         var n = 0
-        var records = 0
-        var j = 0
-        while (j < r.size && r[j] <= SPACE) j++
-        while (j < r.size) {
-            val e = wordStamp(r, j)
-            if (e < 0) {
-                out[n++] = r[j++].toByte()
+        var g = 0
+        var first = -1L
+        var last = -1L
+        var pend = false
+        var k = 0
+        while (k < s.size && s[k] <= SPACE) k++
+        while (k < s.size) {
+            val c = s[k]
+            val w = if (c == LT || c == OPEN) wordStamp(s, k) else null
+            if (w != null) {
+                if (first < 0) first = w.second
+                last = w.second
+                pend = true
+                k = w.first
                 continue
             }
-            var blank = false
-            while (n > 0 && (out[n - 1].toInt() and 0xFF) <= SPACE) {
-                n--
-                blank = true
+            if (c <= SPACE) {
+                gap[g++] = c.toByte()
+                k++
+                continue
             }
-            j = e
-            while (j < r.size && r[j] <= SPACE) {
-                j++
-                blank = true
+            if (!pend) {
+                gap.copyInto(text, n, 0, g)
+                n += g
+            } else if (n > 0 && g > 0) {
+                text[n++] = SPACE.toByte()
             }
-            if (j < r.size && wordStamp(r, j) < 0) records++
-            if (blank && n > 0 && j < r.size) out[n++] = SPACE.toByte()
+            g = 0
+            if (pend) {
+                bytes += n
+                times += last
+            }
+            pend = false
+            text[n++] = c.toByte()
+            k++
         }
-        return Bytes(out, 0, n).trim() to records
+        val said = Bytes(text, 0, n)
+        if (first < 0) return Stripped(said, emptyList(), -1)
+        var base = -1L
+        for (v in stamps) if (v <= first && v > base) base = v
+        val from = if (base < 0) stamps[0] else base
+        fun rel(v: Long) = (v - from).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+        var prev = 0
+        var at = 0
+        var to = 0
+        val words = ArrayList<Word>(bytes.size)
+        for (i in bytes.indices) {
+            prev = maxOf(prev, rel(times[i]))
+            to += decode(text, at, bytes[i]).toByteArray(Charsets.UTF_8).size
+            at = bytes[i]
+            words += Word(to, prev)
+        }
+        return Stripped(said, words, if (pend) maxOf(prev, rel(last)) else -1)
     }
 
-    private fun wordStamp(r: Bytes, at: Int): Int {
-        val shut = when (r[at]) {
-            LT -> GT
-            OPEN -> CLOSE
-            else -> return -1
-        }
+    private fun wordStamp(r: Bytes, at: Int): Pair<Int, Long>? {
+        val shut = if (r[at] == LT) GT else CLOSE
         var e = at + 1
         while (e < r.size && (r[e] in '0'.code..'9'.code || r[e] == COLON || r[e] == DOT)) e++
-        if (e >= r.size || r[e] != shut || stamp(r.sub(at + 1, e)) == null) return -1
-        return e + 1
+        if (e >= r.size || r[e] != shut) return null
+        val ms = stamp(r.sub(at + 1, e)) ?: return null
+        return e + 1 to ms
     }
 
-    fun shift(lines: List<Line>, ms: Long): List<Line> = lines.map { it.copy(ms = (it.ms - ms).coerceIn(0, MAX_STAMP_MS)) }
+    private fun rebase(l: Line, by: Long): Line {
+        val words = l.words.filter { it.ms + by >= 0 }.map { Word(it.byte, (it.ms + by).toInt()) }
+        val end = if (l.endMs < 0) l.endMs else if (l.endMs + by >= 0) (l.endMs + by).toInt() else -1
+        return l.copy(words = words, endMs = end)
+    }
+
+    fun shift(lines: List<Line>, ms: Long): List<Line> = lines.map {
+        val at = it.ms - ms
+        val l = it.copy(ms = at.coerceIn(0, MAX_STAMP_MS))
+        if (at < 0) rebase(l, at) else l
+    }
 
     fun cut(text: String): String {
         val b = text.toByteArray(Charsets.UTF_8)

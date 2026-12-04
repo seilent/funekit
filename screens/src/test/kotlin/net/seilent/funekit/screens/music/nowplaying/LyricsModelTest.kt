@@ -2,6 +2,7 @@ package net.seilent.funekit.screens.music.nowplaying
 
 import net.seilent.funekit.api.LyricCopy
 import net.seilent.funekit.api.Lyrics
+import net.seilent.funekit.core.Lrc
 import net.seilent.funekit.fxInt
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.motion.VariantMotion
@@ -110,6 +111,19 @@ class LyricsModelTest {
         m.load(1, text, 0)
         assertTrue("the slide runs on", m.sliding(10_032))
         assertEquals("the copy keeps its generation", gen, m.gen)
+    }
+
+    @Test
+    fun aCopyWhoseWordStampsAloneMoveRetimes() {
+        val m = LyricsModel().also {
+            it.begin(1)
+            it.load(1, "[00:01.00]<00:01.00>one <00:01.40>two", 0)
+        }
+        val gen = m.gen
+        m.load(1, "[00:01.00]<00:01.00>one <00:01.60>two", 0)
+        assertEquals(listOf(Lrc.Word(0, 0), Lrc.Word(4, 600)), m.lines.single().words)
+        assertEquals("one two", m.lines.single().text)
+        assertEquals("the moved words retime the copy", gen + 1, m.gen)
     }
 
     @Test

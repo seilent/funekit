@@ -9,7 +9,7 @@ object LrcFuzz {
             seed = seed * 1103515245 + 12345
             return seed ushr 8
         }
-        val base = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + "[ar:A]\n[offset:-120]\n[00:01.50]one\n[00:03.00][00:10.25]chorus\n[01:02]bare\n[00:07:40]colon é\n[00:08.00]\n".toByteArray(Charsets.ISO_8859_1)
+        val base = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + "[ar:A]\n[offset:-120]\n[00:01.50]one\n[00:03.00][00:10.25]chorus\n[01:02]bare\n[00:07:40]colon é\n[00:08.00]\n[00:02.00]<00:02.00>a <00:02.40>b <00:02.20>c\n".toByteArray(Charsets.ISO_8859_1)
         val alphabet = "[]<>:.+-0123456789 \n\roffsetÃéÿ".toByteArray(Charsets.ISO_8859_1)
         val out = ArrayList<Case>()
         for (n in 0..base.size) out += Case(base.copyOf(n), null)

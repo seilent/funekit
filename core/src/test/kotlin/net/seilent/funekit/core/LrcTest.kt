@@ -13,7 +13,11 @@ class LrcTest {
 
     private fun plain(s: String) = Lrc.parse(u(s)).plain
 
-    private fun l(ms: Long, text: String) = Lrc.Line(ms, text)
+    private fun l(ms: Long, text: String, words: List<Lrc.Word> = emptyList(), end: Int = -1) = Lrc.Line(ms, text, words, end)
+
+    private fun w(byte: Int, ms: Int) = Lrc.Word(byte, ms)
+
+    private val past = "[00:01.00]<00:01.00>a <00:01.30>b <00:01.60>c<00:01.90>\n"
 
     @Test
     fun stampsGiveOneLineEachSortedByTime() {
@@ -139,32 +143,66 @@ class LrcTest {
 
     @Test
     fun angleWordStampsLeaveCleanText() {
-        assertEquals(listOf(l(12000, "Hello world")), parse(LrcCases.T1))
-        assertEquals(listOf(l(12000, "a")), parse(LrcCases.T1_TAIL))
-        assertEquals(listOf(l(1000, "a")), parse(LrcCases.T1_END))
-        assertEquals(listOf(l(12000, "a")), parse(LrcCases.T1_CLAMP))
-        assertEquals(listOf(l(12000, "")), parse(LrcCases.T1_BARE))
+        assertEquals(listOf(l(12000, "Hello world", listOf(w(0, 0), w(6, 500)), 1100)), parse(LrcCases.T1))
+        assertEquals(listOf(l(12000, "a", listOf(w(0, 0)))), parse(LrcCases.T1_TAIL))
+        assertEquals(listOf(l(1000, "a", emptyList(), 500)), parse(LrcCases.T1_END))
+        assertEquals(listOf(l(12000, "a", listOf(w(0, 500)), 500)), parse(LrcCases.T1_CLAMP))
+        assertEquals(listOf(l(12000, "", emptyList(), 0)), parse(LrcCases.T1_BARE))
+    }
+
+    @Test
+    fun wordStampsAndTheEndAreKept() {
+        val one = parse(LrcCases.T1).single()
+        assertEquals(listOf(w(0, 0), w(6, 500)), one.words)
+        assertEquals(1100, one.endMs)
+        assertEquals(500, parse(LrcCases.T1_END).single().endMs)
+    }
+
+    @Test
+    fun aFirstWordStampBeforeEveryLineStampCountsFromTheFirstListedStamp() {
+        assertEquals(listOf(l(12000, "a b c", listOf(w(0, 0), w(2, 300), w(4, 300)))), parse("[00:12.00]<00:11.50>a <00:12.30>b <00:12.10>c\n"))
+        assertEquals(List(2) { listOf(w(0, 0), w(2, 300)) }, parse("[00:12.00][00:20.00]<00:11.50>a <00:12.30>b\n").map { it.words })
+    }
+
+    @Test
+    fun theBaseIsTheLargestLineStampAtOrBeforeTheFirstWordStamp() {
+        val d = listOf(w(0, 0), w(2, 500))
+        assertEquals(listOf(l(1000, "a b", d), l(2000, "a b", d)), parse("[00:01.00][00:02.00]<00:02.00>a <00:02.50>b\n"))
+        assertEquals(List(3) { listOf(w(0, 200)) }, parse("[00:02.00][00:03.00][00:01.00]<00:02.20>a\n").map { it.words })
+    }
+
+    @Test
+    fun aWordStampedBeforeTheWordBeforeItTakesThatWordsMs() {
+        assertEquals(listOf(l(2000, "a b c", listOf(w(0, 0), w(2, 400), w(4, 400)))), parse("[00:02.00]<00:02.00>a <00:02.40>b <00:02.20>c\n"))
+    }
+
+    @Test
+    fun wordBytesIndexTheDecodedText() {
+        val one = Lrc.parse(u("[00:01.00]") + byteArrayOf(0xC0.toByte(), 0x80.toByte()) + u(" <00:01.50>x <00:01.70>y\n")).lines.single()
+        assertEquals("\uFFFD\uFFFD x y", one.text)
+        assertEquals(listOf(w(7, 500), w(9, 700)), one.words)
+        assertEquals(listOf(w(0, 0), w(6, 500)), parse("[00:01.00]<00:01.00>café <00:01.50>x\n").single().words)
     }
 
     @Test
     fun spacedAngleStampsMergeToOneSpace() {
-        assertEquals(listOf(l(12000, "wwww ttt rrrrr")), parse(LrcCases.T1B))
+        assertEquals(listOf(l(12000, "wwww ttt rrrrr", listOf(w(0, 40), w(5, 200), w(9, 970)))), parse(LrcCases.T1B))
     }
 
     @Test
     fun squareAndMixedWordStamps() {
-        assertEquals(listOf(l(12000, "Hello world")), parse(LrcCases.T2_SQUARE))
-        assertEquals(listOf(l(12000, "a b")), parse(LrcCases.T2_SPACES))
-        assertEquals(listOf(l(12340, "あい")), parse(LrcCases.T2_CJK))
-        assertEquals(listOf(l(12000, "a b c")), parse(LrcCases.T2_MIXED))
-        assertEquals(listOf(l(12000, "a b")), parse(LrcCases.T2_CONTROL))
+        assertEquals(listOf(l(12000, "Hello world", listOf(w(6, 500)))), parse(LrcCases.T2_SQUARE))
+        assertEquals(listOf(l(12000, "a b", listOf(w(2, 200)))), parse(LrcCases.T2_SPACES))
+        assertEquals(listOf(l(12340, "あい", listOf(w(3, 220)), 660)), parse(LrcCases.T2_CJK))
+        assertEquals(listOf(l(12000, "a b c", listOf(w(2, 200), w(4, 400)))), parse(LrcCases.T2_MIXED))
+        assertEquals(listOf(l(12000, "a b", listOf(w(2, 200)))), parse(LrcCases.T2_CONTROL))
     }
 
     @Test
     fun blankSeparatedLeadingStampsStampToStamp() {
         assertEquals(listOf(l(1000, "x"), l(2000, "x")), parse(LrcCases.T3_SPACE))
         assertEquals(listOf(l(1000, "x"), l(2000, "x")), parse(LrcCases.T3_CONTROL))
-        assertEquals(listOf(l(12000, "la")), parse(LrcCases.T3_ANGLE))
+        assertEquals(listOf(l(12000, "la", listOf(w(0, 300)))), parse(LrcCases.T3_ANGLE))
     }
 
     @Test
@@ -177,19 +215,20 @@ class LrcTest {
 
     @Test
     fun repeatedLeadingStampsCopyCleanText() {
-        assertEquals(listOf(l(3000, "la la"), l(10250, "la la")), parse(LrcCases.T4))
-        assertEquals(listOf(l(3000, "la"), l(10250, "la")), parse(LrcCases.T4_ORDER))
+        val la = listOf(w(0, 400), w(3, 800))
+        assertEquals(listOf(l(3000, "la la", la), l(10250, "la la", la)), parse(LrcCases.T4))
+        assertEquals(listOf(l(3000, "la", listOf(w(0, 400))), l(10250, "la", listOf(w(0, 400)))), parse(LrcCases.T4_ORDER))
     }
 
     @Test
     fun fileOffsetMovesTheCleanLine() {
-        assertEquals(listOf(l(1500, "a b")), parse(LrcCases.T5))
+        assertEquals(listOf(l(1500, "a b", listOf(w(0, 0), w(2, 300)))), parse(LrcCases.T5))
     }
 
     @Test
     fun falseBracketsStayText() {
-        assertEquals(listOf(l(12000, "<3 you x")), parse(LrcCases.T6_HEART))
-        assertEquals(listOf(l(12000, "<00:13.00>x")), parse(LrcCases.T6_NESTED))
+        assertEquals(listOf(l(12000, "<3 you x", listOf(w(7, 500)))), parse(LrcCases.T6_HEART))
+        assertEquals(listOf(l(12000, "<00:13.00>x", listOf(w(1, 500)))), parse(LrcCases.T6_NESTED))
     }
 
     @Test
@@ -203,41 +242,78 @@ class LrcTest {
     fun shiftOfParsedCleanLines() {
         val one = parse(LrcCases.T1)
         val four = parse(LrcCases.T4)
-        assertEquals(listOf(l(12000, "Hello world")), Lrc.shift(one, 0))
-        assertEquals(listOf(l(11500, "Hello world")), Lrc.shift(one, 500))
-        assertEquals(listOf(l(12500, "Hello world")), Lrc.shift(one, -500))
-        assertEquals(listOf(l(3000, "la la"), l(10250, "la la")), Lrc.shift(four, 0))
-        assertEquals(listOf(l(2500, "la la"), l(9750, "la la")), Lrc.shift(four, 500))
-        assertEquals(listOf(l(3500, "la la"), l(10750, "la la")), Lrc.shift(four, -500))
+        val hello = listOf(w(0, 0), w(6, 500))
+        val la = listOf(w(0, 400), w(3, 800))
+        assertEquals(listOf(l(12000, "Hello world", hello, 1100)), Lrc.shift(one, 0))
+        assertEquals(listOf(l(11500, "Hello world", hello, 1100)), Lrc.shift(one, 500))
+        assertEquals(listOf(l(12500, "Hello world", hello, 1100)), Lrc.shift(one, -500))
+        assertEquals(listOf(l(3000, "la la", la), l(10250, "la la", la)), Lrc.shift(four, 0))
+        assertEquals(listOf(l(2500, "la la", la), l(9750, "la la", la)), Lrc.shift(four, 500))
+        assertEquals(listOf(l(3500, "la la", la), l(10750, "la la", la)), Lrc.shift(four, -500))
+    }
+
+    @Test
+    fun aShiftPastZeroRebasesTheWords() {
+        val v = parse(past)
+        assertEquals(listOf(l(1000, "a b c", listOf(w(0, 0), w(2, 300), w(4, 600)), 900)), v)
+        assertEquals(listOf(l(0, "a b c", listOf(w(2, 0), w(4, 300)), 600)), Lrc.shift(v, 1300))
+        assertEquals(v.single().words, Lrc.shift(v, 500).single().words)
+        assertEquals(v.single().words, Lrc.shift(v, 1000).single().words)
+    }
+
+    @Test
+    fun aShiftPastZeroMovesTheEnd() {
+        val v = parse(past)
+        assertEquals(600, Lrc.shift(v, 1300).single().endMs)
+        assertEquals(900, Lrc.shift(v, 500).single().endMs)
+        assertEquals(0, Lrc.shift(v, 1900).single().endMs)
+    }
+
+    @Test
+    fun anEndBelowZeroIsNone() {
+        assertEquals(listOf(l(0, "a b c")), Lrc.shift(parse(past), 2000))
+        assertEquals(listOf(l(0, "a")), Lrc.shift(parse(LrcCases.T1_TAIL), 12300))
     }
 
     @Test
     fun aWordTimedBodyParsesAsItsPlainTwin() {
-        assertEquals(parse(LrcCases.T8_T1), parse(LrcCases.T1))
-        assertEquals(parse(LrcCases.T8_T1B), parse(LrcCases.T1B))
-        assertEquals(parse(LrcCases.T8_CLEAN), parse(LrcCases.T8_TIMED))
+        fun bare(s: String) = parse(s).map { l(it.ms, it.text) }
+        assertEquals(parse(LrcCases.T8_T1), bare(LrcCases.T1))
+        assertEquals(parse(LrcCases.T8_T1B), bare(LrcCases.T1B))
+        assertEquals(parse(LrcCases.T8_CLEAN), bare(LrcCases.T8_TIMED))
+        assertEquals(listOf(listOf(w(0, 0), w(4, 400)), listOf(w(6, 500))), parse(LrcCases.T8_TIMED).map { it.words })
+        assertEquals(listOf(-1, 1000), parse(LrcCases.T8_TIMED).map { it.endMs })
     }
 
     @Test
     fun theBudgetCountsWordRecords() {
         val x = List(500) { "x" }.joinToString(" ")
         val a = "a".repeat(57536)
-        assertEquals(List(13) { l(1000, x) }, parse(LrcCases.B1))
-        assertEquals(List(13) { l(1000, x) }, parse(LrcCases.B2))
-        assertEquals(listOf(l(1000, a)), parse(LrcCases.B3))
-        assertEquals(listOf(l(1000, ""), l(1000, a)), parse(LrcCases.B4))
+        val runs = List(1000) { w(58 * minOf(it, 536) + 57 * maxOf(0, it - 536), 0) }
+        assertEquals(List(13) { l(1000, x, List(500) { w(2 * it, 0) }) }, parse(LrcCases.B1))
+        assertEquals(List(13) { l(1000, x, List(500) { w(2 * it, 1000) }) }, parse(LrcCases.B2))
+        assertEquals(listOf(l(1000, a, runs, 1000)), parse(LrcCases.B3))
+        assertEquals(listOf(l(1000, "", emptyList(), 1000), l(1000, a, runs, 1000)), parse(LrcCases.B4))
     }
 
     @Test
     fun fuzzLinesStaySortedAndNotNegative() {
+        fun words(lines: List<Lrc.Line>) = lines.all { l ->
+            val t = u(l.text)
+            l.words.zipWithNext().all { (a, b) -> a.byte < b.byte && a.ms <= b.ms } &&
+                l.words.all { it.ms >= 0 && it.byte < t.size && (t[it.byte].toInt() and 0xC0) != 0x80 } &&
+                l.endMs >= -1 && (l.endMs < 0 || l.words.isEmpty() || l.endMs >= l.words.last().ms)
+        }
         var runs = 0
         for (c in LrcFuzz.cases()) {
             val got = Lrc.parse(c.input).lines
             val by = c.shift
+            assertTrue(words(got))
             if (by != null) {
                 assertTrue(got.zipWithNext().all { (a, b) -> a.ms <= b.ms })
                 val moved = Lrc.shift(got, by)
                 assertTrue(moved.zipWithNext().all { (a, b) -> a.ms <= b.ms } && moved.all { it.ms >= 0 })
+                assertTrue(words(moved))
             }
             runs++
         }
