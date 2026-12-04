@@ -86,19 +86,18 @@ class ApiQuickplay(private val library: Library, private val player: Player, pri
     override suspend fun art(ref: ArtRef, maxSide: Int): ByteArray? = viewed { it.art(ref, maxSide) }
 
     override suspend fun play(item: QpItem): Boolean {
-        when (item.kind) {
-            QpKind.Song -> player.play(listOf(item.id), 0, 0)
-            QpKind.Album -> player.play(Listing.AlbumTracks(item.id), library.generation.value, 0, 0)
-            QpKind.Artist -> {
-                val v = library.view(library.generation.value)
-                val ids = v.page(Listing.ArtistAlbums(item.id), 0, Int.MAX_VALUE).rows.flatMap { a ->
-                    v.page(Listing.AlbumTracks(a.id), 0, Int.MAX_VALUE).rows.map { it.id }
-                }
-                if (ids.isEmpty()) return false
-                player.play(ids, 0, 0)
-            }
+        if (item.kind == QpKind.Song) {
+            player.play(listOf(item.id), 0, 0)
+            return true
+        }
+        val listing = when (item.kind) {
+            QpKind.Album -> Listing.AlbumTracks(item.id)
+            QpKind.Artist -> Listing.ArtistTracks(item.id)
             else -> return false
         }
+        val g = library.generation.value
+        if (library.view(g).page(listing, 0, 0).total == 0) return false
+        player.play(listing, g, 0, 0)
         return true
     }
 }
