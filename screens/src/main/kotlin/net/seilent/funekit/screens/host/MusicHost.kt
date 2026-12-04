@@ -3136,7 +3136,7 @@ class MusicHost<S : Any> internal constructor(
             { toastPlace(stack.overlay?.kind, stack.overlay?.closing == true, npTop) },
             toastSurface(page, page.navOn),
             modifier = if (hidden) Modifier.graphicsLayer { alpha = 0f } else Modifier,
-            a = if (hidden) null else env.a,
+            a = if (hidden || stack.overlay != null) null else env.a,
             layer = OVER,
             onTap = { goNp() },
         )
