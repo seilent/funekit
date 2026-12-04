@@ -10,11 +10,16 @@ import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.LibraryView
 import net.seilent.funekit.api.Listing
+import net.seilent.funekit.api.Player
+import net.seilent.funekit.api.Refused
 import net.seilent.funekit.fake.FakeSet
 import net.seilent.funekit.screens.music.MusicPage
+import net.seilent.funekit.screens.music.MusicSource
+import net.seilent.funekit.screens.music.hub.HubAct
 import net.seilent.funekit.screens.music.hub.HubModel
 import net.seilent.funekit.screens.music.hub.SEARCH_ALBUMS
 import net.seilent.funekit.screens.music.hub.SEARCH_ARTISTS
+import net.seilent.funekit.screens.music.hub.SEARCH_SONGS
 import net.seilent.funekit.screens.music.hub.musicModel
 import net.seilent.funekit.screens.music.search.NO_RESULTS
 import net.seilent.funekit.screens.music.search.searchWord
@@ -189,6 +194,37 @@ class SearchTest {
         assertFalse(n.search!!.open)
     }
 
+    @Test
+    fun aSongTapOnASearchOverFiveHundredSongsPlaysTheSearchSongsListing() = runBlocking {
+        val f = testFake(FakeSet.Huge)
+        var idPlays = 0
+        val player = object : Player by f.player {
+            override suspend fun play(ids: List<Long>, index: Int, posMs: Long) {
+                idPlays++
+                if (ids.size > LINK_IDS) throw Refused()
+                f.player.play(ids, index, posMs)
+            }
+        }
+        val src = MusicSource(f.library, player, f.quickplay, f.favorites, f.playlists, f.lyrics)
+        val v = f.library.view()
+        val listing = Listing.Search(HUGE_QUERY, Kind.Song)
+        val hits = v.page(listing, 0, 0).total
+        assertTrue("premise: the query matches more songs than the link takes, the played row among them", hits > PLAYED)
+        val m = search(HUGE_QUERY)
+        m.landAll(v, ROWS)
+        m.select(SEARCH_SONGS)
+        val row = m.pane.map!!.rowOfIndex(PLAYED)
+        m.show(v, SEARCH_SONGS, row, row)
+        val act = m.act(SEARCH_SONGS, row, 0, false) as HubAct.Play
+        m.play(act, src)
+        val st = f.player.state.value
+        assertEquals("no ids play", 0, idPlays)
+        assertEquals(listing, st.origin)
+        assertEquals(hits, st.queueSize)
+        assertEquals(PLAYED, st.index)
+        assertEquals(v.page(listing, PLAYED, 1).rows.single().id, st.track)
+    }
+
     private companion object {
         const val QUERY = "name"
         const val QUERY_B = "aster"
@@ -196,6 +232,9 @@ class SearchTest {
         const val ROWS = 20
         const val T = 1_000L
         const val MIN_WORD = 4
+        const val HUGE_QUERY = "q 0"
+        const val LINK_IDS = 500
+        const val PLAYED = 510
         val DEBOUNCE = Tok.input_searchDebounceMs.toLong()
     }
 }

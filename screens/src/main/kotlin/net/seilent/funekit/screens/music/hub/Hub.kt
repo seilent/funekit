@@ -989,13 +989,7 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         return false
     }
 
-    suspend fun play(act: HubAct.Play, src: MusicSource) {
-        val l = act.listing
-        if (l !is Listing.Search) return src.player.play(l, pane.gen, act.index, 0L)
-        val v = src.library.view(pane.gen)
-        val ids = v.page(l, 0, v.page(l, 0, 0).total).rows.map { it.id }
-        src.player.play(ids, act.index, 0L)
-    }
+    suspend fun play(act: HubAct.Play, src: MusicSource) = src.player.play(act.listing, pane.gen, act.index, 0L)
 
     suspend fun play(v: LibraryView, state: PlayerState) {
         val t = state.track
