@@ -9,7 +9,6 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.icu.lang.UCharacter
 import android.icu.lang.UCharacterEnums.ECharacterDirection
-import android.icu.text.Bidi
 import android.icu.text.BreakIterator
 import android.util.LongSparseArray
 import androidx.compose.ui.text.font.FontFamily
@@ -18,6 +17,7 @@ import androidx.compose.ui.text.font.FontSynthesis
 import net.seilent.funekit.Fonts
 import net.seilent.funekit.Weight
 import net.seilent.funekit.gen.Tok
+import java.text.Bidi
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -186,8 +186,8 @@ class SaverText(fonts: FontFamily.Resolver) : SaverGlyphs {
 
     private fun shape(st: SaverStyle, s: String): Shaped {
         val up = upper(s)
-        val bidi = if (plainLtr(up)) null else Bidi().also { it.setPara(up, Bidi.LEVEL_DEFAULT_LTR, null) }
-        val lv = bidi?.levels ?: ByteArray(up.length)
+        val bidi = if (plainLtr(up)) null else Bidi(up, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT)
+        val lv = bidi?.let { b -> ByteArray(up.length) { b.getLevelAt(it).toByte() } } ?: ByteArray(up.length)
         val t = if (bidi == null) up else buildString(up.length) {
             var i = 0
             while (i < up.length) {
@@ -230,7 +230,7 @@ class SaverText(fonts: FontFamily.Resolver) : SaverGlyphs {
         }
         return Shaped(
             s, t, starts, bytes, face, adv, level, BooleanArray(n) { joinCp(up.codePointAt(starts[it])) },
-            BooleanArray(n) { tailDir(dir[it]) }, BooleanArray(n) { sepDir(dir[it]) }, bidi?.paraLevel ?: 0.toByte(),
+            BooleanArray(n) { tailDir(dir[it]) }, BooleanArray(n) { sepDir(dir[it]) }, bidi?.baseLevel?.toByte() ?: 0.toByte(),
         )
     }
 
@@ -280,7 +280,8 @@ class SaverText(fonts: FontFamily.Resolver) : SaverGlyphs {
         }
         if (first.isEmpty()) return GlyphRun(emptyList(), 0)
         val levels = ByteArray(first.size) { lv[first[it] - k0] }
-        val order = Bidi.reorderVisual(levels)
+        val order = Array(levels.size) { it }
+        Bidi.reorderVisually(levels, 0, order, 0, order.size)
         val out = ArrayList<RunGlyph>(order.size)
         var pen = 0
         var track = 0
