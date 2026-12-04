@@ -9,7 +9,7 @@ class LrcSourceTest {
 
     @Test
     fun theSourceNamesTheReleaseAndHashesTheThreeLrcFiles() {
-        assertEquals("from funeOS v0.4.5", lines.first())
+        assertEquals("from funeOS v0.5.0", lines.first())
         assertTrue(lines.none { it.startsWith("commit") })
         val rows = lines.drop(1).map { it.split(' ') }
         assertEquals(listOf("player/lib/lrc.cpp", "player/lib/lrc.h", "player/lib/util.cpp"), rows.map { it[0] })
@@ -21,7 +21,7 @@ class LrcSourceTest {
             listOf(
                 "1175539d971b8eb976915e1a2dbc342d69ae639caf046a68910b9389c6e16618",
                 "7f285d60b70ddbcb08187afe40fdd970582a9db33980e0db2d992dd6e97ff49c",
-                "16ae8c07e69bb18cff6fbe24abe556e745d751b51c78d66b90f48798ed607425",
+                "08d3bc187cacb8627d708c81a2c14e5d32d2ce173578e435817df63745b1e529",
             ),
             rows.map { it[1] },
         )
