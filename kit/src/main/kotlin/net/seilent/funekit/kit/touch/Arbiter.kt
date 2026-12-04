@@ -179,6 +179,12 @@ class ListTouch(
         sync()
     }
 
+    fun endDrag() {
+        cuts++
+        scroll.endDrag()
+        sync()
+    }
+
     fun stop() {
         stopped = true
         clock?.cancel()
@@ -291,6 +297,7 @@ class Arbiter(val scale: Scale) {
         var inside = false
         var modal = 0
         var seq = 0
+        var ends = false
     }
 
     internal var live: Live? = null
@@ -300,6 +307,14 @@ class Arbiter(val scale: Scale) {
     fun cancel() {
         onMain("Arbiter.cancel")
         live?.let { end(it) }
+    }
+
+    fun take() {
+        onMain("Arbiter.take")
+        live?.let {
+            it.ends = true
+            end(it)
+        }
     }
 
     internal fun cancel(layer: Int, seq: Int) {
@@ -323,7 +338,7 @@ class Arbiter(val scale: Scale) {
         g.pan = null
         t?.let { (it.onCut ?: it.onCancel)() }
         f?.onCut?.invoke()
-        l?.cancel()
+        if (g.ends) l?.endDrag() else l?.cancel()
         p?.cancel()
     }
 

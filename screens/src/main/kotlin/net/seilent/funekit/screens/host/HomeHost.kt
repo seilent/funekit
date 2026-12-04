@@ -395,7 +395,7 @@ class HomeState internal constructor(
         }
     }
 
-    fun cancel() = homeTouch.cancel()
+    fun cancel() = homeTouch.endDrag()
 
     fun leave() {
         val p = qp.pan

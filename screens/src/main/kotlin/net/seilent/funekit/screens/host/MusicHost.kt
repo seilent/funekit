@@ -1310,7 +1310,7 @@ class MusicHost<S : Any> internal constructor(
     private fun opened(presses: Boolean) {
         val top = stack.top
         if (top?.let(::isNp) == true) np.cancelTouch()
-        env.a.cancel()
+        env.a.take()
         if (pageEntry(top) == null) app.cancel(top)
         if (!presses) return
         hubOf(top)?.resetPresses()
