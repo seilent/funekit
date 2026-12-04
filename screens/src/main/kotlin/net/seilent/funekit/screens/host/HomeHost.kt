@@ -614,8 +614,9 @@ fun rememberHomeState(
             poke()
         }
     }
-    LaunchedEffect(source, scale, qpWords, qpTouch) {
+    LaunchedEffect(source, scale, qpWords, qpTouch, quickplay) {
         val src = source ?: return@LaunchedEffect
+        if (!quickplay) return@LaunchedEffect
         qpLoads(src, qp, Tok.quickplay_tiles.toInt(), { state.log(it) }) { d ->
             if (d.generation != qp.data.generation) qp.reload()
             qpTouch.halt()
@@ -627,8 +628,9 @@ fun rememberHomeState(
             poke()
         }
     }
-    LaunchedEffect(source, qpLayout) {
+    LaunchedEffect(source, qpLayout, quickplay) {
         val src = source ?: return@LaunchedEffect
+        if (!quickplay) return@LaunchedEffect
         qp.keep(qpLayout)
         artWalk(src.artRevision) {
             var refused = false
