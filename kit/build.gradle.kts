@@ -25,12 +25,6 @@ android {
     buildFeatures {
         compose = true
     }
-
-    testOptions {
-        unitTests {
-            isIncludeAndroidResources = true
-        }
-    }
 }
 
 tasks.withType<KotlinCompile>().configureEach {
@@ -54,16 +48,4 @@ dependencies {
     implementation("androidx.core:core:1.18.0")
     implementation("androidx.window:window:1.5.1")
     add("funePsi", "org.jetbrains.kotlin:kotlin-compiler-embeddable:2.4.10")
-    testImplementation(project(":sheet"))
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.robolectric:robolectric:4.17")
-    testImplementation(platform("androidx.compose:compose-bom:2026.06.01"))
-    testImplementation("androidx.compose.ui:ui-test-junit4")
-    debugImplementation("androidx.compose.ui:ui-test-manifest")
-}
-
-val sheets = gradle.startParameter.taskRequests.any { r -> r.args.any { "Sheet" in it } }
-
-tasks.withType<Test>().configureEach {
-    if (!sheets) filter.excludeTestsMatching("net.seilent.funekit.sheet.*")
 }

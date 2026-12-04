@@ -3,7 +3,6 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
     id("org.jetbrains.kotlin.jvm")
-    `java-test-fixtures`
     id("funekit.fence")
 }
 
@@ -19,7 +18,3 @@ kotlin {
 }
 
 tasks.named<KotlinCompile>("compileKotlin") { compilerOptions.moduleName.set("funekit-core") }
-
-dependencies {
-    testImplementation("junit:junit:4.13.2")
-}

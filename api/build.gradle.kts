@@ -3,7 +3,6 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
     `java-library`
-    `java-test-fixtures`
     id("org.jetbrains.kotlin.jvm")
     id("funekit.fence")
 }
@@ -23,9 +22,4 @@ tasks.named<KotlinCompile>("compileKotlin") { compilerOptions.moduleName.set("fu
 
 dependencies {
     api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
-    testFixturesApi(project(":core"))
-    testFixturesApi("junit:junit:4.13.2")
-    testFixturesApi("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.jetbrains.kotlin:kotlin-metadata-jvm:2.4.10")
 }

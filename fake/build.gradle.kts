@@ -23,5 +23,4 @@ tasks.named<KotlinCompile>("compileKotlin") { compilerOptions.moduleName.set("fu
 dependencies {
     api(project(":api"))
     implementation(project(":core"))
-    testImplementation(testFixtures(project(":api")))
 }
