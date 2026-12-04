@@ -1,0 +1,283 @@
+package net.seilent.funekit.screens.saver
+
+import android.graphics.Bitmap
+import android.view.Window
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.IntOffset
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import net.seilent.funekit.Scale
+import net.seilent.funekit.gen.TokBoard
+import net.seilent.funekit.kit.StatusInk
+import net.seilent.funekit.kit.hostGround
+import net.seilent.funekit.kit.pxSize
+import net.seilent.funekit.kit.rememberCovers
+import net.seilent.funekit.kit.saver.SaverLay
+import net.seilent.funekit.kit.saver.SaverScenes
+import net.seilent.funekit.kit.saver.SaverText
+import net.seilent.funekit.kit.saver.SaverTiles
+import net.seilent.funekit.kit.saver.saverLanes
+import net.seilent.funekit.screens.host.NpFeeds
+import net.seilent.funekit.screens.host.npHasTrack
+import net.seilent.funekit.screens.music.MusicSource
+import net.seilent.funekit.screens.music.nowplaying.NowPlayingModel
+import net.seilent.funekit.screens.music.nowplaying.NpBackdrop
+import net.seilent.funekit.screens.music.nowplaying.NpInks
+import net.seilent.funekit.screens.music.nowplaying.NpMeasure
+import net.seilent.funekit.screens.music.nowplaying.NpPaint
+import net.seilent.funekit.screens.music.nowplaying.NpPicture
+import net.seilent.funekit.screens.music.nowplaying.npFlat
+import net.seilent.funekit.screens.music.nowplaying.npNanosAt
+import java.util.concurrent.Executor
+import kotlin.coroutines.CoroutineContext
+
+internal const val SAVER_HZ = 60f
+
+internal class SaverParts(val e: SaverScenes, val tiles: SaverTiles, val ground: SaverGround, val store: SaverFrames, val lay: SaverLay)
+
+@Composable
+internal fun rememberSaverParts(
+    r: SaverRun,
+    s: Scale,
+    fonts: FontFamily.Resolver,
+    work: CoroutineContext,
+    scope: CoroutineScope,
+    np: NowPlayingModel,
+    photo: () -> NpPicture?,
+    now: () -> Long,
+    onSkip: (Int) -> Unit = {},
+    onSeek: (Int, () -> Boolean) -> Unit = { _, _ -> },
+): SaverParts {
+    val e = remember(s.board, s.stdPpu, s.widthPx, s.heightPx, fonts) { SaverScenes(s.board, s.stdPpu, s.widthPx, s.heightPx, SaverText(fonts)) }
+    val tiles = remember(e, work) { SaverTiles(e, work, r::poke) }
+    val ground = remember(s.board) { SaverGround(s.board === TokBoard.v1 || s.board === TokBoard.r1) }
+    val store = remember { SaverFrames(r::poke) }
+    val lay = remember(e, tiles) { SaverLay(e, Executor { run -> scope.launch(work) { run.run() } }, tiles::ask) }
+    DisposableEffect(e, lay) {
+        r.land(now())
+        r.scenes = e
+        r.lay = lay
+        r.tiles = tiles
+        r.ground = ground
+        r.store = store
+        r.photo = photo
+        r.onSkip = onSkip
+        r.onSeek = onSeek
+        e.setPositionAt { t -> saverPositionAt(np, t, ::npNanosAt) }
+        onDispose {
+            r.land(now())
+            tiles.drop()
+            if (r.scenes === e) {
+                r.scenes = null
+                r.lay = null
+                r.tiles = null
+                r.ground = null
+                r.store = null
+                r.photo = { null }
+                r.onSkip = {}
+                r.onSeek = { _, _ -> }
+            }
+        }
+    }
+    DisposableEffect(store) {
+        onDispose { store.drop() }
+    }
+    return remember(e, tiles, ground, store, lay) { SaverParts(e, tiles, ground, store, lay) }
+}
+
+internal fun saverGround(r: SaverRun, s: Scale, work: CoroutineContext, soon: Boolean) {
+    val f = r.store ?: return
+    val g = r.gate?.value
+    val shown = r.up && !r.hiding
+    val live = shown || (g != null && g.mode != SaverMode.Off)
+    f.tick(r.photo()?.takeIf { g?.blur == true && live }, s.widthPx, s.heightPx, shown || soon, s, work)
+}
+
+@Composable
+internal fun SaverFeeds(
+    r: SaverRun,
+    p: SaverParts,
+    gate: State<SaverGate>,
+    np: NowPlayingModel,
+    backdrop: NpBackdrop,
+    src: MusicSource?,
+    phoneArt: Bitmap?,
+    s: Scale,
+    log: (String) -> Unit,
+    now: () -> Long,
+) {
+    val e = p.e
+    LaunchedEffect(e) {
+        var seen: Long? = null
+        snapshotFlow { Triple(np.shown, np.variant, np.shownArt) }.collect { (n, phone, art) ->
+            e.setTrack(n.title, n.artist, n.album, phone)
+            e.setArt(art)
+            if (seen != null && n.track != seen && r.up && !r.hiding) e.trackStart(now())
+            seen = n.track
+            r.poke()
+        }
+    }
+    LaunchedEffect(e) {
+        var key: SaverLyrKey? = null
+        snapshotFlow {
+            val l = np.lyrics
+            l.revision
+            saverLyrKey(l, np.shown.track, np.variant, gate.value.lyricsScene, np.shown.durationMs)
+        }.collect { k ->
+            if (k.same(key)) return@collect
+            key = k
+            e.setWords(saverWordsOf(np.lyrics, np.shown.track, np.variant, gate.value.lyricsScene, np.shown.durationMs))
+            r.poke()
+        }
+    }
+    var generation by remember(src) { mutableLongStateOf(0L) }
+    LaunchedEffect(src) {
+        val lib = src?.library ?: return@LaunchedEffect
+        lib.generation.collect { generation = it }
+    }
+    SaverSlotFeed(e, r.up || r.soon, np.shown.track, np.shown.art, generation, phoneArt, np.variant, src, log, r)
+    LaunchedEffect(backdrop) {
+        snapshotFlow { backdrop.revision }.collect { r.poke() }
+    }
+    val scale = rememberUpdatedState(s)
+    LaunchedEffect(r) {
+        snapshotFlow { listOf(gate.value, backdrop.revision, r.up, r.hiding, r.groundSoon, scale.value) }.collect {
+            saverGround(r, scale.value, np.workContext, r.groundSoon)
+            r.poke()
+        }
+    }
+    LaunchedEffect(r) {
+        snapshotFlow { np.artFor }.collect { r.poke() }
+    }
+}
+
+@Composable
+internal fun SaverRate(window: Window?) {
+    DisposableEffect(window) {
+        val was = window?.attributes?.preferredRefreshRate
+        if (window != null) window.attributes = window.attributes.also { it.preferredRefreshRate = SAVER_HZ }
+        onDispose { if (window != null && was != null) window.attributes = window.attributes.also { it.preferredRefreshRate = was } }
+    }
+}
+
+internal fun SaverParts.frame(r: SaverRun, t: Long, backdrop: NpBackdrop, photo: NpPicture?, blur: Boolean, staged: Boolean, art: Boolean) {
+    ground.feed(e, t, backdrop, store.of(photo), blur, staged)
+    e.step(t)
+    ground.step(e, t, r.hiding)
+    r.npReady(t, art)
+    r.tick = t
+}
+
+internal suspend fun SaverParts.settle(r: SaverRun, t: Long, staged: Boolean): Boolean {
+    if (!e.visible(t)) {
+        r.faded()
+        return false
+    }
+    r.full = !r.hiding && (staged || e.progress(t) >= 1f)
+    if (!r.full || staged || e.npShown(t) || ground.moving(e, t)) return true
+    val w = r.wakeAt(t)
+    if (w < 0) r.frames.receive() else if (w > t) withTimeoutOrNull(w - t) { r.frames.receive() }
+    return true
+}
+
+internal fun DrawScope.saverScene(p: SaverParts, paint: NpPaint, t: Long) {
+    with(p.ground) { ground(p.e, t) }
+    if (!iludeOps(paint, p.e, p.e.stage(t), t, null)) saverLanes(p.e, t, null)
+}
+
+@Composable
+fun SaverScreen(
+    feeds: NpFeeds,
+    accent: Color,
+    accentOff: Boolean,
+    blur: Boolean,
+    lyricsScene: Boolean,
+    status: () -> StatusInk?,
+    window: Window?,
+    now: () -> Long,
+    log: (String) -> Unit,
+) {
+    val r = remember { SaverRun() }
+    val gate = rememberUpdatedState(SaverGate(blur = blur, lyricsScene = lyricsScene))
+    SideEffect { r.gate = gate }
+    val np = feeds.np
+    val b = feeds.backdrop
+    val g = feeds.g
+    val s = g.s
+    val fonts = LocalFontFamilyResolver.current
+    val scope = rememberCoroutineScope()
+    val photo = remember(b) { { b.shown?.takeIf { !it.whole } } }
+    val p = rememberSaverParts(r, s, fonts, np.workContext, scope, np, photo, now)
+    SaverFeeds(r, p, gate, np, b, feeds.src, null, s, log, now)
+    LaunchedEffect(p) {
+        snapshotFlow { r.scenes === p.e && npHasTrack(np) }.first { it }
+        val n = np.shown
+        p.e.setTrack(n.title, n.artist, n.album, np.variant)
+        val due = now() + GROUND_LEAD_MS
+        r.soon = true
+        r.groundSoon = true
+        try {
+            while (true) {
+                val t = now()
+                if (t >= due) break
+                p.lay.ahead(t, due)
+                withTimeoutOrNull(due - t) { r.frames.receive() }
+            }
+            r.showAt(now(), due, false, b, photo(), gate.value.blur)
+        } finally {
+            r.soon = false
+            r.groundSoon = false
+        }
+    }
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val covers = rememberCovers()
+    val st by rememberUpdatedState(status)
+    val half = remember(g) { npFlat(g) }
+    val inks = remember(half, np, measurer, fonts, density, covers) { NpInks(NpMeasure(half.g, measurer, fonts, density, covers), np) }
+    LaunchedEffect(inks) { snapshotFlow { np.revision }.collect { inks.prime(now()) } }
+    val paint = remember(g, np, half, inks, accent, accentOff) {
+        NpPaint(g, np, listOf(half to inks), { np.shownArt }, accent, hideFocus = { false }, status = { st() }, accentOff = accentOff)
+    }
+    Box(Modifier.fillMaxSize().hostGround()) {
+        if (r.up) {
+            SaverRate(window)
+            LaunchedEffect(p) {
+                while (true) {
+                    val t = withFrameMillis { now() }
+                    p.frame(r, t, b, photo(), gate.value.blur, false, np.artFor == np.shown.track)
+                    if (!p.settle(r, t, false)) break
+                }
+            }
+            Canvas(Modifier.offset { IntOffset(s.left, 0) }.pxSize(s.widthPx, s.heightPx).graphicsLayer { alpha = p.e.progress(r.tick) }) {
+                saverScene(p, paint, r.tick)
+            }
+        }
+    }
+}

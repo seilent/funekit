@@ -110,7 +110,7 @@ screens/src/main/kotlin/net/seilent/funekit/screens/saver/SaverGround.kt GROUND_
 screens/src/main/kotlin/net/seilent/funekit/screens/saver/SaverFrames.kt OPAQUE 0xFF000000 fos player/lib/art.cpp:1017 the blur frame is opaque, as funeOS packs every frame pixel opaque (funeOS lib/art.cpp GroundSink::put)
 screens/src/main/kotlin/net/seilent/funekit/screens/saver/SaverZoom.kt HALVES 2 fos player/ui/app.cpp:10759 the zooms turn about the art's center and the screen's middle (funeOS np_zoom_ops, wake_xf :10792-10808)
 screens/src/main/kotlin/net/seilent/funekit/screens/host/MusicHost.kt SAVER_OVER 3 fx the saver's input sits one arbiter layer over the volume plate's tap target (OVER + 1), so a down on the plate wakes the saver and taps no ring
-screens/src/main/kotlin/net/seilent/funekit/screens/host/MusicHost.kt SAVER_HZ 60f fx the saver asks 60 Hz while shown, the kit's own rate (funeOS draws at its panel's rate), so a high rate panel does not step the lanes faster than their frames
+screens/src/main/kotlin/net/seilent/funekit/screens/saver/SaverScreen.kt SAVER_HZ 60f fx the saver asks 60 Hz while shown, the kit's own rate (funeOS draws at its panel's rate), so a high rate panel does not step the lanes faster than their frames
 screens/src/main/kotlin/net/seilent/funekit/screens/settings/ArtBrowsePage.kt HEAD_BASELINE 35f FB FB-browse-head a browse section heading's baseline sits 35 u under the row top
 screens/src/main/kotlin/net/seilent/funekit/screens/settings/ArtBrowsePage.kt TILE_DROP 5f FB FB-browse-head a browse section's first tile row sits 5 u under its heading's baseline
 screens/src/main/kotlin/net/seilent/funekit/screens/settings/ArtPickPage.kt PICK_X 75f FB FB-pick-x the pick label's x in u

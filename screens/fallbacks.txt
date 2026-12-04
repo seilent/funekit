@@ -19,3 +19,4 @@ FB-pick-next pending with two previews the pick page shows next image pivotGap a
 FB-pick-reset pending reset shows pivotGap after the last label while the photo's window is off its default, and puts it back
 FB-pick-drag pending the pick photo pans 1:1 on its free axis past the touch slop, clamped at the source edges, with two side bands, each half the frame wide and at most 200 dp tall, centred on the frame, that exclude the system back
 FB-pick-press pending the pick page's labels act on their up with no press look
+FB-saver-screen pending the saver screen, shown with no page under it, holds the plain dark ground (color.bg) through the saver's half second ground lead, then fades in over it by the saver's plain fade (motion.saverFade), the staged form needing a now playing under it, and draws its interlude flat over the now playing layout, a half opened fold included; funeOS draws its saver only over its own pages

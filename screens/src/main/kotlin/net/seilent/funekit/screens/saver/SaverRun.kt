@@ -19,6 +19,7 @@ import net.seilent.funekit.kit.saver.SaverZoom
 import net.seilent.funekit.kit.saver.t16Page
 import net.seilent.funekit.kit.saver.t16Parts
 import net.seilent.funekit.kit.saver.t16Scale
+import net.seilent.funekit.screens.music.nowplaying.NpBackdrop
 import net.seilent.funekit.screens.music.nowplaying.NpPicture
 
 internal const val HOLD_CAP_MS = 500L
@@ -82,6 +83,19 @@ internal class SaverRun {
         t16Photo = photoShown
         full = staged
         up = true
+    }
+
+    fun showAt(now: Long, due: Long, staged: Boolean, backdrop: NpBackdrop, photo: NpPicture?, blur: Boolean) {
+        show(now, due, staged, photo != null)
+        val e = scenes
+        val g = ground
+        if (e != null && g != null) {
+            g.feed(e, now, backdrop, store?.of(photo), blur, false)
+            g.step(e, now, false)
+        }
+        tick = now
+        soon = false
+        groundSoon = false
     }
 
     fun wake(now: Long, np: Boolean) {
