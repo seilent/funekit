@@ -13,11 +13,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.takeWhile
-import net.seilent.funekit.Fonts
 import net.seilent.funekit.Roles
 import net.seilent.funekit.api.engine.EqLevels
 import net.seilent.funekit.gen.Tok
-import net.seilent.funekit.kit.Accent
 import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.GlowText
 import net.seilent.funekit.kit.Ink
@@ -30,7 +28,6 @@ import net.seilent.funekit.kit.pen64
 import net.seilent.funekit.kit.penFloor
 import net.seilent.funekit.kit.penPx
 import net.seilent.funekit.kit.pressGlow
-import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.stack.DrawRecord
 import net.seilent.funekit.kit.stack.Mark
 import net.seilent.funekit.kit.stack.clipped
@@ -209,9 +206,9 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         val s = m.s
         val r = m.rows
         ppu = s.ppu
-        val ts = roleStyle(Roles.pageRowTitle, s, m.density, Ink.white)
-        val vs = roleStyle(Roles.settingsValue, s, m.density, Ink.white)
-        val bs = vs.copy(fontWeight = Fonts.weight(Accent.bold(Roles.settingsValue.weight, m.accentOff)))
+        val ts = r.titleStyle
+        val vs = r.lightStyle
+        val bs = r.boldStyle
         val value = shownText(l, m)
         val lines = if (value.isEmpty()) emptyList() else value.split('\n')
         val gap = px(Tok.eqValueGap, s.ppu)
