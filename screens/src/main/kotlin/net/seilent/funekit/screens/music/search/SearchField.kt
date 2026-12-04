@@ -20,6 +20,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -92,7 +93,7 @@ fun SearchField(q: SearchQuery, ime: ImeInsets, done: () -> Boolean, close: () -
     BackHandler(enabled = q.open) { closeNow.value() }
     BasicTextField(
         state,
-        Modifier.pxSize(1, 1).graphicsLayer { alpha = 0f }.semantics { hideFromAccessibility() }.focusRequester(focus),
+        Modifier.pxSize(1, 1).graphicsLayer { alpha = 0f }.semantics { hideFromAccessibility() }.focusProperties { canFocus = q.open }.focusRequester(focus),
         inputTransformation = SearchCap,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         onKeyboardAction = KeyboardActionHandler { doneNow.value() },
