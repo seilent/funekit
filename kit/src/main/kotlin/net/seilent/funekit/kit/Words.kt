@@ -46,6 +46,7 @@ class Word(
 }
 
 private const val HALF = 2f
+private const val EDGE_PROBE = "x"
 private const val ALM = 0x061C
 private const val CGJ = 0x034F
 private const val BOM = 0xFEFF
@@ -121,26 +122,35 @@ private fun inkOf(p: Paint, s: String, rtl: Boolean, c: String): RectF {
     return inkOf(p, LRM.toChar() + s).also { it.offset(-mark, 0f) }
 }
 
-private fun inked(p: Paint, t: String, start: Int, end: Int, backward: Boolean): String? {
+private class Lead(val c: String, val before: Int)
+
+private fun inked(p: Paint, t: String, start: Int, end: Int, backward: Boolean, before: Int): Lead? {
     var i = if (backward) end else start
+    var n = before
     while (if (backward) i > start else i < end) {
-        val n = Character.charCount(if (backward) t.codePointBefore(i) else t.codePointAt(i))
-        val at = if (backward) i - n else i
-        val c = t.substring(at, at + n)
-        if (!inkOf(p, c).isEmpty) return c
-        i = if (backward) at else at + n
+        val cp = if (backward) t.codePointBefore(i) else t.codePointAt(i)
+        val size = Character.charCount(cp)
+        val at = if (backward) i - size else i
+        val c = t.substring(at, at + size)
+        if (!inkOf(p, c).isEmpty) return Lead(c, n)
+        if (!bidiIgnorable(cp)) n++
+        i = if (backward) at else at + size
     }
     return null
 }
 
-private fun leftInked(p: Paint, t: String, base: Int): String? {
-    if (base != Bidi.DIRECTION_RIGHT_TO_LEFT && !Bidi.requiresBidi(t.toCharArray(), 0, t.length)) return inked(p, t, 0, t.length, false)
+private fun leftInked(p: Paint, t: String, base: Int): Lead? {
+    if (base != Bidi.DIRECTION_RIGHT_TO_LEFT && !Bidi.requiresBidi(t.toCharArray(), 0, t.length)) return inked(p, t, 0, t.length, false, 0)
     val bidi = Bidi(t, base)
     val order = Array<Any>(bidi.runCount) { it }
     Bidi.reorderVisually(ByteArray(bidi.runCount) { bidi.getRunLevel(it).toByte() }, 0, order, 0, order.size)
+    var before = 0
     for (k in order) {
         val i = k as Int
-        inked(p, t, bidi.getRunStart(i), bidi.getRunLimit(i), (bidi.getRunLevel(i) and 1) == 1)?.let { return it }
+        val s = bidi.getRunStart(i)
+        val e = bidi.getRunLimit(i)
+        inked(p, t, s, e, (bidi.getRunLevel(i) and 1) == 1, before)?.let { return it }
+        before += tracked(t, s, e)
     }
     return null
 }
@@ -149,10 +159,10 @@ private val edges = HashMap<Typeface?, Boolean>()
 
 private fun advance(p: Paint, t: String, start: Int, end: Int, rtl: Boolean): Float = p.getRunAdvance(t, start, end, start, end, rtl, end)
 
-private fun spacedAtEnds(p: Paint, c: String): Boolean = edges.getOrPut(p.typeface) {
+private fun spacedAtEnds(p: Paint): Boolean = edges.getOrPut(p.typeface) {
     val probe = Paint(p).also { it.letterSpacing = 1f }
     val flat = Paint(p).also { it.letterSpacing = 0f }
-    abs(probe.measureText(c) - flat.measureText(c)) >= probe.textSize / HALF
+    abs(probe.measureText(EDGE_PROBE) - flat.measureText(EDGE_PROBE)) >= probe.textSize / HALF
 }
 
 private fun shiftOf(p: Paint, c: String): Float {
@@ -367,14 +377,13 @@ fun TextMeasurer.word(
         val adv = if (one) levels.fold(0f) { w, q -> w + advance(fp, t, q.start, q.end, q.rtl) } else advance(fp, part, 0, part.length, r.rtl)
         val room = floor(adv + abs(track)).toInt() + 1
         val layout = measure(part, st, softWrap = false, maxLines = 1, constraints = Constraints.fitPrioritizingWidth(minWidth = room, maxWidth = Constraints.Infinity, minHeight = 0, maxHeight = Constraints.Infinity), density = density, fontFamilyResolver = fonts)
-        val c = leftInked(p, part, if (own) base else if (r.rtl) Bidi.DIRECTION_RIGHT_TO_LEFT else Bidi.DIRECTION_LEFT_TO_RIGHT)
+        val lead = leftInked(p, part, if (own) base else if (r.rtl) Bidi.DIRECTION_RIGHT_TO_LEFT else Bidi.DIRECTION_LEFT_TO_RIGHT)
         var dx = 0f
-        if (c != null) {
-            val shift = shiftOf(p, c)
-            val b = if (own) inkOf(p, part) else inkOf(p, part, r.rtl, c)
-            val at = RectF(pen + b.left - shift, b.top + dy, pen + b.right - shift, b.bottom + dy)
+        if (lead != null) {
+            val b = if (own) inkOf(p, part) else inkOf(p, part, r.rtl, lead.c)
+            if (spacedAtEnds(p)) dx = (if (own) inkOf(fp, part) else inkOf(fp, part, r.rtl, lead.c)).left - b.left + lead.before * track
+            val at = RectF(pen + b.left + dx, b.top + dy, pen + b.right + dx, b.bottom + dy)
             ink = ink?.also { it.union(at) } ?: at
-            if (shift != 0f && spacedAtEnds(p, c)) dx = -shift
         }
         out += WordRun(layout, pen, dx - layout.getLineLeft(0), dy)
         if (i < pieces.lastIndex) pen += (if (r.han) adv.roundToInt().toFloat() else adv) + reportedTracks(p, fp, track, part, r.rtl) * track
