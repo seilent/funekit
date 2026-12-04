@@ -254,6 +254,7 @@ import net.seilent.funekit.screens.saver.GROUND_LEAD_MS
 import net.seilent.funekit.screens.saver.SaverFrames
 import net.seilent.funekit.screens.saver.SaverGate
 import net.seilent.funekit.screens.saver.SaverGround
+import net.seilent.funekit.screens.saver.SaverLyrKey
 import net.seilent.funekit.screens.saver.SaverMode
 import net.seilent.funekit.screens.saver.SaverRun
 import net.seilent.funekit.screens.saver.SaverSlotFeed
@@ -263,6 +264,9 @@ import net.seilent.funekit.screens.saver.keeps
 import net.seilent.funekit.screens.saver.npZoomOps
 import net.seilent.funekit.screens.saver.offRefuses
 import net.seilent.funekit.screens.saver.saverDue
+import net.seilent.funekit.screens.saver.saverLyrKey
+import net.seilent.funekit.screens.saver.saverPositionAt
+import net.seilent.funekit.screens.saver.saverWordsOf
 import net.seilent.funekit.screens.saver.wakeOps
 import net.seilent.funekit.screens.settings.AimKind
 import net.seilent.funekit.screens.settings.ArtBrowseLayer
@@ -3352,7 +3356,7 @@ class MusicHost<S : Any> internal constructor(
             r.photo = ::saverPhoto
             r.onSkip = { d -> skipBy(d, src) }
             r.onSeek = { d, held -> seekKey(d, held) }
-            e.setPositionAt { t -> np.position(t, npNanosAt(t)) }
+            e.setPositionAt { t -> saverPositionAt(np, t, ::npNanosAt) }
             onDispose {
                 r.land(now())
                 tiles.drop()
@@ -3378,6 +3382,19 @@ class MusicHost<S : Any> internal constructor(
                 e.setArt(art)
                 if (seen != null && n.track != seen && r.up && !r.hiding) e.trackStart(now())
                 seen = n.track
+                r.poke()
+            }
+        }
+        LaunchedEffect(e) {
+            var key: SaverLyrKey? = null
+            snapshotFlow {
+                val l = np.lyrics
+                l.revision
+                saverLyrKey(l, np.shown.track, np.variant, gate.value.lyricsScene, np.shown.durationMs)
+            }.collect { k ->
+                if (k.same(key)) return@collect
+                key = k
+                e.setWords(saverWordsOf(np.lyrics, np.shown.track, np.variant, gate.value.lyricsScene, np.shown.durationMs))
                 r.poke()
             }
         }

@@ -1,0 +1,23 @@
+package net.seilent.funekit.screens.saver
+
+import net.seilent.funekit.core.Lrc
+import net.seilent.funekit.kit.saver.SaverWords
+import net.seilent.funekit.screens.music.nowplaying.LyricsModel
+import net.seilent.funekit.screens.music.nowplaying.NowPlayingModel
+
+internal class SaverLyrKey(val on: Boolean, val track: Long?, val lines: List<Lrc.Line>, val plain: List<String>, val dur: Long) {
+    fun same(k: SaverLyrKey?): Boolean =
+        k != null && on == k.on && track == k.track && lines === k.lines && plain === k.plain && dur == k.dur
+}
+
+internal fun saverLyrKey(m: LyricsModel, track: Long?, variant: Boolean, on: Boolean, dur: Long): SaverLyrKey =
+    SaverLyrKey(on && m.read(track, variant), m.track, m.lines, m.plain, dur)
+
+internal fun saverWordsOf(m: LyricsModel, track: Long?, variant: Boolean, on: Boolean, dur: Long): SaverWords? = when {
+    !on || !m.read(track, variant) -> null
+    m.lines.isNotEmpty() -> SaverWords(m.lines.map { it.text }, m.lines.map { it.ms }, dur)
+    m.plain.isNotEmpty() -> SaverWords(m.plain, emptyList(), dur)
+    else -> null
+}
+
+internal fun saverPositionAt(np: NowPlayingModel, t: Long, nanosAt: (Long) -> Long): Long = np.position(t, nanosAt(t))
