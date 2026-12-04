@@ -1319,7 +1319,12 @@ class MusicHost<S : Any> internal constructor(
 
     fun volPress(d: Int) {
         val o = stack.overlay
-        if (o != null && o !== volumeOverlay) return
+        if (o != null && o !== volumeOverlay) {
+            if (o.hud != null || !(o.closing || o.moving(now()))) return
+            stack.touch()
+            if (!o.closing) return
+            volDue = true
+        }
         if (holding() && !stack.holds(volumeOverlay)) return
         val t = now()
         val k = stack.turn?.kind
