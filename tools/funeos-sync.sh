@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+here=$PWD
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
 usage() {
     echo "usage: tools/funeos-sync.sh ui <funeos-sha> --audit <file> --name <release name> [--origin] [--accept]" >&2
     echo "       tools/funeos-sync.sh lrc <funeos-sha> --source <file>" >&2
-    echo "       tools/funeos-sync.sh cites <funeos-sha>" >&2
+    echo "       tools/funeos-sync.sh cites <funeos-sha> [--literals <file> --out <file>] [--accept]" >&2
     exit 2
 }
 
@@ -51,8 +52,30 @@ if [ "$mode" = lrc ]; then
 fi
 
 if [ "$mode" = cites ]; then
-    [ $# -eq 0 ] || usage
-    cites=$(awk 'NF >= 5 && $4 == "fos" { print $5 }' kit/literals.txt screens/literals.txt | LC_ALL=C sort -u)
+    literals=
+    out=
+    accept=0
+    while [ $# -gt 0 ]; do
+        case $1 in
+            --literals) [ $# -ge 2 ] || usage; literals=$2; shift 2 ;;
+            --out) [ $# -ge 2 ] || usage; out=$2; shift 2 ;;
+            --accept) accept=1; shift ;;
+            *) usage ;;
+        esac
+    done
+    [ "${literals:+1}" = "${out:+1}" ] || usage
+    if [ -n "$literals" ]; then
+        [[ $literals = /* ]] || literals=$here/$literals
+        [[ $out = /* ]] || out=$here/$out
+        [ -f "$literals" ] || { echo "funeos-sync: no literals file $literals" >&2; exit 2; }
+        [ ! -d "$out" ] || { echo "funeos-sync: $out is a directory" >&2; exit 2; }
+        [ -d "$(dirname "$out")" ] || { echo "funeos-sync: no directory for $out" >&2; exit 2; }
+        lits=("$literals")
+    else
+        lits=(kit/literals.txt screens/literals.txt)
+        out=tokens/funeos/CITES
+    fi
+    cites=$(awk 'NF >= 5 && $4 == "fos" { print $5 }' "${lits[@]}" | LC_ALL=C sort -u)
     form='^[A-Za-z0-9_./-]+:[1-9][0-9]*(-[1-9][0-9]*)?$'
     {
         echo "commit $full"
@@ -71,8 +94,17 @@ if [ "$mode" = cites ]; then
             echo "$c $(git -C "$funeos" show "$full:$p" | sed -n "${a},${b}p" | sha256sum | cut -d' ' -f1)"
         done
     } > "$tmp/CITES"
-    cp "$tmp/CITES" tokens/funeos/CITES
-    echo "funeos-sync: wrote tokens/funeos/CITES at $full, $(($(wc -l < tokens/funeos/CITES) - 1)) cites"
+    if [ -f "$out" ] && [ "$accept" -eq 0 ]; then
+        changed=$(awk 'NR == FNR { if (NF == 2 && $1 != "commit") was[$1] = $2; next } NF == 2 && ($1 in was) && was[$1] != $2 { print $1, was[$1], $2 }' "$out" "$tmp/CITES")
+        if [ -n "$changed" ]; then
+            while read -r c was got; do echo "funeos-sync: $c at $full is $got, $out pins $was"; done <<< "$changed"
+            echo "funeos-sync: stopped, $out unchanged; move the cite, or review, then --accept" >&2
+            exit 1
+        fi
+    fi
+    cp "$tmp/CITES" "$out.new"
+    mv "$out.new" "$out"
+    echo "funeos-sync: wrote $out at $full, $(($(wc -l < "$out") - 1)) cites"
     exit 0
 fi
 

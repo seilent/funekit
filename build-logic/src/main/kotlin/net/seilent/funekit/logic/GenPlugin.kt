@@ -23,6 +23,7 @@ import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
@@ -108,6 +109,32 @@ abstract class CheckCitesTask : DefaultTask() {
     @TaskAction
     fun run() {
         gen { Cites.check(root.get().asFile, literals.files.sortedBy { it.path }) }
+        stamp.get().asFile.writeText("ok\n")
+    }
+}
+
+@CacheableTask
+abstract class CheckConsumerCitesTask : DefaultTask() {
+    @get:Optional
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val source: DirectoryProperty
+
+    @get:Optional
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val cites: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val literals: RegularFileProperty
+
+    @get:OutputFile
+    abstract val stamp: RegularFileProperty
+
+    @TaskAction
+    fun run() {
+        gen { Cites.checkConsumer(source.get().asFile, cites.get().asFile, literals.get().asFile) }
         stamp.get().asFile.writeText("ok\n")
     }
 }
@@ -311,6 +338,8 @@ abstract class FunekitSyntax {
     abstract val literals: RegularFileProperty
     abstract val fallbacks: RegularFileProperty
     abstract val repo: DirectoryProperty
+    abstract val cites: RegularFileProperty
+    abstract val source: DirectoryProperty
 }
 
 abstract class FunekitPin {
@@ -385,7 +414,15 @@ class SyntaxPlugin : Plugin<Project> {
             this.root.set(ext.repo)
             stamp.set(project.layout.buildDirectory.file("checks/checkSyntax"))
         }
-        project.tasks.matching { it.name == "check" }.configureEach { dependsOn(checkSyntax) }
+        val checkConsumerCites = project.tasks.register("checkConsumerCites", CheckConsumerCitesTask::class.java) {
+            group = "verification"
+            source.set(ext.source)
+            cites.set(ext.cites)
+            literals.set(ext.literals)
+            onlyIf { cites.isPresent || source.isPresent }
+            stamp.set(project.layout.buildDirectory.file("checks/checkConsumerCites"))
+        }
+        project.tasks.matching { it.name == "check" }.configureEach { dependsOn(checkSyntax, checkConsumerCites) }
     }
 }
 
