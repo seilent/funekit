@@ -69,7 +69,6 @@ import net.seilent.funekit.kit.proj.qpProjection
 import net.seilent.funekit.kit.proj.t6
 import net.seilent.funekit.kit.pxAt
 import net.seilent.funekit.kit.pxSize
-import net.seilent.funekit.kit.quickplay.QP_PINS
 import net.seilent.funekit.kit.quickplay.QP_PLAYING
 import net.seilent.funekit.kit.quickplay.QpBoxes
 import net.seilent.funekit.kit.quickplay.QpData
@@ -764,7 +763,7 @@ fun <S : Any> HomeLayer(
             else -> null
         }
         val track = if (q.kind == QpKind.Song) q.id else null
-        return host.openMusic(SheetTarget(SheetKind.Tile, q.title, listing, g, track = track, pin = q.kind.api(), id = q.id, pinned = tile.section == QP_PINS, from = SheetFrom.Tile))
+        return host.openMusic(SheetTarget(SheetKind.Tile, q.title, listing, g, track = track, pin = q.kind.api(), id = q.id, pinned = qp.data.pins.any { it.kind == q.kind && it.id == q.id }, from = SheetFrom.Tile))
     }
     if (shown.peek) {
         val peek = rememberLook(qpLayout, qpBox, covered = false) { qpAlpha(0f, menu.peek(state.frame)) to qp.look(qpLayout, state.frame) }
