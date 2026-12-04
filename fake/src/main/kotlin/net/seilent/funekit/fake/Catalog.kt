@@ -96,6 +96,13 @@ internal class Catalog(set: FakeSet, private val roots: List<FakeRoot>, private 
         Listing.Favorites -> Rows.of(store.favorites.mapNotNull { trackById[it] }.map(::songRow))
     }
 
+    fun sections(listing: Listing, store: Store): ByteArray = when (listing) {
+        Listing.Artists, Listing.Albums, Listing.Songs -> rows(listing, store).sections()
+        is Listing.Search -> if (listing.kind != null) rows(listing, store).sections() else ByteArray(0)
+        is Listing.Folder -> rows(listing, store).let { r -> r.sections().copyOf((0 until r.size).takeWhile { r.kind(it) == Kind.Folder }.size) }
+        else -> ByteArray(0)
+    }
+
     fun resolve(pin: Pin): Row? = when (pin.kind) {
         Kind.Album -> albumById[pin.id]?.let(::albumRow)
         Kind.Artist -> artists.firstOrNull { it.id == pin.id }?.let(::artistRow)
@@ -209,7 +216,7 @@ internal class Catalog(set: FakeSet, private val roots: List<FakeRoot>, private 
         val head = (if (wants(Kind.Artist)) artistRows.filter { hit(it.title) } else emptyList()) +
             (if (wants(Kind.Album)) albumRows.filter { hit(it.title) } else emptyList()) +
             (if (wants(Kind.Song)) songRows.filter { hit(it.title) } else emptyList())
-        if (!huge || !wants(Kind.Song)) return Rows.of(head)
+        if (!huge || !wants(Kind.Song)) return Rows.of(head, kind == Kind.Artist)
         val more = (0 until Fixture.HUGE).filter { hit(Fixture.hugeTrack(it).title) }.toIntArray()
         return Rows(
             head.size + more.size,

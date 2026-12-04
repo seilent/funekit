@@ -296,7 +296,7 @@ class FakeLibrary internal constructor(
 
         override suspend fun page(listing: Listing, offset: Int, count: Int): Page = load(answer(listing), listing, offset, count)
 
-        override suspend fun sections(listing: Listing): ByteArray = answer(listing).catalog.rows(listing, store).sections()
+        override suspend fun sections(listing: Listing): ByteArray = answer(listing).catalog.sections(listing, store)
 
         override suspend fun jump(listing: Listing, letter: Int, count: Int): Page? {
             val j = jumps.getOrPut(listing) { Jumps() }
@@ -304,7 +304,7 @@ class FakeLibrary internal constructor(
             return j.lock.withLock {
                 if (mine != j.seq.get()) return@withLock null
                 val at = answer(listing)
-                val s = if (live(listing)) at.catalog.rows(listing, store).sections() else bytes.getOrPut(listing) { snap.catalog.rows(listing, store).sections() }
+                val s = if (live(listing)) at.catalog.sections(listing, store) else bytes.getOrPut(listing) { snap.catalog.sections(listing, store) }
                 val page = load(at, listing, Section.first(s, letter), count)
                 if (mine != j.seq.get()) null else page
             }
