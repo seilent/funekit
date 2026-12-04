@@ -418,6 +418,7 @@ class PageStack<P : Any>(
             o != null && !o.closing && o.moving(now) -> closeOverlay(o, now)
             o == null && reversible() -> reverse(now)
             o == null && retargetable() -> retarget(now, popKind)
+            device && (phase != Phase.Rest || o?.closing == true) -> return
             else -> landBack(now, popKind)
         }
         devicePop = device
