@@ -2,8 +2,10 @@ package net.seilent.funekit
 
 import android.app.Activity
 import android.graphics.Color.TRANSPARENT
+import android.graphics.Point
 import android.os.Build
 import android.util.DisplayMetrics
+import android.view.Display
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -13,6 +15,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.window.layout.WindowMetricsCalculator
+import android.view.Window as PlatformWindow
 import androidx.core.graphics.Insets as PlatformInsets
 
 object Platform {
@@ -20,7 +23,15 @@ object Platform {
 
     fun edgeToEdge(activity: ComponentActivity) {
         activity.enableEdgeToEdge(SystemBarStyle.dark(TRANSPARENT), SystemBarStyle.dark(TRANSPARENT))
-        val window = activity.window
+        shortEdges(activity.window)
+    }
+
+    fun edgeToEdge(window: PlatformWindow) {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        shortEdges(window)
+    }
+
+    private fun shortEdges(window: PlatformWindow) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes = window.attributes.also {
                 it.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -28,8 +39,10 @@ object Platform {
         }
     }
 
-    fun systemBars(activity: Activity, navShown: Boolean) {
-        val c = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+    fun systemBars(activity: Activity, navShown: Boolean): Unit = systemBars(activity.window, navShown)
+
+    fun systemBars(window: PlatformWindow, navShown: Boolean) {
+        val c = WindowCompat.getInsetsController(window, window.decorView)
         c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         c.hide(WindowInsetsCompat.Type.statusBars())
         if (navShown) c.show(WindowInsetsCompat.Type.navigationBars()) else c.hide(WindowInsetsCompat.Type.navigationBars())
@@ -43,11 +56,32 @@ object Platform {
     }
 
     @Suppress("DEPRECATION")
+    fun window(window: PlatformWindow, insets: WindowInsetsCompat, d: Dpi): Window {
+        val wm = window.windowManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val b = wm.currentWindowMetrics.bounds
+            return Platform.window(b.width(), b.height(), Build.VERSION.SDK_INT, insets, d)
+        }
+        val p = Point().also { wm.defaultDisplay.getRealSize(it) }
+        return Platform.window(p.x, p.y, Build.VERSION.SDK_INT, insets, d)
+    }
+
+    @Suppress("DEPRECATION")
     fun dpi(activity: Activity): Dpi {
         val display = ContextCompat.getDisplayOrDefault(activity)
         val m = DisplayMetrics().also { display.getRealMetrics(it) }
-        val mode = display.mode
         val logical = WindowMetricsCalculator.getOrCreate().computeMaximumWindowMetrics(activity).bounds
+        return dpi(display, m, logical.width(), logical.height())
+    }
+
+    @Suppress("DEPRECATION")
+    fun dpi(display: Display): Dpi {
+        val m = DisplayMetrics().also { display.getRealMetrics(it) }
+        return dpi(display, m, m.widthPixels, m.heightPixels)
+    }
+
+    private fun dpi(display: Display, m: DisplayMetrics, logicalW: Int, logicalH: Int): Dpi {
+        val mode = display.mode
         return Dpi(
             x = m.xdpi,
             y = m.ydpi,
@@ -55,8 +89,8 @@ object Platform {
             modeW = mode.physicalWidth,
             modeH = mode.physicalHeight,
             modeSizes = (display.supportedModes.map { it.physicalWidth to it.physicalHeight } + (mode.physicalWidth to mode.physicalHeight)).distinct().size,
-            logicalW = logical.width(),
-            logicalH = logical.height(),
+            logicalW = logicalW,
+            logicalH = logicalH,
         )
     }
 
