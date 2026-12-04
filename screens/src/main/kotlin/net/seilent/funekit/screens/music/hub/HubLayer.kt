@@ -468,7 +468,7 @@ fun HubLayer(
             val v = src.library.view(pn.gen)
             quiet {
                 m.show(v, p, f - AHEAD_ROWS, l + AHEAD_ROWS)
-                m.thumbs(v, p, f, l, THUMB_READS * geo.slots(draw.thumbX))
+                m.thumbs(v, p, f, l, THUMB_READS * geo.slots(draw.thumbX), src.library.caps)
             }
             keepShown(m, draw)
             val tt = m.lists.getOrNull(p)

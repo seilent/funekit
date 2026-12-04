@@ -797,7 +797,7 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
             HUB_FOLDERS -> {
                 val total = v.page(l, 0, 0).total
                 val rows = v.page(l, 0, total).rows
-                val s = v.sections(l)
+                val s = v.sections(l).copyOf(rows.size)
                 val n = rows.count { it.kind == Kind.Folder }
                 pn.whole = rows
                 pn.folders = n
@@ -812,10 +812,15 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
                 pn.sections = ByteArray(total)
                 pn.map = hubMap(ByteArray(total), 1, set.lead(p, atRoot), 0)
             }
+            HUB_GENRES -> {
+                val total = v.page(l, 0, 0).total
+                pn.sections = ByteArray(total)
+                pn.map = hubMap(ByteArray(total), 1, set.lead(p, atRoot), 0)
+            }
             else -> {
                 val s = v.sections(l)
                 pn.sections = s
-                pn.map = hubMap(s, if (grid(p)) cols else 1, set.lead(p, atRoot), if (k == HUB_GENRES) 0 else s.size)
+                pn.map = hubMap(s, if (grid(p)) cols else 1, set.lead(p, atRoot))
             }
         }
         pn.gen = v.generation
@@ -962,8 +967,9 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         pn.paging.show(v, r.first, r.last)
     }
 
-    suspend fun thumbs(v: LibraryView, p: Int, firstRow: Int, lastRow: Int, most: Int) {
+    suspend fun thumbs(v: LibraryView, p: Int, firstRow: Int, lastRow: Int, most: Int, caps: LibraryCaps = LibraryCaps()) {
         if (!hubThumbs(role(p))) return
+        if (role(p) == HUB_GENRES && !caps.genreAlbums) return
         val pn = panes[p]
         val m = pn.map ?: return
         for (row in max(0, firstRow)..min(m.count - 1, lastRow)) {
