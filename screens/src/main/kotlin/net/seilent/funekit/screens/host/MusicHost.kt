@@ -364,6 +364,15 @@ internal suspend fun <T> acted(log: (String) -> Unit, what: String, met: Set<KCl
     null
 }
 
+internal suspend fun <T> carded(log: (String) -> Unit, toast: Toast, now: () -> Long, what: String, block: suspend () -> T): T? = acted(log, what, PLAYING) {
+    try {
+        block()
+    } catch (e: NoCard) {
+        toast.show(now(), CARD_GONE, "")
+        throw e
+    }
+}
+
 internal val PLAYING: Set<KClass<out Exception>> = setOf(Disconnected::class, Busy::class, Refused::class, NoCard::class)
 
 internal val LEVEL: Set<KClass<out Exception>> = setOf(Disconnected::class, Busy::class, Refused::class)
@@ -848,7 +857,7 @@ class MusicHost<S : Any> internal constructor(
     }
 
     private fun skipBy(d: Int, s: MusicSource?) {
-        scope.launch(FailFast) { act("skip", PLAYING) { npSkip(d, np, s, phone) } }
+        scope.launch(FailFast) { carded(app::log, toast, ::now, "skip") { npSkip(d, np, s, phone) } }
     }
 
     fun up(t: Long, upX: Float?) {
@@ -898,7 +907,7 @@ class MusicHost<S : Any> internal constructor(
                 else -> 0
             }
             val t = now()
-            if (np.slideUp(t, d, npArtHalf.g.s.w, npNanosAt(t))) scope.launch(FailFast) { act("slide", PLAYING) { if (d > 0) src?.player?.next() else src?.player?.prev() } }
+            if (np.slideUp(t, d, npArtHalf.g.s.w, npNanosAt(t))) scope.launch(FailFast) { carded(app::log, toast, ::now, "slide") { if (d > 0) src?.player?.next() else src?.player?.prev() } }
         }
 
         override fun cancel() = np.cancelTouch()
@@ -1248,6 +1257,11 @@ class MusicHost<S : Any> internal constructor(
         stack.push(at(MusicPage.NowPlaying, MoveKind.T7), MoveKind.T7)
     }
 
+    internal fun openNp(form: NpForm, resume: suspend () -> Unit) {
+        scope.launch(FailFast) { carded(app::log, toast, ::now, "resume") { resume() } }
+        openNp(form)
+    }
+
     fun resetNp(under: List<S>) {
         require(under.none(::isNp)) { "a reset under now playing takes no now playing page" }
         val t = now()
@@ -1375,7 +1389,7 @@ class MusicHost<S : Any> internal constructor(
             VolumeHud.Act.Minus -> volStep(-1)
             VolumeHud.Act.Prev, VolumeHud.Act.Next -> skipBy(if (a == VolumeHud.Act.Next) 1 else -1, s)
             VolumeHud.Act.Ring -> scope.launch(FailFast) {
-                act("ring", PLAYING) {
+                carded(app::log, toast, ::now, "ring") {
                     val p = phone
                     if (np.variant && p != null) p.toggle() else s?.player?.toggle()
                 }

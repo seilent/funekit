@@ -10,7 +10,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
@@ -31,13 +30,11 @@ import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.seilent.funekit.Scale
 import net.seilent.funekit.api.ArtRef
 import net.seilent.funekit.api.Busy
 import net.seilent.funekit.api.Disconnected
-import net.seilent.funekit.api.FailFast
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.NoCard
 import net.seilent.funekit.api.Refused
@@ -718,7 +715,6 @@ fun <S : Any> HomeLayer(
     onEntry: (HomeEntry) -> Unit,
     onRing: () -> Unit = { host.playOpen(npOpenForm(true, false)) { shuffleLibrary(it) } },
 ) {
-    val scope = rememberCoroutineScope()
     val stack = host.stack
     HomeBack(state, stack)
     val atHome = stack.top == null
@@ -796,8 +792,7 @@ fun <S : Any> HomeLayer(
                     val asked = q != null && host.playOpen(npOpenForm(true, true), refused = untap) { q.play(t.item) }
                     if (!asked) untap()
                 } else {
-                    scope.launch(FailFast) { acted({ state.log(it) }, "resume", PLAYING) { source?.resume() } }
-                    host.openNp(npOpenForm(true, true))
+                    host.openNp(npOpenForm(true, true)) { source?.resume() }
                 }
             },
             onBack = { state.show(false) },
