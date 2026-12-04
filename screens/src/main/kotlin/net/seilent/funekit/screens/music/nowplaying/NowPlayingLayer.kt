@@ -171,7 +171,7 @@ fun NowPlayingLayer(
         val statusAlpha = rememberLook(m, covered = covered) { npStatusAlpha(m, frame) }
         val glow = rememberLook(m, covered = covered) { npTitleGlow(m, frame) }
         val full = Modifier.pxSize(s.widthPx, s.heightPx)
-        Canvas(full) { halves.forEach { h -> if (NpPart.Back in h.parts) npHalf(h) { npBackRing(h.g, back.value, k, null) } } }
+        Canvas(full) { npBackRings(halves, back.value, k) }
         if (lyricsNow) {
             val lh = halves.holding(NpPart.Art)
             NpLyrics(m.lyrics, m, lh.g, covers, a, now, lh) { k }

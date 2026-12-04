@@ -200,6 +200,10 @@ fun DrawScope.npBackRing(g: NpLayout, l: NpBackLook, alpha: Float, rec: DrawReco
     rec?.glyphs("np.back.glyph", listOf(Glyphs.back), c, g.backGlyph.toFloat(), a, d, stroke)
 }
 
+internal fun DrawScope.npBackRings(halves: List<NpHalf>, l: NpBackLook, alpha: Float) {
+    halves.forEach { h -> if (NpPart.Back in h.parts) translate(h.x.toFloat(), (h.y - h.dy).toFloat()) { npBackRing(h.g, l, alpha, null, originClip = h.flat) } }
+}
+
 fun DrawScope.npTop(g: NpLayout, ink: NpInk, variant: Boolean, alpha: Float, rec: DrawRecord?) {
     val c = g.textClip
     val x = penPx(g.textX64)
@@ -505,18 +509,23 @@ class NpPaint(
             if (shown.isEmpty()) continue
             val r = if (clip == null) null else clip(h) ?: continue
             if (r != null && (r.w <= 0 || r.h <= 0)) continue
-            npHalf(h) {
+            val whole = !h.flat && NpPart.Back in shown
+            val inHalf = if (whole) shown - NpPart.Back else shown
+            val body: DrawScope.(Boolean) -> Unit = { ring ->
                 val draw: DrawScope.() -> Unit = {
                     val a = art()
                     val f = npFrame(m, h.g, now, hideFocus())
-                    npParts(h.g, f, k.shownInk(now), k.shownTime(now), a, status(), accent, accentOff, m.variant, rec, shown)
+                    if (ring) npBackRing(h.g, f.back, 1f, rec, originClip = false) else npParts(h.g, f, k.shownInk(now), k.shownTime(now), a, status(), accent, accentOff, m.variant, rec, inHalf)
                 }
+                val c = if (ring && r != null) NpRect(if (r.x0 > 0) r.x0 else minOf(r.x0, h.g.ringRect.x0), if (r.y0 > 0) r.y0 else minOf(r.y0, h.g.ringRect.y0), r.x1, r.y1) else r
                 val cut: DrawScope.() -> Unit = {
-                    if (r == null) faded(rec, a, null, draw) else clipRect(r.x0.toFloat(), r.y0.toFloat(), r.x1.toFloat(), r.y1.toFloat()) { faded(rec, a, r, draw) }
+                    if (c == null) faded(rec, a, null, draw) else clipRect(c.x0.toFloat(), c.y0.toFloat(), c.x1.toFloat(), c.y1.toFloat()) { faded(rec, a, c, draw) }
                 }
                 val z = zoom?.invoke(h.g)
                 if (z == null) cut() else zoomed(rec, z.k, z.x, z.y, cut)
             }
+            if (whole) translate(h.x.toFloat(), (h.y - h.dy).toFloat()) { body(true) }
+            if (inHalf.isNotEmpty()) npHalf(h) { body(false) }
         }
     }
 }

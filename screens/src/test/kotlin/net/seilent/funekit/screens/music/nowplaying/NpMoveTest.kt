@@ -44,7 +44,11 @@ import net.seilent.funekit.kit.motion.Part
 import net.seilent.funekit.kit.motion.PageMove
 import net.seilent.funekit.kit.motion.Prop
 import net.seilent.funekit.kit.motion.npInk
+import net.seilent.funekit.kit.np.NP_OPAQUE
 import net.seilent.funekit.kit.np.NpLayout
+import net.seilent.funekit.kit.np.NpWakeBand
+import net.seilent.funekit.kit.saver.SaverStage
+import net.seilent.funekit.kit.saver.SaverZoom
 import net.seilent.funekit.kit.stack.DrawRecord
 import net.seilent.funekit.kit.stack.HomeMove
 import net.seilent.funekit.kit.stack.HomePaint
@@ -58,6 +62,8 @@ import net.seilent.funekit.scale
 import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.Row
 import net.seilent.funekit.screens.posture.Fold
+import net.seilent.funekit.screens.saver.wakeOps
+import net.seilent.funekit.screens.saver.wakeXf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
@@ -140,6 +146,12 @@ class NpMoveTest {
     private fun Bitmap.green(x: Int, y: Int) = (getPixel(x, y) shr 8) and 0xFF
 
     private fun Bitmap.blue(x: Int, y: Int) = getPixel(x, y) and 0xFF
+
+    private fun boxDiffer(a: Bitmap, b: Bitmap, box: Edges): Int = (maxOf(0, box.y0) until box.y1).sumOf { y ->
+        (maxOf(0, box.x0) until box.x1).count { x ->
+            Math.abs(a.red(x, y) - b.red(x, y)) > LAND_DELTA || Math.abs(a.green(x, y) - b.green(x, y)) > LAND_DELTA || Math.abs(a.blue(x, y) - b.blue(x, y)) > LAND_DELTA
+        }
+    }
 
     @Test
     fun theRingFormTurnsNowPlayingInAfterTheDark() {
@@ -463,6 +475,111 @@ class NpMoveTest {
     }
 
     @Test
+    fun aT7OnASplitPageLandsOnTheBackRingItsLastFrameDrew() {
+        val w = Window(1080, 2520, 35, none, none, none, none, none, null)
+        val ws = scale(w, Nav.None, Surface.NowPlaying)
+        val split = NpSplit.of(w, Nav.None, Fold(1260, 1260), 0)
+        assertNotNull(split)
+        val density = Density(1f)
+        val fonts = createFontFamilyResolver(RuntimeEnvironment.getApplication())
+        val m = NowPlayingModel()
+        m.feed(PlayerState(queueSize = 1, index = 0, track = 1, playing = true))
+        m.sync(NpShown.of(listOf(Row(1, Kind.Song, "Song", "Artist", null, durationMs = 180000))), 0)
+        m.resetFocus(0)
+        var hide = true
+        val halves = split!!.halves.map { h -> h to NpInks(NpMeasure(h.g, TextMeasurer(fonts, density, LayoutDirection.Ltr), fonts, density, null), m) }
+        val paint = NpPaint(NpLayout(ws), m, halves, { null }, Color.Red, { hide })
+        val wf = MoveForms.board(ws.board).copy(leaveFade = true)
+        val move = PageMove()
+        val mp = MovePaint(move)
+        mp.npForm = NpForm.Page
+        val e = mp.ends(Turn(MoveKind.T7, "page", "np", false), HomeSide(ws, Home(null), 0f), PageSide(ws, Fill(Color.Blue)), PageSide(ws, paint), wf)
+        move.start(MoveKind.T7, 0, e, wf)
+        val last = move.endAt - 1
+        for ((q, v) in listOf(Prop.A to 1f, Prop.S to 1f, Prop.X to 0f, Prop.Y to 0f, Prop.R to 0f)) {
+            assertEquals("premise: the ring's $q is at rest at $last", v, move.at(Part.NpRing, q, last), REST_DELTA)
+        }
+        fun shot(block: DrawScope.() -> Unit): Bitmap {
+            val img = ImageBitmap(ws.widthPx, ws.heightPx)
+            CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(img), Size(ws.widthPx.toFloat(), ws.heightPx.toFloat())) {
+                drawRect(Color.Black, Offset.Zero, size)
+                block()
+            }
+            return img.asAndroidBitmap()
+        }
+        val moved = shot { with(mp) { drawMove(last, null) } }
+        val up = split.upper
+        val left = up.x + up.g.backCx - (up.g.backSize - up.g.backStroke) / 2
+        val cy = up.y - up.dy + up.g.backCy
+        assertTrue("premise: the T7's last frame inks the ring's left arc at $left, $cy, left of the upper half's x ${up.x}", left < up.x && moved.red(left, cy) > 0)
+        hide = false
+        val atRest = shot { with(paint) { rest(move.endAt, null, "np") } }
+        val layer = shot { npBackRings(split.halves, npBackLook(m, move.endAt, false), 1f) }
+        val ring = paint.npRing()
+        fun differ(b: Bitmap): Int = boxDiffer(b, moved, ring)
+        val why = "a split half's back ring is cut only where the window cuts it, at rest as in its moves, so the landing changes no pixel of the ring"
+        assertEquals("the page's rest draws the ring's box ${ring.x0}, ${ring.y0}, ${ring.x1}, ${ring.y1} as the T7's last frame: $why", 0, differ(atRest))
+        assertEquals("the layer's rest ring draws the ring's box as the T7's last frame: $why", 0, differ(layer))
+    }
+
+    @Test
+    fun aWakeIntoASplitPageEndsOnTheBackRingItsRestDraws() {
+        val w = Window(1080, 2520, 35, none, none, none, none, none, null)
+        val ws = scale(w, Nav.None, Surface.NowPlaying)
+        val split = NpSplit.of(w, Nav.None, Fold(1260, 1260), 0)
+        assertNotNull(split)
+        val density = Density(1f)
+        val fonts = createFontFamilyResolver(RuntimeEnvironment.getApplication())
+        val m = NowPlayingModel()
+        m.feed(PlayerState(queueSize = 1, index = 0, track = 1, playing = true))
+        m.sync(NpShown.of(listOf(Row(1, Kind.Song, "Song", "Artist", null, durationMs = 180000))), 0)
+        m.resetFocus(0)
+        val halves = split!!.halves.map { h -> h to NpInks(NpMeasure(h.g, TextMeasurer(fonts, density, LayoutDirection.Ltr), fonts, density, null), m) }
+        val paint = NpPaint(NpLayout(ws), m, halves, { null }, Color.Red, { false })
+        val z = SaverZoom(WAKE_AT, SaverStage.Scene, WAKE_AT)
+        val last = z.end() - 1
+        val up = split.upper
+        assertEquals("premise: the Top band is opaque at $last", NP_OPAQUE, z.alpha(NpWakeBand.Top, last))
+        assertEquals("premise: the Top band is unzoomed at $last", 1f, wakeXf(up.g, z, NpWakeBand.Top, last).k, 0f)
+        fun shot(block: DrawScope.() -> Unit): Bitmap {
+            val img = ImageBitmap(ws.widthPx, ws.heightPx)
+            CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(img), Size(ws.widthPx.toFloat(), ws.heightPx.toFloat())) {
+                drawRect(Color.Black, Offset.Zero, size)
+                block()
+            }
+            return img.asAndroidBitmap()
+        }
+        val woken = shot { wakeOps(paint, z, last) }
+        val atRest = shot { with(paint) { rest(z.end(), null, "np") } }
+        val left = up.x + up.g.backCx - (up.g.backSize - up.g.backStroke) / 2
+        val cy = up.y - up.dy + up.g.backCy
+        assertTrue("premise: the rest inks the ring's left arc at $left, $cy, left of the upper half's x ${up.x}", left < up.x && atRest.red(left, cy) > 0)
+        val ring = paint.npRing()
+        val strip = Edges(ring.x0, ring.y0, up.x, ring.y1)
+        assertEquals("the wake's last frame draws the ring's crescent ${strip.x0}, ${strip.y0}, ${strip.x1}, ${strip.y1}, left of the half, as the rest: a split half's back ring is cut only where the window cuts it, the wake's Top band cutting it below and right alone", 0, boxDiffer(woken, atRest, strip))
+    }
+
+    @Test
+    fun aTapOnTheSplitRingLeftOfItsHalfIsTheBackAct() {
+        val w = Window(1080, 2520, 35, none, none, none, none, none, null)
+        val split = NpSplit.of(w, Nav.None, Fold(1260, 1260), 0)
+        assertNotNull(split)
+        val m = NowPlayingModel()
+        m.feed(PlayerState(queueSize = 1, index = 0, track = 1, playing = true))
+        m.sync(NpShown.of(listOf(Row(1, Kind.Song, "Song", "Artist", null, durationMs = 180000))), 0)
+        m.resetFocus(0)
+        val up = split!!.upper
+        val y = (up.y - up.dy + up.g.backCy).toFloat()
+        assertTrue("premise: $CRESCENT_X, $y lies left of the upper half's x ${up.x} inside its ring rect", CRESCENT_X < up.x && CRESCENT_X >= up.x + up.g.ringRect.x0)
+        val acts = mutableListOf<NpAct>()
+        val touch = NpTouch(m, split.halves, { acts += it }, { })
+        touch.press()
+        touch.at(CRESCENT_X, y, REST_MS)
+        touch.tap(REST_MS + FRAME_MS)
+        assertEquals("a tap on the ring's crescent left of its half is the back act: the ring takes its whole rect as it draws", listOf(NpAct.Back), acts)
+    }
+
+    @Test
     fun aLowBatteryWithTheAccentOnDrawsTheOutline() {
         val ink = statusInk(LOW_BATTERY)
         val on = npRun(MoveKind.T7, npPaint(ink))
@@ -478,5 +595,9 @@ class NpMoveTest {
         const val FRAME_MS = 16L
         const val INK_DELTA = 2.0
         const val T7_RING_MS = 200L
+        const val REST_DELTA = 1e-4f
+        const val LAND_DELTA = 8
+        const val WAKE_AT = 1000L
+        const val CRESCENT_X = 60f
     }
 }

@@ -827,7 +827,7 @@ class MusicHost<S : Any> internal constructor(
     fun heldTarget(from: S?, o: Offset): Boolean? {
         val e = entryOf(from)
         if (e == null && rowsOf(from) == null) return null
-        if (e?.page == MusicPage.NowPlaying) return npHalves.holding(NpPart.Back).let { h -> h.holds(o.x, o.y) && h.g.backHit(h.ux(o.x), h.uy(o.y)) }
+        if (e?.page == MusicPage.NowPlaying) return npHalves.holding(NpPart.Back).let { h -> (h.holds(o.x, o.y) || h.ringHolds(o.x, o.y)) && h.g.backHit(h.ux(o.x), h.uy(o.y)) }
         val b: Edges? = types.chrome(modelOf(from))?.headerBox()
         return b != null && o.x >= b.x0 && o.x < b.x1 && o.y >= b.y0 && o.y < b.y1
     }

@@ -38,11 +38,18 @@ class NpHalf(
         val u = uy(wy)
         return u >= from && u < to
     }
+
+    fun ringHolds(wx: Float, wy: Float): Boolean {
+        val r = g.ringRect
+        val lx = wx - x
+        val ly = wy - y + dy
+        return NpPart.Back in parts && lx >= r.x0 && lx < r.x1 && ly >= r.y0 && ly < r.y1
+    }
 }
 
 fun npFlat(g: NpLayout): NpHalf = NpHalf(g, 0, 0, 0, NP_PARTS, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY, true)
 
-fun List<NpHalf>.at(wx: Float, wy: Float): NpHalf? = firstOrNull { it.holds(wx, wy) }
+fun List<NpHalf>.at(wx: Float, wy: Float): NpHalf? = firstOrNull { it.holds(wx, wy) } ?: firstOrNull { it.ringHolds(wx, wy) }
 
 fun List<NpHalf>.holding(p: NpPart): NpHalf = first { p in it.parts }
 
