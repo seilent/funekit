@@ -214,8 +214,8 @@ class FakeLibrary internal constructor(
 
     internal fun ids(listing: Listing, generation: Long): List<Long> {
         val snap = if (live(listing)) current else snaps[generation]?.takeUnless { expired(it) } ?: throw Expired(generation)
-        val rows = snap.catalog.rows(listing, store)
-        return List(rows.size) { rows.id(it) }
+        val rows = snap.catalog.rows(if (listing is Listing.Folder) Listing.FolderTracks(listing.folder) else listing, store)
+        return (0 until rows.size).filter { rows.kind(it) == Kind.Song }.map(rows::id)
     }
 
     internal fun ids(tracks: TrackSet): List<Long> = when (tracks) {

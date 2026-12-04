@@ -466,6 +466,71 @@ abstract class SeamContract {
     }
 
     @Test
+    fun aJoinedSearchPlaysItsSongsPartFromAnIndexInThatPart() = runTest {
+        val s = open(Edge.Main)
+        val view = s.library.view()
+        val joined = Listing.Search(JOINED)
+        val songs = view.allRows(Listing.Search(JOINED, Kind.Song)).map { it.id }
+        assertTrue("premise: the query has an artist or album hit", view.allRows(joined).any { it.kind != Kind.Song })
+        assertTrue("premise: the query has two song hits", songs.size >= 2)
+        edit(s) { s.player.play(joined, view.generation, 1, 0) }
+        assertEquals(songs, queue(s))
+        val st = s.until(s.player.state) { it.track == songs[1] }
+        assertEquals(1, st.index)
+        assertEquals(joined, st.origin)
+    }
+
+    @Test
+    fun aJoinedSearchAddsItsSongsPart() = runTest {
+        val s = open(Edge.Main)
+        val view = s.library.view()
+        val joined = Listing.Search(JOINED)
+        val songs = view.allRows(Listing.Search(JOINED, Kind.Song)).map { it.id }
+        assertTrue("premise: the query has an artist or album hit", view.allRows(joined).any { it.kind != Kind.Song })
+        assertEquals("premise: the queue is empty", 0, s.player.state.value.queueSize)
+        var n = 0
+        edit(s) { n = s.player.enqueue(joined, view.generation) }
+        assertEquals(songs.size, n)
+        assertEquals(songs, queue(s))
+    }
+
+    @Test
+    fun aFolderPlaysItsTracksDepthFirstFromAnIndexInThem() = runTest {
+        val s = open(Edge.Main)
+        val view = s.library.view()
+        val root = view.allRows(Listing.Folder()).first()
+        val own = view.allRows(Listing.Folder(root.id)).filter { it.kind == Kind.Song }.map { it.id }
+        val tracks = walk(view, root.id)
+        assertNotEquals("premise: the folder's tracks are not its own songs", own, tracks)
+        assertTrue("premise: the folder's second track is a subfolder's", tracks.size >= 2 && tracks[1] !in own)
+        edit(s) { s.player.play(Listing.Folder(root.id), view.generation, 1, 0) }
+        assertEquals(tracks, queue(s))
+        val st = s.until(s.player.state) { it.track == tracks[1] }
+        assertEquals(1, st.index)
+    }
+
+    @Test
+    fun aPinsPlayQueuesItsSongsAndCountsTheIndexInThem() = runTest {
+        val s = open(Edge.Main)
+        if (!s.quickplay.available.value) return@runTest
+        val view = s.library.view()
+        val held = view.allRows(Listing.Pins)
+        val song = view.allRows(Listing.Songs).first { row -> held.none { it.id == row.id } }
+        val r = s.quickplay.revision.value
+        s.quickplay.pin(Kind.Song, song.id)
+        s.until(s.quickplay.revision) { it > r }
+        val pins = view.allRows(Listing.Pins)
+        val songs = pins.filter { it.kind == Kind.Song }.map { it.id }
+        assertTrue("premise: a pin that is no song is before a song pin", pins.indexOfFirst { it.kind == Kind.Song } > 0)
+        assertTrue("premise: two song pins", songs.size >= 2)
+        assertNotEquals("premise: the pins row at index 1 is no song pin", songs[1], pins[1].id)
+        edit(s) { s.player.play(Listing.Pins, view.generation, 1, 0) }
+        assertEquals(songs, queue(s))
+        val st = s.until(s.player.state) { it.track == songs[1] }
+        assertEquals(1, st.index)
+    }
+
+    @Test
     fun playStartsAndQueueEdits() = runTest {
         val s = open(Edge.Main)
         val seen = events(s.player)
@@ -2153,5 +2218,6 @@ abstract class SeamContract {
         const val INFO_SONGS = 10
         const val NAME_BYTES = 64
         const val MIX = "Room Mix"
+        const val JOINED = "night"
     }
 }
