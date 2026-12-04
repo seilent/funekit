@@ -155,6 +155,8 @@ class PageStack<P : Any>(
 
     internal val due: Boolean get() = replayDue
 
+    val replaying: Boolean get() = replayDue || gate?.queued == true
+
     internal fun wakeAt(): Long? = overlay?.wakeAt(clock)
 
     private fun ask(a: (Long) -> Unit) {

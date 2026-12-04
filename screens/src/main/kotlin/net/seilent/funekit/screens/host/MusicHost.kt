@@ -848,6 +848,7 @@ class MusicHost<S : Any> internal constructor(
     }
 
     fun down() {
+        volDue = false
         np.bottomBand = app.bottomBand
         if (saver.hiding) saver.land(now())
         saver.wakeLand()
@@ -1287,27 +1288,41 @@ class MusicHost<S : Any> internal constructor(
     private fun npFading(t: Long): Boolean = stack.overlay == null && stack.top?.let(::isNp) == true && np.lyrics.fading(t)
 
     fun openVolume(t: Long) {
-        if (stack.phase != Phase.Rest || homeBusy(t) || npFading(t)) {
+        val k = stack.turn?.kind
+        if ((stack.phase != Phase.Rest && (k == MoveKind.T7 || k == MoveKind.T8)) || homeBusy(t) || npFading(t)) {
+            volDue = true
+            return
+        }
+        if (stack.phase != Phase.Rest) {
+            stack.touch()
             volDue = true
             return
         }
         val o = stack.overlay
-        if (o != null && o !== volumeOverlay) return
-        fun show(at: Long) {
-            val artist = leadOf(np)
-            hud.show(at, volume.percent(), playOf(feed) == Play.Playing, artist, np.shown.title)
+        if (o != null && o !== volumeOverlay) {
+            if (o.hud == null && (o.closing || o.moving(t))) {
+                stack.touch()
+                if (o.closing) volDue = true
+            }
+            return
         }
         if (o == null) {
             stack.open(volumeOverlay, hides = false, covers = false) { at ->
                 opened(false)
-                show(at)
+                volShow(at)
             }
             return
         }
-        show(t)
+        volShow(t)
+    }
+
+    private fun volShow(at: Long) {
+        val artist = leadOf(np)
+        hud.show(at, volume.percent(), playOf(feed) == Play.Playing, artist, np.shown.title)
     }
 
     private fun opened(presses: Boolean) {
+        volDue = false
         val top = stack.top
         if (top?.let(::isNp) == true) np.cancelTouch()
         env.a.take()
@@ -1319,16 +1334,12 @@ class MusicHost<S : Any> internal constructor(
 
     fun volPress(d: Int) {
         val o = stack.overlay
-        if (o != null && o !== volumeOverlay) {
-            if (o.hud != null || !(o.closing || o.moving(now()))) return
-            stack.touch()
-            if (!o.closing) return
-            volDue = true
+        if (o != null && o !== volumeOverlay && (o.hud != null || !o.closing)) {
+            openVolume(now())
+            return
         }
         if (holding() && !stack.holds(volumeOverlay)) return
         val t = now()
-        val k = stack.turn?.kind
-        if (stack.phase != Phase.Rest && k != MoveKind.T7 && k != MoveKind.T8 && !homeBusy(t)) stack.touch()
         if (stack.phase == Phase.Rest && stack.top?.let(::isNp) == true) np.keyed(t)
         volStep(d)
     }
@@ -1336,7 +1347,7 @@ class MusicHost<S : Any> internal constructor(
     private fun volStep(d: Int) {
         openVolume(now())
         scope.launch(FailFast) {
-            if (act("volume step", LEVEL) { volume.step(d) } != null) openVolume(now())
+            if (act("volume step", LEVEL) { volume.step(d) } != null && stack.overlay === volumeOverlay) volShow(now())
         }
     }
 
@@ -1424,7 +1435,7 @@ class MusicHost<S : Any> internal constructor(
                     done ?: return@launch
                     val p = volume.percent()
                     hud.took(p)
-                    if (p != hud.percent) openVolume(now())
+                    if (p != hud.percent && stack.overlay === volumeOverlay) volShow(now())
                 }
             }
             VolumeHud.Act.Seek -> volSeek()
@@ -2127,7 +2138,7 @@ class MusicHost<S : Any> internal constructor(
         }
         LaunchedEffect(volDue, stack.phase) {
             if (!volDue || stack.phase != Phase.Rest) return@LaunchedEffect
-            while (homeBusy(now()) || npFading(now())) {
+            while (homeBusy(now()) || npFading(now()) || env.a.finger || stack.replaying) {
                 withFrameMillis { }
                 follow()
             }

@@ -301,6 +301,9 @@ class Arbiter(val scale: Scale) {
     }
 
     internal var live: Live? = null
+
+    val finger: Boolean get() = live != null
+
     internal var cancels = 0
         private set
 
