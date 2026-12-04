@@ -17,12 +17,14 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.isSpecified
 import net.seilent.funekit.Role
 import net.seilent.funekit.gen.Tok
 import java.text.Bidi
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 class WordRun(val layout: TextLayoutResult, val x: Float, val dx: Float, val dy: Float = 0f)
@@ -341,9 +343,11 @@ fun TextMeasurer.word(
     val regularStyle = style.copy(fontWeight = FontWeight.Normal)
     val ps = Paints(paint, if (lacked == null) paint else glyphPaint(regularStyle, fonts, density))
     val split = hanOn(paint, hanMinPx) && hanIn(t)
+    val levels = if (lacked == null) shown(t, whole(t, base), ps, hanMinPx) else emptyList()
+    val one = lacked == null && !split
     val pieces = when {
         lacked != null -> shown(t, visual(t, lacked, base), ps, hanMinPx)
-        split -> hanSplit(t, whole(t, base))
+        split -> levels
         else -> listOf(Piece(0, t.length, true, base == Bidi.DIRECTION_RIGHT_TO_LEFT))
     }
     val rise = hanRise(paint)
@@ -357,9 +361,12 @@ fun TextMeasurer.word(
         val covered = if (r.covered) style else regularStyle
         val face = if (r.han) covered.copy(fontSize = covered.fontSize * Tok.fontHanEm) else covered
         val dy = if (r.han) -rise else 0f
-        val own = lacked == null && !split && !fixed
+        val own = one && !fixed
         val st = if (own) face.copy(textDirection = TextDirection.ContentOrLtr) else face.copy(textDirection = if (r.rtl) TextDirection.Rtl else TextDirection.Ltr)
-        val layout = measure(part, st, softWrap = false, maxLines = 1, density = density, fontFamilyResolver = fonts)
+        val fp = ps.flatFor(r)
+        val adv = if (one) levels.fold(0f) { w, q -> w + advance(fp, t, q.start, q.end, q.rtl) } else advance(fp, part, 0, part.length, r.rtl)
+        val room = floor(adv + abs(track)).toInt() + 1
+        val layout = measure(part, st, softWrap = false, maxLines = 1, constraints = Constraints.fitPrioritizingWidth(minWidth = room, maxWidth = Constraints.Infinity, minHeight = 0, maxHeight = Constraints.Infinity), density = density, fontFamilyResolver = fonts)
         val c = leftInked(p, part, if (own) base else if (r.rtl) Bidi.DIRECTION_RIGHT_TO_LEFT else Bidi.DIRECTION_LEFT_TO_RIGHT)
         var dx = 0f
         if (c != null) {
@@ -369,14 +376,10 @@ fun TextMeasurer.word(
             ink = ink?.also { it.union(at) } ?: at
             if (shift != 0f && spacedAtEnds(p, c)) dx = -shift
         }
-        val fp = ps.flatFor(r)
         out += WordRun(layout, pen, dx - layout.getLineLeft(0), dy)
-        if (i < pieces.lastIndex) {
-            val adv = advance(fp, part, 0, part.length, r.rtl)
-            pen += (if (r.han) adv.roundToInt().toFloat() else adv) + reportedTracks(p, fp, track, part, r.rtl) * track
-        }
+        if (i < pieces.lastIndex) pen += (if (r.han) adv.roundToInt().toFloat() else adv) + reportedTracks(p, fp, track, part, r.rtl) * track
     }
-    val width = widthOf(if (lacked == null) shown(t, whole(t, base), ps, hanMinPx) else pieces, t, ps, track)
+    val width = widthOf(if (lacked == null) levels else pieces, t, ps, track)
     val b = ink ?: return Word(t, out, width, 0f, width, 0f, 0f)
     return Word(t, out, width, b.left, b.right, b.top, b.bottom)
 }
