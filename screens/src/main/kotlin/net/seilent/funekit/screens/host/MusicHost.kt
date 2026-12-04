@@ -936,7 +936,7 @@ class MusicHost<S : Any> internal constructor(
     ): Overlay? {
         if (holding()) return null
         val menu = menuHost.menu
-        if (stack.overlay != null) stack.accept()
+        stack.overlay?.let { if (it === volumeOverlay) stack.cutOverlay(it) else stack.accept() }
         menu.open(form, title, items, now(), readOnly, mixedRow, mixedTitle, lead = lead, confirm = confirm)
         setup(menu)
         frameMenu(menu, env.page)
@@ -996,7 +996,7 @@ class MusicHost<S : Any> internal constructor(
     private fun holding(): Boolean = stack.overlay == null && stack.taken
 
     fun typed(ask: TypedAsk): Overlay? {
-        if (stack.overlay != null) stack.accept()
+        stack.overlay?.let { if (it === volumeOverlay) stack.cutOverlay(it) else stack.accept() }
         val o = Overlay(OverKind.Keyboard)
         val r = TypedRun(ask, o)
         o.back = {
