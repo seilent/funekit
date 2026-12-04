@@ -38,7 +38,7 @@ class SettingsDraw(
     override val m: SettingsModel,
     override val s: Scale,
     val measure: SettingMeasure,
-    private val inkOf: (SettingRow) -> SettingInk,
+    private val inkOf: (SettingRow, Boolean) -> SettingInk,
     override val accent: Color,
     override val side: PageSideOf? = null,
 ) : RowsDraw<SettingRow, SettingLook> {
@@ -46,19 +46,22 @@ class SettingsDraw(
     override val bottom: Int = px(s.stdContentBottom, s.stdPpu)
     override val view: Int = bottom - top
     private val inks = HashMap<SettingRow, SettingInk>()
+    private val edits = HashMap<SettingRow, SettingInk>()
     var hidden: String? = null
 
-    fun ink(r: SettingRow): SettingInk = inks.getOrPut(r) { inkOf(r) }
+    fun ink(r: SettingRow, edit: Boolean = false): SettingInk = (if (edit) edits else inks).getOrPut(r) { inkOf(r, edit) }
 
     override fun keep() {
-        inks.keys.retainAll(m.groups.flatMap { it.rows }.toSet())
+        val rows = m.groups.flatMap { it.rows }.toSet()
+        inks.keys.retainAll(rows)
+        edits.keys.retainAll(rows)
     }
 
     override fun thumbAt(p: Int, off: Int): ThumbRect? = thumbOf(s, top, bottom, view.toLong(), (if (m.base(p) == 0) view else m.content(p)).toLong(), off.toLong())
 
     override fun look(p: Int, i: Int, now: Long): SettingLook = m.look(p, i, now)
 
-    override fun DrawScope.row(r: SettingRow, look: SettingLook, rec: DrawRecord?, name: String) = row(ink(r), look, r.swatch, rec = rec, name = name)
+    override fun DrawScope.row(r: SettingRow, look: SettingLook, rec: DrawRecord?, name: String) = row(ink(r, look.edit), look, r.swatch, rec = rec, name = name)
 
     fun DrawScope.row(ink: SettingInk, look: SettingLook, swatch: Color?, title: Boolean = true, rec: DrawRecord? = null, name: String = "") {
         settingValue(ink, look.value, if (look.edit) accent else Ink.white, rec, name)
@@ -75,7 +78,8 @@ class SettingsDraw(
                 val k = ink(rows[i])
                 val y = top + tops[i] - off
                 if (y + k.size.px <= top || y >= bottom) continue
-                shifted(rec, 0f, y.toFloat()) { row(k, look(i), rows[i].swatch, rec = rec, name = "$name.row$i") }
+                val l = look(i)
+                shifted(rec, 0f, y.toFloat()) { row(ink(rows[i], l.edit), l, rows[i].swatch, rec = rec, name = "$name.row$i") }
             }
         }
     }
@@ -92,7 +96,7 @@ fun settingsDraw(
     accentOff: Boolean,
 ): SettingsDraw {
     val meas = settingMeasure(s, fonts, density, covers, accentOff)
-    val d = SettingsDraw(m, s, meas, { r -> settingInk(measurer, fonts, density, covers, meas, r.title, r.live ?: r.value, r.words + r.shows + listOfNotNull(r.live?.let { r.value }), r.sub, r.editable, r.tall, swatch = r.swatch != null) }, accent, pageSideOf(measurer, fonts, s, density, covers))
+    val d = SettingsDraw(m, s, meas, { r, edit -> settingInk(measurer, fonts, density, covers, meas, r.title, r.live ?: r.value, r.words + r.shows + listOfNotNull(r.live?.let { r.value }), r.sub, r.editable, r.tall, swatch = r.swatch != null, edit = edit) }, accent, pageSideOf(measurer, fonts, s, density, covers))
     m.heightOf = { d.ink(it).size.px }
     m.view = d.view
     m.scale(s.ppu)
@@ -127,7 +131,8 @@ class SettingsPaint(
 
     override fun DrawScope.row(i: Int, y: Int, now: Long, rec: DrawRecord?, name: String) {
         val r = d.m.rows(p).getOrNull(i) ?: return
-        shifted(rec, 0f, y.toFloat()) { with(d) { row(d.ink(r), d.look(p, i, now), r.swatch, r.key != d.hidden, rec, "$name.row$i") } }
+        val look = d.look(p, i, now)
+        shifted(rec, 0f, y.toFloat()) { with(d) { row(d.ink(r, look.edit), look, r.swatch, r.key != d.hidden, rec, "$name.row$i") } }
     }
 
     override fun rowSide(row: Int): WordSide? {
