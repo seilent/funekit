@@ -250,7 +250,6 @@ private fun JumpGrid.glowOf(i: Int, lit: Float, now: Long): Glow? = when (i) {
 
 fun DrawScope.jumpGrid(g: JumpGrid, ink: JumpInk, cells: JumpCells, s: Scale, off: Float, now: Long) {
     val sp = s.stdPpu
-    drawRect(Ink.bg, Offset.Zero, size)
     val e = cells.at(Jump.slotOf(Jump.EXIT), off)
     if (e.y1 > 0) {
         val ex64 = pen64(Tok.jumpExitCx, sp) - pen64(ink.exit.width) / HALF
@@ -396,6 +395,7 @@ internal fun JumpGridOverlay(
         val v = look.alpha
         val dy = (look.dyU * sp).roundToInt().toFloat()
         val off = offset()
+        if (!overlay.closing && !overlay.moving(t)) drawRect(Ink.bg, Offset.Zero, size)
         if (v >= 1f) {
             translate(0f, dy) { jumpGrid(g, ink, cells, s, off, t) }
         } else {
