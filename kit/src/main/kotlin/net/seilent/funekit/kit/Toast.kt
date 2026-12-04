@@ -342,6 +342,7 @@ fun ToastStrip(
     modifier: Modifier = Modifier,
     a: Arbiter? = null,
     layer: Int = 0,
+    hole: Edges? = null,
     onTap: () -> Unit = {},
 ) {
     val m = rememberTextMeasurer()
@@ -400,7 +401,13 @@ fun ToastStrip(
                     pokes++
                 },
             )
-            Box(Modifier.pxAt(box).tapTarget(a, tap, layer))
+            for (e in box.around(hole)) Box(Modifier.pxAt(e).tapTarget(a, tap, layer))
         }
     }
+}
+
+private fun Edges.around(h: Edges?): List<Edges> {
+    val c = h?.and(this)
+    if (c == null || c.w <= 0 || c.h <= 0) return listOf(this)
+    return listOf(Edges(x0, y0, x1, c.y0), Edges(x0, c.y1, x1, y1), Edges(x0, c.y0, c.x0, c.y1), Edges(c.x1, c.y0, x1, c.y1)).filter { it.w > 0 && it.h > 0 }
 }

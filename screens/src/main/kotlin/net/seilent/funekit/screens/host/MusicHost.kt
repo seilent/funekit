@@ -3130,7 +3130,9 @@ class MusicHost<S : Any> internal constructor(
     @Composable
     fun ToastHost(hidden: Boolean) {
         val page = env.page
-        val npTop = stack.top?.let(::isNp) == true
+        val top = stack.top
+        val npTop = top?.let(::isNp) == true
+        val ring = top != null && !npTop && stack.phase == Phase.Rest && app.rescan(top) == null && rowsOf(top)?.editing == null
         ToastStrip(
             toast, page, env.now,
             { toastPlace(stack.overlay?.kind, stack.overlay?.closing == true, npTop) },
@@ -3138,6 +3140,7 @@ class MusicHost<S : Any> internal constructor(
             modifier = if (hidden) Modifier.graphicsLayer { alpha = 0f } else Modifier,
             a = if (hidden || stack.overlay != null) null else env.a,
             layer = OVER,
+            hole = if (ring) Edges(0, 0, px(Tok.backRingX + Tok.backRing, page.stdPpu), px(Tok.backRingY + Tok.backRing, page.stdPpu)) else null,
             onTap = { goNp() },
         )
     }
