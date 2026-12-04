@@ -64,8 +64,8 @@ internal fun formatTime(t: Long): String {
     return "${total / MINUTE}:" + (if (s < TEN) "0" else "") + s
 }
 
-fun interface SaverPosition {
-    fun at(): Long
+fun interface SaverPositionAt {
+    fun at(t: Long): Long
 }
 
 class SaverScenes(
@@ -123,7 +123,14 @@ class SaverScenes(
     internal var most = 0
     internal var crosses = ArrayList<Cross>()
     internal var stepAt = -1L
-    internal var pos: SaverPosition? = null
+    internal var posAt = -1L
+    internal var pos: SaverPositionAt? = null
+    internal var wantWords: SaverWords? = null
+    internal var words: SaverWords? = null
+    internal var start = -1
+    internal var startPos = -1L
+    internal var worded = false
+    internal var wordShapes = 0
     internal var art: ImageBitmap? = null
     internal var slot: SaverSlot? = null
     internal var slotFailed = false
@@ -175,6 +182,7 @@ class SaverScenes(
     internal var tiles: (SaverTile) -> Unit = {}
     internal var tileSet: SaverTiles? = null
     internal var twin = false
+    internal var live: () -> Boolean = { true }
     internal val ink by lazy { SaverInk() }
 
     internal fun toPx(u: Long): Long = u * ppu64 shr BITS
@@ -213,6 +221,7 @@ class SaverScenes(
         if (shown) return
         shown = true
         shownAt = now
+        posAt = now
         hideAt = -1
         fade.run(now, fade.at(now), ONE, ms(fx(Tok.motion_saverFade)), null)
         this.seed = seed.toInt()
@@ -223,6 +232,7 @@ class SaverScenes(
         if (lay?.takeFirst(this, now, seed) == true) return
         rng.seed(this.seed)
         firstAt = now + rng.uniform(delayMin, delayMax)
+        wordShapes = 0
         begin(draw(false), firstAt, true)
     }
 
@@ -273,7 +283,13 @@ class SaverScenes(
         this.album = album
         this.phone = phone
         for (l in lanes) {
-            if (one(l.spec.src) || one(l.spec.src2)) {
+            val word = l.w[0].line >= 0 || l.w[1].line >= 0
+            if (word && l.t0 <= stepAt) continue
+            if (word) {
+                l.w[0] = Verse()
+                l.w[1] = Verse()
+            }
+            if (word || one(l.spec.src) || one(l.spec.src2)) {
                 l.span[0] = Span()
                 l.span[1] = Span()
                 l.kept = -1
@@ -286,8 +302,13 @@ class SaverScenes(
         if (shown && lanes.isNotEmpty() && cutDue < 0 && startAt < 0) arrange(stepAt)
     }
 
-    fun setPosition(f: SaverPosition) {
+    fun setPositionAt(f: SaverPositionAt) {
         pos = f
+    }
+
+    fun setWords(w: SaverWords?) {
+        if (w !== wantWords) gen++
+        wantWords = w
     }
 
     fun setArt(a: ImageBitmap?) {
@@ -416,7 +437,7 @@ class SaverScenes(
 
     internal fun timeText(): String {
         val q = pos
-        val p = if (q == null) -1L else q.at()
+        val p = if (q == null) -1L else q.at(posAt)
         if (p < 0) return ""
         val sec = max(0L, p / SECOND)
         if (sec != textSec) {
@@ -426,7 +447,7 @@ class SaverScenes(
         return textMemo
     }
 
-    internal fun srcText(l: Lane, part: Int, time: String): String = when (if (part != 0) l.spec.src2 else l.spec.src) {
+    internal fun srcText(l: Lane, part: Int, time: String): String = if (l.w[part].line >= 0) l.w[part].s else when (if (part != 0) l.spec.src2 else l.spec.src) {
         Src.Title -> title
         Src.Artist -> artist
         Src.Album -> album
@@ -462,6 +483,7 @@ class SaverScenes(
             }
             return
         }
+        for (part in 0 until TWO) l.w[part].lay?.let { reshape(l, part, it) }
         val timed = sp.src == Src.Time || sp.src2 == Src.Time
         val tm = if (timed) timeText() else ""
         val t = Text()
@@ -482,7 +504,7 @@ class SaverScenes(
         }
         l.time = tm
         val next = Text()
-        compose(l, formatTime(((pos?.at() ?: 0L) / SECOND + 1) * SECOND), next)
+        compose(l, formatTime(((pos?.at(posAt) ?: 0L) / SECOND + 1) * SECOND), next)
         l.aheadCut = next.cut
         l.ahead = next.g
         carryBreak(l, copy, keep, n0, edge, start)
@@ -499,9 +521,35 @@ class SaverScenes(
         var any1 = false
         var inked = false
         var banded = false
+        fun add(x0: Int, x1: Int, y0: Int, y1: Int, part: Int) {
+            t.ink0 = if (any) min(t.ink0, x0) else x0
+            t.ink1 = if (any) max(t.ink1, x1) else x1
+            t.top = if (any) min(t.top, y0) else y0
+            t.bottom = if (any) max(t.bottom, y1) else y1
+            any = true
+            if (part != 0) {
+                t.ink0b = if (any1) min(t.ink0b, x0) else x0
+                any1 = true
+            } else {
+                t.ink1a = if (any0) max(t.ink1a, x1) else x1
+                any0 = true
+            }
+        }
+        fun edge(x0: Int, x1: Int) {
+            t.edge0 = if (inked) min(t.edge0, x0) else x0
+            t.edge1 = if (inked) max(t.edge1, x1) else x1
+            inked = true
+        }
+        fun band(y0: Int, y1: Int, c1: Int) {
+            t.top64 = if (banded) min(t.top64, y0) else y0
+            t.bottom64 = if (banded) max(t.bottom64, y1) else y1
+            t.cap64 = if (banded) max(t.cap64, c1) else c1
+            banded = true
+        }
         val g = ArrayList<G>()
         for (part in 0 until TWO) {
             val src = if (part != 0) sp.src2 else sp.src
+            val w = l.w[part]
             var s = srcText(l, part, time)
             var b0 = 0
             if (src != Src.Time || l.span[part].b1 == 0) {
@@ -513,15 +561,26 @@ class SaverScenes(
             if (s.isEmpty()) continue
             if (part != 0) cut = g.size
             val st = t.st.copy(weight = if (part != 0) sp.w2 else sp.w)
-            val run = glyphs.run(st, s)
+            if (w.shaped) {
+                val o = glyphs.run(st, "O")
+                if (o.g.isNotEmpty()) {
+                    val ob = glyphs.box(o.g[0].face, t.st.px, o.g[0].gid)
+                    val ov = glyphs.vbox(o.g[0].face, t.st.px, o.g[0].gid)
+                    if (ob != null && !ob.empty && ov != null) {
+                        t.foot[part] = ob.y1
+                        t.foot64[part] = ov[1]
+                    }
+                }
+            }
+            val run = if (w.shaped) w.run else glyphs.run(st, s)
             if (part != 0 && sp.join != 0L) {
                 pen64 = to64(sp.join)
             } else if (t.s.isNotEmpty()) {
                 val space64 = glyphs.width64(st, " ")
-                var lead = SaverRect.NONE
-                var lead64 = 0
-                var led = sp.split != 0L && any && run.g.isNotEmpty()
-                if (led) {
+                var lead = w.lead
+                var lead64 = w.lead64
+                var led = sp.split != 0L && any && (if (w.shaped) w.led else run.g.isNotEmpty())
+                if (led && !w.shaped) {
                     val b = glyphs.box(run.g[0].face, t.st.px, run.g[0].gid)
                     led = b != null
                     if (b != null) lead = b
@@ -538,8 +597,10 @@ class SaverScenes(
             t.s += s
             val isTime = src == Src.Time
             val cell64 = if (isTime) glyphs.width64(st, "0") else 0
+            val ws = utf8(w.s)
             var at64 = 0
-            for (rg in run.g) {
+            for (k in run.g.indices) {
+                val rg = run.g[k]
                 var x64 = rg.x64
                 if (isTime) {
                     val ch = s[min(rg.byte, s.length - 1)]
@@ -550,24 +611,9 @@ class SaverScenes(
                 }
                 val ox = (pen64 + x64 + rg.dx64 + SUB_HALF) shr SUB_BITS
                 val oy = rg.dy64 shr SUB_BITS
-                val box = glyphs.box(rg.face, t.st.px, rg.gid) ?: SaverRect.NONE
+                val box = if (w.shaped) w.box[k] else glyphs.box(rg.face, t.st.px, rg.gid) ?: SaverRect.NONE
                 if (!box.empty) {
-                    val x0 = ox + box.x0
-                    val x1 = ox + box.x1
-                    val y0 = oy + box.y0
-                    val y1 = oy + box.y1
-                    t.ink0 = if (any) min(t.ink0, x0) else x0
-                    t.ink1 = if (any) max(t.ink1, x1) else x1
-                    t.top = if (any) min(t.top, y0) else y0
-                    t.bottom = if (any) max(t.bottom, y1) else y1
-                    any = true
-                    if (part != 0) {
-                        t.ink0b = if (any1) min(t.ink0b, x0) else x0
-                        any1 = true
-                    } else {
-                        t.ink1a = if (any0) max(t.ink1a, x1) else x1
-                        any0 = true
-                    }
+                    add(ox + box.x0, ox + box.x1, oy + box.y0, oy + box.y1, part)
                     var h0 = box.x0 * SUB
                     var h1 = box.x1 * SUB
                     val at = along64(sp.angle, ox, oy)
@@ -575,9 +621,7 @@ class SaverScenes(
                         h0 = it[0]
                         h1 = it[1]
                     }
-                    t.edge0 = if (inked) min(t.edge0, at + h0) else at + h0
-                    t.edge1 = if (inked) max(t.edge1, at + h1) else at + h1
-                    inked = true
+                    edge(at + h0, at + h1)
                     var v0 = box.y0 * SUB
                     var v1 = box.y1 * SUB
                     val f = t.foot64[part]
@@ -587,15 +631,19 @@ class SaverScenes(
                     }
                     v0 += oy * SUB
                     v1 += oy * SUB
-                    val c1 = if (f != Int.MAX_VALUE && v1 > f) max(v0, f) else v1
-                    t.top64 = if (banded) min(t.top64, v0) else v0
-                    t.bottom64 = if (banded) max(t.bottom64, v1) else v1
-                    t.cap64 = if (banded) max(t.cap64, c1) else c1
-                    banded = true
+                    band(v0, v1, if (f != Int.MAX_VALUE && v1 > f && !cjkCp(cpAt(ws, rg.byte))) max(v0, f) else v1)
                 }
-                g += G(rg.face, rg.gid, ox, oy, box, b0 + rg.byte)
+                g += G(rg.face, rg.gid, ox, oy, box, (if (w.shaped) 0 else b0) + rg.byte)
             }
-            laid[part] = run.g.size
+            val d = w.drop
+            if (d.ink) {
+                val x0 = (pen64 + d.lo) shr SUB_BITS
+                val x1 = (pen64 + d.hi) shr SUB_BITS
+                add(x0, x1, d.y0, d.y1, part)
+                edge(x0 * SUB, x1 * SUB)
+                band(d.f0, d.f1, d.c1)
+            }
+            laid[part] = run.g.size + d.n
             if (isTime) {
                 t.timed = true
                 t.tm0 = (pen64 + SUB_HALF) shr SUB_BITS
@@ -772,6 +820,7 @@ class SaverScenes(
 
     private fun build(first: Boolean) {
         takeStrings()
+        words = wantWords
         lanes = ArrayList()
         crossLeft = 0
         packPasses = 0
@@ -822,6 +871,8 @@ class SaverScenes(
     }
 
     internal fun layScene() {
+        assign()
+        if (!live()) return
         for (l in lanes) {
             lay(l)
             l.skip = l.spec.src != Src.Art && l.t.g.isEmpty()
@@ -829,6 +880,23 @@ class SaverScenes(
         }
         arrange(-NEVER)
         fit()
+    }
+
+    private fun reword() {
+        words = wantWords
+        for (l in lanes) {
+            l.t0 = sceneAt + secsMs(l.spec.inAt)
+            l.across = toPx(l.spec.across)
+            l.span[0] = Span()
+            l.span[1] = Span()
+            l.kept = -1
+            l.cutBy = -1
+            l.cutFell = false
+        }
+        layScene()
+        if (!twin) askTiles()
+        tileSet?.retain(lanes)
+        if (!twin) keepGlyphs()
     }
 
     internal fun draw(other: Boolean): Int {
@@ -844,6 +912,8 @@ class SaverScenes(
         if (startAt >= 0) return if (holdAt < 0) NEVER else outAt() + fadeMs + black
         return sceneEnd() + whoosh + gap
     }
+
+    internal fun takeAt(): Long = if (startAt >= 0) min(askFrom + ASK_HOLD_MS, nextAt()) else sceneEnd() + whoosh
 
     fun stage(now: Long): SaverStage {
         if (startAt >= 0) {
@@ -864,6 +934,7 @@ class SaverScenes(
 
     fun step(now: Long) {
         stepAt = now
+        posAt = now
         if (!visible(now) || hiding()) return
         if (keyUntil >= 0 && now >= keyUntil) keyUntil = -1
         if (cutDue >= 0 && now >= cutDue) {
@@ -888,6 +959,11 @@ class SaverScenes(
             val other = !afterChange
             afterChange = false
             if (lay?.takeNext(this, at) != true) begin(draw(other), at, false)
+        }
+        if (lanes.isNotEmpty() && now < sceneAt) {
+            val p = pos?.at(sceneAt) ?: -1L
+            val w = words
+            if (wantWords !== w || (w != null && abs(p - startPos) > WORD_SLACK_MS && startLine(w, p) != start)) reword()
         }
         var tm = ""
         var read = false
@@ -1167,7 +1243,7 @@ class SaverScenes(
             timed = timed || (l.time.isNotEmpty() && laneIn(l, now))
         }
         val q = pos
-        val p = if (timed && q != null) q.at() else -1L
+        val p = if (timed && q != null) q.at(now) else -1L
         if (p >= 0) take(now + SECOND - p % SECOND, now)
         return wake
     }

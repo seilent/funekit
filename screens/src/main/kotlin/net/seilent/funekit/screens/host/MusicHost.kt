@@ -3352,7 +3352,7 @@ class MusicHost<S : Any> internal constructor(
             r.photo = ::saverPhoto
             r.onSkip = { d -> skipBy(d, src) }
             r.onSeek = { d, held -> seekKey(d, held) }
-            e.setPosition { np.position(now(), npNanosAt(now())) }
+            e.setPositionAt { t -> np.position(t, npNanosAt(t)) }
             onDispose {
                 r.land(now())
                 tiles.drop()

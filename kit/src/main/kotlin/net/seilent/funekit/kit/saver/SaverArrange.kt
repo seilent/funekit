@@ -2,6 +2,7 @@ package net.seilent.funekit.kit.saver
 
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -20,6 +21,7 @@ private const val TWO = 2
 private const val MS = 1000.0
 private const val WORD = 32
 private const val U32 = 0xFFFFFFFFL
+private const val ALL_COPIES = 1e18
 
 private fun lo32(d: Long): Long = d and U32
 
@@ -30,7 +32,7 @@ internal fun SaverScenes.arrange(from: Long) {
     var most = 0L
     val now = stepAt
     stepAt = if (from > -NEVER) stepAt else -NEVER
-    val p = pos?.at() ?: -1L
+    val p = pos?.at(posAt) ?: -1L
     val len = sceneEnd() - sceneAt
     crossLeft = 0
     for (l in lanes) {
@@ -1388,6 +1390,7 @@ internal fun SaverScenes.schedule(from: Long) {
 
 internal fun SaverScenes.fit() {
     for (pass in 0 until PASSES) {
+        if (!live()) return
         var cut = false
         for (l in lanes) cut = pieceCut(l) || cut
         if (!cut) break
@@ -1406,12 +1409,31 @@ internal fun SaverScenes.secondAt(l: Lane): Long {
 internal fun SaverScenes.pieceCut(l: Lane): Boolean {
     val sp = l.spec
     val s = sgn(l)
-    val w = l.w[if (l.two && s > 0) 1 else 0]
+    val part = if (l.two && s > 0) 1 else 0
+    val w = l.w[part]
+    val lay = w.lay
     val alt = l.period != 0 && l.two && (sp.split != 0L || sp.even)
     val once = !sp.repeat && l.two && s < 0 && sp.src2 == Src.Time
-    if (l.pieced || l.skip || !w.laid || (sp.pieces < TWO && !alt && !once) || secondAt(l) != NEVER) return false
+    if (l.pieced || l.skip || lay == null || (sp.pieces < TWO && !alt && !once) || secondAt(l) != NEVER) return false
     l.pieced = true
-    return false
+    val st = partStyle(sp, part, cjk)
+    val n = utf8(w.s).size
+    val b0 = min(l.span[part].b0, n)
+    val b1 = min(l.span[part].b1, n)
+    val head = (s < 0) != rtl(w.s)
+    fun keep(b: Int, e: Int) {
+        l.span[part] = Span(b, e)
+        lay(l)
+        l.skip = l.t.g.isEmpty()
+        if (!l.skip) place(l)
+    }
+    val x = breakAt(w, lay, st, b0, b1, head) { c ->
+        keep(if (head) b0 else c, if (head) c else b1)
+        !l.skip && secondAt(l) != NEVER
+    }
+    val cut = if (head) x > b0 else x < b1
+    keep(if (head || !cut) b0 else x, if (head && cut) x else b1)
+    return cut
 }
 
 internal fun SaverScenes.again() {
@@ -1426,5 +1448,85 @@ internal fun SaverScenes.again() {
 
 internal fun SaverScenes.cull(l: Lane) {
     if (!l.w[0].shaped && !l.w[1].shaped) return
-    for (w in l.w) w.laid = false
+    if (trim && !l.skip && l.t.g.isNotEmpty()) {
+        val s = sgn(l)
+        val ua = along(l, l.t0) / ONE.toDouble()
+        val ub = along(l, l.out + whoosh) / ONE.toDouble()
+        val lo = min(ua, ub)
+        val hi = max(ua, ub)
+        val u0 = l.umin / ONE.toDouble()
+        val u1 = l.umax / ONE.toDouble()
+        val m = u1 - u0 + l.t.st.px
+        val per = l.period.toDouble()
+        val top = if (l.count != 0) l.count - 1.0 else if (l.period != 0) ALL_COPIES else 0.0
+        fun seen(g: G): Boolean {
+            val x0 = g.ox + g.box.x0 + lo
+            val x1 = g.ox + g.box.x1 + hi
+            if (per <= 0) return x0 < u1 + m && x1 > u0 - m
+            val a = if (s > 0) (x0 - u1 - m) / per else (u0 - m - x1) / per
+            val b = if (s > 0) (x1 - u0 + m) / per else (u1 + m - x0) / per
+            fun any(d: Double, c0: Double, c1: Double): Boolean = max(c0, floor(a - d) + 1) <= min(c1, ceil(b - d) - 1)
+            if (l.brkCopy == 0) return any(0.0, 0.0, top)
+            val d = (laneCopyOff(l, l.brkCopy) - laneCopyOff(l, l.brkCopy - 1)) / per - 1
+            return any(0.0, 0.0, min(top, l.brkCopy - 1.0)) || any(d, l.brkCopy.toDouble(), top)
+        }
+        for (p in 0 until TWO) {
+            val w = l.w[p]
+            if (!w.shaped) continue
+            val base = if (p != 0) l.t.cut else 0
+            val cnt = w.run.g.size
+            val keep = BooleanArray(cnt)
+            var last = -1
+            var k = 0
+            while (k < cnt && base + k < l.t.g.size) {
+                if (!w.box[k].empty) {
+                    val seenK = seen(l.t.g[base + k])
+                    if (seenK && last >= 0 && keep[last]) for (j in last + 1 until k) keep[j] = true
+                    keep[k] = seenK
+                    last = k
+                }
+                k++
+            }
+            val dr = w.drop
+            val ws = utf8(w.s)
+            for (j in 0 until cnt) {
+                if (keep[j]) continue
+                dr.n++
+                val b = w.box[j]
+                if (b.empty) continue
+                val g = w.run.g[j]
+                val a = g.x64 + g.dx64 + SUB_HALF
+                val y = g.dy64 shr SUB_BITS
+                var v0 = b.y0 * SUB
+                var v1 = b.y1 * SUB
+                val f = l.t.foot64[p]
+                glyphs.vbox(g.face, l.t.st.px, g.gid)?.let {
+                    v0 = it[0]
+                    v1 = it[1]
+                }
+                v0 += y * SUB
+                v1 += y * SUB
+                val c1 = if (f != Int.MAX_VALUE && v1 > f && !cjkCp(cpAt(ws, g.byte))) max(v0, f) else v1
+                dr.lo = if (dr.ink) min(dr.lo, a + SUB * b.x0) else a + SUB * b.x0
+                dr.hi = if (dr.ink) max(dr.hi, a + SUB * b.x1) else a + SUB * b.x1
+                dr.y0 = if (dr.ink) min(dr.y0, y + b.y0) else y + b.y0
+                dr.y1 = if (dr.ink) max(dr.y1, y + b.y1) else y + b.y1
+                dr.f0 = if (dr.ink) min(dr.f0, v0) else v0
+                dr.f1 = if (dr.ink) max(dr.f1, v1) else v1
+                dr.c1 = if (dr.ink) max(dr.c1, c1) else c1
+                dr.ink = true
+            }
+            val gs = ArrayList<RunGlyph>()
+            val bs = ArrayList<SaverRect>()
+            for (j in 0 until cnt) if (keep[j]) {
+                gs += w.run.g[j]
+                bs += w.box[j]
+            }
+            w.run = GlyphRun(gs, w.run.width64)
+            w.box = bs
+            w.lay = null
+        }
+        lay(l)
+    }
+    for (w in l.w) w.lay = null
 }

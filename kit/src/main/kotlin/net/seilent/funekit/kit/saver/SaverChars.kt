@@ -98,6 +98,27 @@ private const val CONT_BITS = 6
 private const val BYTE = 0xFF
 private const val TRAIL4 = 3
 private const val TRAIL3 = 2
+private const val NBSP = 0xA0
+private const val GUILLEMET_OPEN = 0xAB
+private const val GUILLEMET_CLOSE = 0xBB
+private const val QUOTE = 0x2018
+private const val QUOTE_END = 0x201F
+private const val ELLIPSIS = 0x2026
+private const val IDEO_COMMA = 0x3001
+private const val IDEO_STOP = 0x3002
+private const val CORNER = 0x300C
+private const val CORNER_END = 0x300F
+private const val ANGLE = 0x3008
+private const val LENTICULAR_END = 0x3011
+private const val FULL_PAREN = 0xFF08
+private const val FULL_PAREN_END = 0xFF09
+private const val FULL_COMMA = 0xFF0C
+private const val FULL_STOP = 0xFF0E
+private const val FULL_SEMI = 0xFF1B
+private const val FULL_QUEST = 0xFF1F
+private const val NOTE = 0x266A
+private const val BARE_MIN = 2
+internal const val PARA_MAX = 1024
 
 internal fun blankCp(c: Int): Boolean = c == ' '.code || c == '\t'.code || c == IDEO_SPACE
 
@@ -193,4 +214,92 @@ internal fun bytesOf(b: ByteArray, b0: Int, b1: Int): String = String(b, b0, b1 
 internal fun firstChar(s: String): String {
     val b = utf8(s)
     return bytesOf(b, 0, clusterEnd(b, 0))
+}
+
+internal fun phraseCp(c: Int): Boolean =
+    c == ','.code || c == ';'.code || c == IDEO_COMMA || c == IDEO_STOP || c == FULL_COMMA || c == FULL_EXCL || c == FULL_QUEST
+
+internal fun leadCp(c: Int): Boolean =
+    blankCp(c) || c == NBSP || c in EXCL..SLASH || c in COLON..AT || c in BRACKET..GRAVE || c in BRACE..TILDE ||
+        c in QUOTE..QUOTE_END || c in ANGLE..LENTICULAR_END || c == FULL_PAREN || c == FULL_PAREN_END || c == NOTE
+
+internal fun stopCp(c: Int): Boolean =
+    c == ','.code || c == '.'.code || c == ';'.code || c == ':'.code || c == '?'.code || c == '!'.code || c == '"'.code ||
+        c == '\''.code || c == GUILLEMET_OPEN || c == GUILLEMET_CLOSE || c in QUOTE..QUOTE_END || c == ELLIPSIS
+
+internal fun cjkStop(c: Int): Boolean =
+    c == IDEO_COMMA || c == IDEO_STOP || c in CORNER..CORNER_END || c == FULL_EXCL || c == FULL_COMMA || c == FULL_STOP ||
+        c == FULL_COLON || c == FULL_SEMI || c == FULL_QUEST
+
+internal fun clusters(b: ByteArray, from: Int, to: Int): Int {
+    var n = 0
+    var at = from
+    while (at < to && at < b.size) {
+        if (!blankCp(cpAt(b, at))) n++
+        at = clusterEnd(b, at)
+    }
+    return n
+}
+
+internal fun stripped(v: String): String = v.trim { it <= ' ' }
+
+internal fun plain(v: String): String {
+    val cps = ArrayList<Int>()
+    var i = 0
+    while (i < v.length) {
+        val c = v.codePointAt(i)
+        cps += c
+        i += Character.charCount(c)
+    }
+    fun edge(k: Int) = k >= cps.size || blankCp(cps[k]) || cps[k] == NBSP || cjkCp(cps[k])
+    val out = StringBuilder()
+    for (k in cps.indices) {
+        val c = cps[k]
+        if (cjkStop(c)) continue
+        if (stopCp(c)) {
+            var a = k
+            var z = k
+            while (a > 0 && stopCp(cps[a - 1])) a--
+            while (z + 1 < cps.size && stopCp(cps[z + 1])) z++
+            if (a == 0 || edge(a - 1) || edge(z + 1)) continue
+        }
+        if (c == ' '.code && (out.isEmpty() || out[out.length - 1] == ' ')) continue
+        out.appendCodePoint(c)
+    }
+    while (out.isNotEmpty() && out[out.length - 1] == ' ') out.setLength(out.length - 1)
+    return out.toString()
+}
+
+internal fun bare(v: String): Boolean {
+    val t = stripped(v)
+    return t.isEmpty() || (t.length >= BARE_MIN && t[0] == '[' && t.indexOf(']') == t.length - 1)
+}
+
+internal fun rtl(s: String): Boolean {
+    var iso = 0
+    var i = 0
+    while (i < s.length) {
+        val c = s.codePointAt(i)
+        i += Character.charCount(c)
+        when (Character.getDirectionality(c)) {
+            Character.DIRECTIONALITY_POP_DIRECTIONAL_ISOLATE -> if (iso > 0) iso--
+            Character.DIRECTIONALITY_LEFT_TO_RIGHT_ISOLATE, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ISOLATE,
+            Character.DIRECTIONALITY_FIRST_STRONG_ISOLATE -> iso++
+            Character.DIRECTIONALITY_LEFT_TO_RIGHT -> if (iso == 0) return false
+            Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> if (iso == 0) return true
+        }
+    }
+    return false
+}
+
+internal fun bounded(v: String, head: Boolean): String {
+    val b = utf8(v)
+    if (b.size <= PARA_MAX) return v
+    var at = if (head) PARA_MAX else b.size - PARA_MAX
+    if (head) {
+        while (at > 0 && (b[at].toInt() and B2_TAG) == B1) at--
+        return bytesOf(b, 0, at)
+    }
+    while (at < b.size && (b[at].toInt() and B2_TAG) == B1) at++
+    return bytesOf(b, at, b.size)
 }

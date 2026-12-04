@@ -2,6 +2,7 @@ package net.seilent.funekit.kit.saver
 
 import androidx.compose.ui.graphics.ImageBitmap
 import java.util.concurrent.Executor
+import kotlin.math.max
 
 class SaverSlot(pixels0: IntArray, val side: Int) {
     internal var pixels: IntArray? = pixels0
@@ -33,11 +34,18 @@ class SaverLay(private val s: SaverScenes, private val worker: Executor, private
         s.tiles = tiles
     }
 
-    private fun twin(): SaverScenes = SaverScenes(s.board, s.ppu, s.widthPx, s.heightPx, s.glyphs).also {
+    private fun twin(now: Long, read: Long): SaverScenes = SaverScenes(s.board, s.ppu, s.widthPx, s.heightPx, s.glyphs).also {
         it.specs = s.specs
         it.setTrack(s.wantTitle, s.wantArtist, s.wantAlbum, s.wantPhone)
-        val p = s.pos?.at()
-        if (p != null) it.pos = SaverPosition { p }
+        val f = s.pos
+        if (f != null) {
+            val p0 = f.at(now)
+            val run = f.at(now + 1) > p0
+            it.pos = SaverPositionAt { t -> if (p0 >= 0 && run) max(0L, p0 + t - now) else p0 }
+        }
+        it.stepAt = now
+        it.posAt = read
+        it.wantWords = s.wantWords
         it.art = s.art
         it.trim = s.trim
         it.cjk = s.cjk
@@ -53,6 +61,7 @@ class SaverLay(private val s: SaverScenes, private val worker: Executor, private
     }
 
     private fun post(l: Laid, run: (SaverScenes) -> Unit) {
+        l.twin.live = { asked === l }
         asked = l
         laid = null
         worker.execute {
@@ -75,7 +84,7 @@ class SaverLay(private val s: SaverScenes, private val worker: Executor, private
         if (s.visible(now) || now < due - LEAD_MS || now >= due) return
         val a = asked
         if (a != null && a.first && a.key == due && a.gen == s.gen) return
-        val l = Laid(true, due, s.gen, s.scene, twin())
+        val l = Laid(true, due, s.gen, s.scene, twin(now, due))
         post(l) {
             it.rng.seed(due.toInt())
             it.firstAt = due + it.rng.uniform(it.delayMin, it.delayMax)
@@ -93,7 +102,7 @@ class SaverLay(private val s: SaverScenes, private val worker: Executor, private
         val at = e.nextAt()
         val a = asked
         if (a != null && !a.first && a.key == at && a.gen == e.gen && a.from == e.scene) return
-        val t = twin()
+        val t = twin(now, e.takeAt())
         t.rng = e.rng.copy()
         t.scene = e.scene
         val other = e.startAt < 0 && !e.afterChange
@@ -116,6 +125,11 @@ class SaverLay(private val s: SaverScenes, private val worker: Executor, private
         e.glyphSteps = t.glyphSteps
         e.redoSteps = t.redoSteps
         e.most = t.most
+        e.words = t.words
+        e.start = t.start
+        e.startPos = t.startPos
+        e.worded = t.worded
+        e.wordShapes = if (l.first) t.wordShapes else e.wordShapes + t.wordShapes
         for (lane in e.lanes) lane.shift(d)
         e.tileSet?.retain(e.lanes)
         e.keepGlyphs()

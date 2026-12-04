@@ -26,7 +26,7 @@ internal fun SaverScenes.growOf(l: Lane, p: Long, len: Long) {
 }
 
 internal fun SaverScenes.regrow() {
-    val p = pos?.at() ?: -1L
+    val p = pos?.at(posAt) ?: -1L
     for (l in lanes) growOf(l, p, sceneEnd() - sceneAt)
 }
 

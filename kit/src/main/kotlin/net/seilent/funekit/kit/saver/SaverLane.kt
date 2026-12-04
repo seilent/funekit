@@ -62,8 +62,54 @@ internal class Blocker(var lane: Int = -1, var keep: Int = 0, var len64: Long = 
     fun copy() = Blocker(lane, keep, len64)
 }
 
-internal class Verse(var shaped: Boolean = false, var laid: Boolean = false) {
-    fun copy() = Verse(shaped, laid)
+internal class Drop {
+    var n = 0
+    var ink = false
+    var lo = 0
+    var hi = 0
+    var y0 = 0
+    var y1 = 0
+    var f0 = 0
+    var f1 = 0
+    var c1 = 0
+
+    fun copy(): Drop = Drop().also {
+        it.n = n
+        it.ink = ink
+        it.lo = lo
+        it.hi = hi
+        it.y0 = y0
+        it.y1 = y1
+        it.f0 = f0
+        it.f1 = f1
+        it.c1 = c1
+    }
+}
+
+internal class Verse {
+    var line = -1
+    var s = ""
+    var shaped = false
+    var led = false
+    var lay: SaverLayout? = null
+    var run = GlyphRun(emptyList(), 0)
+    var box: List<SaverRect> = emptyList()
+    var lead = SaverRect.NONE
+    var lead64 = 0
+    var drop = Drop()
+
+    fun copy(): Verse = Verse().also {
+        it.line = line
+        it.s = s
+        it.shaped = shaped
+        it.led = led
+        it.lay = lay
+        it.run = run
+        it.box = box
+        it.lead = lead
+        it.lead64 = lead64
+        it.drop = drop.copy()
+    }
 }
 
 internal class Break(val copy: Int = 0, val keep: Int = 0, val add: Int = 0)
