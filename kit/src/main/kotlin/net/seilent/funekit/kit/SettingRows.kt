@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
 import net.seilent.funekit.Fonts
@@ -25,6 +26,9 @@ private const val LINES = 2
 
 class SettingMeasure(
     val s: Scale,
+    val titleStyle: TextStyle,
+    val lightStyle: TextStyle,
+    val boldStyle: TextStyle,
     private val titleWidth: (String) -> Float,
     private val light: (String) -> Float,
     private val bold: (String) -> Float,
@@ -41,6 +45,8 @@ class SettingMeasure(
     fun title64(t: String): Int = pen64(titleWidth(t))
 
     fun value64(v: String, editable: Boolean): Int = pen64(if (editable) bold(v) else light(v))
+
+    fun valueStyle(bold: Boolean): TextStyle = if (bold) boldStyle else lightStyle
 }
 
 fun settingMeasure(s: Scale, fonts: FontFamily.Resolver, density: Density, covers: Covers?, accentOff: Boolean, title: Role = Roles.pageRowTitle): SettingMeasure {
@@ -49,6 +55,9 @@ fun settingMeasure(s: Scale, fonts: FontFamily.Resolver, density: Density, cover
     val bs = vs.copy(fontWeight = Fonts.weight(Accent.bold(Roles.settingsValue.weight, accentOff)))
     return SettingMeasure(
         s,
+        ts,
+        vs,
+        bs,
         textWidth(title, ts, fonts, density, covers, s.board.fontHanMinPx),
         textWidth(Roles.settingsValue, vs, fonts, density, covers, s.board.fontHanMinPx),
         textWidth(Roles.settingsValue, bs, fonts, density, covers, s.board.fontHanMinPx),
@@ -160,17 +169,16 @@ fun settingInk(
     editable: Boolean,
     tall: Boolean = false,
     swatch: Boolean = false,
+    edit: Boolean = false,
 ): SettingInk {
     val s = meas.s
-    val ts = roleStyle(meas.title, s, density, Ink.white)
-    val vs = roleStyle(Roles.settingsValue, s, density, Ink.white)
     val cands = if (swatch) emptyList() else words + value
     val lines = meas.titleLines(title, cands, editable)
     val size = meas.size(lines, cands, sub != null, editable, tall)
     val top = size.pad
     val h = size.band
     val vl = if (swatch || value.isEmpty()) emptyList() else meas.valueLines(meas.wideLine(lines), value, editable)
-    val vw = vl.map { m.word(it, Roles.settingsValue, vs, fonts, density, covers, s.board.fontHanMinPx) }
+    val vw = vl.map { m.word(it, Roles.settingsValue, meas.valueStyle(edit), fonts, density, covers, s.board.fontHanMinPx) }
     val vasc = Metrics.ascent(meas.valuePx)
     val vdesc = Metrics.descent(meas.valuePx)
     val two = vl.size > 1
@@ -196,7 +204,7 @@ fun settingInk(
     val tdesc = Metrics.descent(meas.titlePx)
     val tpitch = if (lines.size > 1) px(Tok.settingsTitlePitch, s.ppu) else 0
     val tbase = top + (h - tasc - tpitch - tdesc) / HALF + tasc
-    val tw = lines.map { m.word(it, meas.title, ts, fonts, density, covers, s.board.fontHanMinPx) }
+    val tw = lines.map { m.word(it, meas.title, meas.titleStyle, fonts, density, covers, s.board.fontHanMinPx) }
     val tb = tw.indices.map { tbase + it * tpitch }
     val sw = sub?.let { m.word(it, Roles.settingsSub, roleStyle(Roles.settingsSub, s, density, Ink.white), fonts, density, covers, s.board.fontHanMinPx) }
     return SettingInk(
