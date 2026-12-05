@@ -58,6 +58,10 @@ abstract class GenTask : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val boards: RegularFileProperty
 
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val fonts: ConfigurableFileCollection
+
     @get:OutputDirectory
     abstract val out: DirectoryProperty
 
@@ -73,6 +77,7 @@ abstract class GenTask : DefaultTask() {
                 "TokFit.kt" to Gen.tokFitKt(dir, f, b),
                 "Glyphs.kt" to Gen.glyphsKt(dir),
                 "Moves.kt" to Moves.movesKt(dir),
+                "FontCover.kt" to FontCover.kt(fonts.files.toList()),
             )
         }
         val o = File(out.get().asFile, Gen.pkg.replace('.', '/'))
@@ -363,6 +368,7 @@ class GenPlugin : Plugin<Project> {
             this.root.set(root)
             this.fit.set(fit)
             this.boards.set(boards)
+            fonts.from(FontCover.files.map { project.rootDir.resolve("kit/src/main/res/font/$it") })
             out.set(project.layout.buildDirectory.dir("generated/funeos/kotlin"))
         }
         val checkTokPin = project.tasks.register("checkTokPin", CheckSourceTask::class.java) {
