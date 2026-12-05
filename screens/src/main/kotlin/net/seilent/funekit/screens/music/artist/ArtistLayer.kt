@@ -257,7 +257,7 @@ fun ArtistLayer(
             onAt = { o ->
                 if (!started) {
                     started = true
-                    i = geo.ringAt(o.x, o.y)
+                    i = geo.ringAt(o.x, o.y - s.headerDrop)
                     if (i >= 0) m.ringDown(i, now())
                     m.poke()
                 }
@@ -322,7 +322,7 @@ fun ArtistLayer(
                             val was = pn.focus.row
                             pn.focus.set(r, pn.count, at, true)
                             pn.focus.setUnpress(was)
-                            pn.ringRow = if (p == ARTIST_ALBUMS && geo.rowRingAt(o.x, o.y - geo.boxTop + t.over + t.px - t.topOf(r))) r else -1
+                            pn.ringRow = if (p == ARTIST_ALBUMS && geo.rowRingAt(o.x, o.y - s.headerDrop - geo.boxTop + t.over + t.px - t.topOf(r))) r else -1
                             pn.press.down(r, at)
                             if (pn.ringRow != r) pn.glow.arm(r, at)
                             m.poke()
@@ -336,7 +336,7 @@ fun ArtistLayer(
     val watch = Modifier.pivotWatch(m, chrome, live, now)
     val half = px((Tok.detailBlockRing + Tok.detailRingGap) / ArtistGeo.RING_HALF, s.stdPpu)
     val ringBand = Edges(0, geo.ringCy - half, s.widthPx, geo.ringCy + half)
-    PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx).then(watch)) { covered ->
+    PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx), drop = s.headerDrop, watch = watch) { covered ->
         val block = rememberLook(m, draw, hideFocus, snap, covered = covered) { Triple(m.name, (0 until RINGS).map { m.ringLook(it, frame, hideFocus) }, m.gone) }
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) {
             with(draw) { block(block.value.second, null, "artist") }

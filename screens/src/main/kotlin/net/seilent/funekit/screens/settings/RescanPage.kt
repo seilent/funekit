@@ -180,7 +180,7 @@ fun RescanLayer(
     }
     val taken = remember { Tap(onPress = {}, onCancel = {}, onTap = {}) }
     val layer = if (live) 0 else HIDDEN
-    PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx)) {
+    PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx), drop = s.headerDrop) {
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx).tapTarget(a, taken, layer)) {
             pageGround(bands, draw.accent)
             rescanContent(draw, m.step, m.dots)

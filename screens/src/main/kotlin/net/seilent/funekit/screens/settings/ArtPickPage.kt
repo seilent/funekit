@@ -249,7 +249,7 @@ fun ArtPickLayer(
     val photoH = draw.photoH(two)
     val layer = if (live) 0 else HIDDEN
     val still by rememberUpdatedState(moving)
-    PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx)) {
+    PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx), drop = s.headerDrop) {
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { pickContent(draw, m) }
         val v = m.shown()
         if (v != null && m.free()) {

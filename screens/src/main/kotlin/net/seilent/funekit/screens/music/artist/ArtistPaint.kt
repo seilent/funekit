@@ -321,10 +321,10 @@ class ArtistDraw(
         val pressRing = if (m.onRings) m.ring else -1
         val out = ArrayList<Pair<Edges, Part>>()
         fun band(e: Edges, p: Part) {
-            val c = Edges(e.x0.coerceIn(0, w), e.y0.coerceIn(0, h), e.x1.coerceIn(0, w), e.y1.coerceIn(0, h))
+            val c = Edges(e.x0.coerceIn(0, w), e.y0.coerceIn(-s.headerDrop, h), e.x1.coerceIn(0, w), e.y1.coerceIn(-s.headerDrop, h))
             if (c.w > 0 && c.h > 0) out += c to p
         }
-        band(Edges(0, 0, w, head), Part.NpLHead)
+        band(Edges(0, -s.headerDrop, w, head), Part.NpLHead)
         band(Edges(0, head, w, nameTop), Part.NpLPivot)
         band(Edges(0, nameTop, w, r0), Part.NpLName)
         for (i in 0 until RINGS) band(Edges(xs[i], r0, xs[i + 1], r1), if (i == pressRing) Part.NpLPress else parts[i])

@@ -265,7 +265,7 @@ fun AlbumColLayer(
                         if (r < m.count && (m.letterAt(r) >= 0 || m.row(r) != null)) {
                             valid = true
                             m.focus.set(r, m.count, at, true)
-                            m.ringRow = if (m.letterAt(r) < 0 && geo.ringAt(o.x, o.y - geo.boxTop + t.over + t.px - t.topOf(r))) r else -1
+                            m.ringRow = if (m.letterAt(r) < 0 && geo.ringAt(o.x, o.y - s.headerDrop - geo.boxTop + t.over + t.px - t.topOf(r))) r else -1
                             m.press.down(r, at)
                             m.poke()
                         }
@@ -278,7 +278,7 @@ fun AlbumColLayer(
     val map = m.map
     val buckets = remember(map) { (0 until Section.count).filter { map?.has(it) == true } }
     val scrubs = live && buckets.isNotEmpty() && geo.spec().topOf(m.count) > geo.view
-    PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx)) { covered ->
+    PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx), drop = s.headerDrop) { covered ->
         Column {
             Box(Modifier.pxSize(s.widthPx, geo.boxTop))
             val list = Modifier.pxSize(s.widthPx, geo.view)

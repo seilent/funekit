@@ -333,9 +333,10 @@ fun AlbumLayer(
             onAt = { o ->
                 if (!started) {
                     started = true
-                    i = m.ringAt(o.x, o.y)
-                    head = i < 0 && m.headAt(o.x, o.y)
-                    art = head && m.artAt(o.x, o.y)
+                    val y = o.y - s.headerDrop
+                    i = m.ringAt(o.x, y)
+                    head = i < 0 && m.headAt(o.x, y)
+                    art = head && m.artAt(o.x, y)
                     if (i >= 0) m.ringDown(i, now())
                     m.poke()
                 }
@@ -343,7 +344,7 @@ fun AlbumLayer(
         )
     }
 
-    PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx)) { covered ->
+    PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx), drop = s.headerDrop) { covered ->
         val art = rememberLook(m, geo, covered = covered) {
             val l = m.track.lift
             Triple(m.source(l), m.block(l).art, m.hidden && !m.gone)

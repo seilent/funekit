@@ -422,7 +422,7 @@ fun ArtBrowseLayer(
     )
     val fieldTap = Tap(onPress = {}, onCancel = {}, onTap = { if (live) m.openField() })
     val ime = rememberIme()
-    PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx)) { covered ->
+    PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx), drop = s.headerDrop) { covered ->
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { pageGround(bands, draw.accent) }
         if (line != null) {
             Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { statusLine(s, draw.line(line), null, "") }

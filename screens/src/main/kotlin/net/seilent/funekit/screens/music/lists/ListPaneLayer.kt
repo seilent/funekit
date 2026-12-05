@@ -233,7 +233,7 @@ fun ListPaneLayer(
     ListAim(p, t)
 
     val rowTap = listRowTap(p, live, { sizeNow.value() }, now, onTap, onLong)
-    PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx)) { covered ->
+    PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx), drop = s.headerDrop) { covered ->
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { pageGround(bands, accent) }
         lines(clock, covered)
         Column {

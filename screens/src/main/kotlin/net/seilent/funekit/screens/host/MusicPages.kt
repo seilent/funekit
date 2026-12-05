@@ -119,6 +119,7 @@ data class MusicEnv(
     val now: () -> Long,
     val poke: () -> Unit,
     val grid: Scale,
+    val box: Scale = page,
 )
 
 class PageThumb(val fade: ThumbFade, val on: Boolean, val poke: () -> Unit)

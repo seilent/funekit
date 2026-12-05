@@ -608,7 +608,7 @@ fun HubLayer(
                         if (q?.open == true && pn.cell(r, 0) != QUERY_CELL) m.blur()
                         m.stopAim()
                         val map = pn.map
-                        val y = o.y - geo.top + t.over + t.px - t.topOf(r)
+                        val y = o.y - s.headerDrop - geo.top + t.over + t.px - t.topOf(r)
                         val gridRow = m.gridRow(p, r)
                         val c = if (gridRow) g.colAt(o.x) else 0
                         val inside = map != null && c >= 0 && c < map.cells(r) && (!gridRow || y < g.cellH)
@@ -642,14 +642,14 @@ fun HubLayer(
             Modifier.pointerInput(m, geo) {
                 awaitEachGesture {
                     val d = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    if (m.search?.open == true && !onQueryRow(m, geo.top, d.position.y)) m.blur()
+                    if (m.search?.open == true && !onQueryRow(m, geo.top, d.position.y - s.headerDrop)) m.blur()
                 }
             }
         } else {
             Modifier
         },
     )
-    PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx).then(watch)) { covered ->
+    PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx), drop = s.headerDrop, watch = watch) { covered ->
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { pageGround(bands, draw.accent) }
         PageChrome(chrome, a, { chromeAt }, onPivot = { hubSwitch(m, chrome, it, now()) }, onHeader = if (live) onBack else null, leavesLit = leavesLit)
         Column(

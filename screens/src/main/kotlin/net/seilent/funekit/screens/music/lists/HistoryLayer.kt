@@ -165,7 +165,7 @@ fun HistoryLayer(
     )
     val switching by remember(m) { derivedStateOf { m.switchAt != null && m.switching(frame) } }
     val side by remember(m) { derivedStateOf { m.side(frame) } }
-    PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx).then(Modifier.pivotWatch(m, chrome, live, now))) { covered ->
+    PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx), drop = s.headerDrop, watch = Modifier.pivotWatch(m, chrome, live, now)) { covered ->
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { pageGround(bands, draw.accent) }
         Box(
             Modifier.pxSize(s.widthPx, s.heightPx).graphicsLayer {

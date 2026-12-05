@@ -340,7 +340,7 @@ fun <S : Any> pageThumbAtSwap(top: S, at: Long, thumb: (S) -> PageThumb?) {
     }
 }
 
-private fun scaleKey(s: Scale): List<Any> = listOf(s.ppu, s.stdPpu, s.widthPx, s.heightPx, s.stdContentBottom)
+private fun scaleKey(s: Scale): List<Any> = listOf(s.ppu, s.stdPpu, s.widthPx, s.heightPx, s.stdContentBottom, s.headerDrop)
 
 internal data class PlayDone(val sent: Boolean, val refused: Boolean = false, val word: String? = null)
 
@@ -621,8 +621,8 @@ class MusicHost<S : Any> internal constructor(
             stack.touch()
             env.a.cancel()
             np.seekCancel()
-            stack.overlay?.takeIf { it.kind == OverKind.Sheet || it.kind == OverKind.Dlg }?.let { frameMenu(menuHost.menu, env.page) }
-            entry?.takeIf { it.asking }?.let { frameMenu(it.menu, env.page) }
+            stack.overlay?.takeIf { it.kind == OverKind.Sheet || it.kind == OverKind.Dlg }?.let { frameMenu(menuHost.menu, env.box) }
+            entry?.takeIf { it.asking }?.let { frameMenu(it.menu, env.box) }
         }
         if (splitAt !== split) {
             splitAt = split
@@ -865,8 +865,11 @@ class MusicHost<S : Any> internal constructor(
         val e = entryOf(from)
         if (e == null && rowsOf(from) == null) return null
         if (e?.page == MusicPage.NowPlaying) return npHalves.holding(NpPart.Back).let { h -> (h.holds(o.x, o.y) || h.ringHolds(o.x, o.y)) && h.g.backHit(h.ux(o.x), h.uy(o.y)) }
-        val b: Edges? = types.chrome(modelOf(from))?.headerBox()
-        return b != null && o.x >= b.x0 && o.x < b.x1 && o.y >= b.y0 && o.y < b.y1
+        val c = types.chrome(modelOf(from))
+        val b: Edges? = c?.headerBox()
+        val d = c?.scale?.headerDrop ?: 0
+        val y = o.y - d
+        return b != null && o.x >= b.x0 && o.x < b.x1 && y >= b.y0 - d && y < b.y1
     }
 
     fun warm() {
@@ -975,7 +978,7 @@ class MusicHost<S : Any> internal constructor(
         stack.overlay?.let { if (it === volumeOverlay) stack.cutOverlay(it) else stack.accept() }
         menu.open(form, title, items, now(), readOnly, mixedRow, mixedTitle, lead = lead, confirm = confirm)
         setup(menu)
-        frameMenu(menu, env.page)
+        frameMenu(menu, env.box)
         menuHost.act = act
         menuHost.hold = hold
         menuHost.scrim = scrim
@@ -1023,7 +1026,7 @@ class MusicHost<S : Any> internal constructor(
         if (sheet.values.isNotEmpty() || sheet.mixed.isNotEmpty()) menu.cells(sheet.values, sheet.mixed, -1)
         if (sheet.swatches.isNotEmpty()) menu.swatches(sheet.swatches)
         if (sheet.wrapLead) menu.wrapLead()
-        frameMenu(menu, env.page)
+        frameMenu(menu, env.box)
         if (free) menu.freeAt(first)
         menuHost.act = pick
         return true
@@ -1110,7 +1113,7 @@ class MusicHost<S : Any> internal constructor(
         r.hides++
         r.menu.open(MenuForm.Dlg, DISCARD_ASK, listOf(DISCARD, KEEP_TEXT), t, confirm = true)
         r.menu.value(1, -1, false, t)
-        frameMenu(r.menu, env.page)
+        frameMenu(r.menu, env.box)
         r.dlg.open(t)
     }
 
@@ -2321,7 +2324,7 @@ class MusicHost<S : Any> internal constructor(
                     liftModel = sm
                     o.landed = { liftLanded(o) }
                     val pg = env.page
-                    if (sm.lift(px(pg.board.page_contentTop, pg.ppu), panel - px(Tok.gutter, pg.ppu)) && !o.closing) o.open(now() + Tok.motion_scroll.toLong())
+                    if (sm.lift(px(pg.board.page_contentTop, pg.ppu), panel - pg.headerDrop - px(Tok.gutter, pg.ppu)) && !o.closing) o.open(now() + Tok.motion_scroll.toLong())
                     sm.poke()
                 }
             }
@@ -2578,7 +2581,7 @@ class MusicHost<S : Any> internal constructor(
     @Composable
     fun MoveCanvas(painter: Boolean) {
         if (!painter) return
-        Canvas(Modifier.pxSize(env.page.widthPx, env.page.heightPx)) {
+        Canvas(Modifier.pxSize(env.box.widthPx, env.box.heightPx)) {
             val t = stack.clock
             with(movePaint) { drawMove(t, null) }
         }
@@ -2653,7 +2656,7 @@ class MusicHost<S : Any> internal constructor(
             }
         }
         MenuOverlay(
-            menuHost.menu, over, env.page, env.a, env.now,
+            menuHost.menu, over, env.box, env.a, env.now,
             onPick = { i ->
                 val closes = menuHost.act(i)
                 if (closes) {
@@ -2682,7 +2685,7 @@ class MusicHost<S : Any> internal constructor(
         val r = entry ?: return
         val o = r.over
         if (stack.overlay !== o) return
-        val s = env.page
+        val s = env.box
         val k = env.grid
         val focus = remember(r) { FocusRequester() }
         DisposableEffect(r, keyboard) { onDispose { keyboard?.hide() } }
@@ -2791,7 +2794,7 @@ class MusicHost<S : Any> internal constructor(
 
     @Composable
     private fun AdjustOverlayHost(src: AdjustSource) {
-        val s = env.page
+        val s = env.box
         val at = remember(src.hud) { AdjustDown() }
         BlockBelow(env.a, OVER)
         BackHandler {
@@ -3100,7 +3103,7 @@ class MusicHost<S : Any> internal constructor(
         stack.swapMenu(r.over) { t ->
             val menu = menuHost.menu
             menu.open(MenuForm.Sheet, c.title, c.items, t)
-            frameMenu(menu, env.page)
+            frameMenu(menu, env.box)
             if (c.focus >= 0) menu.value(c.focus, c.mark, c.wrap, t)
             menuHost.act = { k ->
                 r.sheet.choose(k)
@@ -3126,7 +3129,7 @@ class MusicHost<S : Any> internal constructor(
             val menu = menuHost.menu
             r.choice = null
             menu.open(MenuForm.Sheet, r.sheet.title, r.sheet.items, t)
-            frameMenu(menu, env.page)
+            frameMenu(menu, env.box)
             fieldCells(r, menu)
             menu.focus.set(r.at, r.sheet.items.size, t, false)
             menuHost.act = r.act
@@ -3236,18 +3239,19 @@ class MusicHost<S : Any> internal constructor(
 
     @Composable
     fun ToastHost(hidden: Boolean) {
+        val box = env.box
         val page = env.page
         val top = stack.top
         val npTop = top?.let(::isNp) == true
         val ring = top != null && !npTop && stack.phase == Phase.Rest && app.rescan(top) == null && rowsOf(top)?.editing == null
         ToastStrip(
-            toast, page, env.now,
+            toast, box, env.now,
             { toastPlace(stack.overlay?.kind, stack.overlay?.closing == true, npTop) },
-            toastSurface(page, page.navOn),
+            toastSurface(box, box.navOn),
             modifier = if (hidden) Modifier.graphicsLayer { alpha = 0f } else Modifier,
             a = if (hidden || stack.overlay != null) null else env.a,
             layer = OVER,
-            hole = if (ring) Edges(0, 0, px(Tok.backRingX + Tok.backRing, page.stdPpu), px(Tok.backRingY + Tok.backRing, page.stdPpu)) else null,
+            hole = if (ring) Edges(0, 0, px(Tok.backRingX + Tok.backRing, page.stdPpu), page.headerDrop + px(Tok.backRingY + Tok.backRing, page.stdPpu)) else null,
             onTap = { goNp() },
         )
     }
@@ -3832,7 +3836,7 @@ fun <S : Any> rememberMusicHost(
     types.eq.panes = eqs.associate { it.id to it.pane }
     val rescan = rememberChrome(env.page, RESCAN_HEADER, emptyList(), Roles.settingsItem.case, Roles.settingsItem.weight)
     types.rescan.chrome = remember(rescan) { settingsChrome(rescan, HeaderLook.Page) }
-    val navGround = remember(env.bands, env.accent) { NavGround(env.bands, env.accent) }
+    val navGround = remember(env.bands, env.accent, env.page.headerDrop) { NavGround(env.bands, env.accent, dy = env.page.headerDrop) }
     remember(np) { np.lyrics.also { it.seed(app.lyricsMode) } }
     val host = remember { MusicHost(music, models, toast, jump, menuHost, movePaint, scope, app, env, src, volume, types, npGeo, npHalves, npHalfInks, navGround, split, view, idle) }
     val life = LocalLifecycleOwner.current

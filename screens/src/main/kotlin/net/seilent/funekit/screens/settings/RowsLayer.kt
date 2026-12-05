@@ -172,7 +172,7 @@ fun <R : Any, L> RowsLayer(
 
     fun rowAt(y: Float, i: Int): Int {
         val tops = m.tops(p)
-        val c = (y - draw.top).toInt() + scrollOf(state, tops)
+        val c = (y - s.headerDrop - draw.top).toInt() + scrollOf(state, tops)
         val r = tops.indexOfLast { it <= c }
         return if (r in rows.indices) r else i
     }
@@ -211,7 +211,7 @@ fun <R : Any, L> RowsLayer(
 
     val layer = if (live) 0 else HIDDEN
     val watch = Modifier.pivotWatch(m, chrome, live, now)
-    PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx).then(watch)) { covered ->
+    PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx), drop = s.headerDrop, watch = watch) { covered ->
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { pageGround(bands, draw.accent) }
         Column(
             Modifier.graphicsLayer {
