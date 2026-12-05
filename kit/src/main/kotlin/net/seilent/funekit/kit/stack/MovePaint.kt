@@ -177,6 +177,10 @@ interface PagePaint {
     fun npLeaveBands(): NpBands? = null
 
     val npArtTop: Int get() = -1
+    val npLinesTop: Int get() = -1
+    val npHeaderRight: Int get() = -1
+    val npRowsLeft: Int get() = -1
+    val npLinesMid: Int get() = -1
 }
 
 fun PagePaint.rowTop(i: Int): Int = rowY(i) - scroll
@@ -489,24 +493,38 @@ private fun underBands(to: PageSide, p: Float): List<Pair<Edges, Part>> {
     val n = (y?.size ?: 1) - 1
     val top = if (n > 0) y!![0].coerceIn(hy, h) else h
     val out = ArrayList<Pair<Edges, Part>>()
-    fun band(y0: Int, y1: Int, part: Part) {
-        if (y1 > y0) out += Edges(0, y0, s.widthPx, y1) to part
+    fun band(y0: Int, y1: Int, part: Part, x0: Int = 0, x1: Int = s.widthPx) {
+        if (y1 > y0 && x1 > x0) out += Edges(x0, y0, x1, y1) to part
     }
-    band(-s.headerDrop, hy, Part.NpUHeader)
-    var head = hy
-    if (pp.npArtTop >= 0) {
-        val art = pp.npArtTop.coerceIn(hy, top)
-        val mid = ((px(Tok.npTextTop, p) + px(Tok.npAlbumBaseline, p)) / MID).coerceIn(hy, art)
-        band(hy, mid, Part.NpUArtist)
+    val land = pp.npArtTop >= 0 && s.landscape != null
+    if (land) {
+        val lt = pp.npLinesTop.coerceIn(-s.headerDrop, top)
+        val art = pp.npArtTop.coerceIn(lt, top)
+        val mid = pp.npLinesMid.coerceIn(lt, art)
+        band(-s.headerDrop, lt, Part.NpUHeader)
+        band(lt, mid, Part.NpUHeader, 0, pp.npHeaderRight)
+        band(lt, mid, Part.NpUArtist, pp.npHeaderRight)
         band(mid, art, Part.NpUHeader)
-        head = art
+        band(art, h, Part.NpUnder, 0, pp.npRowsLeft)
+        band(art, top, Part.NpUnder, pp.npRowsLeft)
+    } else {
+        band(-s.headerDrop, hy, Part.NpUHeader)
+        var head = hy
+        if (pp.npArtTop >= 0) {
+            val art = pp.npArtTop.coerceIn(hy, top)
+            val mid = ((px(Tok.npTextTop, p) + px(Tok.npAlbumBaseline, p)) / MID).coerceIn(hy, art)
+            band(hy, mid, Part.NpUArtist)
+            band(mid, art, Part.NpUHeader)
+            head = art
+        }
+        band(head, top, Part.NpUnder)
     }
-    band(head, top, Part.NpUnder)
+    val x0 = if (land) pp.npRowsLeft else 0
     val rows = listOf(Part.NpURow0, Part.NpURow1, Part.NpURow2, Part.NpURow3, Part.NpURows)
     for (i in 0 until n) {
         val y0 = max(y!![i], top)
         val y1 = if (i + 1 == n) h else max(y[i + 1], y0)
-        band(y0, y1, rows[min(i, rows.size - 1)])
+        band(y0, y1, rows[min(i, rows.size - 1)], x0)
     }
     return out
 }

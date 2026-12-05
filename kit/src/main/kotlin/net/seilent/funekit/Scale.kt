@@ -280,6 +280,31 @@ fun Scale.dropped(d: Int): Scale = Scale(
     landscape = landscape,
 )
 
+fun Scale.narrowed(x: Int): Scale = Scale(
+    ppu = ppu,
+    stdPpu = stdPpu,
+    w = w - x / ppu,
+    h = h,
+    stdH = stdH,
+    left = left + x,
+    widthPx = widthPx - x,
+    heightPx = heightPx,
+    board = board,
+    nav = nav,
+    navOn = navOn,
+    stdContentBottom = stdContentBottom,
+    edgeBack = edgeBack,
+    bottomSwipe = bottomSwipe,
+    statusBar = statusBar,
+    stdStatusOverlap = stdStatusOverlap,
+    stdNavOverlap = stdNavOverlap,
+    stdImeTop = stdImeTop,
+    fit = fit?.narrowed(x),
+    coast = coast,
+    headerDrop = headerDrop,
+    landscape = landscape,
+)
+
 fun keptU(u: Float, s: Scale): Long {
     val v = fx(u)
     val ppu = fx(s.ppu)

@@ -35,12 +35,14 @@ import net.seilent.funekit.kit.art.ArtKey
 import net.seilent.funekit.kit.art.cover
 import net.seilent.funekit.kit.focusAfterScroll
 import net.seilent.funekit.kit.pen64
+import net.seilent.funekit.kit.ringHalo
 import net.seilent.funekit.kit.rolePx
 import net.seilent.funekit.kit.scrollInto
 import net.seilent.funekit.kit.thumbOf
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.kit.touch.RowTrack
+import net.seilent.funekit.narrowed
 import net.seilent.funekit.px
 import net.seilent.funekit.px64
 import net.seilent.funekit.api.ArtRef
@@ -69,36 +71,46 @@ private const val SAVED_RINGS = 2
 private const val SAVED_RING = 3
 private val ALBUM_RING_X = listOf(Tok.albumRingCx0, Tok.albumRingCx1, Tok.albumRingCx2)
 
+internal fun albumHeaderRight(s: Scale): Int? = s.landscape?.let { px(it.albumTextXLand - Tok.statusGap, s.stdPpu) }
+
 class AlbumGeo(val s: Scale, val rings: Boolean = true) {
     val ppu64: Long = fx(s.ppu)
     private val std64: Long = fx(s.stdPpu)
 
     private fun kept(v: Long): Long = if (ppu64 == std64) v else fxDiv(fxInt(px64(v, std64)), ppu64)
 
-    private val shrink: Long = kept(fx(Tok.tileL) - fx(Tok.tileS))
-    private val dockU: Long = fx(Tok.albumArtTop) - fx(Tok.npTextTop) + fxMul(fx(Tok.capHeight), fx(Tok.type_npArtist_size))
+    private val ls = s.landscape
+    val landscape: Boolean = ls != null
+    private val rowsX: Float = ls?.albumRowsXLand ?: 0f
+    val artistBase: Int = if (ls != null) px(Tok.page_headerBaseline, s.stdPpu) + Metrics.under(rolePx(Roles.albumHeader, s, s.stdPpu)) + px(Tok.statusGap, s.stdPpu) + Metrics.ascent(rolePx(Roles.npArtist, s, s.stdPpu)) else px(Tok.npTextTop, s.stdPpu)
+    val albumBase: Int = if (ls != null) artistBase + px(ls.albumTitleBaselineLand - ls.albumArtistBaselineLand, s.stdPpu) else px(Tok.npAlbumBaseline, s.stdPpu)
+    val ring: Int = px(Tok.detailBlockRing, s.stdPpu)
+    private val rowsTopU: Float = if (ls != null) (albumBase + Metrics.deep(rolePx(Roles.npAlbum, s, s.stdPpu)) + px(Tok.statusGap, s.stdPpu) + ringHalo(ring)) / s.stdPpu else Tok.albumRowsTop
+    private val shrink: Long = if (ls != null) 0L else kept(fx(Tok.tileL) - fx(Tok.tileS))
+    private val dockU: Long = if (ls != null) 0L else fx(Tok.albumArtTop) - fx(Tok.npTextTop) + fxMul(fx(Tok.capHeight), fx(Tok.type_npArtist_size))
     private val docked: Long = kept(dockU)
     private val band: Long = if (rings) fx(Tok.detailBlockRing) + fx(Tok.albumRowsGap) else 0L
-    val lift64: Long = kept(fx(Tok.tileL) - fx(Tok.tileS) + dockU + band)
-    val ringTop: Int = px64(keptU(Tok.albumRowsTop, s), ppu64)
-    val top: Int = px64(kept(fx(Tok.albumRowsTop) + band), ppu64)
+    val lift64: Long = if (ls != null) kept(band) else kept(fx(Tok.tileL) - fx(Tok.tileS) + dockU + band)
+    val ringTop: Int = px64(keptU(rowsTopU, s), ppu64)
+    val top: Int = px64(kept(fx(rowsTopU) + band), ppu64)
     val pitch: Int = Rows.pitch(s, false)
     val above: Int = px64(lift64, ppu64)
     val bottom: Int = px(s.stdContentBottom, s.stdPpu)
     val view: Int = bottom - top
-    val ring: Int = px(Tok.detailBlockRing, s.stdPpu)
     private val fade: Long = kept(fx(Tok.albumRingFade))
-    private val fadeStart: Long = max(0L, kept(fx(Tok.albumRowsTop) + fx(Tok.detailBlockRing)) - fxDiv(fxInt(bottom), ppu64))
+    private val fadeStart: Long = max(0L, kept(fx(rowsTopU) + fx(Tok.detailBlockRing)) - fxDiv(fxInt(bottom), ppu64))
     val fadeEnd: Int = px64(fadeStart + fade, ppu64)
     val artX: Int = px(Tok.albumArtX, s.stdPpu)
-    val grid: Int = px(Tok.gridTile, s.stdPpu)
+    val grid: Int = px(ls?.gridTileLand ?: Tok.gridTile, s.stdPpu)
     val large: Int = px(Tok.tileL, s.stdPpu)
     val edge: Int = px(Tok.edge, s.stdPpu)
     val clipRight: Int = s.widthPx - edge
-    val artistBase: Int = px(Tok.npTextTop, s.stdPpu)
-    val albumBase: Int = px(Tok.npAlbumBaseline, s.stdPpu)
+    val rowsLeft: Int = px(rowsX, s.stdPpu)
+    val rowScale: Scale = if (ls != null) s.narrowed(rowsLeft) else s
     val pivotTop: Int = min(px(s.board.pivotTop, s.stdPpu), s.heightPx)
-    private val linesTop: Int = artistBase - Metrics.ascent(rolePx(Roles.npArtist, s, s.stdPpu))
+    val headerRight: Int = albumHeaderRight(s) ?: s.widthPx
+    val linesTop: Int = artistBase - Metrics.ascent(rolePx(Roles.npArtist, s, s.stdPpu))
+    val bandTop: Int = max(linesTop, px(Tok.page_headerBaseline, s.stdPpu))
     private val linesBottom: Int = albumBase + Metrics.descent(rolePx(Roles.npAlbum, s, s.stdPpu))
     private val rise: Long = max(1L, kept(fx(Tok.albumArtTop) - fx(Tok.npAlbumBaseline)) - fxDiv(fxInt(Metrics.descent(rolePx(Roles.npAlbum, s, s.stdPpu))), ppu64))
 
@@ -110,11 +122,12 @@ class AlbumGeo(val s: Scale, val rings: Boolean = true) {
 
     fun side(l: Long): Long = kept(fx(Tok.tileL)) - min(l, shrink)
 
-    fun artTop(l: Long): Long = kept(fx(Tok.albumArtTop)) - dock(l)
+    fun artTop(l: Long): Long = kept(fx(ls?.let { it.albumArtTopLand + rowsTopU - it.albumRowsTopLand } ?: Tok.albumArtTop)) - dock(l)
 
-    fun rowsTop(l: Long): Long = artTop(l) + side(l) + kept(fx(Tok.albumRowsGap))
+    fun rowsTop(l: Long): Long = if (landscape) kept(fx(rowsTopU)) else artTop(l) + side(l) + kept(fx(Tok.albumRowsGap))
 
     fun textX(l: Long): Long {
+        ls?.let { return kept(fx(it.albumTextXLand)) }
         val end = max(1L, rise)
         return kept(fx(Tok.edge)) + kept(fx(Tok.albumArtX) + fx(Tok.tileS) + fx(Tok.tileLGutter) - fx(Tok.edge)) * min(dock(l), end) / end
     }
@@ -134,7 +147,7 @@ class AlbumGeo(val s: Scale, val rings: Boolean = true) {
 
     fun rowsTopPx(liftPx: Int): Int = px64(rowsTop(liftU(liftPx)), ppu64)
 
-    fun ringCx(i: Int): Int = px(ALBUM_RING_X[i], s.stdPpu)
+    fun ringCx(i: Int): Int = px(ALBUM_RING_X[i] + rowsX, s.stdPpu)
 
     fun ringCy(q: Int): Int = ringTop - q + ring / ArtistGeo.RING_HALF
 
@@ -144,13 +157,16 @@ class AlbumGeo(val s: Scale, val rings: Boolean = true) {
 
     val headBand: Edges get() = Edges(0, max(px(Tok.headerBand, s.stdPpu), min(linesTop, artRect(above).y0)), s.widthPx, top)
 
+    val artBand: Edges? get() = if (landscape) Edges(0, top, rowsLeft, artRect(above).y1) else null
+    val textBand: Edges? get() = if (landscape) Edges(headerRight, linesTop, s.widthPx, px(Tok.headerBand, s.stdPpu)) else null
+
     fun ringAlpha(liftPx: Int): Int = if (!rings) 0 else (A256 * (fade - (liftU(liftPx) - fadeStart).coerceIn(0L, fade)) / fade).toInt()
 
     fun ringAt(x: Float, y: Float, liftPx: Int, q: Int): Int {
         if (ringAlpha(liftPx) <= 0 || y < rowsTopPx(liftPx) || y >= min(top - q, bottom)) return -1
         val half = (Tok.detailBlockRing + Tok.detailRingGap) / ArtistGeo.RING_HALF
         val sx = x / s.stdPpu
-        return ALBUM_RING_X.indices.lastOrNull { sx >= ALBUM_RING_X[it] - half && sx < ALBUM_RING_X[it] + half } ?: -1
+        return ALBUM_RING_X.indices.lastOrNull { sx >= ALBUM_RING_X[it] + rowsX - half && sx < ALBUM_RING_X[it] + rowsX + half } ?: -1
     }
 
     fun artAt(x: Float, y: Float, liftPx: Int): Boolean {

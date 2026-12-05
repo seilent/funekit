@@ -39,6 +39,7 @@ import net.seilent.funekit.kit.touch.tapTarget
 import net.seilent.funekit.px
 import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.min
 
 class PivotInk(val rest: Word, val active: Word, val stdRest: Word, val stdActive: Word)
 
@@ -58,6 +59,7 @@ class Chrome(val scale: Scale, val header: Word, val pivots: List<PivotInk>) {
         private set
     var headerPen by mutableStateOf(Tok.page_headerX)
     var headerAlpha by mutableStateOf(Roles.pageHeader.alpha)
+    var headerRight: Int? by mutableStateOf(null)
     var headerPart by mutableStateOf(ChromePart())
     val pivotParts = mutableStateListOf<ChromePart>().also { l -> repeat(pivots.size) { l.add(ChromePart()) } }
     val headerImage = WordImage()
@@ -191,7 +193,8 @@ class Chrome(val scale: Scale, val header: Word, val pivots: List<PivotInk>) {
 
     fun headerBox(): Edges {
         val hx = headerRestX()
-        return Edges(floor(hx).toInt(), 0, floor(hx + header.width).toInt(), px(Tok.headerBand, scale.stdPpu))
+        val x1 = floor(hx + header.width).toInt()
+        return Edges(floor(hx).toInt(), 0, headerRight?.let { min(x1, it) } ?: x1, px(Tok.headerBand, scale.stdPpu))
     }
 
     companion object {

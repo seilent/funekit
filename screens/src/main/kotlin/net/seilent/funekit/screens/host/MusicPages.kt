@@ -226,7 +226,7 @@ class HubType(types: MusicTypes, private val hub: Chrome, private val search: Ch
             onJump = { letter ->
                 m.jumpPick = -1
                 m.colPick = -1
-                m.jump.open(m.avail(), letter, env.grid.stdContentBottom)
+                m.jump.open(m.avail(), letter, env.grid.stdContentBottom, env.grid)
                 acts.jump(e)
             },
             onSheet = acts::sheet,
@@ -337,7 +337,7 @@ class AlbumColType(types: MusicTypes, private val chrome: Chrome) : MusicPageTyp
             hideFocus = at.hideFocus, snap = at.snap,
             onBack = acts::back,
             onJump = { letter ->
-                m.jumpGrid.open(m.avail(), letter, env.grid.stdContentBottom)
+                m.jumpGrid.open(m.avail(), letter, env.grid.stdContentBottom, env.grid)
                 acts.jump(e)
             },
             onAlbum = { row -> acts.album(row, -1, false) },

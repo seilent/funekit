@@ -12,6 +12,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import net.seilent.funekit.Role
@@ -167,7 +168,7 @@ class ArtistDraw(
 
     fun DrawScope.name(rec: DrawRecord?, n: String) {
         val w = nameWord()
-        clipped(rec, geo.nameX.toFloat(), 0f, size.width, size.height) {
+        clipped(rec, geo.nameX.toFloat(), 0f, geo.nameRight ?: size.width, size.height) {
             word(w, geo.nameX.toFloat(), geo.nameBase.toFloat(), Ink.white, Roles.detailName.alpha)
             rec?.word("$n.name", w, geo.nameX.toFloat(), geo.nameBase.toFloat(), Roles.detailName.alpha)
         }
@@ -255,8 +256,12 @@ class ArtistDraw(
     fun DrawScope.songRow(look: ArtistLook, k: RowInk?, rec: DrawRecord?, n: String, focusShown: Boolean) {
         if (k == null) return
         val glow = look.glow?.let { RowGlow(if (look.back) m.panes[ARTIST_SONGS].glow.back else m.panes[ARTIST_SONGS].glow.glow, it) }
-        listRow(k, s, look.alpha, false, 1f, accent, accentOff, glow, null, focusShown)
-        rec?.row(n, k, s, size.width.toInt(), look.alpha, false, 1f, glow != null, accent, accentOff, focusShown)
+        val rs = geo.rowScale
+        fun DrawScope.paint() {
+            listRow(k, rs, look.alpha, false, 1f, accent, accentOff, glow, null, focusShown)
+            rec?.row(n, k, rs, size.width.toInt() - geo.listLeft, look.alpha, false, 1f, glow != null, accent, accentOff, focusShown)
+        }
+        if (geo.listLeft == 0) paint() else shifted(rec, geo.listLeft.toFloat(), 0f) { paint() }
     }
 
     fun DrawScope.row(p: Int, r: Int, look: ArtistLook, rec: DrawRecord?, n: String, focusShown: Boolean) {
@@ -274,7 +279,7 @@ class ArtistDraw(
         val first = t.rowAt(t.q)
         val last = min(pn.count - 1, t.rowAt(t.q + geo.view - 1))
         val shown = !m.onRings && !hideFocus
-        clipped(rec, 0f, geo.clipTop.toFloat(), size.width, geo.bottom.toFloat()) {
+        clipped(rec, geo.listLeft.toFloat(), geo.clipTop.toFloat(), size.width, geo.bottom.toFloat()) {
             for (r in first..last) {
                 shifted(rec, 0f, geo.rowTop(t, r).toFloat()) { row(p, r, m.look(p, r, now, hideFocus), rec, "$n.row$r", shown && !covered) }
             }
@@ -315,7 +320,7 @@ class ArtistDraw(
         val top = geo.ringTop
         val rows = geo.clipTop
         val r0 = maxOf(nameTop, top - halo)
-        val r1 = min(rows, top + d + halo)
+        val r1 = if (geo.landscape) top + d + halo else min(rows, top + d + halo)
         val cx = (0 until RINGS).map { geo.ringCx(it) }
         val xs = listOf(0) + cx.zipWithNext { a, b -> (a + b) shr 1 } + w
         val parts = listOf(Part.NpLRing0, Part.NpLRing1, Part.NpLRing2)
@@ -327,14 +332,26 @@ class ArtistDraw(
         }
         band(Edges(0, -s.headerDrop, w, head), Part.NpLHead)
         band(Edges(0, head, w, nameTop), Part.NpLPivot)
-        band(Edges(0, nameTop, w, r0), Part.NpLName)
-        for (i in 0 until RINGS) band(Edges(xs[i], r0, xs[i + 1], r1), if (i == pressRing) Part.NpLPress else parts[i])
-        band(Edges(0, r1, w, rows), Part.NpLLabel)
-        band(Edges(0, rows, w, bottom), Part.NpLLabel)
+        val nameRight = geo.nameRight
+        if (nameRight != null) {
+            val c = geo.blockRight
+            val nr = ceil(nameRight).toInt()
+            val cs = listOf(0) + cx.zipWithNext { a, b -> (a + b) shr 1 } + c
+            band(Edges(0, nameTop, nr, r0), Part.NpLName)
+            for (i in 0 until RINGS) band(Edges(cs[i], r0, cs[i + 1], r1), if (i == pressRing) Part.NpLPress else parts[i])
+            band(Edges(0, r1, c, bottom), Part.NpLLabel)
+            band(Edges(nr, nameTop, w, r0), Part.NpLLabel)
+            band(Edges(c, r0, w, bottom), Part.NpLLabel)
+        } else {
+            band(Edges(0, nameTop, w, r0), Part.NpLName)
+            for (i in 0 until RINGS) band(Edges(xs[i], r0, xs[i + 1], r1), if (i == pressRing) Part.NpLPress else parts[i])
+            band(Edges(0, r1, w, rows), Part.NpLLabel)
+            band(Edges(0, rows, w, bottom), Part.NpLLabel)
+        }
         if (!m.onRings) {
             val pn = m.pane
             val f = pn.focus.row
-            if (f >= 0 && f < pn.count) band(Edges(0, maxOf(rows, geo.rowTop(pn.track, f)), w, min(bottom, geo.rowTop(pn.track, f + 1))), Part.NpLPress)
+            if (f >= 0 && f < pn.count) band(Edges(geo.listLeft, maxOf(rows, geo.rowTop(pn.track, f)), w, min(bottom, geo.rowTop(pn.track, f + 1))), Part.NpLPress)
         }
         return NpBands(NpLeave.Detail, out)
     }
@@ -372,7 +389,7 @@ fun artistDraw(m: ArtistModel, s: Scale, measurer: TextMeasurer, fonts: FontFami
         { n -> measurer.word(n, Roles.detailName, ns, fonts, density, covers, s.board.fontHanMinPx) },
         measurer.word(IN_COLLECTION, lr, roleStyle(lr, s, density, Ink.white, ppu = sp), fonts, density, covers, s.board.fontHanMinPx),
         ::album,
-        { r -> rowInk(measurer, fonts, r, s, density, accentOff, covers) },
+        { r -> rowInk(measurer, fonts, r, geo.rowScale, density, accentOff, covers) },
         pivots,
         header,
         accent,

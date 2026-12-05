@@ -17,6 +17,8 @@ import kotlin.math.ceil
 
 private const val ASCENT = 2027
 private const val DESCENT = 431
+private const val UNDER = 24
+private const val DEEP = 594
 private const val EM = 2048
 private const val HALF = 2
 private const val WHITE = 0xFFFFFFFFL
@@ -27,6 +29,10 @@ object Metrics {
     fun lineAscent(px: Int): Int = ceil(ASCENT.toDouble() * px / EM - 1.0 / HALF).toInt()
 
     fun descent(px: Int): Int = ceil(DESCENT.toDouble() * px / EM).toInt()
+
+    fun under(px: Int): Int = ceil(UNDER.toDouble() * px / EM).toInt()
+
+    fun deep(px: Int): Int = ceil(DEEP.toDouble() * px / EM).toInt()
 
     fun capTop(baseline: Int, px: Int): Int = baseline - Math.round(Tok.capHeight * px)
 

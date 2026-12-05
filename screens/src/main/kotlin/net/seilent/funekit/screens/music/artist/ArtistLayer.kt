@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
@@ -336,35 +337,40 @@ fun ArtistLayer(
 
     val watch = Modifier.pivotWatch(m, chrome, live, now)
     val half = px((Tok.detailBlockRing + Tok.detailRingGap) / ArtistGeo.RING_HALF, s.stdPpu)
-    val ringBand = Edges(0, geo.ringCy - half, s.widthPx, geo.ringCy + half)
+    val ringBand = Edges(0, geo.ringCy - half, geo.blockRight, geo.ringCy + half)
     PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx), drop = s.headerDrop, watch = watch) { covered ->
         val block = rememberLook(m, draw, hideFocus, snap, covered = covered) { Triple(m.name, (0 until RINGS).map { m.ringLook(it, frame, hideFocus) }, m.gone) }
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) {
             with(draw) { block(block.value.second, null, "artist") }
         }
-        if (live) Box(Modifier.pxAt(ringBand).tapTarget(a, ringTap()))
+        if (live && !geo.landscape) Box(Modifier.pxAt(ringBand).tapTarget(a, ringTap()))
         Column(
-            Modifier.graphicsLayer {
+            (if (geo.landscape) Modifier.pxAt(Edges(geo.listLeft, 0, s.widthPx, s.heightPx)) else Modifier).graphicsLayer {
                 alpha = if (switching) 0f else 1f
             },
         ) {
-            Box(Modifier.pxSize(s.widthPx, geo.boxTop))
+            Box(Modifier.pxSize(s.widthPx - geo.listLeft, geo.boxTop))
             key(p) {
-                FuneList(a, t, Modifier.pxSize(s.widthPx, geo.view), if (live) 0 else HIDDEN, rowTap) {
+                FuneList(a, t, Modifier.pxSize(s.widthPx - geo.listLeft, geo.view), if (live) 0 else HIDDEN, rowTap) {
                     items(pn.count) { r ->
                         val look = rememberLook(p, r, m, hideFocus, pageCovered, snap, covered = covered) { m.look(p, r, frame, hideFocus) }
                         val data = rememberLook(p, r, m, covered = covered) {
                             val row = pn.row(r)
                             Triple(row, if (p == ARTIST_ALBUMS) row?.art?.let { m.art[ArtKey.Cover(it, geo.side)] } else null, m.hiddenAlbum to m.litAlbum(row?.id ?: NO_ALBUM))
                         }
-                        Canvas(Modifier.pxSize(s.widthPx, t.rowHeight(r))) {
+                        Canvas(Modifier.pxSize(s.widthPx - geo.listLeft, t.rowHeight(r))) {
                             data.value
-                            with(draw) { row(p, r, look.value, null, "", !m.onRings && !hideFocus && !pageCovered) }
+                            if (geo.listLeft == 0) {
+                                with(draw) { row(p, r, look.value, null, "", !m.onRings && !hideFocus && !pageCovered) }
+                            } else {
+                                translate(-geo.listLeft.toFloat(), 0f) { with(draw) { row(p, r, look.value, null, "", !m.onRings && !hideFocus && !pageCovered) } }
+                            }
                         }
                     }
                 }
             }
         }
+        if (live && geo.landscape) Box(Modifier.pxAt(ringBand).tapTarget(a, ringTap()))
         if (p == ARTIST_ALBUMS) {
             val lights = rememberLook(m, draw, hideFocus, covered = covered) { draw.restGlows(frame, hideFocus) }
             Canvas(

@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import net.seilent.funekit.Scale
@@ -32,6 +33,7 @@ import net.seilent.funekit.kit.stack.NO_ALBUM
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.kit.touch.RowTrack
+import net.seilent.funekit.narrowed
 import net.seilent.funekit.px
 import net.seilent.funekit.px64
 import net.seilent.funekit.api.ArtRef
@@ -63,30 +65,40 @@ const val RINGS = 3
 
 class ArtistGeo(val s: Scale) {
     private val sp = s.stdPpu
+    private val l = s.landscape
+    val landscape: Boolean = l != null
+    private val rowsTop = l?.detailRowsTopLand ?: s.board.detailRowsTop
+    private val listX = l?.detailListXLand ?: 0f
+    private val ringTopU = l?.detailRingTopLand ?: s.board.detailRingTop
     val ppu64: Long = fx(s.ppu)
-    val top64: Long = keptU(s.board.detailRowsTop, s)
+    val top64: Long = keptU(rowsTop, s)
     val boxTop: Int = px64(top64, ppu64)
-    val clipTop: Int = px(s.board.detailRowsTop, sp)
+    val clipTop: Int = px(rowsTop, sp)
     val bottom: Int = px(s.stdContentBottom, sp)
     val view: Int = bottom - boxTop
     val albumPitch: Int = px64(keptU(Tok.detailRow, s), ppu64)
     val ring: Int = px(Tok.detailBlockRing, sp)
-    val ringTop: Int = px(s.board.detailRingTop, sp)
+    val ringTop: Int = px(ringTopU, sp)
     val nameBase: Int = px(s.board.detailNameBaseline, s.ppu)
     val nameX: Int = px(Tok.hubEdge, s.ppu)
-    val labelBase: Int = px(s.board.detailLabelBaseline, sp)
-    val labelX: Int = px(Tok.hubEdge, sp)
+    val nameRight: Float? = l?.let { px(Tok.hubEdge + it.detailNameWLand, s.ppu).toFloat() }
+    val labelBase: Int = px(l?.detailLabelBaselineLand ?: s.board.detailLabelBaseline, sp)
+    val labelX: Int = px(l?.detailLabelXLand ?: Tok.hubEdge, sp)
     val side: Int = px(Tok.tileL, sp)
-    val artX: Int = px(Tok.hubEdge, sp)
+    val artX: Int = px(Tok.hubEdge + listX, sp)
     val rowRing: Int = px(Tok.detailRing, sp)
     val rowInset: Int = px(Tok.detailRingInset, sp)
     private val rowRingR: Int = rowRing / RING_HALF + px((Tok.rowPlayRing - Tok.rowRing) / RING_HALF, sp)
-    val textX: Int = px(Tok.detailTextX, sp)
+    val textX: Int = px(Tok.detailTextX + listX, sp)
+    val blockRight: Int = if (l != null) px(l.detailListXLand, sp) else s.widthPx
+    val listLeft: Int = if (l != null) blockRight else 0
+    val rowScale: Scale = if (l != null) s.narrowed(listLeft) else s
     val right: Int = s.widthPx - px(Tok.hubEdge, sp)
     val pivotTop: Int = px(s.board.pivotTop, sp)
     val contentTop: Int = px(s.board.page_contentTop, sp)
+    private val ringPitch: Float? = l?.let { (it.detailListXLand - Tok.hubEdge - Tok.detailBlockRing - Tok.vol_glowRing / Tok.vol_ring * Tok.detailBlockRing) / (RINGS - 1) }
 
-    fun ringX(i: Int): Float = when (i) {
+    fun ringX(i: Int): Float = ringPitch?.let { Tok.hubEdge + i * it } ?: when (i) {
         RING_PLAY -> Tok.detailRingX0
         RING_ADD -> Tok.detailRingX1
         else -> Tok.detailRingX2
@@ -100,12 +112,14 @@ class ArtistGeo(val s: Scale) {
 
     fun ringAt(x: Float, y: Float): Int {
         val half = (Tok.detailBlockRing + Tok.detailRingGap) / RING_HALF
-        val cy = s.board.detailRingTop + Tok.detailBlockRing / RING_HALF
+        val hx = ringPitch?.let { it / RING_HALF } ?: half
+        val xr = l?.detailListXLand ?: Float.POSITIVE_INFINITY
+        val cy = ringTopU + Tok.detailBlockRing / RING_HALF
         val sx = x / sp
         val sy = y / sp
         for (i in 0 until RINGS) {
             val cx = ringX(i) + Tok.detailBlockRing / RING_HALF
-            if (sx >= cx - half && sx < cx + half && sy >= cy - half && sy < cy + half) return i
+            if (sx >= cx - hx && sx < min(cx + hx, xr) && sy >= cy - half && sy < cy + half) return i
         }
         return -1
     }

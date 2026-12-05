@@ -67,6 +67,7 @@ fun albumChrome(m: TextMeasurer, fonts: FontFamily.Resolver, s: Scale, density: 
     Chrome(s, m.word(ALBUMS, Roles.albumHeader, roleStyle(Roles.albumHeader, s, density, Ink.header, ppu = s.stdPpu), fonts, density, covers, s.board.fontHanMinPx), emptyList()).also {
         it.headerPen = Tok.page_albumHeaderX
         it.headerAlpha = Roles.albumHeader.alpha
+        it.headerRight = albumHeaderRight(s)
     }
 
 @Composable
@@ -136,8 +137,8 @@ class AlbumDraw(
     fun DrawScope.row(look: AlbumLook, k: RowInk?, rec: DrawRecord?, name: String, focusShown: Boolean) {
         if (k == null) return
         val glow = look.glow?.let { RowGlow(if (look.back) m.glow.back else m.glow.glow, it) }
-        listRow(k, s, look.alpha, false, 1f, accent, accentOff, glow, null, focusShown)
-        rec?.row(name, k, s, size.width.toInt(), look.alpha, false, 1f, glow != null, accent, accentOff, focusShown)
+        listRow(k, geo.rowScale, look.alpha, false, 1f, accent, accentOff, glow, null, focusShown)
+        rec?.row(name, k, geo.rowScale, size.width.toInt(), look.alpha, false, 1f, glow != null, accent, accentOff, focusShown)
     }
 
     fun DrawScope.art(liftPx: Int, rec: DrawRecord?, name: String) {
@@ -185,15 +186,19 @@ class AlbumDraw(
         }
     }
 
-    fun leaveBands(liftPx: Int): NpBands {
-        val w = s.widthPx
-        val h = s.heightPx
-        val hy = geo.pivotTop
-        val bottom = min(geo.bottom, h)
+    fun linesMid(): Int {
         val l = lines()
         val low = geo.artistBase + (l?.first?.let { ceil(it.inkBottom).toInt() } ?: 0)
         val high = geo.albumBase + (l?.second?.let { floor(it.inkTop).toInt() } ?: 0)
-        val mid = ((low + high + 1) shr 1).coerceIn(hy, h)
+        return (low + high + 1) shr 1
+    }
+
+    fun leaveBands(liftPx: Int): NpBands {
+        val w = s.widthPx
+        val h = s.heightPx
+        val hy = if (geo.landscape) geo.bandTop else geo.pivotTop
+        val bottom = min(geo.bottom, h)
+        val mid = linesMid().coerceIn(hy, h)
         val art = geo.artRect(liftPx)
         val rows = geo.rowsTopPx(liftPx)
         val t = m.track
@@ -204,10 +209,11 @@ class AlbumDraw(
             val c = Edges(e.x0.coerceIn(0, w), e.y0.coerceIn(0, h), e.x1.coerceIn(0, w), e.y1.coerceIn(0, h))
             if (c.w > 0 && c.h > 0) out += c to p
         }
+        val x0 = geo.rowsLeft
         band(Edges(if (art.y0 < mid) art.x1 else 0, hy, w, mid), Part.NpLArtist)
-        band(Edges(0, rows, w, ring), Part.NpLArtist)
-        band(Edges(0, ring, w, split), Part.NpLRow1)
-        band(Edges(0, split, w, bottom), Part.NpLRows)
+        band(Edges(x0, rows, w, ring), Part.NpLArtist)
+        band(Edges(x0, ring, w, split), Part.NpLRow1)
+        band(Edges(x0, split, w, bottom), Part.NpLRows)
         return NpBands(NpLeave.Album, out)
     }
 }
@@ -217,7 +223,7 @@ fun albumDraw(m: AlbumModel, s: Scale, measurer: TextMeasurer, fonts: FontFamily
     return AlbumDraw(
         m,
         geo,
-        { r -> rowInk(measurer, fonts, r, s, density, accentOff, covers) },
+        { r -> rowInk(measurer, fonts, r, geo.rowScale, density, accentOff, covers) },
         { t, r -> measurer.word(t, r, roleStyle(r, s, density, Ink.white, ppu = s.stdPpu), fonts, density, covers, s.board.fontHanMinPx) },
         albumHeaderSide(measurer, fonts, s, density, covers, chrome),
         accent,
@@ -243,6 +249,10 @@ class AlbumPaint(
     override val count: Int get() = m.count
     override val scroll: Int get() = m.track.q
     override val npArtTop: Int = geo.artRect(lift).y0
+    override val npLinesTop: Int = geo.bandTop
+    override val npHeaderRight: Int = geo.headerRight
+    override val npRowsLeft: Int = geo.rowsLeft
+    override val npLinesMid: Int get() = d.linesMid()
 
     override fun rowY(i: Int): Int = geo.top + m.track.topOf(i)
 
@@ -251,7 +261,7 @@ class AlbumPaint(
     override fun DrawScope.row(i: Int, y: Int, now: Long, rec: DrawRecord?, name: String) {
         val model = m.rowModel(i) ?: return
         val look = m.look(i, now, true)
-        shifted(rec, 0f, y.toFloat()) { with(d) { row(look, ink(model), rec, "$name.row$i", true) } }
+        shifted(rec, geo.rowsLeft.toFloat(), y.toFloat()) { with(d) { row(look, ink(model), rec, "$name.row$i", true) } }
     }
 
     override fun DrawScope.rest(now: Long, rec: DrawRecord?, name: String) {

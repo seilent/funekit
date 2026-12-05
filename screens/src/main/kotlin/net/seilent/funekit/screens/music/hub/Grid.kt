@@ -12,6 +12,7 @@ import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
 import net.seilent.funekit.core.Section
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.gen.TokLandscape
 import net.seilent.funekit.kit.Accent
 import net.seilent.funekit.kit.BoxInk
 import net.seilent.funekit.kit.Covers
@@ -33,20 +34,23 @@ import kotlin.math.floor
 
 private const val HALF = 2f
 
-fun gridCols(w: Float): Int {
+fun gridCols(w: Float, x: Float = Tok.gridX, tile: Float = Tok.gridTile, gap: Float = Tok.gridGap): Int {
     var n = 1
-    while (Tok.gridX + (n + 1) * Tok.gridTile + n * Tok.gridGap <= w - Tok.gridX) n++
+    while (x + (n + 1) * tile + n * gap <= w - x) n++
     return n
 }
 
 class HubGrid(val s: Scale) {
     private val sp = s.stdPpu
+    private val l = s.landscape
+    private val gridTile = l?.gridTileLand ?: Tok.gridTile
+    private val gridGap = l?.gridGapLand ?: Tok.gridGap
     private val w: Float = if (s.widthPx == px(Tok.canvasW, sp)) Tok.canvasW else s.widthPx / sp
-    val cols: Int = gridCols(w)
-    private val left: Float = (w - cols * Tok.gridTile - (cols - 1) * Tok.gridGap) / HALF
-    val tile: Int = px(Tok.gridTile, sp)
-    val pitch: Int = px(Tok.tileRowPitch, sp)
-    val cellH: Int = px(Tok.tileCellH, sp)
+    val cols: Int = if (l != null) gridCols(s.canvasW, l.gridXLand, gridTile, gridGap) else gridCols(w)
+    private val left: Float = if (l != null && s.canvasW == TokLandscape.canvasW) l.gridXLand else ((if (l != null) s.canvasW else w) - cols * gridTile - (cols - 1) * gridGap) / HALF
+    val tile: Int = px(gridTile, sp)
+    val pitch: Int = px(if (l != null) l.tileCellHLand + Tok.gutter else Tok.tileRowPitch, sp)
+    val cellH: Int = px(l?.tileCellHLand ?: Tok.tileCellH, sp)
     val drop: Int = px(Tok.tileCaptionDrop, sp)
     val sub: Int = px(Tok.tileCaptionDrop + s.board.tileCaptionPitch, sp)
     val band: Int = px(s.board.tileCaptionBand, sp)
@@ -54,7 +58,7 @@ class HubGrid(val s: Scale) {
     val caption: Role = Roles.gridCaption
     val box: Role = Roles.boxCaptionLib
 
-    fun x(k: Int): Int = px(left + k * (Tok.gridTile + Tok.gridGap), sp)
+    fun x(k: Int): Int = px(left + k * (gridTile + gridGap), sp)
 
     fun tileAt(k: Int, top: Int): Edges = Edges(x(k), top, x(k) + tile, top + tile)
 

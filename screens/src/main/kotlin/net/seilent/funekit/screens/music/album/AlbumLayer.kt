@@ -392,14 +392,14 @@ fun AlbumLayer(
                 }
             }
         }
-        Column {
-            Box(Modifier.pxSize(s.widthPx, geo.top - geo.above))
-            FuneList(a, t, Modifier.pxSize(s.widthPx, geo.view + geo.above), if (live) 0 else HIDDEN, rowTap) {
+        Column(if (geo.landscape) Modifier.pxAt(Edges(geo.rowsLeft, 0, s.widthPx, s.heightPx)) else Modifier) {
+            Box(Modifier.pxSize(s.widthPx - geo.rowsLeft, geo.top - geo.above))
+            FuneList(a, t, Modifier.pxSize(s.widthPx - geo.rowsLeft, geo.view + geo.above), if (live) 0 else HIDDEN, rowTap) {
                 items(m.count) { r ->
                     val look = rememberLook(r, m, hideFocus, pageCovered, snap, covered = covered) { m.look(r, frame, focusShown) }
                     val data = rememberLook(r, m, covered = covered) { m.rowModel(r) }
                     val ink = remember(data.value, draw) { data.value?.let(draw::ink) }
-                    Canvas(Modifier.pxSize(s.widthPx, geo.pitch)) { with(draw) { row(look.value, ink, null, "", focusShown) } }
+                    Canvas(Modifier.pxSize(s.widthPx - geo.rowsLeft, geo.pitch)) { with(draw) { row(look.value, ink, null, "", focusShown) } }
                 }
             }
         }
@@ -409,6 +409,10 @@ fun AlbumLayer(
             with(draw) { rings(looks, lift, q, null, "album") }
         }
         if (live) Box(Modifier.pxAt(geo.headBand).tapTarget(a, headTap()))
+        val ab = geo.artBand
+        if (live && ab != null) Box(Modifier.pxAt(ab).tapTarget(a, headTap()))
+        val tb = geo.textBand
+        if (live && tb != null) Box(Modifier.pxAt(tb).tapTarget(a, headTap()))
         val count = m.count
         val bar = listThumbOf(geo.s, geo.top - geo.above, geo.bottom, count, geo.pitch, 0L)
         val len by remember(geo, m, count) { derivedStateOf { geo.thumb(m.track)?.let { it.y1 - it.y0 } } }
