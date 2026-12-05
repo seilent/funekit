@@ -185,9 +185,9 @@ class SaverScenes(
     internal var live: () -> Boolean = { true }
     internal val ink by lazy { SaverInk() }
 
-    internal fun toPx(u: Long): Long = u * ppu64 shr BITS
+    internal fun toPx(u: Long): Long = fxToPx(u, ppu64)
 
-    internal fun px(u: Long): Int = ((toPx(u) + HALF) shr BITS).toInt()
+    internal fun px(u: Long): Int = rnd(toPx(u))
 
     internal fun to64(u: Long): Int = ((toPx(u) + PX64_HALF) shr PX64_BITS).toInt()
 
@@ -208,7 +208,7 @@ class SaverScenes(
     }
 
     internal fun style(size: Long, w: Weight): SaverStyle {
-        val p = ((max(toPx(size), minText) + HALF) shr BITS).toInt()
+        val p = fxTextPx(size, ppu64, minText)
         return SaverStyle(stemWeight(w, p), p, ((toPx(tracking) * SUB + HALF) shr BITS).toInt(), false)
     }
 

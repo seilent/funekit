@@ -1,6 +1,7 @@
 package net.seilent.funekit.screens.saver
 
 import net.seilent.funekit.core.Lrc
+import net.seilent.funekit.kit.saver.SaverWord
 import net.seilent.funekit.kit.saver.SaverWords
 import net.seilent.funekit.screens.music.nowplaying.LyricsModel
 import net.seilent.funekit.screens.music.nowplaying.NowPlayingModel
@@ -15,7 +16,13 @@ internal fun saverLyrKey(m: LyricsModel, track: Long?, variant: Boolean, on: Boo
 
 internal fun saverWordsOf(m: LyricsModel, track: Long?, variant: Boolean, on: Boolean, dur: Long): SaverWords? = when {
     !on || !m.read(track, variant) -> null
-    m.lines.isNotEmpty() -> SaverWords(m.lines.map { it.text }, m.lines.map { it.ms }, dur)
+    m.lines.isNotEmpty() -> SaverWords(
+        m.lines.map { it.text },
+        m.lines.map { it.ms },
+        dur,
+        m.lines.map { it.endMs.toLong() },
+        m.lines.map { l -> l.words.map { SaverWord(it.byte, it.ms) } },
+    )
     m.plain.isNotEmpty() -> SaverWords(m.plain, emptyList(), dur)
     else -> null
 }

@@ -1,5 +1,8 @@
 package net.seilent.funekit.kit.saver
 
+import net.seilent.funekit.fxMul
+import kotlin.math.max
+
 internal const val ONE = 65536L
 internal const val HALF = 32768L
 internal const val BITS = 16
@@ -26,6 +29,7 @@ internal const val COPIES = 255
 internal const val FAR = 1e18
 internal const val A256 = 256L
 internal const val TOP_ALPHA = 255
+private const val TWO = 2L
 
 internal fun ms(t: Long): Int = (t shr BITS).toInt()
 
@@ -52,6 +56,12 @@ internal fun along64(angle: Int, u: Int, v: Int): Int {
     val ey = rnd((sy * u + v).toLong() * R)
     return (((ex + sy * ey).toLong() * R * SUB + HALF) shr BITS).toInt()
 }
+
+internal fun easeOut(t: Long): Long = fxMul(t, TWO * ONE - t)
+
+internal fun fxToPx(u: Long, ppu64: Long): Long = u * ppu64 shr BITS
+
+internal fun fxTextPx(u: Long, ppu64: Long, minText: Long): Int = rnd(max(fxToPx(u, ppu64), minText))
 
 internal fun alpha256(a: Long): Int = ((a.coerceIn(0L, ONE) * A256 + HALF) shr BITS).toInt()
 

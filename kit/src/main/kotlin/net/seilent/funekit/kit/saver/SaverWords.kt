@@ -11,7 +11,15 @@ private const val INITIAL_PASSES = 2
 private const val LINE_PASSES = 2
 private const val TWO = 2
 
-class SaverWords(val lines: List<String>, val ms: List<Long>, val dur: Long)
+class SaverWord(val byte: Int, val ms: Int)
+
+class SaverWords(
+    val lines: List<String>,
+    val ms: List<Long>,
+    val dur: Long,
+    val ends: List<Long> = emptyList(),
+    val words: List<List<SaverWord>> = emptyList(),
+)
 
 internal fun startLine(w: SaverWords, p: Long): Int {
     val n = w.lines.size

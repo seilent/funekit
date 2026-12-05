@@ -49,7 +49,9 @@ object Ink {
     val black = Color(Tok.color_black)
 }
 
-fun cased(text: String, role: Role): String = when (role.case) {
+fun cased(text: String, role: Role): String = cased(text, role.case)
+
+internal fun cased(text: String, case: Case): String = when (case) {
     Case.Lower -> buildString(text.length) { for (c in text) append(if (c in 'A'..'Z') c.lowercaseChar() else c) }
     Case.Upper -> buildString(text.length) { for (c in text) append(if (c in 'a'..'z') c.uppercaseChar() else c) }
     Case.Mixed -> text

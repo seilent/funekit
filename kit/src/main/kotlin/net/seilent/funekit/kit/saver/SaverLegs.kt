@@ -56,8 +56,6 @@ fun t16Page(e: Long): Long {
     return ONE + fxMul(pageZoom - ONE, k)
 }
 
-private fun easeOut(t: Long): Long = fxMul(t, TWO * ONE - t)
-
 private fun smoothStep(t: Long): Long = fxMul(fxMul(t, t), THREE * ONE - TWO * t)
 
 private fun cubicOut(t: Long): Long {

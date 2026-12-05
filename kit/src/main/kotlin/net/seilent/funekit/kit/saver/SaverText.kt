@@ -14,15 +14,17 @@ import android.util.LongSparseArray
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontSynthesis
+import net.seilent.funekit.Case
 import net.seilent.funekit.Fonts
 import net.seilent.funekit.Weight
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.cased
 import java.text.Bidi
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-data class SaverStyle(val weight: Weight, val px: Int, val track64: Int, val saver: Boolean)
+data class SaverStyle(val weight: Weight, val px: Int, val track64: Int, val saver: Boolean, val case: Case = Case.Upper)
 
 class RunGlyph(val face: Int, val gid: Int, val x64: Int, val dx64: Int, val dy64: Int, val byte: Int)
 
@@ -182,10 +184,8 @@ class SaverText(fonts: FontFamily.Resolver) : SaverGlyphs {
         else -> st.weight.ordinal
     }
 
-    private fun upper(s: String): String = buildString(s.length) { for (c in s) append(if (c in 'a'..'z') c.uppercaseChar() else c) }
-
     private fun shape(st: SaverStyle, s: String): Shaped {
-        val up = upper(s)
+        val up = cased(s, st.case)
         val bidi = if (plainLtr(up)) null else Bidi(up, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT)
         val lv = bidi?.let { b -> ByteArray(up.length) { b.getLevelAt(it).toByte() } } ?: ByteArray(up.length)
         val t = if (bidi == null) up else buildString(up.length) {
