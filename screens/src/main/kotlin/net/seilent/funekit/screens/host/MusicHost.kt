@@ -494,6 +494,7 @@ class MusicHost<S : Any> internal constructor(
     private val eqSheets = ArrayList<EqSheet>()
     private var menuOpens = 0
     private var edit: Pair<Overlay, RowsPage<*>>? = null
+    private var editWords: Pair<Overlay, List<String>>? = null
     private var editGone: Overlay? = null
     private var liftOver: Overlay? = null
     private val rangeHud = AdjustHud()
@@ -1184,6 +1185,7 @@ class MusicHost<S : Any> internal constructor(
             if (row.kind == SettingKind.Draft) rows.draft(row.key, v) else scope.launch(FailFast, CoroutineStart.UNDISPATCHED) { rows.set(row.key, v) }
             menuOpens == opens
         } ?: return false
+        editWords = o to row.words
         valueOvers.retainAll { v -> menuOvers.any { it === v } }
         valueOvers += o
         return true
@@ -1192,8 +1194,10 @@ class MusicHost<S : Any> internal constructor(
     private fun editEnd() {
         val (o, m) = edit ?: return
         val k = m.editing ?: return
-        if (m.holds(k)) return
+        val words = editWords?.takeIf { it.first === o }?.second
+        if (m.holds(k) && (words == null || (m as? SettingsModel)?.rows(m.pivot)?.firstOrNull { it.key == k }?.words == words)) return
         edit = null
+        editWords = null
         if (o.kind == OverKind.Adjust) {
             m.endEdit()
             range?.second?.finish()
