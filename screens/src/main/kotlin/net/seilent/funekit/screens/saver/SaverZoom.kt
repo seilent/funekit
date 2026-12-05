@@ -34,7 +34,7 @@ private fun artY(g: NpLayout): Float = g.artY + g.artSide / HALVES.toFloat()
 
 private fun artX(g: NpLayout): Float = g.artX + g.artSide / HALVES.toFloat()
 
-private fun midX(g: NpLayout): Float = (g.s.widthPx / HALVES).toFloat()
+private fun midX(g: NpLayout): Float = if (g.landscape) artX(g) else (g.s.widthPx / HALVES).toFloat()
 
 internal fun t16Xf(g: NpLayout, part: Part, e: Long): NpZoom = when (part) {
     Part.NpRing -> NpZoom(fxU(t16Page(e)), Tok.npT16BackX * g.p, Tok.npT16BackY * g.p)
@@ -60,7 +60,7 @@ internal fun DrawScope.npZoomOps(p: NpPaint, q: NpParts, e: Long, now: Long) {
 
 internal fun wakeXf(g: NpLayout, z: SaverZoom, b: NpWakeBand, now: Long): NpZoom {
     if (b == NpWakeBand.Title || b == NpWakeBand.Next) {
-        return NpZoom(fxU(z.scale(b, now)), px(Tok.npWakeTitleX, g.p).toFloat(), px(g.s.board.npTitleY + Tok.npWakeTitleDrop, g.p).toFloat())
+        return NpZoom(fxU(z.scale(b, now)), px(g.wakeTitleX, g.p).toFloat(), px(g.wakeTitleY, g.p).toFloat())
     }
     if (b == NpWakeBand.Art) return NpZoom(fxU(z.scale(b, now)), midX(g), artY(g))
     val back = z.back

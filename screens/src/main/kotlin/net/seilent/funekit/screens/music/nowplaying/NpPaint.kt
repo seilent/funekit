@@ -286,11 +286,12 @@ fun DrawScope.npTimeBand(g: NpLayout, t: NpTimeInk, durationMs: Long, accent: Co
 
 fun npTitleGlow(m: NowPlayingModel, now: Long): Float? = m.titleGlow.level(now).takeIf { it > 0f }
 
-fun DrawScope.npTitle(g: NpLayout, ink: NpInk, variant: Boolean, alpha: Float, rec: DrawRecord?, glow: RowGlow? = null) {
+fun DrawScope.npTitle(g: NpLayout, ink: NpInk, variant: Boolean, alpha: Float, rec: DrawRecord?, glow: RowGlow? = null, mark: Boolean = false) {
     val a = Roles.npViewTitle.alpha * alpha
     val c = g.textClip
-    if (glow != null) pressGlow(glow.glow, listOf(GlowText(ink.title, g.textX64, g.titleY, rolePx(Roles.npViewTitle, g.s))), Edges(c.x0, c.y0, c.x1, c.y1), g.s.ppu, glow.level * alpha)
-    clipRect(c.x0.toFloat(), 0f, c.x1.toFloat(), size.height) {
+    val x1 = if (mark) g.markClip else c.x1
+    if (glow != null) pressGlow(glow.glow, listOf(GlowText(ink.title, g.textX64, g.titleY, rolePx(Roles.npViewTitle, g.s))), Edges(c.x0, c.y0, x1, c.y1), g.s.ppu, glow.level * alpha)
+    clipRect(c.x0.toFloat(), 0f, x1.toFloat(), size.height) {
         val x = penPx(g.textX64)
         word(ink.title, x, g.titleY.toFloat(), Ink.white, a)
         rec?.word("np.title", ink.title, x, g.titleY.toFloat(), a)
@@ -373,7 +374,7 @@ fun DrawScope.npParts(
     if (NpPart.Art in parts) npArt(g, art, variant, 1f, f.art, f.text.covers)
     if (NpPart.Mark in parts) npMark(g, f.mark, 1f, rec)
     if (NpPart.Times in parts) npTimeBand(g, time, f.text.shown.durationMs, accent, 1f, rec)
-    if (NpPart.Title in parts) npTitle(g, ink, variant, 1f, rec)
+    if (NpPart.Title in parts) npTitle(g, ink, variant, 1f, rec, mark = f.mark.shown)
     if (NpPart.Rings in parts) npRings(g, f.rings, 1f, rec)
     if (status != null && NpPart.Status in parts) statusRow(status, accent, accentOff, f.status)
 }

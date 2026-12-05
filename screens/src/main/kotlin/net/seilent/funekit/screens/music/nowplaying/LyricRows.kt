@@ -45,10 +45,11 @@ class LyricTable(
 
     companion object {
         fun of(s: Scale): LyricTable {
-            val top = fx(Tok.npTextTop)
+            val ls = s.landscape
+            val top = fx(ls?.npLyricTopLand ?: Tok.npTextTop)
             return LyricTable(
                 Roles.npTitle, Roles.npNext, mixed(Roles.npAlbum), fx(Tok.npLyricPitch), fx(Tok.npNextPitch),
-                fx(Tok.npAlbumBaseline) - top, top, fx(s.board.npLyricBottom),
+                fx(Tok.npAlbumBaseline) - fx(Tok.npTextTop), top, fx(ls?.npLyricBottomLand ?: s.board.npLyricBottom),
             )
         }
     }

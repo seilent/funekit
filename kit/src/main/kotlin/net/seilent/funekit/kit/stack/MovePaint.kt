@@ -1069,7 +1069,7 @@ class MovePaint(private val move: PageMove) {
         val ineye = Math.round(Tok.motion_t8InEye * s.heightPx).toFloat()
         return when {
             m.ends.npForm == NpForm.Front && h != null && h.paint.frontPane() != null -> {
-                val x1 = px(Tok.qpEdge, p)
+                val x1 = px(h.scale.homeLay.qpEdge, p)
                 npFrontUnder(
                     v.at(Part.NpUnder, Prop.R, now), v.at(Part.NpUnder, Prop.X, now), x1 + whole(Tok.motion_t8QpHinge, p),
                     max(1f, whole(Tok.motion_t8QpD, p)), Math.round(Tok.motion_t8QpEye * s.heightPx).toFloat(), x1 + whole(Tok.motion_t8QpCam, p),
@@ -1122,12 +1122,13 @@ class MovePaint(private val move: PageMove) {
         val d = max(1f, whole(s.perspective, p))
         val peye = Math.round(s.board.motion_t7EyeY * s.heightPx).toFloat()
         val cx = Math.round(Tok.motion_t7EyeX * w).toFloat()
-        val x1 = px(Tok.qpEdge, p)
-        val x2 = px(Tok.qpEdge + Tok.qpTile + Tok.qpGutter, p)
-        val side = px(Tok.qpTile, p)
+        val q = (h?.scale ?: s).homeLay
+        val x1 = px(q.qpEdge, p)
+        val x2 = px(q.qpEdge + q.qpTile + Tok.qpGutter, p)
+        val side = px(q.qpTile, p)
         val key = h?.paint?.keyTile()
         val reach = key?.reach ?: 0
-        val end = max(x2 + side, x1 + px(PANE_TILES * Tok.qpTile + Tok.qpGutter, p))
+        val end = max(x2 + side, x1 + px(if (q.landscape) q.cols * q.qpTile + (q.cols - 1) * Tok.qpGutter else PANE_TILES * q.qpTile + Tok.qpGutter, p))
         val src = Edges(max(0, x1 - reach), 0, min(s.widthPx, end + reach), s.heightPx)
         val pane = h?.paint?.frontPane()
         val front = e.npForm == NpForm.Front && h != null && pane != null
