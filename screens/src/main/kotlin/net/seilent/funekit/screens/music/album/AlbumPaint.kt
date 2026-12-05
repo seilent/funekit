@@ -260,7 +260,7 @@ class AlbumPaint(
         with(d) { rings(m.ringLooks(now, false), lift, scroll, rec, name) }
     }
 
-    override fun wordSide(pivot: Boolean): WordSide? = if (pivot) null else d.headerSide
+    override fun wordSide(pivot: Boolean): WordSide? = d.headerSide
 
     override fun tileRect(album: Long): Edges? = if (album == m.id) geo.artRect(lift) else null
 

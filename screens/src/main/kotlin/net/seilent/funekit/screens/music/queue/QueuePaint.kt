@@ -21,9 +21,11 @@ import net.seilent.funekit.kit.rowInk
 import net.seilent.funekit.kit.stack.DrawRecord
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PagePaint
+import net.seilent.funekit.kit.stack.WordSide
 import net.seilent.funekit.kit.stack.clipped
 import net.seilent.funekit.kit.stack.shifted
 import net.seilent.funekit.kit.thumb as drawThumb
+import net.seilent.funekit.screens.music.headerSide
 import net.seilent.funekit.screens.music.lists.ListGeo
 import net.seilent.funekit.screens.music.lists.ListLines
 import net.seilent.funekit.screens.music.lists.ListLook
@@ -85,6 +87,8 @@ class QueuePaint(
     override fun rowY(i: Int): Int = geo.top + i * geo.pitch
 
     override fun DrawScope.ground(leave: Float, arrive: Float) = pageGround(bands, accent, leave, arrive)
+
+    override fun wordSide(pivot: Boolean): WordSide? = headerSide(chrome, geo.s)
 
     override fun DrawScope.row(i: Int, y: Int, now: Long, rec: DrawRecord?, name: String) {
         val model = m.rowModel(i) ?: return

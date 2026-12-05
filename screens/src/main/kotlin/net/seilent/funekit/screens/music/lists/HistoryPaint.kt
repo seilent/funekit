@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
+import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Band
@@ -19,8 +20,13 @@ import net.seilent.funekit.kit.rowInk
 import net.seilent.funekit.kit.stack.DrawRecord
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PagePaint
+import net.seilent.funekit.kit.stack.WordSide
 import net.seilent.funekit.kit.stack.clipped
 import net.seilent.funekit.kit.stack.shifted
+import net.seilent.funekit.px
+import net.seilent.funekit.screens.music.PageSideOf
+import net.seilent.funekit.screens.music.headerSide
+import net.seilent.funekit.screens.music.pageSideOf
 import net.seilent.funekit.kit.thumb as drawThumb
 
 fun HistoryGeo(s: Scale): ListGeo = ListGeo(s, s.board.page_contentTop, Rows.pitch(s, false))
@@ -32,6 +38,7 @@ class HistoryDraw(
     words: ListLines,
     accent: Color,
     accentOff: Boolean,
+    val side: PageSideOf? = null,
 ) : ListPaneDraw(geo, inkOf, words, accent, accentOff) {
     fun DrawScope.row(p: Int, look: ListLook, k: RowInk?, rec: DrawRecord?, name: String, focusShown: Boolean) = paneRow(m.panes[p].glow, look, k, rec, name, focusShown)
 
@@ -57,7 +64,7 @@ class HistoryDraw(
 }
 
 fun historyDraw(m: HistoryModel, s: Scale, measurer: TextMeasurer, fonts: FontFamily.Resolver, density: Density, covers: Covers?, accent: Color, accentOff: Boolean): HistoryDraw =
-    HistoryDraw(m, HistoryGeo(s), { r -> rowInk(measurer, fonts, r, s, density, accentOff, covers) }, listWords(s, measurer, fonts, density, covers), accent, accentOff)
+    HistoryDraw(m, HistoryGeo(s), { r -> rowInk(measurer, fonts, r, s, density, accentOff, covers) }, listWords(s, measurer, fonts, density, covers), accent, accentOff, pageSideOf(measurer, fonts, s, density, covers))
 
 class HistoryPaint(
     private val d: HistoryDraw,
@@ -81,6 +88,14 @@ class HistoryPaint(
     override fun rowY(i: Int): Int = geo.top + i * geo.pitch
 
     override fun DrawScope.ground(leave: Float, arrive: Float) = pageGround(bands, accent, leave, arrive)
+
+    override fun wordSide(pivot: Boolean): WordSide? {
+        val a = chrome.active
+        val w = if (pivot) chrome.pivots.getOrNull(a) else null
+        val side = d.side
+        if (w == null || side == null) return headerSide(chrome, d.s)
+        return side(w.active.text, Roles.pivotActive, Roles.pivotActive.alpha, chrome.pivotX(a), px(d.s.board.page_pivotBaseline, d.s.ppu).toFloat(), a)
+    }
 
     override fun DrawScope.row(i: Int, y: Int, now: Long, rec: DrawRecord?, name: String) {
         val model = m.rowModel(p, i) ?: return

@@ -25,6 +25,7 @@ import net.seilent.funekit.kit.stack.WordSide
 import net.seilent.funekit.kit.stack.clipped
 import net.seilent.funekit.kit.stack.shifted
 import net.seilent.funekit.kit.thumb as drawThumb
+import net.seilent.funekit.screens.music.headerSide
 import net.seilent.funekit.screens.music.rowWordSide
 
 fun PlaylistsGeo(s: Scale): ListGeo = ListGeo(s, s.board.queueRowsTop, Rows.pitch(s, true))
@@ -88,6 +89,8 @@ class PlaylistsPaint(
             clipped(rec, 0f, geo.top.toFloat(), size.width, geo.bottom.toFloat()) { row(r, geo.top + r * geo.pitch - off, now, rec, name) }
         }
     }
+
+    override fun wordSide(pivot: Boolean): WordSide? = headerSide(chrome, geo.s)
 
     override fun rowSide(row: Int): WordSide? {
         val model = m.rowModel(row) ?: return null

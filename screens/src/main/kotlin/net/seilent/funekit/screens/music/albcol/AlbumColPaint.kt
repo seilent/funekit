@@ -235,7 +235,7 @@ class AlbumColPaint(
         d.glowsAt(m.track.q, now, true, name)?.let { tileLights(it, geo.bottom, d.s, rec) }
     }
 
-    override fun wordSide(pivot: Boolean): WordSide? = if (pivot) null else d.headerSide
+    override fun wordSide(pivot: Boolean): WordSide? = d.headerSide
 
     override fun tileRect(album: Long): Edges? = m.rectOf(album)
 
