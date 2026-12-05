@@ -575,15 +575,18 @@ class MusicHost<S : Any> internal constructor(
 
     fun applied() {
         types.retain(models)
+        val at = now()
         for (e in models.entries) {
             val m = models[e] as? SettingsModel ?: continue
             m.pivots = settingsRead.listed(m.id)
+            settingsChromes[m.id]?.let { if (it.active != m.pivot && !it.moving(at)) it.select(m.pivot) }
         }
         eqActs.keys.retainAll { models[it.entry] === it }
         for (e in models.entries) {
             val m = models[e] as? EqModel ?: continue
             val was = m.rows(m.pivot)
             m.pivots = eqRead.listed(m.id)
+            eqChromes[m.id]?.let { if (it.active != m.pivot && !it.moving(at)) it.select(m.pivot) }
             wire(m)
             m.leave()
             val now = m.rows(m.pivot)
