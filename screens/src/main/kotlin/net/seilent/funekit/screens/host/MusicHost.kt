@@ -871,7 +871,11 @@ class MusicHost<S : Any> internal constructor(
         np.bottomBand = app.bottomBand
         if (saver.hiding) saver.land(now())
         saver.wakeLand()
-        rowsOf(stack.top)?.takeIf { it.aimKind != AimKind.Lift && it.aimKind != AimKind.Drop }?.stopAim()
+        if (stack.overlay == null) rowsLand()
+    }
+
+    private fun rowsLand() {
+        rowsOf(stack.top)?.takeIf { it.aimKind != AimKind.Lift }?.landAim()
     }
 
     private fun npSeekLive(): Boolean = stack.phase == Phase.Rest && stack.top?.let(::isNp) == true
@@ -3286,6 +3290,7 @@ class MusicHost<S : Any> internal constructor(
                     hud.bottomBand = app.bottomBand
                     val (x0, y0) = u(d.position)
                     if (hud.down(now(), x0, y0) == VolumeHud.Act.Pass) {
+                        rowsLand()
                         stack.cut()
                         return@awaitEachGesture
                     }

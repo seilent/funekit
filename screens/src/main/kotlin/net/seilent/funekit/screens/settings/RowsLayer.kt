@@ -170,28 +170,44 @@ fun <R : Any, L> RowsLayer(
         }
     }
 
-    fun rowTap(i: Int): Tap = Tap(
-        onPress = {
-            if (live) {
-                m.stopAim()
-                m.down(i, now())
+    fun rowAt(y: Float, i: Int): Int {
+        val tops = m.tops(p)
+        val c = (y - draw.top).toInt() + scrollOf(state, tops)
+        val r = tops.indexOfLast { it <= c }
+        return if (r in rows.indices) r else i
+    }
+
+    fun rowTap(i: Int): Tap {
+        var r = i
+        var started = false
+        return Tap(
+            onPress = { started = false },
+            onCancel = {
+                m.cancel(now())
                 m.poke()
-            }
-        },
-        onCancel = {
-            m.cancel(now())
-            m.poke()
-        },
-        onTap = {
-            if (live) m.tap(i, now())?.let(onTap)
-            m.poke()
-        },
-        onCut = {
-            m.cut()
-            m.poke()
-        },
-        onLong = onHold?.let { h -> { live && rows.getOrNull(i)?.let(h) == true } },
-    )
+            },
+            onTap = {
+                if (live) m.tap(r, now())?.let(onTap)
+                m.poke()
+            },
+            onLong = onHold?.let { h -> { live && rows.getOrNull(r)?.let(h) == true } },
+            onAt = { o ->
+                if (!started) {
+                    started = true
+                    r = rowAt(o.y, i)
+                    if (live) {
+                        m.stopAim()
+                        m.down(r, now())
+                        m.poke()
+                    }
+                }
+            },
+            onCut = {
+                m.cut()
+                m.poke()
+            },
+        )
+    }
 
     val layer = if (live) 0 else HIDDEN
     val watch = Modifier.pivotWatch(m, chrome, live, now)
