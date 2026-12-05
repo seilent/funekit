@@ -3340,7 +3340,7 @@ class MusicHost<S : Any> internal constructor(
                 val w = hud.wakeAt(t) ?: return@LaunchedEffect
                 delay((w - t).coerceAtLeast(0L))
             }
-            if (hud.hiding) stack.touch()
+            stack.touch()
         }
         val solo = remember { Tap({}, {}, {}, solo = true) }
         Box(
