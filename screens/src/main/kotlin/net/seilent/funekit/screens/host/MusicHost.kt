@@ -87,6 +87,7 @@ import net.seilent.funekit.fxU
 import net.seilent.funekit.api.Busy
 import net.seilent.funekit.api.Card
 import net.seilent.funekit.api.Disconnected
+import net.seilent.funekit.api.EngineEvent
 import net.seilent.funekit.api.Expired
 import net.seilent.funekit.api.FailFast
 import net.seilent.funekit.api.Kind as ApiKind
@@ -2288,6 +2289,10 @@ class MusicHost<S : Any> internal constructor(
                 line = cardLine(c)
                 if (line.isNotEmpty() && line != was) cardGone(s)
             }
+        }
+        LaunchedEffect(src) {
+            val s = src ?: return@LaunchedEffect
+            s.player.events.collect { e -> if (e is EngineEvent.NotRenamed) toast.show(now(), NOT_RENAMED, e.name) }
         }
         LaunchedEffect(searchAt) {
             val sc = searchAt ?: return@LaunchedEffect

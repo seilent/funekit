@@ -14,4 +14,5 @@ sealed interface EngineEvent {
     data class Xruns(val count: Long) : EngineEvent
     data object QueueChanged : EngineEvent
     data class Scan(val progress: ScanProgress) : EngineEvent
+    data class NotRenamed(val name: String) : EngineEvent
 }
