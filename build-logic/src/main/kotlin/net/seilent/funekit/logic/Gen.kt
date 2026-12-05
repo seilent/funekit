@@ -11,6 +11,11 @@ object Gen {
     const val pkg = "net.seilent.funekit.gen"
     val boards = listOf("v1" to "tokens-v1.txt", "r1" to "tokens-r1.txt", "a105" to "tokens-a105.txt")
     const val ap80 = "tokens.txt"
+    val landBoard = "pb" to "tokens-pb.txt"
+    private val objects = boards.map { it.first } + landBoard.first
+    private val landShape = setOf("canvasW", "formLand")
+    private val landPlain = setOf("homeSubtitleTailDrop", "motion.perspective")
+    private val landClasses = setOf("x", "h")
     val ppuTop = setOf("minTextPx")
     val classNames = setOf("ppu", "ppuTop", "h", "hr", "v1c", "v1h", "step", "x", "free")
     private val linear = setOf("h", "hr", "v1c", "v1h", "free")
@@ -89,7 +94,7 @@ object Gen {
 
     class Row(val name: String, val value: String, val unit: String)
 
-    class Tokens(val names: List<String>, val each: List<List<Row>>, val board: Set<String>) {
+    class Tokens(val names: List<String>, val each: List<List<Row>>, val board: Set<String>, val pb: List<Row>) {
         private val index = names.withIndex().associate { it.value to it.index }
         fun value(b: Int, name: String): String =
             each[b][index[name] ?: throw GenException("tokens: no token $name")].value
@@ -110,7 +115,8 @@ object Gen {
         val each = boards.map { rows(File(dir, it.second)) }
         val names = each[0].map { it.name }
         if (names.toSet().size != names.size) throw GenException("tokens: ${boards[0].second} names a token twice")
-        val others = boards.drop(1).map { it.second }.zip(each.drop(1)) + (ap80 to rows(File(dir, ap80)))
+        val pb = rows(File(dir, landBoard.second))
+        val others = boards.drop(1).map { it.second }.zip(each.drop(1)) + (ap80 to rows(File(dir, ap80))) + (landBoard.second to pb)
         for ((f, r) in others) if (r.map { it.name } != names)
             throw GenException("tokens: ${boards[0].second} and $f name different tokens or order them differently")
         val ids = names.map(::tokId)
@@ -119,7 +125,7 @@ object Gen {
         for (n in listOf("u", "canvasH")) if (n !in board) throw GenException("tokens: $n is not a board token")
         val clash = board.map(::tokId).filter { it in fitParams }
         if (clash.isNotEmpty()) throw GenException("tokens: board token names clash with TokFit: $clash")
-        return Tokens(names, each, board)
+        return Tokens(names, each, board, pb)
     }
 
     private fun dec(s: String) = BigDecimal(s)
@@ -243,7 +249,7 @@ object Gen {
     }
 
     private fun boardTypes(t: Tokens, kept: List<Int>) = kept.associateWith { i ->
-        t.each.map { lit(it[i].value).type }.toSet().singleOrNull() ?: "String"
+        (t.each + listOf(t.pb)).map { lit(it[i].value).type }.toSet().singleOrNull() ?: "String"
     }
 
     private fun keptRows(t: Tokens, cls: Map<String, String>) =
@@ -253,19 +259,18 @@ object Gen {
 
     fun facts(f: File): List<Fact> {
         if (!f.isFile) throw GenException("boards: ${f.name} is missing")
-        val names = boards.map { it.first }
         val read = LinkedHashMap<String, Array<Boolean?>>()
         f.readLines().forEachIndexed { i, line ->
             if (line.isBlank()) return@forEachIndexed
             val p = line.trim().split(Regex("\\s+"))
-            val b = names.indexOf(p[0])
+            val b = objects.indexOf(p[0])
             if (p.size < 6 || b < 0 || !factName.matches(p[1]) || p[1] in keywords || (p[2] != "true" && p[2] != "false") || p[3] != "fos")
-                throw GenException("boards: ${f.name}:${i + 1} needs a board of $names, a name, true or false, fos, a cite and a reason")
-            val v = read.getOrPut(p[1]) { arrayOfNulls(names.size) }
+                throw GenException("boards: ${f.name}:${i + 1} needs a board of $objects, a name, true or false, fos, a cite and a reason")
+            val v = read.getOrPut(p[1]) { arrayOfNulls(objects.size) }
             if (v[b] != null) throw GenException("boards: ${f.name}:${i + 1} gives ${p[0]} ${p[1]} twice")
             v[b] = p[2] == "true"
         }
-        return read.map { (n, v) -> Fact(n, v.map { it ?: throw GenException("boards: ${f.name} gives $n no value for every board of $names") }) }
+        return read.map { (n, v) -> Fact(n, v.map { it ?: throw GenException("boards: ${f.name} gives $n no value for every board of $objects") }) }
     }
 
     private fun factsFor(t: Tokens, f: File): List<Fact> {
@@ -287,10 +292,11 @@ object Gen {
         for (i in kept) o.append("        abstract val ${tokId(t.names[i])}: ${types[i]}\n")
         for (f in facts) o.append("        abstract val ${f.name}: Boolean\n")
         o.append("    }\n")
-        for ((b, board) in boards.withIndex()) {
-            o.append("\n    object ${board.first} : Board() {\n")
+        val values = t.each + listOf(t.pb)
+        for ((b, board) in objects.withIndex()) {
+            o.append("\n    object $board : Board() {\n")
             for (i in kept) {
-                val v = t.each[b][i].value
+                val v = values[b][i].value
                 val text = if (types[i] == "String") quote(v) else lit(v).text
                 o.append("        override val ${tokId(t.names[i])}: ${types[i]} = $text\n")
             }
@@ -341,6 +347,60 @@ object Gen {
             o.append("        override val $id: ${types[i]} = $e\n")
         }
         for (f in each) o.append("        override val ${f.name}: Boolean = fitStep.${f.name}\n")
+        return o.append("    }\n}\n").toString()
+    }
+
+    private fun landscape(t: Tokens): List<Int> =
+        t.names.indices.filter { t.names[it] !in t.board && t.pb[it].value != t.each[0][it].value }
+
+    private fun readLandfit(t: Tokens, f: File, fit: Map<String, String>): LinkedHashMap<String, String> {
+        if (!f.isFile) throw GenException("landfit: ${f.name} is missing")
+        val out = LinkedHashMap<String, String>()
+        f.readLines().forEachIndexed { i, line ->
+            if (line.isBlank()) return@forEachIndexed
+            val p = line.split(' ')
+            if (p.size != 2 || p[1] !in landClasses) throw GenException("landfit: ${f.name}:${i + 1} needs a token name and one of $landClasses")
+            if (out.put(p[0], p[1]) != null) throw GenException("landfit: ${f.name}:${i + 1} names ${p[0]} twice")
+            if (p[1] == "h" && fit[p[0].removeSuffix("Land")] != "h")
+                throw GenException("landfit: ${f.name}:${i + 1} gives ${p[0]} class h, but ${p[0].removeSuffix("Land")} is not class h in fit.txt")
+        }
+        val want = landscape(t).map { t.names[it] }.filter { it.endsWith("Land") && it !in landShape }
+        if (out.keys.toList() != want) throw GenException("landfit: ${f.name} does not list the ${want.size} landscape tokens of ${landBoard.second} in its order")
+        val plain = landscape(t).map { t.names[it] }.filter { !it.endsWith("Land") || it in landShape }.toSet()
+        if (plain != landShape + landPlain) throw GenException("landfit: the landscape tokens of ${landBoard.second} outside the Land rows are $plain, the kit reads ${landShape + landPlain}")
+        return out
+    }
+
+    fun tokLandscapeKt(root: File, fit: File, facts: File, landfit: File): String {
+        val t = tokens(root)
+        val cls = fitFor(t, fit)
+        val each = factsFor(t, facts)
+        val kept = keptRows(t, cls)
+        val types = boardTypes(t, kept)
+        val rows = landscape(t)
+        val land = readLandfit(t, landfit, cls)
+        val o = StringBuilder("package $pkg\n\nobject TokLandscape {\n")
+        for (i in rows) o.append("    const val ${tokId(t.names[i])} = ${lit(t.pb[i].value).text}\n")
+        o.append("\n    class At(h: Float, ppu: Float) : TokBoard.Board() {\n")
+        for (i in kept) {
+            val id = tokId(t.names[i])
+            val e = when (cls.getValue(t.names[i])) {
+                "ppu", "ppuTop" -> "TokBoard.pb.$id / TokBoard.pb.u * ppu"
+                "hr" -> "TokBoard.pb.$id * h / TokBoard.pb.canvasH"
+                "h", "v1h" -> "TokBoard.pb.$id + (h - TokBoard.pb.canvasH)"
+                else -> "TokBoard.pb.$id"
+            }
+            o.append("        override val $id: ${types[i]} = $e\n")
+        }
+        for (f in each) o.append("        override val ${f.name}: Boolean = TokBoard.pb.${f.name}\n")
+        for (i in rows) {
+            val n = t.names[i]
+            if (n in landShape) continue
+            val id = tokId(n)
+            if (lit(t.pb[i].value).type != "Float") throw GenException("tokens: landscape token $n is not a number")
+            val e = if (land[n] == "h") "TokLandscape.$id + (h - TokBoard.pb.canvasH)" else "TokLandscape.$id"
+            o.append("        val $id: Float = $e\n")
+        }
         return o.append("    }\n}\n").toString()
     }
 

@@ -58,6 +58,10 @@ abstract class GenTask : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val boards: RegularFileProperty
 
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val landfit: RegularFileProperty
+
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.NAME_ONLY)
     abstract val fonts: ConfigurableFileCollection
@@ -70,11 +74,13 @@ abstract class GenTask : DefaultTask() {
         val dir = root.get().asFile
         val f = fit.get().asFile
         val b = boards.get().asFile
+        val l = landfit.get().asFile
         val files = gen {
             mapOf(
                 "Tok.kt" to Gen.tokKt(dir),
                 "TokBoard.kt" to Gen.tokBoardKt(dir, f, b),
                 "TokFit.kt" to Gen.tokFitKt(dir, f, b),
+                "TokLandscape.kt" to Gen.tokLandscapeKt(dir, f, b, l),
                 "Glyphs.kt" to Gen.glyphsKt(dir),
                 "Moves.kt" to Moves.movesKt(dir),
                 "Vert.kt" to Vert.kt(dir),
@@ -390,12 +396,14 @@ class GenPlugin : Plugin<Project> {
         val root = ext.tokens.dir("funeos")
         val fit = ext.tokens.file("fit.txt")
         val boards = ext.tokens.file("boards.txt")
+        val landfit = ext.tokens.file("landfit.txt")
         val checks = project.layout.buildDirectory.dir("checks")
         val gen = project.tasks.register("gen", GenTask::class.java) {
             group = "funekit"
             this.root.set(root)
             this.fit.set(fit)
             this.boards.set(boards)
+            this.landfit.set(landfit)
             fonts.from(ext.fonts.map { d -> FontCover.files.map { d.file(it) } })
             out.set(project.layout.buildDirectory.dir("generated/funeos/kotlin"))
         }

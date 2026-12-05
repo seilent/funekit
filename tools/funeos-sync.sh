@@ -135,10 +135,10 @@ if [ "$origin" -eq 1 ]; then
     fi
 fi
 
-tokens="tokens.txt tokens-v1.txt tokens-r1.txt tokens-a105.txt"
-vendored=(player/gfx/glyph.cpp player/gfx/shape.cpp player/ui/pagemove.cpp player/ui/pagemove.h player/ui/tokens-a105.txt player/ui/tokens-r1.txt
-    player/ui/tokens-v1.txt player/ui/tokens.txt)
-audit=("${vendored[@]}" player/ui/tokens-pb.txt)
+tokens="tokens.txt tokens-v1.txt tokens-r1.txt tokens-a105.txt tokens-pb.txt"
+vendored=(player/gfx/glyph.cpp player/gfx/shape.cpp player/ui/pagemove.cpp player/ui/pagemove.h player/ui/tokens-a105.txt
+    player/ui/tokens-pb.txt player/ui/tokens-r1.txt player/ui/tokens-v1.txt player/ui/tokens.txt)
+audit=("${vendored[@]}")
 git -C "$funeos" archive "$full" "${audit[@]}" | tar -x -C "$tmp"
 
 stop=0
@@ -199,6 +199,7 @@ PY
 
 stop=0
 for f in $tokens; do
+    [ -f "tokens/funeos/player/ui/$f" ] || continue
     awk '{ print $1 }' "tokens/funeos/player/ui/$f" > "$tmp/old.names"
     awk '{ print $1 }' "$tmp/player/ui/$f" > "$tmp/new.names"
     if ! cmp -s "$tmp/old.names" "$tmp/new.names"; then
@@ -208,7 +209,10 @@ for f in $tokens; do
     fi
 done
 for f in "${vendored[@]}"; do
-    if ! cmp -s "tokens/funeos/$f" "$tmp/$f"; then
+    if [ ! -f "tokens/funeos/$f" ]; then
+        echo "funeos-sync: $f is new"
+        stop=1
+    elif ! cmp -s "tokens/funeos/$f" "$tmp/$f"; then
         diff -u "tokens/funeos/$f" "$tmp/$f" || true
         stop=1
     fi
