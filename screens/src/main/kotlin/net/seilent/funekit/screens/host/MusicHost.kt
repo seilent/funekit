@@ -871,7 +871,6 @@ class MusicHost<S : Any> internal constructor(
         np.bottomBand = app.bottomBand
         if (saver.hiding) saver.land(now())
         saver.wakeLand()
-        hubOf(stack.top)?.stopAim()
         rowsOf(stack.top)?.takeIf { it.aimKind != AimKind.Lift && it.aimKind != AimKind.Drop }?.stopAim()
     }
 
