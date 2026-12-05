@@ -179,13 +179,20 @@ fun NowPlayingFeed(np: NowPlayingModel, g: NpLayout, src: MusicSource?, phone: P
     val ref = np.shown.art
     val phoneArt = phone?.track?.art
     LaunchedEffect(track, ref, g.artSide, phoneArt, np.variant) {
+        np.artSide = g.artSide
         val key = listOf(track, ref, g.artSide, phoneArt, np.variant)
         if (np.artKey == key) return@LaunchedEffect
         val source = src
         var pic = 0L
+        val warm = np.warm?.takeIf { it.track == track && it.ref == ref && it.side == g.artSide }
         val img = when {
             np.variant -> phoneArt?.asImageBitmap()
             ref == null || source == null -> null
+            warm != null -> {
+                np.warm = null
+                pic = warm.pic
+                warm.image
+            }
             else -> {
                 val config = configFor(Build.VERSION.SDK_INT, true)
                 var got: List<Bitmap?>? = null

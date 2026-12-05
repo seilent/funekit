@@ -1,5 +1,6 @@
 package net.seilent.funekit.screens.host
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -53,7 +54,9 @@ import net.seilent.funekit.kit.Scheme
 import net.seilent.funekit.kit.Toast
 import net.seilent.funekit.kit.art.Art
 import net.seilent.funekit.kit.art.ArtKey
+import net.seilent.funekit.kit.art.configFor
 import net.seilent.funekit.kit.art.cover
+import net.seilent.funekit.kit.art.largeArt
 import net.seilent.funekit.kit.home.HomeEntry
 import net.seilent.funekit.kit.home.HomeGeo
 import net.seilent.funekit.kit.home.HomeInk
@@ -120,6 +123,7 @@ import net.seilent.funekit.screens.music.lists.playlistsCount
 import net.seilent.funekit.screens.music.lists.quiet
 import net.seilent.funekit.screens.music.overlay.SheetFrom
 import net.seilent.funekit.screens.music.overlay.SheetKind
+import net.seilent.funekit.screens.music.nowplaying.NpWarm
 import net.seilent.funekit.screens.music.overlay.SheetTarget
 import kotlin.math.floor
 import kotlin.math.max
@@ -775,17 +779,31 @@ fun <S : Any> HomeLayer(
     fun veto(k: QpAsk? = state.asked) {
         if (k == null) return
         if (state.asked === k) state.asked = null
+        models.np.warm = null
         scope.launch(FailFast) { k.request.await()?.let { r -> acted(log, "quickplay veto", ENQUEUE) { k.source.veto(r.id) } } }
+    }
+    suspend fun warm(k: QpAsk) {
+        val r = k.request.await() ?: return
+        val m = music ?: return
+        val np = models.np
+        val side = np.artSide
+        if (state.asked !== k || side <= 0 || !qp.press.framed(state.qpLayout.tiles.indexOf(k.tile), now())) return
+        val ref = quiet { m.viewed { it.artRef(r.track) } } ?: return
+        var pic = 0L
+        val b = quiet { withContext(Dispatchers.IO) { largeArt(side, configFor(Build.VERSION.SDK_INT, true), { pic = it }) { m.viewed { it.art(ref, side) } } } } ?: return
+        if (state.asked === k) np.warm = NpWarm(r.track, ref, side, b.asImageBitmap(), pic)
     }
     fun ask(t: QpTile) {
         val prev = state.asked?.request
         veto()
         val q = source ?: return
         if (qpResumes(t, music?.player?.state?.value?.track, models.np.variant)) return
-        state.asked = QpAsk(t, q, scope.async(FailFast) {
+        val k = QpAsk(t, q, scope.async(FailFast) {
             prev?.join()
             acted(log, "quickplay request", ENQUEUE) { q.request(t.item) }
         })
+        state.asked = k
+        scope.launch(FailFast) { warm(k) }
     }
     if (shown.peek) {
         val peek = rememberLook(qpLayout, qpBox, covered = false) { qpAlpha(0f, menu.peek(state.frame)) to qp.look(qpLayout, state.frame) }
@@ -817,6 +835,7 @@ fun <S : Any> HomeLayer(
                 if (!qpResumes(t, music?.player?.state?.value?.track, models.np.variant)) {
                     val untap = {
                         qp.press.untap(now())
+                        models.np.warm = null
                         poke()
                     }
                     val asked = q != null && host.playOpen(npOpenForm(true, true), refused = untap) {

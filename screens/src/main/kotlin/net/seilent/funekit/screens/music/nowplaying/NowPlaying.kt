@@ -58,6 +58,8 @@ private val sameEdges = object : SnapshotMutationPolicy<Edges?> {
     override fun equivalent(a: Edges?, b: Edges?): Boolean = if (a == null || b == null) a === b else a.same(b)
 }
 
+internal class NpWarm(val track: Long, val ref: ArtRef, val side: Int, val image: ImageBitmap, val pic: Long)
+
 class NowPlayingModel {
     var shown by mutableStateOf(NpShown.None)
         private set
@@ -82,6 +84,8 @@ class NowPlayingModel {
     internal var artPic = 0L
     internal var artRef: ArtRef? = null
     internal var artId: Any? = null
+    internal var artSide = 0
+    internal var warm: NpWarm? = null
     var ring by mutableIntStateOf(0)
         private set
     var titleFocus by mutableStateOf(false)
