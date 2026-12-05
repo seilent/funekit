@@ -778,12 +778,19 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         return pn.map?.rowOfIndex(rows.indexOfFirst { it.id == id && it.kind == kind }) ?: -1
     }
 
-    private class FolderAt(val base: Long, val folder: Long)
+    private fun folderOrder(a: String, b: String): Boolean {
+        fun fold(t: String): String = buildString { for (c in t) append(if (c in 'A'..'Z') c + ('a' - 'A') else c) }
+        val c = Section.compare(Section.key(a).sort, Section.key(b).sort)
+        if (c != 0) return c < 0
+        val f = Section.compare(fold(a), fold(b))
+        return if (f != 0) f < 0 else Section.compare(a, b) < 0
+    }
+
+    private class FolderAt(val base: Long, val folder: Long, val depth: Int, val gone: String?)
 
     private class HubRead(val sections: ByteArray, val divided: Int, val whole: List<Row>? = null, val favorites: Int = 0, val at: FolderAt? = null)
 
     private suspend fun base(v: LibraryView): Long {
-        if (!atRoot) return st.base
         val roots = v.page(Listing.Folder(0L), 0, 1)
         return roots.rows.firstOrNull()?.takeIf { roots.total == 1 && it.kind == Kind.Folder }?.id ?: 0L
     }
@@ -792,8 +799,16 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         val l = panes[p].listing
         return when (if (set == HubSet.Music) role(p) else -1) {
             HUB_FOLDERS -> {
-                val b = base(v)
-                val at = FolderAt(b, if (b == st.base) st.folder else b)
+                var depth = st.levels.size
+                var folder = st.folder
+                var gone: String? = null
+                while (depth > 0 && v.page(Listing.Folder(folder), 0, 0).total == 0) {
+                    val up = st.levels[--depth]
+                    gone = up.name
+                    folder = up.parent
+                }
+                val b = if (depth == 0) base(v) else st.base
+                val at = if (b == st.base) FolderAt(b, folder, depth, gone) else FolderAt(b, b, 0, null)
                 val f = Listing.Folder(at.folder)
                 val total = v.page(f, 0, 0).total
                 val rows = v.page(f, 0, total).rows
@@ -811,12 +826,22 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
     private fun write(p: Int, r: HubRead, generation: Long) {
         val pn = panes[p]
         r.at?.let {
+            while (st.levels.size > it.depth) st.levels.removeAt(st.levels.lastIndex)
             st.base = it.base
             if (it.folder != st.folder) {
                 st.folder = it.folder
                 pn.into(Listing.Folder(it.folder), bump = false)
             }
             pn.folders = r.divided
+            val gone = it.gone
+            if (gone != null) {
+                val rows = r.whole.orEmpty()
+                var k = 0
+                while (k < r.divided && folderOrder(rows[k].title, gone)) k++
+                st.settleFrom = rows.getOrNull(min(k, r.divided - 1))?.id ?: -1L
+                st.settle = FolderLevel(st.folder, -1, -1L, null, "")
+                st.entered = false
+            }
         }
         if (set == HubSet.Music && role(p) == HUB_PLAYLISTS) {
             pn.lists = revisions.first
