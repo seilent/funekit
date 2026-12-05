@@ -25,6 +25,8 @@ class FakeEq internal constructor(private val book: Book) : Eq {
         val stages = mutableListOf<FakeEq>()
     }
 
+    private data class Mark(val id: Long, val on: Boolean, val key: String, val custom: EqCurve, val origin: String?)
+
     private val cap = book.cap
     private val lock = book.lock
     private val presets = book.presets
@@ -32,6 +34,8 @@ class FakeEq internal constructor(private val book: Book) : Eq {
     private var key = EQ_OFF
     private var custom = FRESH
     private var origin: String? = null
+    private var marks = 0L
+    private var mark: Mark? = null
     private val _view = MutableStateFlow(EqView())
 
     override val view: StateFlow<EqView> = _view.asStateFlow()
@@ -41,6 +45,8 @@ class FakeEq internal constructor(private val book: Book) : Eq {
     }
 
     private fun shown(): EqCurve? = if (key == EQ_CUSTOM) custom else presets[key]
+
+    private fun markOf(id: Long): Mark = Mark(id, on, key, custom, origin)
 
     private fun publish() {
         _view.value = EqView(on, key, presets.keys.toList(), shown(), origin = origin?.takeIf { key == EQ_CUSTOM && it in presets })
@@ -177,6 +183,22 @@ class FakeEq internal constructor(private val book: Book) : Eq {
         presets[n] = FRESH
         key = n
         done(n)
+    }
+
+    override fun snapshot(): Long {
+        val m = markOf(++marks)
+        mark = m
+        return m.id
+    }
+
+    override suspend fun restore(snapshot: Long): EqResult = lock.withLock {
+        val m = mark?.takeIf { it.id == snapshot } ?: return@withLock REFUSED
+        if (m == markOf(m.id)) return@withLock EqResult(EqAnswer.Done)
+        on = m.on
+        key = m.key
+        custom = m.custom
+        origin = m.origin
+        done()
     }
 
     private companion object {

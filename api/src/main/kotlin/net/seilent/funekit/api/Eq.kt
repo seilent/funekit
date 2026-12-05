@@ -24,4 +24,6 @@ interface Eq {
     suspend fun update(name: String): EqResult = EqResult(EqAnswer.Refused)
     suspend fun export(key: String): EqResult = EqResult(EqAnswer.Refused)
     suspend fun rename(key: String, name: String): EqResult = EqResult(EqAnswer.Refused)
+    fun snapshot(): Long
+    suspend fun restore(snapshot: Long): EqResult
 }
