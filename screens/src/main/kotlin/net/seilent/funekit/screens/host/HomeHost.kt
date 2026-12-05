@@ -591,7 +591,7 @@ fun rememberHomeState(
     require(entries.distinctBy { it.word }.size == entries.size) { "a home entry is listed once" }
     val context = LocalContext.current
     val words = remember(entries) { entries.map { it.word } }
-    val qp = remember(source) { QuickplayState().also { it.waiting = source != null } }
+    val qp = remember(source) { QuickplayState(Art.get(context)).also { it.waiting = source != null } }
     val ink = remember(entries, sub, scale, density, fonts) { homeInk(measurer, fonts, scale, density, entries, sub) }
     val geo = remember(scale, entries.size) { HomeGeo(scale, entries.size) }
     val menu = rememberHomeMenu(words, now)
@@ -641,7 +641,7 @@ fun rememberHomeState(
     }
     LaunchedEffect(source, qpLayout, qpTouch, quickplay) {
         val src = source ?: return@LaunchedEffect
-        if (!quickplay) return@LaunchedEffect
+        if (!quickplay) return@LaunchedEffect qp.keepArt(emptySet())
         qp.keep(qpLayout)
         val b = px(Tok.focus_border, qpLayout.s.stdPpu)
         val h = qpLayout.s.heightPx
@@ -662,6 +662,7 @@ fun rememberHomeState(
             }
             if (first < 0) IntRange.EMPTY else first..last
         }.collectLatest { drawn ->
+            qp.keepArt(drawn.mapNotNullTo(HashSet()) { i -> (qpLayout.tiles[i].item.art as? ArtRef)?.let { ArtKey.Cover(it, qpLayout.rect(i, 0L).w) } })
             artWalk(src.artRevision) {
                 val rev = src.artRevision.value
                 if (rev != seen) {

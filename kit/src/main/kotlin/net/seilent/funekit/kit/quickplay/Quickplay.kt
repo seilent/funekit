@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -36,6 +38,7 @@ import net.seilent.funekit.kit.Metrics
 import net.seilent.funekit.kit.PressSlots
 import net.seilent.funekit.kit.TileGlowAt
 import net.seilent.funekit.kit.Word
+import net.seilent.funekit.kit.art.Art
 import net.seilent.funekit.kit.art.ArtKey
 import net.seilent.funekit.kit.artTile
 import net.seilent.funekit.kit.boxInk
@@ -365,7 +368,7 @@ class QpPan {
 
 data class QpLook(val focus: Int, val framed: List<Boolean>, val revision: Int, val shown: Boolean = true, val lit: List<Float> = emptyList(), val ring: List<Float> = emptyList(), val key: Boolean = false)
 
-class QuickplayState {
+class QuickplayState(private val cache: Art) {
     var data by mutableStateOf(QpData.EMPTY)
     private val art = HashMap<ArtKey.Cover, ImageBitmap>()
     private val failed = HashSet<ArtKey.Cover>()
@@ -414,7 +417,10 @@ class QuickplayState {
             revision++
         }
 
-    fun art(ref: Any?, side: Int): ImageBitmap? = ref?.let { art[ArtKey.Cover(it, side)] }
+    fun art(ref: Any?, side: Int): ImageBitmap? {
+        val k = ArtKey.Cover(ref ?: return null, side)
+        return art[k] ?: cache[k]?.asImageBitmap()
+    }
 
     fun tried(ref: Any, side: Int): Boolean = ArtKey.Cover(ref, side).let { it in art || it in failed }
 
@@ -436,6 +442,21 @@ class QuickplayState {
         art.keys.retainAll(want)
         failed.retainAll(want)
         revision++
+    }
+
+    fun keepArt(drawn: Set<ArtKey.Cover>) {
+        art.keys.retainAll(drawn)
+        val i = art.entries.iterator()
+        while (i.hasNext()) {
+            val e = i.next()
+            val b = cache[e.key]
+            if (b == null) {
+                i.remove()
+            } else if (b !== e.value.asAndroidBitmap()) {
+                e.setValue(b.asImageBitmap())
+                revision++
+            }
+        }
     }
 
     fun rest(pos: Long, px: Int) {
