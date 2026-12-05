@@ -9,6 +9,7 @@ import net.seilent.funekit.gen.TokBoard
 import net.seilent.funekit.kit.motion.Curves
 import net.seilent.funekit.kit.motion.TableCurve
 import net.seilent.funekit.kit.np.NpParts
+import net.seilent.funekit.kit.saver.mv.SaverMv
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -184,6 +185,16 @@ class SaverScenes(
     internal var twin = false
     internal var live: () -> Boolean = { true }
     internal val ink by lazy { SaverInk() }
+    var mv: SaverMv? = null
+        set(v) {
+            field = v
+            v?.setWords(wantWords)
+        }
+    var mvOnly = false
+    var mvWant = false
+        private set
+    val mvOn: Boolean get() = mv?.on == true
+    internal var iludeScene = false
 
     internal fun toPx(u: Long): Long = fxToPx(u, ppu64)
 
@@ -229,8 +240,10 @@ class SaverScenes(
         cutDue = -1
         keyUntil = -1
         afterChange = false
-        if (lay?.takeFirst(this, now, seed) == true) return
+        iludeScene = false
         rng.seed(this.seed)
+        if (mvWant && mvBegin()) return
+        if (lay?.takeFirst(this, now, seed) == true) return
         firstAt = now + rng.uniform(delayMin, delayMax)
         wordShapes = 0
         begin(draw(false), firstAt, true)
@@ -250,6 +263,7 @@ class SaverScenes(
     fun land() {
         lay?.drop()
         glyphs.drop()
+        mv?.drop()
         shown = false
         hideAt = -1
         fade.set(0)
@@ -258,6 +272,31 @@ class SaverScenes(
         cutDue = -1
         keyUntil = -1
         gen++
+    }
+
+    fun setMv(on: Boolean, known: Boolean, now: Long): Boolean {
+        mvWant = on
+        val m = mv
+        if (!shown || m == null || !m.on || on || !known) return false
+        m.drop()
+        sceneAt = now
+        if (mvOnly) hide(now)
+        gen++
+        return true
+    }
+
+    private fun mvBegin(): Boolean {
+        val m = mv ?: return false
+        iludeScene = false
+        startAt = -1
+        cutDue = -1
+        keyUntil = -1
+        afterChange = false
+        lanes.clear()
+        lay?.drop()
+        m.begin()
+        gen++
+        return true
     }
 
     fun visible(now: Long): Boolean = shown || !fade.done(now)
@@ -309,6 +348,7 @@ class SaverScenes(
     fun setWords(w: SaverWords?) {
         if (w !== wantWords) gen++
         wantWords = w
+        mv?.setWords(w)
     }
 
     fun setArt(a: ImageBitmap?) {
@@ -326,6 +366,10 @@ class SaverScenes(
         if (!shown) return
         step(now)
         keyUntil = -1
+        if (mvOn) {
+            mv?.track(now)
+            return
+        }
         if (cutDue >= 0) return
         when (val st = stage(now)) {
             SaverStage.Scene, SaverStage.Whoosh, SaverStage.Gap -> cut(now)
@@ -361,7 +405,7 @@ class SaverScenes(
         if (!shown) return
         step(now)
         keyUntil = now + window
-        if (cutDue >= 0) return
+        if (mvOn || cutDue >= 0) return
         when (stage(now)) {
             SaverStage.Scene -> {
                 for (i in lanes.indices) {
@@ -860,6 +904,7 @@ class SaverScenes(
         keepOf(lanes)
         val laid = lay?.laidLanes()
         if (laid != null) keepOf(laid)
+        mv?.keep()
         glyphs.sweep()
     }
 
@@ -937,14 +982,21 @@ class SaverScenes(
         posAt = now
         if (!visible(now) || hiding()) return
         if (keyUntil >= 0 && now >= keyUntil) keyUntil = -1
+        if (mvOn) {
+            mv?.step(now)
+            return
+        }
+        if (mvOnly) return
         if (cutDue >= 0 && now >= cutDue) {
             val c = cutDue
             cutDue = -1
             cut(c)
         }
         if (startAt >= 0) {
+            if (holdAt >= 0 && !ilude && (now >= askFrom + ASK_HOLD_MS || now >= nextAt()) && mvWant && mvBegin()) return
             if (holdAt >= 0 && !ilude && (now >= askFrom + ASK_HOLD_MS || now >= nextAt())) {
                 ilude = true
+                iludeScene = true
                 afterChange = false
                 val at = nextAt()
                 if (lay?.takeNext(this, at) != true) begin(draw(false), at, false)
@@ -954,10 +1006,12 @@ class SaverScenes(
                 ilude = false
             }
         }
+        if (cutDue < 0 && mvWant && (iludeScene || (startAt < 0 && now >= sceneEnd() + whoosh)) && mvBegin()) return
         if (startAt < 0 && cutDue < 0) while (now >= sceneEnd() + whoosh) {
             val at = sceneEnd() + whoosh + gap
             val other = !afterChange
             afterChange = false
+            iludeScene = false
             if (lay?.takeNext(this, at) != true) begin(draw(other), at, false)
         }
         if (lanes.isNotEmpty() && now < sceneAt) {

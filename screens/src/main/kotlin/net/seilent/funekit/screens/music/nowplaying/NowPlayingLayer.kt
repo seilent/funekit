@@ -89,6 +89,12 @@ class NpTouch(private val m: NowPlayingModel, private val halves: List<NpHalf>, 
 
     fun hold(): Boolean {
         val h = cur ?: return false
+        if (m.mvHost && m.markHold()) {
+            cur = null
+            fresh = false
+            act(NpAct.LyricsOther)
+            return true
+        }
         if (!m.hold(h.g)) return m.artHit(h.g, NpPart.Art in h.parts) && artHold()
         cur = null
         fresh = false

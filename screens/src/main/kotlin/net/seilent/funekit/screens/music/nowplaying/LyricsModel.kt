@@ -100,6 +100,18 @@ class LyricsModel {
     internal var quiet by mutableStateOf(false)
         private set
     internal var hand: Long? = null
+    var style by mutableStateOf(LyricsStyle.Text)
+        internal set
+    var noSynced by mutableStateOf(NoSynced.Saver)
+        internal set
+    private var otherOn by mutableStateOf(false)
+    var other: Boolean
+        get() = otherOn
+        internal set(v) {
+            otherOn = v
+            if (!v) carry = false
+        }
+    internal var carry = false
     var phoneLyrics by mutableStateOf(false)
     var phoneMode by mutableStateOf(false)
         private set
@@ -185,17 +197,26 @@ class LyricsModel {
 
     fun timed(shown: Long?, phone: Boolean): Boolean = read(shown, phone) && lines.isNotEmpty()
 
-    fun target(shown: Long?, phone: Boolean): Boolean = want && !quiet && timed(shown, phone)
+    fun target(shown: Long?, phone: Boolean): Boolean = form(shown, phone) == LyricsForm.Text
+
+    fun lyricsOn(): Boolean = want && !quiet
+
+    fun styleNow(): LyricsStyle = if (!other) style else if (style == LyricsStyle.Mv) LyricsStyle.Text else LyricsStyle.Mv
+
+    fun any(shown: Long?, phone: Boolean): Boolean = read(shown, phone) && (lines.isNotEmpty() || plain.isNotEmpty())
+
+    fun form(shown: Long?, phone: Boolean): LyricsForm = lyricsForm(styleNow(), noSynced, lyricsOn(), timed(shown, phone), any(shown, phone))
 
     internal fun wanted(on: Boolean): Boolean {
-        if (on) quiet = false
+        if (on) quiet = false else other = false
         if (want == on) return false
         want = on
         return true
     }
 
     internal fun open(shown: Long?, variant: Boolean, quiet: Boolean = false) {
-        this.quiet = quiet
+        this.quiet = quiet && !(carry && other)
+        carry = false
         hand = null
         mode = target(shown, variant)
         lineTrack = null

@@ -81,7 +81,7 @@ class SaverLay(private val s: SaverScenes, private val worker: Executor, private
     internal fun laidLanes(): List<Lane>? = laid?.twin?.lanes
 
     fun ahead(now: Long, due: Long) {
-        if (s.visible(now) || now < due - LEAD_MS || now >= due) return
+        if (s.mvWant || s.visible(now) || now < due - LEAD_MS || now >= due) return
         val a = asked
         if (a != null && a.first && a.key == due && a.gen == s.gen) return
         val l = Laid(true, due, s.gen, s.scene, twin(now, due))

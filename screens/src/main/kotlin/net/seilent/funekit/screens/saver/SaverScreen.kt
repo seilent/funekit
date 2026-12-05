@@ -60,7 +60,7 @@ import kotlin.coroutines.CoroutineContext
 
 internal const val SAVER_HZ = 60f
 
-internal class SaverParts(val e: SaverScenes, val tiles: SaverTiles, val ground: SaverGround, val store: SaverFrames, val lay: SaverLay)
+internal class SaverParts(val e: SaverScenes, val text: SaverText, val tiles: SaverTiles, val ground: SaverGround, val store: SaverFrames, val lay: SaverLay)
 
 @Composable
 internal fun rememberSaverParts(
@@ -75,7 +75,8 @@ internal fun rememberSaverParts(
     onSkip: (Int) -> Unit = {},
     onSeek: (Int, () -> Boolean) -> Unit = { _, _ -> },
 ): SaverParts {
-    val e = remember(s.board, s.stdPpu, s.widthPx, s.heightPx, fonts) { SaverScenes(s.board, s.stdPpu, s.widthPx, s.heightPx, SaverText(fonts)) }
+    val text = remember(fonts) { SaverText(fonts) }
+    val e = remember(s.board, s.stdPpu, s.widthPx, s.heightPx, text) { SaverScenes(s.board, s.stdPpu, s.widthPx, s.heightPx, text) }
     val tiles = remember(e, work) { SaverTiles(e, work, r::poke) }
     val ground = remember(s.board) { SaverGround(s.board.backdropRows) }
     val store = remember { SaverFrames(r::poke) }
@@ -111,7 +112,7 @@ internal fun rememberSaverParts(
     DisposableEffect(store) {
         onDispose { store.drop() }
     }
-    return remember(e, tiles, ground, store, lay) { SaverParts(e, tiles, ground, store, lay) }
+    return remember(e, text, tiles, ground, store, lay) { SaverParts(e, text, tiles, ground, store, lay) }
 }
 
 internal fun saverGround(r: SaverRun, s: Scale, work: CoroutineContext, soon: Boolean) {
@@ -119,7 +120,7 @@ internal fun saverGround(r: SaverRun, s: Scale, work: CoroutineContext, soon: Bo
     val g = r.gate?.value
     val shown = r.up && !r.hiding
     val live = shown || (g != null && g.mode != SaverMode.Off)
-    f.tick(r.photo()?.takeIf { g?.blur == true && live }, s.widthPx, s.heightPx, shown || soon, s, work)
+    f.tick(r.photo()?.takeIf { g?.blur == true && live && !r.mvDue }, s.widthPx, s.heightPx, shown || soon, s, work)
 }
 
 @Composable
@@ -134,6 +135,22 @@ internal fun SaverFeeds(
     s: Scale,
     log: (String) -> Unit,
     now: () -> Long,
+    mvDue: () -> Boolean = { false },
+    mvKnown: () -> Boolean = { true },
+) {
+    SaverTrackFeeds(r, p, gate, np, now, mvDue, mvKnown)
+    SaverLaneFeeds(r, p, gate, np, backdrop, src, phoneArt, s, log)
+}
+
+@Composable
+internal fun SaverTrackFeeds(
+    r: SaverRun,
+    p: SaverParts,
+    gate: State<SaverGate>,
+    np: NowPlayingModel,
+    now: () -> Long,
+    mvDue: () -> Boolean,
+    mvKnown: () -> Boolean,
 ) {
     val e = p.e
     LaunchedEffect(e) {
@@ -145,30 +162,51 @@ internal fun SaverFeeds(
                 val t = now()
                 p.ground.turn(e, t)
                 e.trackStart(t)
+                val mv = mvDue()
+                r.mvDue = mv
+                if (r.words.feed(e, np, gate.value.lyricsScene, mv, mvKnown(), t) && !e.mvOnly) e.trackStart(t)
             }
             seen = n.track
             r.poke()
         }
     }
     LaunchedEffect(e) {
-        var key: SaverLyrKey? = null
         snapshotFlow {
             val l = np.lyrics
             l.revision
-            saverLyrKey(l, np.shown.track, np.variant, gate.value.lyricsScene, np.shown.durationMs)
-        }.collect { k ->
-            if (k.same(key)) return@collect
-            key = k
-            e.setWords(saverWordsOf(np.lyrics, np.shown.track, np.variant, gate.value.lyricsScene, np.shown.durationMs))
+            val mv = mvDue()
+            Triple(saverLyrKey(l, np.shown.track, np.variant, gate.value.lyricsScene || mv, np.shown.durationMs), mv, mvKnown())
+        }.collect { (_, mv, known) ->
+            r.mvDue = mv
+            val t = now()
+            if (r.words.feed(e, np, gate.value.lyricsScene, mv, known, t) && !e.mvOnly) {
+                p.ground.turn(e, t)
+                e.trackStart(t)
+            }
             r.poke()
         }
     }
+}
+
+@Composable
+internal fun SaverLaneFeeds(
+    r: SaverRun,
+    p: SaverParts,
+    gate: State<SaverGate>,
+    np: NowPlayingModel,
+    backdrop: NpBackdrop,
+    src: MusicSource?,
+    phoneArt: Bitmap?,
+    s: Scale,
+    log: (String) -> Unit,
+) {
+    val e = p.e
     var generation by remember(src) { mutableLongStateOf(0L) }
     LaunchedEffect(src) {
         val lib = src?.library ?: return@LaunchedEffect
         lib.generation.collect { generation = it }
     }
-    SaverSlotFeed(e, r.up || r.soon, np.shown.track, np.shown.art, generation, phoneArt, np.variant, src, log, r)
+    SaverSlotFeed(e, (r.up || r.soon) && !r.mvDue, np.shown.track, np.shown.art, generation, phoneArt, np.variant, src, log, r)
     LaunchedEffect(backdrop) {
         snapshotFlow { backdrop.revision }.collect { r.poke() }
     }

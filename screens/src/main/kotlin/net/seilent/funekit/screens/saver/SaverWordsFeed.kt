@@ -1,6 +1,7 @@
 package net.seilent.funekit.screens.saver
 
 import net.seilent.funekit.core.Lrc
+import net.seilent.funekit.kit.saver.SaverScenes
 import net.seilent.funekit.kit.saver.SaverWord
 import net.seilent.funekit.kit.saver.SaverWords
 import net.seilent.funekit.screens.music.nowplaying.LyricsModel
@@ -25,6 +26,20 @@ internal fun saverWordsOf(m: LyricsModel, track: Long?, variant: Boolean, on: Bo
     )
     m.plain.isNotEmpty() -> SaverWords(m.plain, emptyList(), dur)
     else -> null
+}
+
+internal class SaverWordsFeed {
+    private var key: SaverLyrKey? = null
+
+    fun feed(e: SaverScenes, np: NowPlayingModel, scene: Boolean, mv: Boolean, known: Boolean, now: Long): Boolean {
+        val l = np.lyrics
+        val k = saverLyrKey(l, np.shown.track, np.variant, scene || mv, np.shown.durationMs)
+        if (!k.same(key)) {
+            key = k
+            e.setWords(saverWordsOf(l, np.shown.track, np.variant, scene || mv, np.shown.durationMs))
+        }
+        return e.setMv(mv, known, now)
+    }
 }
 
 internal fun saverPositionAt(np: NowPlayingModel, t: Long, nanosAt: (Long) -> Long): Long = np.position(t, nanosAt(t))

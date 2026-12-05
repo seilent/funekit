@@ -50,6 +50,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.platform.PlatformTextInputSession
@@ -129,6 +130,11 @@ import net.seilent.funekit.kit.rememberChrome
 import net.seilent.funekit.kit.StatusInk
 import net.seilent.funekit.kit.rememberStatusInk
 import net.seilent.funekit.kit.saver.SaverStage
+import net.seilent.funekit.kit.saver.SaverPositionAt
+import net.seilent.funekit.kit.saver.SaverScenes
+import net.seilent.funekit.kit.saver.mv.MvFrame
+import net.seilent.funekit.kit.saver.mv.SaverMv
+import net.seilent.funekit.kit.saver.mv.saverMv
 import net.seilent.funekit.kit.saver.t16Parts
 import net.seilent.funekit.kit.saver.t16Scale
 import net.seilent.funekit.kit.statusRow
@@ -185,6 +191,9 @@ import net.seilent.funekit.screens.music.nowplaying.NowPlayingLayer
 import net.seilent.funekit.screens.music.nowplaying.NowPlayingModel
 import net.seilent.funekit.screens.music.nowplaying.NpAct
 import net.seilent.funekit.screens.music.nowplaying.NpBackdrop
+import net.seilent.funekit.screens.music.nowplaying.LyricsForm
+import net.seilent.funekit.screens.music.nowplaying.LyricsStyle
+import net.seilent.funekit.screens.music.nowplaying.NoSynced
 import net.seilent.funekit.screens.music.nowplaying.NpFeed
 import net.seilent.funekit.screens.music.nowplaying.NpHalf
 import net.seilent.funekit.screens.music.nowplaying.NpInks
@@ -249,6 +258,8 @@ import net.seilent.funekit.screens.music.search.rememberIme
 import net.seilent.funekit.screens.music.search.searchBytes
 import net.seilent.funekit.screens.saver.GROUND_LEAD_MS
 import net.seilent.funekit.screens.saver.SaverFeeds
+import net.seilent.funekit.screens.saver.SaverParts
+import net.seilent.funekit.screens.saver.SaverTrackFeeds
 import net.seilent.funekit.screens.saver.SaverGate
 import net.seilent.funekit.screens.saver.SaverRate
 import net.seilent.funekit.screens.saver.SaverRun
@@ -260,6 +271,7 @@ import net.seilent.funekit.screens.saver.offRefuses
 import net.seilent.funekit.screens.saver.rememberSaverParts
 import net.seilent.funekit.screens.saver.saverDue
 import net.seilent.funekit.screens.saver.saverGround
+import net.seilent.funekit.screens.saver.saverPositionAt
 import net.seilent.funekit.screens.saver.saverScene
 import net.seilent.funekit.screens.saver.settle
 import net.seilent.funekit.screens.saver.wakeOps
@@ -290,6 +302,7 @@ import net.seilent.funekit.screens.settings.SettingsPage
 import net.seilent.funekit.screens.settings.pivotNames
 import net.seilent.funekit.screens.settings.settingsChrome
 import net.seilent.funekit.screens.settings.valueSheet
+import java.util.concurrent.Executor
 import kotlin.reflect.KClass
 
 private const val OVER = 1
@@ -2845,6 +2858,23 @@ class MusicHost<S : Any> internal constructor(
         if (np.lyrics.wanted(want)) app.lyricsModeChanged(want)
     }
 
+    private fun lyricsOpen(other: Boolean) {
+        val l = np.lyrics
+        if (np.variant || l.mode) {
+            if (!other) lyricsToggle()
+            return
+        }
+        if (!l.any(np.shown.track, false)) return
+        val was = l.other
+        l.other = other
+        if (l.styleNow() == LyricsStyle.Mv && l.lyricsOn()) {
+            l.other = was
+            return
+        }
+        lyricsToggle()
+        if (!l.lyricsOn()) l.other = false
+    }
+
     private fun lyricsToggle(to: Boolean? = null) {
         val l = np.lyrics
         val t = now()
@@ -2857,6 +2887,13 @@ class MusicHost<S : Any> internal constructor(
         val shown = np.shown.track
         if (l.fading(t) && !l.mode && !l.has(shown)) l.land()
         if (stack.overlay === volumeOverlay) stack.cutOverlay(volumeOverlay)
+        if (l.styleNow() == LyricsStyle.Mv && !l.mode && !l.fading(t) && !np.variantFading(t)) {
+            val was = l.form(shown, false)
+            val on = to ?: !l.lyricsOn()
+            syncMode(on)
+            if (was == LyricsForm.Normal && l.form(shown, false) == LyricsForm.Normal) toast.show(t, if (on) MODE_ON else MODE_OFF, "")
+            return
+        }
         var want = to ?: !l.want
         when {
             l.fading(t) -> {
@@ -2897,7 +2934,11 @@ class MusicHost<S : Any> internal constructor(
         if (stack.phase != Phase.Rest || stack.top?.let(::isNp) != true) return
         when (a) {
             NpAct.Back -> stack.back(popKind)
-            NpAct.Lyrics -> if (np.lyricsView) lyricsToggle()
+            NpAct.Lyrics -> if (np.lyricsView) lyricsOpen(false)
+            NpAct.LyricsOther -> if (np.lyricsView) {
+                np.cancelTouch()
+                lyricsOpen(true)
+            }
             NpAct.LyricsSheet -> openOffset()
             NpAct.Queue -> openQueue()
             NpAct.Info -> npInfo()
@@ -3344,17 +3385,197 @@ class MusicHost<S : Any> internal constructor(
 
     fun saverKey(e: KeyEvent): Boolean = saver.key(e, now(), stack.overlay?.kind == OverKind.Volume, saverNp)
 
-    fun saverLand() = saver.land(now())
+    fun saverLand() {
+        if (!saver.session) saver.land(now())
+    }
+
+    fun mvDrop() {
+        if (!saver.session) return
+        saver.session = false
+        saver.land(now())
+    }
+
+    fun takeOther(other: Boolean) {
+        val l = np.lyrics
+        if (other && l.wanted(true)) app.lyricsModeChanged(true)
+        l.other = other
+        l.carry = other
+    }
+
+    val lyricsOther: Boolean get() = np.lyrics.other
 
     val keepScreenOn: Boolean
         get() {
             val g = saver.gate?.value ?: return false
-            return idle != null && keeps(g, saver.playing, stack.top?.let(::isNp) == true)
+            return (idle != null || saver.session) && keeps(g, saver.playing, stack.top?.let(::isNp) == true)
         }
 
     private fun saverArmed(c: IdleClock, g: SaverGate?): Boolean =
         g != null && saver.scenes != null && !saver.up && !c.away && !c.held && gateArms(g) && saver.playing && stack.phase == Phase.Rest &&
-            !stack.taken && stack.top?.let(::isNp) == true && !np.lyricsShown() && seekHold.dir == 0
+            !stack.taken && stack.top?.let(::isNp) == true && !np.lyricsShown() && seekHold.dir == 0 && !mvUp(now())
+
+    private fun mvUp(t: Long): Boolean {
+        val l = np.lyrics
+        val f = l.form(np.shown.track, np.variant)
+        val over = stack.overlay?.kind
+        return (f == LyricsForm.Mv || f == LyricsForm.Zune) && stack.phase == Phase.Rest && stack.top?.let(::isNp) == true &&
+            !stack.taken && !np.variant && !l.fading(t) && !np.variantFading(t) && (over == null || over == OverKind.Volume) &&
+            fieldRun == null && !saver.hiding && saver.zoom == null
+    }
+
+    private fun mvDue(): Boolean {
+        val l = np.lyrics
+        return saver.session && l.styleNow() == LyricsStyle.Mv && l.lyricsOn() && !np.variant && l.timed(np.shown.track, false)
+    }
+
+    private fun mvKnown(): Boolean {
+        val l = np.lyrics
+        return !saver.session || l.styleNow() != LyricsStyle.Mv || np.variant || (l.track == np.shown.track && !l.pending)
+    }
+
+    private fun mvEnd(t: Long) {
+        syncMode(false)
+        if (saver.session && saver.up && !saver.hiding) saver.wake(t, false)
+        saver.session = false
+    }
+
+    private fun mvTimed(t: Long): Boolean = np.lyrics.fading(t) || np.variantFading(t) || saver.hiding || saver.zoom != null
+
+    private fun mvInputs(on: Boolean): List<Any?> {
+        val l = np.lyrics
+        return listOf(
+            on, l.want, l.quiet, l.other, l.style, l.noSynced, l.mode, l.revision, np.shown.track, np.variant, stack.phase, stack.top,
+            stack.taken, stack.overlay, fieldRun, saver.up, saver.hiding, saver.zoom, saver.session,
+        )
+    }
+
+    private fun mvFollow(t: Long, on: Boolean) {
+        val l = np.lyrics
+        val r = saver
+        val e = r.scenes ?: return
+        if (l.other && !l.lyricsOn()) l.other = false
+        val shown = r.up && !r.hiding
+        if (r.session && !shown) r.session = false
+        if (!np.variant && (l.track != np.shown.track || l.pending)) return
+        val up = mvUp(t)
+        if (up && shown) {
+            r.session = true
+        } else if (up && on && !e.visible(t)) {
+            r.session = true
+            val due = mvDue()
+            r.mvDue = due
+            r.words.feed(e, np, r.gate?.value?.lyricsScene == true, due, mvKnown(), t)
+            if (due) toast.hideTrack()
+            val staged = Tok.motion_saverFadeForm == "staged" && !backdrop.fading(t) && l.dim(t) == 0L && !np.variantFading(t) && !due
+            if (e.mvOnly) r.show(t, t, false, false) else r.showAt(t, t, staged, backdrop, saverPhoto(), r.gate?.value?.blur == true)
+        } else if (!up && r.session) {
+            if (l.target(np.shown.track, np.variant) && !l.mode) l.open(np.shown.track, np.variant)
+            r.session = false
+            r.wake(t, false)
+        }
+    }
+
+    @Composable
+    private fun MvPieces(r: SaverRun, p: SaverParts, mvOnly: Boolean) {
+        val e = p.e
+        val l = np.lyrics
+        LaunchedEffect(l, mvOnly) {
+            snapshotFlow { app.lyricsStyle to (if (mvOnly) NoSynced.Text else app.noSynced) }.collect { (st, ns) ->
+                l.style = st
+                l.noSynced = ns
+            }
+        }
+        val win = LocalWindowInfo.current.containerSize
+        val sp = split
+        val s = env.np
+        val f = remember(win, sp, s) { mvFrame(win.width, win.height, sp, s) }
+        val work = np.workContext
+        val worker = remember(work) { Executor { run -> scope.launch(work) { run.run() } } }
+        val m = remember(f, p.text, worker) { SaverMv(f, p.text, worker) }
+        DisposableEffect(e, m) {
+            if (r.session || e.mvOn) r.land(now())
+            m.pos = SaverPositionAt { t -> saverPositionAt(np, t, ::npNanosAt) }
+            e.mv = m
+            e.mvOnly = mvOnly
+            r.onEnd = ::mvEnd
+            np.mvHost = true
+            onDispose {
+                if (e.mv === m) e.mv = null
+                r.onEnd = {}
+                np.mvHost = false
+            }
+        }
+        val life = LocalLifecycleOwner.current.lifecycle
+        val state by life.currentStateFlow.collectAsState()
+        val on = rememberUpdatedState(state.isAtLeast(Lifecycle.State.RESUMED))
+        LaunchedEffect(e) {
+            while (true) {
+                val shows = on.value && idle?.away != true
+                val seen = mvInputs(shows)
+                mvFollow(now(), shows)
+                if (mvTimed(now())) withFrameMillis { } else snapshotFlow { mvInputs(on.value && idle?.away != true) }.first { it != seen }
+            }
+        }
+        BackHandler(enabled = r.session && r.up && !r.hiding && stack.overlay?.kind != OverKind.Volume) {
+            mvEnd(now())
+            stack.backed()
+        }
+    }
+
+    @Composable
+    private fun MvCanvas(r: SaverRun, e: SaverScenes) {
+        val win = LocalWindowInfo.current.containerSize
+        Canvas(
+            Modifier.offset { IntOffset(-env.page.left, 0) }.pxSize(win.width, win.height)
+                .graphicsLayer { alpha = if (e.mvOn) e.progress(r.tick) else 0f },
+        ) {
+            val t = r.tick
+            val m = e.mv
+            if (!e.mvOn || m == null) return@Canvas
+            drawRect(Ink.bg)
+            saverMv(m, t)
+        }
+    }
+
+    @Composable
+    fun MvHost(gate: State<SaverGate>) {
+        val r = saver
+        SideEffect { r.gate = gate }
+        val s = env.np
+        val parts = rememberSaverParts(r, s, env.fonts, np.workContext, scope, np, ::saverPhoto, ::now, { d -> skipBy(d, src) }, { d, held -> seekKey(d, held) })
+        val e = parts.e
+        SaverTrackFeeds(r, parts, gate, np, ::now, ::mvDue, ::mvKnown)
+        MvPieces(r, parts, true)
+        LaunchedEffect(this) {
+            var was: Boolean? = null
+            snapshotFlow { r.playing }.collect { p ->
+                if (was == false && p) r.playStart = now()
+                was = p
+            }
+        }
+        val view = LocalView.current
+        val keep = keepScreenOn
+        DisposableEffect(view, keep) {
+            view.keepScreenOn = keep
+            onDispose { view.keepScreenOn = false }
+        }
+        if (!saverShown) return
+        SaverRate(LocalActivity.current?.window)
+        LaunchedEffect(e) {
+            while (true) {
+                if (stack.overlay?.kind == OverKind.Volume) snapshotFlow { stack.overlay?.kind != OverKind.Volume }.first { it }
+                val t = withFrameMillis { now() }
+                r.tick = t
+                e.step(t)
+                if (!e.visible(t)) {
+                    r.faded()
+                    break
+                }
+                r.full = !r.hiding && e.progress(t) >= 1f
+            }
+        }
+        MvCanvas(r, e)
+    }
 
     private fun saverInputs(c: IdleClock): List<Any?> = listOf(
         saver.up, c.away, c.held, c.returned, saver.gate?.value, saver.playing, stack.phase, stack.taken, stack.top,
@@ -3418,7 +3639,8 @@ class MusicHost<S : Any> internal constructor(
         val e = parts.e
         val ground = parts.ground
         val phone by app.phone.collectAsState()
-        SaverFeeds(r, parts, gate, np, backdrop, src, phone?.track?.art, s, app::log, ::now)
+        SaverFeeds(r, parts, gate, np, backdrop, src, phone?.track?.art, s, app::log, ::now, ::mvDue, ::mvKnown)
+        MvPieces(r, parts, false)
         LaunchedEffect(this) {
             var was: Boolean? = null
             snapshotFlow { r.playing }.collect { p ->
@@ -3428,11 +3650,11 @@ class MusicHost<S : Any> internal constructor(
         }
         LaunchedEffect(this) {
             snapshotFlow { Triple(stack.phase == Phase.Rest && stack.top?.let(::isNp) == true, stack.overlay?.kind, r.up) }.collect { (on, kind, up) ->
-                if (up && (!on || (kind != null && kind != OverKind.Volume))) r.land(now())
+                if (up && !r.session && (!on || (kind != null && kind != OverKind.Volume))) r.land(now())
             }
         }
         LaunchedEffect(this) {
-            snapshotFlow { r.up && !r.hiding && !gateArms(gate.value) }.collect { if (it) r.wake(now(), false) }
+            snapshotFlow { r.up && !r.hiding && !r.session && !gateArms(gate.value) }.collect { if (it) r.wake(now(), false) }
         }
         LaunchedEffect(this) {
             snapshotFlow { r.zoom != null && !(stack.phase == Phase.Rest && stack.top?.let(::isNp) == true) }.collect { if (it) r.wakeLand() }
@@ -3447,7 +3669,7 @@ class MusicHost<S : Any> internal constructor(
             view.keepScreenOn = keep
             onDispose { view.keepScreenOn = false }
         }
-        BackHandler(enabled = r.up && !r.hiding && stack.overlay?.kind != OverKind.Volume) {
+        BackHandler(enabled = r.up && !r.hiding && !r.session && stack.overlay?.kind != OverKind.Volume) {
             r.wake(now(), saverNp)
             stack.backed()
         }
@@ -3465,6 +3687,16 @@ class MusicHost<S : Any> internal constructor(
                         r.wakeLand()
                         break
                     }
+                    continue
+                }
+                if (e.mvOn) {
+                    r.tick = t
+                    e.step(t)
+                    if (!e.visible(t)) {
+                        r.faded()
+                        break
+                    }
+                    r.full = !r.hiding && e.progress(t) >= 1f
                     continue
                 }
                 parts.frame(r, t, backdrop, saverPhoto(), gate.value.blur, r.t16At >= 0 && e.progress(t) < 1f, np.artFor == np.shown.track, current)
@@ -3497,8 +3729,10 @@ class MusicHost<S : Any> internal constructor(
                 npZoomOps(paint, t16Parts(t - t16), t - t16, t)
                 return@Canvas
             }
+            if (e.mvOn) return@Canvas
             saverScene(parts, paint, t, bands)
         }
+        MvCanvas(r, e)
     }
 
     @Composable
@@ -3512,9 +3746,11 @@ class MusicHost<S : Any> internal constructor(
         }
         if ((!r.up || r.hiding) && !r.waking && !eats) return
         val s = env.np
+        val win = LocalWindowInfo.current.containerSize
         val solo = remember { Tap({}, {}, {}, solo = true) }
+        val box = if (r.session) Modifier.offset { IntOffset(-env.page.left, 0) }.pxSize(win.width, win.height) else Modifier.offset { IntOffset(s.left - env.page.left, 0) }.pxSize(s.widthPx, s.heightPx)
         Box(
-            Modifier.offset { IntOffset(s.left - env.page.left, 0) }.pxSize(s.widthPx, s.heightPx).pointerInput(r) {
+            box.pointerInput(r) {
                 awaitEachGesture {
                     val d = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     r.waking = true
@@ -3522,7 +3758,7 @@ class MusicHost<S : Any> internal constructor(
                         d.consume()
                         if (r.up && !r.hiding) {
                             if (stack.overlay?.kind == OverKind.Volume) stack.cut()
-                            r.wake(now(), saverNp)
+                            if (r.session) mvEnd(now()) else r.wake(now(), saverNp)
                         }
                         while (true) {
                             val ev = awaitPointerEvent(PointerEventPass.Initial)
@@ -3642,4 +3878,9 @@ private class AdjustDown {
     var fresh = false
     var hit = AdjustHit.None
     var number = -1
+}
+
+private fun mvFrame(w: Int, h: Int, split: NpSplit?, np: Scale): MvFrame {
+    val u = split?.upper?.g?.s ?: return MvFrame(0, 0, w, h, np.stdPpu, np.board)
+    return MvFrame(0, 0, w, u.heightPx, u.stdPpu, u.board)
 }

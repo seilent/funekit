@@ -48,7 +48,7 @@ class NpSlide {
     var cap = 0L
 }
 
-enum class NpAct { None, Back, Queue, Favorite, Lyrics, LyricsSheet, Controls, Shuffle, Repeat, Toggle, Info }
+enum class NpAct { None, Back, Queue, Favorite, Lyrics, LyricsSheet, Controls, Shuffle, Repeat, Toggle, Info, LyricsOther }
 
 private fun progress(e: Long, d: Long): Float = if (d > 0) (e.toFloat() / d).coerceIn(0f, 1f) else 1f
 
@@ -132,6 +132,7 @@ class NowPlayingModel {
     private var idleTo = 1f
     private var touchDown = false
     private var markDown = false
+    internal var mvHost = false
     private var downX = 0f
     private var downY = 0f
     private var seekTrack: Long? = null
@@ -530,6 +531,12 @@ class NowPlayingModel {
         if (g.titleHit(x, y)) return NpAct.Queue
         if (g.artHit(x, y)) return NpAct.Controls
         return NpAct.None
+    }
+
+    fun markHold(): Boolean {
+        if (!touchDown || seeking || !markDown) return false
+        markDown = false
+        return true
     }
 
     fun hold(g: NpLayout): Boolean {

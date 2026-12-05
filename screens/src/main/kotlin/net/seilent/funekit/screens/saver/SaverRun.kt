@@ -35,6 +35,10 @@ internal fun saverAct(code: Int, repeat: Int): SaverAct = when (code) {
     else -> SaverAct.WakeEat
 }
 
+internal fun padKey(code: Int): Boolean = code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN ||
+    code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_DPAD_CENTER ||
+    code == KeyEvent.KEYCODE_ENTER
+
 internal fun keyDir(code: Int): Int = if (code == KeyEvent.KEYCODE_MEDIA_NEXT || code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) 1 else -1
 
 internal class SaverRun {
@@ -63,6 +67,10 @@ internal class SaverRun {
         private set
     var hiding by mutableStateOf(false)
         private set
+    var session by mutableStateOf(false)
+    var mvDue by mutableStateOf(false)
+    val words = SaverWordsFeed()
+    var onEnd: (Long) -> Unit = {}
     var t16At by mutableLongStateOf(-1L)
     var t16Photo = false
         private set
@@ -227,11 +235,12 @@ internal class SaverRun {
         return when (saverAct(code, e.repeatCount)) {
             SaverAct.Pass -> false
             SaverAct.WakePass -> {
-                wake(now, np)
+                if (!session) wake(now, np)
                 false
             }
             SaverAct.WakeEat -> {
-                wake(now, np)
+                if (session && !padKey(code)) return false
+                if (session) onEnd(now) else wake(now, np)
                 eaten += code
                 true
             }

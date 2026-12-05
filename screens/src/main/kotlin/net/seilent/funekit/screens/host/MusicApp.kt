@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import net.seilent.funekit.screens.eq.EqPage
 import net.seilent.funekit.screens.eq.EqScreen
+import net.seilent.funekit.screens.music.nowplaying.LyricsStyle
+import net.seilent.funekit.screens.music.nowplaying.NoSynced
 import net.seilent.funekit.screens.music.nowplaying.NpPicture
 import net.seilent.funekit.screens.music.nowplaying.OffsetEdit
 import net.seilent.funekit.screens.music.nowplaying.PhoneLyrics
@@ -59,6 +61,10 @@ interface MusicApp<S : Any> {
     val lyricsMode: Boolean get() = false
 
     fun lyricsModeChanged(on: Boolean) {}
+
+    val lyricsStyle: LyricsStyle get() = LyricsStyle.Text
+
+    val noSynced: NoSynced get() = NoSynced.Saver
 
     fun npArtHold(): Boolean = false
 

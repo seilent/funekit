@@ -167,6 +167,10 @@ class Toast {
         shows++
     }
 
+    fun hideTrack() {
+        if (track) hide()
+    }
+
     fun visible(now: Long): Boolean = phase(now) != Phase.Hidden
 
     fun showing(now: Long): Boolean {
