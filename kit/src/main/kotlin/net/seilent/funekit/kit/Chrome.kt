@@ -206,7 +206,7 @@ internal fun DrawScope.chrome(c: Chrome, now: Long, reach: Float) {
     val hp = c.headerPart
     if (!hp.hidden) {
         val hy = hp.dy.toFloat()
-        val clip = Rect(0f, hy, size.width, hy + px(s.board.pivotTop, s.stdPpu))
+        val clip = Rect(0f, hy - s.headerDrop, size.width, hy + px(s.board.pivotTop, s.stdPpu))
         clipRect(clip.left, clip.top, clip.right, clip.bottom) {
             val ha = (if (c.lit(Chrome.HEADER, now)) Tok.alpha_full else c.headerAlpha) * hp.alpha
             val x = c.headerDrawX(now) + hp.dx

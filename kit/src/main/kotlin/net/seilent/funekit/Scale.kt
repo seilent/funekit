@@ -62,6 +62,7 @@ class Scale(
     val stdImeTop: Float?,
     val fit: Scale? = null,
     val coast: Boolean = false,
+    val headerDrop: Int = 0,
 ) {
     val touchPpu: Float get() = fit?.stdPpu ?: stdPpu
     val minStem: Long = fx(board.minStemPx)
@@ -220,8 +221,33 @@ fun Scale.kept(): Scale {
         stdNavOverlap = b.stdNavOverlap,
         stdImeTop = b.stdImeTop,
         coast = coast,
+        headerDrop = headerDrop,
     )
 }
+
+fun Scale.dropped(d: Int): Scale = Scale(
+    ppu = ppu,
+    stdPpu = stdPpu,
+    w = w,
+    h = h - d / ppu,
+    stdH = stdH - d / ppu,
+    left = left,
+    widthPx = widthPx,
+    heightPx = heightPx - d,
+    board = board,
+    nav = nav,
+    navOn = navOn,
+    stdContentBottom = stdContentBottom - d / stdPpu,
+    edgeBack = edgeBack,
+    bottomSwipe = bottomSwipe,
+    statusBar = statusBar,
+    stdStatusOverlap = stdStatusOverlap,
+    stdNavOverlap = stdNavOverlap,
+    stdImeTop = stdImeTop?.let { it - d / stdPpu },
+    fit = fit?.dropped(d),
+    coast = coast,
+    headerDrop = d,
+)
 
 fun keptU(u: Float, s: Scale): Long {
     val v = fx(u)

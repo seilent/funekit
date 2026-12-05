@@ -7,11 +7,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.toArgb
 import net.seilent.funekit.Scale
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.px
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 private const val LEVELS = 256
@@ -23,16 +25,17 @@ private const val OPAQUE = 0xFF000000L
 
 class Band(val y0: Int, val y1: Int, val level: Int)
 
-fun groundBands(heightPx: Int, accentOff: Boolean): List<Band> {
+fun groundBands(heightPx: Int, accentOff: Boolean, headerDrop: Int = 0): List<Band> {
     val top = if (accentOff) 0 else (Tok.pageSurface_alphaTop * LEVELS).roundToInt()
-    val span = max(1, heightPx)
+    val h = heightPx + headerDrop
+    val span = max(1, h)
     val out = mutableListOf<Band>()
     var y0 = 0
     var level = top
-    for (y in 0..heightPx) {
-        val a = if (y == heightPx) -1 else top + (0 - top) * y.coerceIn(0, span) / span
+    for (y in 0..h) {
+        val a = if (y == h) -1 else top + (0 - top) * y.coerceIn(0, span) / span
         if (a != level) {
-            if (y > y0) out += Band(y0, y, level)
+            if (y > y0) out += Band(y0 - headerDrop, y - headerDrop, level)
             y0 = y
             level = a
         }
@@ -64,13 +67,15 @@ private fun DrawScope.bandRects(bands: List<Band>, accent: Color) {
 
 fun DrawScope.pageGround(bands: List<Band>, accent: Color) {
     if (bands.none { it.level > 0 }) return
-    drawRect(Ink.bg, Offset.Zero, size)
+    val top = min(0, bands.first().y0).toFloat()
+    drawRect(Ink.bg, Offset(0f, top), Size(size.width, size.height - top))
     bandRects(bands, accent)
 }
 
 fun DrawScope.pageGround(bands: List<Band>, accent: Color, leave: Float, arrive: Float) {
     if (bands.none { it.level > 0 }) return
-    drawRect(Ink.bg, Offset.Zero, size)
+    val top = min(0, bands.first().y0).toFloat()
+    drawRect(Ink.bg, Offset(0f, top), Size(size.width, size.height - top))
     val over = accent.toArgb().toLong() and U32
     val la = (leave * LEVELS).roundToInt()
     val aa = (arrive * LEVELS).roundToInt()
@@ -85,7 +90,7 @@ fun DrawScope.hostGround() = drawRect(Ink.bg, Offset.Zero, size)
 
 fun Modifier.hostGround(): Modifier = drawBehind { this.hostGround() }
 
-class NavGround(val bands: List<Band>, val accent: Color, val ground: Boolean = true)
+class NavGround(val bands: List<Band>, val accent: Color, val ground: Boolean = true, val dy: Int = 0)
 
 fun navBand(s: Scale): Edges = Edges(0, px(s.stdContentBottom, s.stdPpu), s.widthPx, s.heightPx)
 
@@ -93,6 +98,6 @@ fun DrawScope.navBand(s: Scale, g: NavGround) {
     val b = navBand(s)
     clipRect(b.x0.toFloat(), b.y0.toFloat(), b.x1.toFloat(), b.y1.toFloat()) {
         drawRect(Ink.bg, Offset.Zero, size)
-        if (g.ground) bandRects(g.bands, g.accent)
+        if (g.ground) translate(0f, g.dy.toFloat()) { bandRects(g.bands, g.accent) }
     }
 }
