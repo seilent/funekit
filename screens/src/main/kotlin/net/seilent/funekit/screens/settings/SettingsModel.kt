@@ -38,6 +38,7 @@ data class SettingRow(
     val swatches: List<Color> = emptyList(),
     val pressLook: Boolean = true,
     val tall: Boolean = false,
+    val instant: Boolean = false,
 ) {
     val editable: Boolean
         get() = SettingFlag.ReadOnly !in flags && when (kind) {

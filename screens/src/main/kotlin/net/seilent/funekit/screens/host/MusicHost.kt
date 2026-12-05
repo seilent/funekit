@@ -495,6 +495,8 @@ class MusicHost<S : Any> internal constructor(
     private var menuOpens = 0
     private var edit: Pair<Overlay, RowsPage<*>>? = null
     private var editWords: Pair<Overlay, List<String>>? = null
+    private var instantOver: Overlay? = null
+    private var instantPick: Overlay? = null
     private var editGone: Overlay? = null
     private var liftOver: Overlay? = null
     private val rangeHud = AdjustHud()
@@ -1149,9 +1151,11 @@ class MusicHost<S : Any> internal constructor(
     }
 
     fun closing(o: Overlay) {
+        val picked = o === instantPick
+        if (picked) instantPick = null
         if (o === range?.first) rangeLeft()
         if (o !== liftOver) return
-        liftModel?.drop(minOf(o.dur().toFloat(), Tok.motion_scroll))
+        liftModel?.drop(if (picked) 0f else minOf(o.dur().toFloat(), Tok.motion_scroll))
         liftModel?.poke()
     }
 
@@ -1186,6 +1190,7 @@ class MusicHost<S : Any> internal constructor(
             menuOpens == opens
         } ?: return false
         editWords = o to row.words
+        instantOver = o.takeIf { row.instant }
         valueOvers.retainAll { v -> menuOvers.any { it === v } }
         valueOvers += o
         return true
@@ -2622,7 +2627,14 @@ class MusicHost<S : Any> internal constructor(
             menuHost.menu, over, env.page, env.a, env.now,
             onPick = { i ->
                 val closes = menuHost.act(i)
-                if (closes) stack.accept()
+                if (closes) {
+                    if (over === instantOver) {
+                        instantPick = over
+                        stack.cutOverlay(over)
+                    } else {
+                        stack.accept()
+                    }
+                }
                 closes
             },
             onClose = { stack.close() },
