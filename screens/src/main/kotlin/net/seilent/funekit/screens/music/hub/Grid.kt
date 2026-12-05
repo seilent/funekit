@@ -7,7 +7,6 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
-import net.seilent.funekit.Fonts
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
@@ -76,7 +75,7 @@ fun gridInk(m: TextMeasurer, fonts: FontFamily.Resolver, g: HubGrid, c: GridCell
         return GridInk(c, m.word(Section.letter(c.letter), Roles.letterGlyph, ls, fonts, density, covers, g.s.board.fontHanMinPx), Word.none, null)
     }
     val cs = roleStyle(g.caption, s, density, Ink.white, ppu = sp)
-    val ts = if (c.accent) cs.copy(fontWeight = Fonts.weight(Accent.bold(g.caption.weight, accentOff))) else cs
+    val ts = if (c.accent) Accent.bold(cs, accentOff) else cs
     val bs = roleStyle(g.box, s, density, Ink.white, ppu = sp)
     return GridInk(
         c,

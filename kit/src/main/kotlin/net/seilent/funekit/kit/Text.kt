@@ -60,7 +60,7 @@ internal fun cased(text: String, case: Case): String = when (case) {
 fun rolePx(role: Role, scale: Scale, ppu: Float = scale.ppu): Int = textPx(role.size, ppu, scale.board.minTextPx)
 
 fun roleStyle(role: Role, scale: Scale, density: Density, color: Color, alpha: Float = role.alpha, ppu: Float = scale.ppu): TextStyle =
-    Fonts.style(role, rolePx(role, scale, ppu), density, role.tracking * ppu).merge(
+    Fonts.style(role, rolePx(role, scale, ppu), density, role.tracking * ppu, scale.minStem).merge(
         TextStyle(
             color = color.copy(alpha = color.alpha * alpha),
             lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.None),

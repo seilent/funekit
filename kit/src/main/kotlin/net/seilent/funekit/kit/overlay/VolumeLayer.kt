@@ -32,6 +32,7 @@ import net.seilent.funekit.Fonts
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
+import net.seilent.funekit.fx
 import net.seilent.funekit.gen.Glyph
 import net.seilent.funekit.gen.Glyphs
 import net.seilent.funekit.gen.Tok
@@ -123,6 +124,7 @@ class VolumeInk(
 )
 
 class VolumeParts(val board: TokBoard.Board, val ppu: Float, val w: Float = Tok.canvasW) {
+    val minStem: Long = fx(board.minStemPx)
     val cx: Int get() = px(w, ppu) / HALF
     val ringY: Int get() = px(board.vol_ringY, ppu)
 
@@ -421,7 +423,7 @@ fun VolumeParts.placeLines(artist: LineInk, title: LineInk, artistTop: Int, labe
 }
 
 fun TextMeasurer.volumeInk(hud: VolumeHud, v: VolumeParts, fonts: FontFamily.Resolver, density: Density, covers: Covers?, old: Pair<String, String>? = null): VolumeInk {
-    fun style(r: Role, size: Int = v.rolePx(r)) = Fonts.style(r, size, density, r.tracking * v.ppu).merge(TextStyle(color = Ink.white))
+    fun style(r: Role, size: Int = v.rolePx(r)) = Fonts.style(r, size, density, r.tracking * v.ppu, v.minStem).merge(TextStyle(color = Ink.white))
     fun of(text: String, r: Role, size: Int = v.rolePx(r)) = word(text, r, style(r, size), fonts, density, covers, v.board.fontHanMinPx)
     val num = VolumeHud.numberText(hud.percent)
     val full = v.rolePx(Roles.volNumber)

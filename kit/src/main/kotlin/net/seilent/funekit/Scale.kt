@@ -64,6 +64,7 @@ class Scale(
     val coast: Boolean = false,
 ) {
     val touchPpu: Float get() = fit?.stdPpu ?: stdPpu
+    val minStem: Long = fx(board.minStemPx)
 }
 
 private const val FX = 65536f

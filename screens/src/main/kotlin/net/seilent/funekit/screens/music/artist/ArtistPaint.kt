@@ -14,7 +14,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import kotlin.math.max
 import kotlin.math.min
-import net.seilent.funekit.Fonts
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
@@ -347,7 +346,7 @@ fun artistDraw(m: ArtistModel, s: Scale, measurer: TextMeasurer, fonts: FontFami
     val lr = detailLabel()
     val title = Roles.detailTitle
     val ts = roleStyle(title, s, density, Ink.white, ppu = sp)
-    val us = ts.copy(fontWeight = Fonts.weight(Accent.bold(title.weight, accentOff)))
+    val us = Accent.bold(ts, accentOff)
     val tw = textWidth(title, ts, fonts, density, covers, s.board.fontHanMinPx)
     val sub = Roles.detailSub
     val ss = roleStyle(sub, s, density, Ink.white, ppu = sp)

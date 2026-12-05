@@ -8,7 +8,6 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
-import net.seilent.funekit.Fonts
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
 import net.seilent.funekit.core.Section
@@ -173,7 +172,7 @@ fun albumColDraw(m: AlbumColModel, s: Scale, measurer: TextMeasurer, fonts: Font
     val sp = s.stdPpu
     val ts = roleStyle(Roles.albcolTitle, s, density, Ink.white, ppu = sp)
     val tw = textWidth(Roles.albcolTitle, ts, fonts, density, covers, s.board.fontHanMinPx)
-    val us = ts.copy(fontWeight = Fonts.weight(Accent.bold(Roles.albcolTitle.weight, accentOff)))
+    val us = Accent.bold(ts, accentOff)
     val asStyle = roleStyle(Roles.albcolArtist, s, density, Ink.white, ppu = sp)
     val ks = roleStyle(Roles.sectionLabel, s, density, Ink.white, ppu = sp)
     val box = Roles.boxCaptionLib

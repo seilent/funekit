@@ -8,7 +8,6 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
-import net.seilent.funekit.Fonts
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
@@ -52,7 +51,7 @@ class SettingMeasure(
 fun settingMeasure(s: Scale, fonts: FontFamily.Resolver, density: Density, covers: Covers?, accentOff: Boolean, title: Role = Roles.pageRowTitle): SettingMeasure {
     val ts = roleStyle(title, s, density, Ink.white)
     val vs = roleStyle(Roles.settingsValue, s, density, Ink.white)
-    val bs = vs.copy(fontWeight = Fonts.weight(Accent.bold(Roles.settingsValue.weight, accentOff)))
+    val bs = Accent.bold(vs, accentOff)
     return SettingMeasure(
         s,
         ts,

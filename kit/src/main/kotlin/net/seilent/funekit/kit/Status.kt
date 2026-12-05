@@ -163,7 +163,7 @@ private const val ROUND_Y = 5
 
 private fun timeStyle(s: Scale, line: StatusLine, density: Density) =
     roleStyle(Roles.time, s, density, Ink.white, 1f).merge(
-        Fonts.style(Roles.time, line.textPx, density, Roles.time.tracking * s.ppu),
+        Fonts.style(Roles.time, line.textPx, density, Roles.time.tracking * s.ppu, s.minStem),
     )
 
 private fun DrawScope.outline(battery: Int, right: Int, top: Int, size: Int, box: StatusBox, s: Scale, color: Color, a: Float): Int {

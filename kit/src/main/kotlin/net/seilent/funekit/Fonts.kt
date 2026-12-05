@@ -11,6 +11,11 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.TextUnitType
 
 private const val SEMI_LIGHT = 350
+private const val STEM_UPEM = 2048L
+private const val STEM_LIGHT = 92L
+private const val STEM_REGULAR = 164L
+private const val STEM_BOLD = 316L
+private const val STEM_SEMI = 128L
 
 object Fonts {
     val selawik = FontFamily(Weight.entries.map { Font(file(it), weight(it)) })
@@ -29,9 +34,23 @@ object Fonts {
         Weight.Bold -> FontWeight.Bold
     }
 
-    fun style(role: Role, px: Int, density: Density, trackPx: Float = 0f): TextStyle = TextStyle(
+    fun stem(w: Weight, px: Int, minStem: Long): Weight {
+        var x = w
+        while ((x == Weight.Light || x == Weight.SemiLight) && stemOf(x) * fxInt(px) / STEM_UPEM < minStem)
+            x = if (x == Weight.Light) Weight.SemiLight else Weight.Regular
+        return x
+    }
+
+    private fun stemOf(w: Weight): Long = when (w) {
+        Weight.Light -> STEM_LIGHT
+        Weight.SemiLight -> STEM_SEMI
+        Weight.Regular -> STEM_REGULAR
+        Weight.Bold -> STEM_BOLD
+    }
+
+    fun style(role: Role, px: Int, density: Density, trackPx: Float = 0f, minStem: Long = 0L): TextStyle = TextStyle(
         fontFamily = selawik,
-        fontWeight = weight(role.weight),
+        fontWeight = weight(stem(role.weight, px, minStem)),
         fontSize = TextUnit(px / (density.density * density.fontScale), TextUnitType.Sp),
         letterSpacing = TextUnit(trackPx / (density.density * density.fontScale), TextUnitType.Sp),
         fontSynthesis = FontSynthesis.None,

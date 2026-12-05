@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
+import net.seilent.funekit.Fonts
 import net.seilent.funekit.Weight
 import net.seilent.funekit.fx
 import net.seilent.funekit.fxMul
@@ -17,11 +18,6 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-private const val STEM_UPEM = 2048L
-private const val STEM_LIGHT = 92L
-private const val STEM_REGULAR = 164L
-private const val STEM_BOLD = 316L
-private const val STEM_SEMI = 128L
 private const val TEN = 10
 private const val MINUTE = 60L
 private const val SECOND = 1000L
@@ -209,23 +205,9 @@ class SaverScenes(
 
     internal fun pxOf(u: Long): Double = toPx(u) / ONE.toDouble()
 
-    private fun stem(w: Weight): Long = when (w) {
-        Weight.Light -> STEM_LIGHT
-        Weight.Regular -> STEM_REGULAR
-        Weight.Bold -> STEM_BOLD
-        Weight.SemiLight -> STEM_SEMI
-    }
-
-    private fun stemWeight(w: Weight, px: Int): Weight {
-        var x = w
-        while ((x == Weight.Light || x == Weight.SemiLight) && stem(x) * (px.toLong() shl BITS) / STEM_UPEM < minStem)
-            x = if (x == Weight.Light) Weight.SemiLight else Weight.Regular
-        return x
-    }
-
     internal fun style(size: Long, w: Weight): SaverStyle {
         val p = fxTextPx(size, ppu64, minText)
-        return SaverStyle(stemWeight(w, p), p, ((toPx(tracking) * SUB + HALF) shr BITS).toInt(), false)
+        return SaverStyle(Fonts.stem(w, p, minStem), p, ((toPx(tracking) * SUB + HALF) shr BITS).toInt(), false)
     }
 
     internal fun saverCjk(sp: Spec): Boolean = sp.src != Src.First && !sp.top

@@ -1,6 +1,8 @@
 package net.seilent.funekit.kit
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import net.seilent.funekit.Fonts
 import net.seilent.funekit.Weight
 import net.seilent.funekit.gen.Tok
 
@@ -32,5 +34,5 @@ object Accent {
 
     fun color(hue: Int, off: Boolean): Color = if (off) Ink.white else forHue(hue)
 
-    fun bold(weight: Weight, off: Boolean): Weight = if (off && weight != Weight.Bold) Weight.Bold else weight
+    fun bold(style: TextStyle, off: Boolean): TextStyle = if (off) style.copy(fontWeight = Fonts.weight(Weight.Bold)) else style
 }

@@ -20,7 +20,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import net.seilent.funekit.Fonts
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
@@ -193,7 +192,7 @@ fun rowInk(m: TextMeasurer, fonts: FontFamily.Resolver, r: RowModel, s: Scale, d
     fun text(t: String, role: Role, st: TextStyle = style(role)) = m.word(t, role, st, fonts, density, covers, s.board.fontHanMinPx)
     val divider = r.kind == RowKind.Divider
     val p = if (divider) Roles.letterGlyph else Rows.primaryRole(r)
-    val ps = if (r.accent && !divider) style(p).copy(fontWeight = Fonts.weight(Accent.bold(p.weight, accentOff))) else style(p)
+    val ps = if (r.accent && !divider) Accent.bold(style(p), accentOff) else style(p)
     val primary = text(r.primary, p, ps)
     val count = style(Roles.listCount)
     val digit = if (r.number.isEmpty() || divider) 0 else digits.getOrPut(listOf(count, density.density, s.ppu)) {

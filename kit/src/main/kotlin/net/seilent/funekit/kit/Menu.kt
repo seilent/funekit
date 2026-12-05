@@ -13,7 +13,6 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
 import net.seilent.funekit.Case
-import net.seilent.funekit.Fonts
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
@@ -478,7 +477,7 @@ fun menuInk(m: TextMeasurer, fonts: FontFamily.Resolver, menu: Menu, s: Scale, d
         val rolePx = if (note) valuePx else itemPx
         val v = menu.values.getOrElse(i) { "" }
         val valueRole = Roles.settingsValue
-        val valueStyle = style(valueRole).let { if (i == menu.edit) it.copy(fontWeight = Fonts.weight(Accent.bold(valueRole.weight, accentOff))) else it }
+        val valueStyle = style(valueRole).let { if (i == menu.edit) Accent.bold(it, accentOff) else it }
         val value = if (v.isEmpty()) null else m.word(v, valueRole, valueStyle, fonts, density, covers, s.board.fontHanMinPx)
         val vx64 = if (value == null) Int.MIN_VALUE else pen64(w.toFloat()) - pen64(Tok.edge, s.ppu) - pen64(value.width)
         val clipX = if (value == null) w - edge else penFloor(vx64) - px(Tok.gutter, s.ppu)
