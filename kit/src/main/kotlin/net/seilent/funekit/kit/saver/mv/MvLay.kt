@@ -28,12 +28,14 @@ import net.seilent.funekit.kit.saver.cjkCp
 import net.seilent.funekit.kit.saver.cjkStop
 import net.seilent.funekit.kit.saver.fxTextPx
 import net.seilent.funekit.kit.saver.fxToPx
+import net.seilent.funekit.kit.saver.letterCp
 import net.seilent.funekit.kit.saver.markCp
 import net.seilent.funekit.kit.saver.ms
 import net.seilent.funekit.kit.saver.phraseCp
 import net.seilent.funekit.kit.saver.rnd
 import net.seilent.funekit.kit.saver.rtl
 import net.seilent.funekit.kit.saver.stopCp
+import net.seilent.funekit.kit.saver.stripped
 import net.seilent.funekit.kit.saver.utf8
 import net.seilent.funekit.kit.saver.utf8Next
 import kotlin.math.PI
@@ -56,6 +58,22 @@ private const val VIEW_TINY = 1e-6
 private const val HALF_TURN = 180.0
 private const val TWO = 2
 private const val DOTS = "…"
+private const val ARROWS = 0x2190
+private const val ARROWS_END = 0x2BFF
+private const val PICTS = 0x1F000
+private const val PICTS_END = 0x1FAFF
+private const val FULL_DIGIT = 0xFF10
+private const val FULL_LATIN_END = 0xFF5A
+private const val SUB_RUN = 8
+private const val RUNS = 32
+private const val COL_KEY = 16
+private const val HASH_A = 0x9E3779B1.toInt()
+private const val HASH_B = 0x85EBCA77.toInt()
+private const val HASH_C = 0x2C1B3C6D
+private const val HASH_S1 = 15
+private const val HASH_S2 = 12
+private const val HASH_S3 = 7
+private const val SIDES = 3
 
 private val bottomMargin = fx(Tok.saverBottomMargin)
 private val chorusU = fx(Tok.mvChorus)
@@ -70,6 +88,15 @@ private val bigY = fx(Tok.mvBigY)
 private val smallY = fx(Tok.mvSmallY)
 private val blurU = fx(Tok.mvBlur)
 private val widenTau = max(1L, ms(fx(Tok.motion_mvWiden)).toLong()).toDouble()
+private val leadU = fx(Tok.mvLead)
+private val leadGap = fx(Tok.mvLeadGap)
+private val blockX = fx(Tok.mvBlockX)
+private val blockY = fx(Tok.mvBlockY)
+private val ruleOverU = fx(Tok.mvRuleOver)
+private val ruleGapU = fx(Tok.mvRuleGap)
+private val ruleW = max(1, rnd(fx(Tok.mvRule)))
+private val vertTrack = fx(Tok.mvVertTrack)
+private val subjectFar = (fx(Tok.mvSubject) shr BITS).toInt()
 
 class MvFrame(val x: Int, val y: Int, val w: Int, val h: Int, val ppu: Float, val board: TokBoard.Board) {
     private val ppu64 = fx(ppu)
@@ -100,17 +127,28 @@ internal class MvGlyph(
     val box: SaverRect,
     val run: Int,
     val sub: Boolean,
+    val angle: Int = 0,
 ) {
     var at = 0L
     var mid = 0
+    var along = 0
+    var sx = 0
+    var sy = 0
 }
 
 internal class MvSlot {
     var phrase = -1
     var plan: MvPlan? = null
     val g = ArrayList<MvGlyph>()
+    val mate = ArrayList<MvGlyph>()
+    var section = -1
+    var held = false
     var x = 0
     var y = 0
+    var lead = 0
+    var colx = 0
+    var top = 0
+    var vert = false
     var ink = SaverRect.NONE
     var glyphs = SaverRect.NONE
     var px = 0
@@ -139,8 +177,15 @@ internal class MvSlot {
         phrase = -1
         plan = null
         g.clear()
+        mate.clear()
+        section = -1
+        held = false
         x = 0
         y = 0
+        lead = 0
+        colx = 0
+        top = 0
+        vert = false
         ink = SaverRect.NONE
         glyphs = SaverRect.NONE
         px = 0
@@ -322,7 +367,81 @@ internal fun mvFit(x: Int, lo: Int, hi: Int): Int = if (lo > hi) (lo + hi) / TWO
 
 private fun ofLine(w: SaverWords, k: Int): String = if (k >= 0 && k < w.lines.size) w.lines[k] else ""
 
-internal fun mvLay(f: MvFrame, glyphs: SaverGlyphs, p: MvPlan, w: SaverWords, s: MvSlot, phrase: Int, view: IntArray?, shown: List<SaverRect>): Boolean {
+internal class MvRules(val plan: MvPlan, val section: Int, val phrase: Int, val top: Int, val until0: Long, val at: Long) {
+    val rule = arrayOf(SaverRect.NONE, SaverRect.NONE)
+    var from = -1L
+    var until = until0
+    lateinit var pick: MvPick
+    var picked = false
+    var on = false
+    var x = 0
+    var y = 0
+    var job: MvAtlas? = null
+}
+
+internal class MvColBox {
+    var a0 = Int.MAX_VALUE
+    var a1 = Int.MIN_VALUE
+    var ol = 0
+    var ok = false
+}
+
+private val bandCol = (fx(Tok.mvBandCol) shr BITS).toInt()
+private val flashUpMs = ms(fx(Tok.motion_mvFlashUp)).toLong()
+private val flashHoldMs = ms(fx(Tok.motion_mvFlashHold)).toLong()
+
+internal fun mvBands(map: IntArray): IntArray {
+    val n = mvBands
+    val rest = n - bandCol
+    val sum = LongArray(n)
+    val got = BooleanArray(1)
+    val subject = mvBusyOf(map, true, sum, got)
+    if (subject < 0) return if (got[0] && sum[rest] > sum[n - 1 - rest]) intArrayOf(n - 1 - rest, rest) else intArrayOf(rest, n - 1 - rest)
+    val out = (0 until n).filter { abs(it - subject) >= subjectFar }.sortedWith(compareBy<Int>({ sum[it] }, { -it })).toMutableList()
+    if (out.isEmpty()) out += rest
+    val other = (1 until out.size).firstOrNull { (out[it] < subject) != (out[0] < subject) }
+    if (other != null) out.add(1, out.removeAt(other))
+    return out.toIntArray()
+}
+
+internal fun mvSectionOf(p: MvPlan, ms: Long): Int {
+    var k = 0
+    while (k < p.sections.size && p.sections[k] <= ms) k++
+    return max(0, k - 1)
+}
+
+internal fun mvSectionEnd(p: MvPlan, j: Int): Long {
+    if (j >= p.sections.size) return p.end
+    val a = p.sections[j]
+    val b = if (j + 1 < p.sections.size) p.sections[j + 1] else max(p.end, a + 1)
+    var cut = b
+    for (s in p.gaps) if (a < s.a && s.a < b) cut = min(cut, s.a + flashUpMs)
+    if (cut == b && j + 1 < p.sections.size && j + 1 < p.chorus.size && p.chorus[j + 1] && b >= flashUpMs + flashHoldMs) cut = b - flashHoldMs
+    return max(a, cut)
+}
+
+internal class MvVertState {
+    val rules = ArrayList<MvRules>()
+    val cols = HashMap<Long, MvColBox>()
+    var seed = 0
+}
+
+private fun turn(st: SaverStyle): SaverStyle = st.copy(track64 = rnd(fxMul(vertTrack, fxInt(st.px * SUB))))
+
+internal fun mvLay(
+    f: MvFrame,
+    glyphs: SaverGlyphs,
+    p: MvPlan,
+    w: SaverWords,
+    s: MvSlot,
+    phrase: Int,
+    view: IntArray?,
+    shown: List<SaverRect>,
+    shownAt: IntArray,
+    vs: MvVertState,
+    find: (Int) -> MvSlot?,
+    from0: Int = 0,
+): Boolean {
     s.phrase = phrase
     s.plan = p
     val l = p.lines[phrase]
@@ -330,7 +449,7 @@ internal fun mvLay(f: MvFrame, glyphs: SaverGlyphs, p: MvPlan, w: SaverWords, s:
     val span = f.h - TWO * m
     val width = f.w - TWO * m
     val ja = p.kana
-    val kind = l.kind
+    var kind = l.kind
     var st = style(f.textPx(if (kind == MvKind.Big) chorusU else lyricU), ja)
     val ss = style(f.textPx(subU), ja)
     val main = ofLine(w, l.main)
@@ -350,19 +469,84 @@ internal fun mvLay(f: MvFrame, glyphs: SaverGlyphs, p: MvPlan, w: SaverWords, s:
         z -= stepU
     }
     sizes += subU
+    val cols = sizes.size
     z = subU
     while (f.small(z)) {
         z -= stepU
         sizes += z
     }
+    val prior = if (l.pair in 0 until phrase) find(l.pair) else null
+    var from = from0
+    if (from == 0 && (l.kind == MvKind.Vert || l.kind == MvKind.Lead) && prior != null && prior.vert) {
+        while (from + 1 < cols && f.textPx(sizes[from]) > prior.px) from++
+    }
+    val none = SaverVertical(st, emptyList(), emptyList(), 0, 0, true)
+    var head = ""
+    var headAt = 0
+    var rest = main
+    var restAt = 0
+    var ls = st
+    var lv = none
+    var v = none
+    var twin = none
+    var top = 0
+    if (kind == MvKind.Lead) {
+        var i = 0
+        while (i < main.length) {
+            val b = i
+            val c = main.codePointAt(i)
+            i += Character.charCount(c)
+            if (!letterCp(c) || c in ARROWS..ARROWS_END || c in PICTS..PICTS_END) continue
+            if (cjkCp(c) && c !in FULL_DIGIT..FULL_LATIN_END) {
+                head = main.substring(b, i)
+                headAt = utf8(main.substring(0, b)).size
+                var r0 = i
+                while (r0 < main.length && main[r0] <= ' ') r0++
+                rest = stripped(main.substring(i))
+                restAt = headAt + utf8(main.substring(b, r0)).size
+                ls = st.copy(px = f.textPx(leadU))
+                lv = mvVertical(glyphs, ls, head, 0, pitchOf(ls.px) * SUB)
+                top = ((lv.height64 + SUB - 1) shr SUB_BITS) + rnd(fxMul(leadGap, fxInt(ls.px)))
+            }
+            break
+        }
+    }
+    var vert = false
+    var used = from
     val sp = pitchOf(ss.px)
+    val subl = if (sub.isEmpty() || kind != MvKind.Vert) none else mvVertical(glyphs, turn(ss), sub, span * SUB, sp * SUB)
+    val subw = (subl.width64 + SUB - 1) shr SUB_BITS
+    if (kind == MvKind.Vert || kind == MvKind.Lead) {
+        var k = from
+        while (k < cols && !vert) {
+            used = k
+            st = style(f.textPx(sizes[k]), ja)
+            val over = if (kind == MvKind.Vert) TWO * f.px(ruleOverU) else 0
+            val colp = if (kind == MvKind.Vert) rnd(fxMul(blockX, fxInt(st.px))) else pitchOf(st.px)
+            v = if (rest.isEmpty()) none else mvVertical(glyphs, turn(st), rest, (span - top - over) * SUB, colp * SUB)
+            val ruled = ((v.width64 + SUB - 1) shr SUB_BITS) + (if (l.pair >= 0) colp else 0) +
+                (if (subw > 0) subw + pitchOf(st.px) - st.px else 0) + TWO * (f.px(ruleGapU) + ruleW)
+            vert = if (rest.isEmpty()) head.isNotEmpty() else v.fits && (kind != MvKind.Vert || ruled <= width)
+            if (vert && kind == MvKind.Vert && l.pair > phrase) {
+                val drop = rnd(fxMul(blockY, fxInt(st.px)))
+                twin = mvVertical(glyphs, turn(st), ofLine(w, p.lines[l.pair].main), (span - top - over - drop) * SUB, colp * SUB)
+                vert = twin.fits && twin.cols.size <= 1
+            }
+            k++
+        }
+    }
+    if (!vert) {
+        kind = if (kind == MvKind.Lead) MvKind.Big else if (kind == MvKind.Vert) MvKind.Small else kind
+        head = ""
+        top = 0
+    }
     val room = span - (if (sub.isEmpty()) 0 else sp)
     val rows = ArrayList<MvRow>()
     var cut = false
     val band = rnd(fxMul(bigBand, f.h.toLong() shl BITS)) - (span - room)
     val across = if (kind == MvKind.Small) (width.toLong() * ONE / (ONE + widen)).toInt() else width
     fun layRows(wide: Int) {
-        var held = false
+        var held = vert
         cut = false
         var k = 0
         while (!held && k < sizes.size) {
@@ -381,40 +565,206 @@ internal fun mvLay(f: MvFrame, glyphs: SaverGlyphs, p: MvPlan, w: SaverWords, s:
     }
     layRows(across)
     var narrow = true
-    if (kind == MvKind.Small && rows.size > SMALL_ROWS && across < width) {
+    if (!vert && kind == MvKind.Small && rows.size > SMALL_ROWS && across < width) {
         layRows(width)
         narrow = false
     }
     val pitch = pitchOf(st.px)
     val g = s.g
     g.clear()
-    class Laid(val row: MvRow, val st: SaverStyle, val base: Int, val id: Int, val part: Boolean)
-    val laid = ArrayList<Laid>()
-    val asc = Metrics.ascent(st.px)
-    for (r in rows.indices) laid += Laid(rows[r], st, asc + r * pitch, r, false)
-    if (sub.isNotEmpty()) laid += Laid(MvRow(0, glyphs.run(ss, sub)), ss, rows.size * pitch + Metrics.ascent(ss.px), rows.size, true)
-    var wide = 0
-    for (r in laid) wide = max(wide, (r.row.run.width64 + SUB - 1) / SUB)
-    for (r in laid) {
-        val x0 = (wide - (r.row.run.width64 + SUB - 1) / SUB) / TWO
-        for (q in r.row.run.g) {
-            val b = glyphs.box(q.face, r.st.px, q.gid) ?: continue
-            if (b.empty) continue
-            val ox = x0 + ((q.x64 + q.dx64 + SUB_HALF) shr SUB_BITS)
-            val oy = r.base + (q.dy64 shr SUB_BITS)
-            g += MvGlyph(q.face, q.gid, r.row.b + q.byte, r.st.px, ox, oy, SaverRect(ox + b.x0, oy + b.y0, ox + b.x1, oy + b.y1), r.id, r.part)
+    val rules = ArrayList<SaverRect>()
+    fun put(ts: SaverStyle, face: Int, angle: Int, gid: Int, byte: Int, ox: Int, oy: Int, box: SaverRect, run: Int, part: Boolean) {
+        val q = MvGlyph(face, gid, byte, ts.px, ox, oy, box, run, part, angle)
+        q.along = if (vert) oy else ox
+        g += q
+    }
+    fun at64(v64: Int): Int = (v64 + SUB_HALF) shr SUB_BITS
+    var col0 = 0
+    if (vert) {
+        val lw = (lv.width64 + SUB - 1) shr SUB_BITS
+        var dx = 0
+        if (head.isNotEmpty()) {
+            for (q in lv.g) if (!q.box.empty) put(ls, q.face, q.angle, q.gid, headAt + q.byte, at64(q.x64), at64(q.y64), q.box, 0, false)
+            dx = lw / TWO - (if (v.cols.isEmpty()) lw / TWO else v.cols[0].x64 shr SUB_BITS)
+            col0 = lw / TWO
+        } else {
+            col0 = if (v.cols.isEmpty()) 0 else v.cols[0].x64 shr SUB_BITS
+        }
+        val run0 = if (head.isEmpty()) 0 else 1
+        for (q in v.g) {
+            if (q.box.empty) continue
+            put(st, q.face, q.angle, q.gid, restAt + q.byte, at64(q.x64) + dx, at64(q.y64) + top,
+                SaverRect(q.box.x0 + dx, q.box.y0 + top, q.box.x1 + dx, q.box.y1 + top), run0 + q.col, false)
+        }
+        var left = Int.MAX_VALUE
+        for (q in g) left = min(left, q.box.x0)
+        var u = none
+        if (sub.isNotEmpty() && left != Int.MAX_VALUE) {
+            u = if (kind == MvKind.Vert) subl else mvVertical(glyphs, turn(ss), sub, span * SUB, sp * SUB)
+            val ux = left - ((u.width64 + SUB - 1) / SUB) - (pitch - st.px)
+            for (q in u.g) {
+                if (q.box.empty) continue
+                put(ss, q.face, q.angle, q.gid, q.byte, at64(q.x64) + ux, at64(q.y64) + top,
+                    SaverRect(q.box.x0 + ux, q.box.y0 + top, q.box.x1 + ux, q.box.y1 + top), SUB_RUN + q.col, true)
+            }
+        }
+        if (kind == MvKind.Vert && !(prior != null && !prior.ink.empty)) {
+            val gap = f.px(ruleGapU)
+            val over = f.px(ruleOverU)
+            var len = 0
+            var x0 = Int.MAX_VALUE
+            var x1 = Int.MIN_VALUE
+            for (c in v.cols) len = max(len, c.len64 shr SUB_BITS)
+            for (c in u.cols) len = max(len, c.len64 shr SUB_BITS)
+            for (q in g) {
+                x0 = min(x0, q.box.x0)
+                x1 = max(x1, q.box.x1)
+            }
+            val colp = rnd(fxMul(blockX, fxInt(st.px)))
+            val dy = rnd(fxMul(blockY, fxInt(st.px)))
+            if (l.pair > phrase) {
+                val ddx = col0 - colp - (if (twin.cols.isEmpty()) 0 else twin.cols[0].x64 shr SUB_BITS)
+                for (c in twin.cols) len = max(len, dy + (c.len64 shr SUB_BITS))
+                for (q in twin.g) {
+                    if (q.box.empty) continue
+                    val c = MvGlyph(q.face, q.gid, 0, st.px, at64(q.x64) + ddx, at64(q.y64) + dy,
+                        SaverRect(q.box.x0 + ddx, q.box.y0 + dy, q.box.x1 + ddx, q.box.y1 + dy), 0, false, q.angle)
+                    s.mate += c
+                    x0 = min(x0, c.box.x0)
+                }
+            }
+            if (x0 < x1) {
+                val sec = mvSectionOf(p, l.ms)
+                s.section = sec
+                for (r in vs.rules) {
+                    if (r.plan === p && r.section == sec && r.phrase != phrase && r.until > l.ms &&
+                        x1 - x0 + TWO * gap <= r.rule[1].x0 - r.rule[0].x1 && len + TWO * over <= r.rule[0].y1 - r.rule[0].y0
+                    ) {
+                        s.held = true
+                        s.x = (r.rule[0].x1 + r.rule[1].x0 - x0 - x1) / TWO
+                        s.y = r.top - top
+                    }
+                }
+                var wide = x1 - x0
+                var most = len
+                fun box(t: SaverVertical, dx0: Int, dl: Int, c: MvColBox) {
+                    for (q in t.g) {
+                        if (q.box.empty) continue
+                        c.a0 = min(c.a0, q.box.x0 + dx0)
+                        c.a1 = max(c.a1, q.box.x1 + dx0)
+                    }
+                    for (cc in t.cols) c.ol = max(c.ol, dl + (cc.len64 shr SUB_BITS))
+                }
+                val s0 = p.sections[sec]
+                val s1 = if (sec + 1 < p.sections.size) p.sections[sec + 1] else Long.MAX_VALUE
+                var k = 0
+                while (!s.held && k < p.lines.size && p.lines[k].ms < s1) {
+                    val o = p.lines[k]
+                    if (k == phrase || o.ms < s0 || o.blank || o.kind != MvKind.Vert || o.pair in 0 until k) {
+                        k++
+                        continue
+                    }
+                    val c = vs.cols.getOrPut((k.toLong() shl COL_KEY) or st.px.toLong()) {
+                        val c = MvColBox()
+                        val ov = mvVertical(glyphs, turn(st), ofLine(w, o.main), (span - TWO * over) * SUB, colp * SUB)
+                        c.ok = ov.fits && ov.cols.isNotEmpty()
+                        if (c.ok) box(ov, 0, 0, c)
+                        if (c.ok && o.sub >= 0 && c.a0 < c.a1) {
+                            val ou = mvVertical(glyphs, turn(ss), ofLine(w, o.sub), span * SUB, sp * SUB)
+                            box(ou, c.a0 - ((ou.width64 + SUB - 1) / SUB) - (pitch - st.px), 0, c)
+                        }
+                        if (c.ok && o.pair > k) {
+                            val ot = mvVertical(glyphs, turn(st), ofLine(w, p.lines[o.pair].main), (span - TWO * over - dy) * SUB, colp * SUB)
+                            box(ot, (ov.cols[0].x64 shr SUB_BITS) - colp - (if (ot.cols.isEmpty()) 0 else ot.cols[0].x64 shr SUB_BITS), dy, c)
+                        }
+                        c
+                    }
+                    if (c.ok && c.a0 < c.a1 && c.a1 - c.a0 + TWO * (gap + ruleW) <= width) {
+                        wide = max(wide, c.a1 - c.a0)
+                        most = max(most, c.ol)
+                    }
+                    k++
+                }
+                val c0 = (x0 + x1 - wide) / TWO
+                if (!s.held) {
+                    rules += SaverRect(c0 - gap - ruleW, top - over, c0 - gap, top + most + over)
+                    rules += SaverRect(c0 + wide + gap, top - over, c0 + wide + gap + ruleW, top + most + over)
+                }
+            }
+        }
+    } else {
+        class Laid(val row: MvRow, val st: SaverStyle, val base: Int, val id: Int, val part: Boolean)
+        val laid = ArrayList<Laid>()
+        val asc = Metrics.ascent(st.px)
+        for (r in rows.indices) laid += Laid(rows[r], st, asc + r * pitch, r, false)
+        if (sub.isNotEmpty()) laid += Laid(MvRow(0, glyphs.run(ss, sub)), ss, rows.size * pitch + Metrics.ascent(ss.px), rows.size, true)
+        var wide = 0
+        for (r in laid) wide = max(wide, (r.row.run.width64 + SUB - 1) / SUB)
+        for (r in laid) {
+            val x0 = (wide - (r.row.run.width64 + SUB - 1) / SUB) / TWO
+            for (q in r.row.run.g) {
+                val b = glyphs.box(q.face, r.st.px, q.gid) ?: continue
+                if (b.empty) continue
+                val ox = x0 + ((q.x64 + q.dx64 + SUB_HALF) shr SUB_BITS)
+                val oy = r.base + (q.dy64 shr SUB_BITS)
+                put(r.st, q.face, 0, q.gid, r.row.b + q.byte, ox, oy, SaverRect(ox + b.x0, oy + b.y0, ox + b.x1, oy + b.y1), r.id, r.part)
+            }
         }
     }
     s.px = st.px
+    s.lead = if (head.isEmpty()) 0 else ls.px
     s.kind = kind
-    s.rows = rows.size
+    s.rows = if (vert) v.cols.size else rows.size
+    s.vert = vert
     s.cut = cut
     if (g.isEmpty()) return false
-    val order = g.sortedWith(compareBy<MvGlyph>({ it.run }, { it.ox }))
+    val order = g.sortedWith(compareBy<MvGlyph>({ it.run }, { it.along }))
     g.clear()
     g.addAll(order)
+    val after = prior != null && !prior.ink.empty
+    val ruled = kind == MvKind.Vert && (rules.isNotEmpty() || s.held || after)
+    val mid = LongArray(RUNS)
+    val many = IntArray(RUNS)
+    var lo = -1
+    var hi = -1
+    for (q in g) {
+        if (q.run !in 0 until RUNS) continue
+        mid[q.run] += (q.box.x0 + q.box.x1).toLong()
+        many[q.run]++
+    }
+    for (r in 0 until RUNS) {
+        if (many[r] == 0) continue
+        if (lo < 0 || mid[r] / many[r] < mid[lo] / many[lo]) lo = r
+        if (hi < 0 || mid[r] / many[r] > mid[hi] / many[hi]) hi = r
+    }
+    var prev = 0
+    for (k in g.indices) {
+        var h = vs.seed xor (phrase * HASH_A + k * HASH_B)
+        h = h xor (h ushr HASH_S1)
+        h *= HASH_C
+        h = h xor (h ushr HASH_S2)
+        val hb = h ushr HASH_S3
+        var side = if (k > 0) (prev + 1 + (hb and 1)) % SIDES else hb % SIDES
+        if (ruled) {
+            val left = g[k].run == lo && s.mate.isEmpty()
+            val right = g[k].run == hi && !after
+            val allow = intArrayOf(if (left) 0 else 1, TWO)
+            val n = if (left != right) TWO else 1
+            if (n == 1) allow[0] = TWO
+            val can = IntArray(TWO)
+            var mm = 0
+            for (i in 0 until n) if (k == 0 || allow[i] != prev) can[mm++] = allow[i]
+            side = if (mm > 0) can[hb % mm] else allow[0]
+        }
+        prev = side
+        g[k].sx = if (side == 0) 1 else if (side == 1) -1 else 0
+        g[k].sy = if (side == TWO) 1 else 0
+    }
     var ink = g[0].box
     for (q in g) ink = ink.unite(q.box)
+    val bare = ink
+    for (r in rules) ink = ink.unite(r)
+    if (!vert) col0 = (ink.x0 + ink.x1) / TWO
     val mainBytes = g.filter { !it.sub }.map { it.byte }.toIntArray()
     val subBytes = g.filter { it.sub }.map { it.byte }.toIntArray()
     val at0 = mvStagger(w, l, kind, l.main, mainBytes, p.dense, p.median)
@@ -478,8 +828,9 @@ internal fun mvLay(f: MvFrame, glyphs: SaverGlyphs, p: MvPlan, w: SaverWords, s:
         var thin = Int.MAX_VALUE
         for (u in 0 until ubox.size - 1) {
             val both = ubox[u].unite(ubox[u + 1])
-            if (urow[u] == urow[u + 1] && both.x1 - both.x0 < thin) {
-                thin = both.x1 - both.x0
+            val bw = if (vert) both.y1 - both.y0 else both.x1 - both.x0
+            if (urow[u] == urow[u + 1] && bw < thin) {
+                thin = bw
                 best = u
             }
         }
@@ -502,50 +853,152 @@ internal fun mvLay(f: MvFrame, glyphs: SaverGlyphs, p: MvPlan, w: SaverWords, s:
     for (k in g.indices) g[k].mid = (ubox[unit[k]].x0 + ubox[unit[k]].x1) / TWO
     s.grouped = grouped
     s.widen = kind == MvKind.Small && !still
-    val cx = (f.w - ink.x0 - ink.x1) / TWO
-    val y0 = rnd(fxMul(if (kind == MvKind.Big) bigY else smallY, f.h.toLong() shl BITS)) - (ink.y0 + ink.y1) / TWO
-    val busy = if (view != null) mvBusy(view) else -1
-    val lo = m - ink.y0
-    val hi = f.h - m - ink.y1
-    fun clear(y: Int): Boolean {
-        val yy = mvFit(y, lo, hi)
-        return busy < 0 || ink.y1 + yy <= busy * f.h / mvBands || ink.y0 + yy >= (busy + 1) * f.h / mvBands
-    }
-    val rowsAt = (0 until mvBands).map { (TWO * it + 1) * f.h / (TWO * mvBands) - (ink.y0 + ink.y1) / TWO }
-        .sortedBy { abs(mvFit(it, lo, hi) - y0) }
-    val spots = ArrayList<Int>(mvBands + 1)
-    if (clear(y0)) spots += y0
-    for (y in rowsAt) if (clear(y)) spots += y
-    if (spots.isEmpty()) spots += y0
-    var least = -1L
-    val x = mvFit(cx, m - ink.x0, f.w - m - ink.x1)
-    for (spot in spots) {
-        val y = mvFit(spot, m - ink.y0, f.h - m - ink.y1)
-        var over = 0L
-        for (o in shown) {
-            val ix = min(ink.x1 + x, o.x1) - max(ink.x0 + x, o.x0)
-            val iy = min(ink.y1 + y, o.y1) - max(ink.y0 + y, o.y0)
-            if (ix > 0 && iy > 0) over += ix.toLong() * iy
+    val mate = if (l.pair in 0 until phrase) find(l.pair)?.takeIf { !it.ink.empty } else null
+    val map = view ?: IntArray(0)
+    var bands = IntArray(0)
+    val spotX = ArrayList<Int>()
+    val spotY = ArrayList<Int>()
+    var opposite = Int.MAX_VALUE
+    if (kind == MvKind.Vert && mate != null) {
+        spotX += mate.colx - rnd(fxMul(blockX, fxInt(st.px))) - col0
+        spotY += mate.top + rnd(fxMul(blockY, fxInt(st.px)))
+    } else if (vert) {
+        bands = mvBands(map)
+        val low = kind == MvKind.Lead && mate != null
+        if (mate != null && low) {
+            val right = (mate.ink.x0 + mate.ink.x1) / TWO > f.w / TWO
+            val (near, rest2) = bands.partition { ((TWO * it + 1) * f.w / (TWO * mvBands) > f.w / TWO) != right }
+            bands = (near + rest2).toIntArray()
+            opposite = near.size
         }
-        if (least < 0 || over < least) {
-            least = over
-            s.x = x
-            s.y = y
+        for (b in bands) {
+            spotX += (TWO * b + 1) * f.w / (TWO * mvBands) - col0
+            spotY += if (low) f.h - m - ink.y1 else m - ink.y0
         }
-        if (least == 0L) break
+    } else {
+        val busy = if (view != null) mvBusy(view) else -1
+        val cx = (f.w - ink.x0 - ink.x1) / TWO
+        val y0 = rnd(fxMul(if (kind == MvKind.Big) bigY else smallY, f.h.toLong() shl BITS)) - (ink.y0 + ink.y1) / TWO
+        val lo0 = m - ink.y0
+        val hi0 = f.h - m - ink.y1
+        fun clear(y: Int): Boolean {
+            val yy = mvFit(y, lo0, hi0)
+            return busy < 0 || ink.y1 + yy <= busy * f.h / mvBands || ink.y0 + yy >= (busy + 1) * f.h / mvBands
+        }
+        val rowsAt = (0 until mvBands).map { (TWO * it + 1) * f.h / (TWO * mvBands) - (ink.y0 + ink.y1) / TWO }
+            .sortedBy { abs(mvFit(it, lo0, hi0) - y0) }
+        if (clear(y0)) {
+            spotX += cx
+            spotY += y0
+        }
+        for (y in rowsAt) {
+            if (!clear(y)) continue
+            spotX += cx
+            spotY += y
+        }
+        if (spotX.isEmpty()) {
+            spotX += cx
+            spotY += y0
+        }
     }
+    val over0 = ArrayList<SaverRect>()
+    for (i in shown.indices) if (!(kind == MvKind.Vert && shownAt[i] == l.pair && shownAt[i] >= 0)) over0 += shown[i]
+    val subj = if (vert && !(kind == MvKind.Vert && mate != null)) mvBusyOf(map, true, null, null) else -1
+    fun off(x0: Int, x1: Int): Boolean {
+        val c0 = (x0 * mvBands / f.w).coerceIn(0, mvBands - 1)
+        val c1 = ((x1 - 1) * mvBands / f.w).coerceIn(0, mvBands - 1)
+        return subj < 0 || c1 <= subj - subjectFar || c0 >= subj + subjectFar
+    }
+    var text = bare
+    for (q in s.mate) text = text.unite(q.box)
+    fun apart(x: Int): Boolean = off(text.x0 + x, text.x1 + x)
+    fun beside(x: Int): Boolean {
+        val c0 = ((text.x0 + x) * mvBands / f.w).coerceIn(0, mvBands - 1)
+        val c1 = ((text.x1 + x - 1) * mvBands / f.w).coerceIn(0, mvBands - 1)
+        return subj < 0 || c1 < subj || c0 > subj
+    }
+    val couple = kind == MvKind.Lead && vert && l.pair >= 0
+    fun corner(x: Int, y: Int): Boolean {
+        val self = SaverRect(ink.x0 + x, ink.y0 + y, ink.x1 + x, ink.y1 + y)
+        val iw = ink.x1 - ink.x0
+        val ih = ink.y1 - ink.y0
+        val right = self.x0 + self.x1 > f.w
+        for (b in bands) {
+            val c = (TWO * b + 1) * f.w / (TWO * mvBands)
+            if ((c > f.w / TWO) == right) continue
+            val px0 = mvFit(c - iw / TWO, m, f.w - m - iw)
+            val pal = SaverRect(px0, f.h - m - ih, px0 + iw, f.h - m)
+            if (off(pal.x0, pal.x1) && pal.intersect(self).empty) return true
+        }
+        return false
+    }
+    fun pick(keep: (Int, Int, Int, Long) -> Boolean): Boolean {
+        var least = -1L
+        for (k in spotX.indices) {
+            val x = mvFit(spotX[k], m - ink.x0, f.w - m - ink.x1)
+            val y = mvFit(spotY[k], m - ink.y0, f.h - m - ink.y1)
+            var over = 0L
+            for (o in over0) {
+                val ix = min(ink.x1 + x, o.x1) - max(ink.x0 + x, o.x0)
+                val iy = min(ink.y1 + y, o.y1) - max(ink.y0 + y, o.y0)
+                if (ix > 0 && iy > 0) over += ix.toLong() * iy
+            }
+            if (!keep(k, x, y, over)) continue
+            if (least < 0 || over < least) {
+                least = over
+                s.x = x
+                s.y = y
+            }
+            if (least == 0L) break
+        }
+        return least >= 0
+    }
+    var placed = s.held || pick { k, x, y, over -> k < opposite && apart(x) && (!couple || (if (mate != null) over == 0L else corner(x, y))) }
+    if (!placed && couple) {
+        placed = if (mate != null) {
+            pick { _, x, _, over -> apart(x) && over == 0L } || pick { k, _, _, over -> k < opposite && over == 0L } ||
+                pick { _, _, _, over -> over == 0L }
+        } else {
+            pick { _, x, _, _ -> apart(x) }
+        }
+    }
+    if (!placed && vert && !couple && used + 1 < cols) {
+        s.clear()
+        return mvLay(f, glyphs, p, w, s, phrase, view, shown, shownAt, vs, find, used + 1)
+    }
+    if (!placed && !pick { _, x, _, _ -> apart(x) } && !pick { _, x, _, _ -> beside(x) }) pick { _, _, _, _ -> true }
     s.ink = SaverRect(ink.x0 + s.x, ink.y0 + s.y, ink.x1 + s.x, ink.y1 + s.y)
-    s.glyphs = s.ink
-    val j = MvAtlas(ArrayList(g), ink)
+    s.glyphs = SaverRect(bare.x0 + s.x, bare.y0 + s.y, bare.x1 + s.x, bare.y1 + s.y)
+    s.colx = s.x + col0
+    s.top = s.y
+    if (rules.isNotEmpty()) {
+        val r = MvRules(p, s.section, phrase, s.y + top, mvSectionEnd(p, s.section), g.firstOrNull { it.run == 0 }?.at ?: 0L)
+        for (k in 0 until TWO) r.rule[k] = SaverRect(rules[k].x0 + s.x, rules[k].y0 + s.y, rules[k].x1 + s.x, rules[k].y1 + s.y)
+        r.from = l.ms + r.at
+        vs.rules.removeAll { it.plan !== p || it.phrase == phrase }
+        if (vs.rules.size >= MV_SLOTS) vs.rules.removeAt(0)
+        vs.rules += r
+    } else if (kind == MvKind.Small || kind == MvKind.Big) {
+        val sec = mvSectionOf(p, l.ms)
+        for (r in vs.rules) if (r.plan === p && r.section == sec) r.until = min(r.until, l.ms)
+    }
+    val j = MvAtlas(ArrayList(g), bare)
     j.unit = unit
     j.ubox = ubox
+    j.rules = rules
     if (s.widen) {
         val mx = (ink.x0 + ink.x1) / TWO
         var far = 0
         val wg = ArrayList<MvGlyph>(g.size)
         for (q in g) {
             val dx = rnd(fxMul(fxInt(q.mid - mx), widen))
-            wg += MvGlyph(q.face, q.gid, q.byte, q.px, q.ox + dx, q.oy, SaverRect(q.box.x0 + dx, q.box.y0, q.box.x1 + dx, q.box.y1), q.run, q.sub)
+            val c = MvGlyph(q.face, q.gid, q.byte, q.px, q.ox + dx, q.oy, SaverRect(q.box.x0 + dx, q.box.y0, q.box.x1 + dx, q.box.y1), q.run, q.sub, q.angle)
+            c.at = q.at
+            c.mid = q.mid
+            c.along = q.along
+            c.sx = q.sx
+            c.sy = q.sy
+            wg += c
             far = max(far, abs(q.mid - mx))
         }
         var wi = wg[0].box
@@ -555,7 +1008,7 @@ internal fun mvLay(f: MvFrame, glyphs: SaverGlyphs, p: MvPlan, w: SaverWords, s:
         s.wide = MvAtlas(wg, wi)
     }
     val r1 = max(1, f.px(blurU))
-    for (lv in 0 until mvLevels) j.rad[lv] = lv * r1
+    for (lv2 in 0 until mvLevels) j.rad[lv2] = lv2 * r1
     j.pad = j.rad[mvLevels - 1] + PAD_MORE
     val wa = s.wide
     if (wa != null) {
@@ -568,14 +1021,18 @@ internal fun mvLay(f: MvFrame, glyphs: SaverGlyphs, p: MvPlan, w: SaverWords, s:
 
 internal val mvBands = (fx(Tok.mvBands) shr BITS).toInt()
 
-internal fun mvBusy(map: IntArray): Int {
+internal fun mvBusy(map: IntArray): Int = mvBusyOf(map, false, null, null)
+
+internal fun mvBusyOf(map: IntArray, cols: Boolean, sums: LongArray?, got: BooleanArray?): Int {
     val n = mvBands
     if (map.size != n * n || map.min() == map.max()) return -1
     val sum = LongArray(n)
-    for (k in 0 until n) for (o in 0 until n) sum[k] += map[k * n + o].toLong()
+    for (k in 0 until n) for (o in 0 until n) sum[k] += map[if (cols) o * n + k else k * n + o].toLong()
     var subject = 0
     for (k in 1 until n) if (sum[k] > sum[subject]) subject = k
     val sorted = sum.copyOf().also { it.sort() }
+    if (sums != null) sum.copyInto(sums)
+    if (got != null) got[0] = true
     return if (sum[subject] < BUSY * sorted[n / TWO]) -1 else subject
 }
 

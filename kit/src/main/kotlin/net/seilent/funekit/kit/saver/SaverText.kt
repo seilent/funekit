@@ -20,6 +20,8 @@ import net.seilent.funekit.Fonts
 import net.seilent.funekit.Weight
 import net.seilent.funekit.gen.FontCover
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.gen.Vert
+import net.seilent.funekit.kit.bidiIgnorable
 import net.seilent.funekit.kit.cased
 import java.text.Bidi
 import kotlin.math.ceil
@@ -33,6 +35,12 @@ class RunGlyph(val face: Int, val gid: Int, val x64: Int, val dx64: Int, val dy6
 class GlyphRun(val g: List<RunGlyph>, val width64: Int)
 
 class SaverRaster(val bitmap: Bitmap, val x: Int, val y: Int)
+
+class VertGlyph(val face: Int, val angle: Int, val gid: Int, val byte: Int, val x64: Int, val y64: Int)
+
+class VertUnit(val g0: Int, val g1: Int, val b: Int, val e: Int, val c0: Int, val c1: Int, val len: Int, val s0: Int, val s1: Int, val blank: Boolean)
+
+class SaverUnits(val g: List<VertGlyph>, val units: List<VertUnit>)
 
 open class SaverLayout internal constructor(val text: String)
 
@@ -59,7 +67,9 @@ interface SaverGlyphs {
 
     fun raster(face: Int, px: Int, gid: Int, angle: Int, qx: Int, qy: Int): SaverRaster? = null
 
-    fun rasterOnce(face: Int, px: Int, gid: Int): SaverRaster? = null
+    fun rasterOnce(face: Int, px: Int, gid: Int, turned: Boolean = false): SaverRaster? = null
+
+    fun units(st: SaverStyle, s: String): SaverUnits
 
     fun keep(face: Int, px: Int, gid: Int) {}
 
@@ -76,6 +86,15 @@ private const val HAN_PLAIN = 8
 private const val OTHER_PLAIN = 9
 private const val HANGUL_PLAIN = 10
 private const val SERIF = 11
+private const val V_SERIF = 12
+private const val V_HAN_PLAIN = 13
+private const val V_OTHER_PLAIN = 14
+private const val VERT_FEATURES = "vert,vrt2,vkna"
+private const val STEP_NUM = 4
+private const val STEP_DEN = 5
+private const val TURNED = 90f
+private const val TWO = 2
+private const val TCY_MAX = 2
 private const val FACE_BITS = 40
 private const val PX_BITS = 24
 private const val GID_MASK = (1L shl PX_BITS) - 1
@@ -99,7 +118,7 @@ private const val ARABIC_SYMBOLS_END = 0x10EFF
 
 private fun px64(v: Int): Int = ((v + SUB_HALF) shr SUB_BITS) * SUB
 
-private class Face(val type: Lazy<Typeface>, val em: Float, val rise: Float)
+private class Face(val type: Lazy<Typeface>, val em: Float, val rise: Float, val file: Int, val vert: Boolean = false)
 
 private class Ink(val box: SaverRect, val h: IntArray?, val v: IntArray?)
 
@@ -118,6 +137,20 @@ private fun rtlDir(d: Int): Boolean =
     d == ECharacterDirection.RIGHT_TO_LEFT || d == ECharacterDirection.RIGHT_TO_LEFT_ARABIC || d == ECharacterDirection.ARABIC_NUMBER ||
         d == ECharacterDirection.RIGHT_TO_LEFT_EMBEDDING || d == ECharacterDirection.RIGHT_TO_LEFT_OVERRIDE ||
         d == ECharacterDirection.RIGHT_TO_LEFT_ISOLATE.toInt()
+
+private fun fileOf(w: Weight): Int = when (w) {
+    Weight.Light -> FontCover.FILE_SELAWKL
+    Weight.SemiLight -> FontCover.FILE_SELAWKSL
+    Weight.Regular -> FontCover.FILE_SELAWK
+    Weight.Bold -> FontCover.FILE_SELAWKB
+}
+
+private fun vertFace(face: Int): Int = when (face) {
+    SERIF -> V_SERIF
+    HAN_PLAIN -> V_HAN_PLAIN
+    OTHER_PLAIN -> V_OTHER_PLAIN
+    else -> face
+}
 
 private fun plainLtr(s: String): Boolean {
     var i = 0
@@ -151,16 +184,19 @@ class SaverText(fonts: FontFamily.Resolver, private val hanMinPx: Float) : Saver
     private val hangul = lazy { fonts.resolve(Fonts.hangul, FontWeight.Normal, FontStyle.Normal, FontSynthesis.None).value as Typeface }
     private val serif = lazy { fonts.resolve(Fonts.serif, FontWeight.Normal, FontStyle.Normal, FontSynthesis.None).value as Typeface }
     private val faces = Weight.entries.map {
-        Face(lazyOf(fonts.resolve(Fonts.selawik, Fonts.weight(it), FontStyle.Normal, FontSynthesis.None).value as Typeface), 1f, 0f)
+        Face(lazyOf(fonts.resolve(Fonts.selawik, Fonts.weight(it), FontStyle.Normal, FontSynthesis.None).value as Typeface), 1f, 0f, fileOf(it))
     } + listOf(
-        Face(cjk, Tok.fontHanEm * Tok.saverCjkEm, Tok.fontHanRise * Tok.saverCjkEm + Tok.saverCjkRise),
-        Face(cjk, Tok.saverCjkEm, Tok.saverCjkRise),
-        Face(cjk, Tok.saverCjkEm, Tok.saverHalfRise),
-        Face(hangul, Tok.saverHangulEm, Tok.saverHangulRise),
-        Face(cjk, Tok.fontHanEm, Tok.fontHanRise),
-        Face(cjk, 1f, 0f),
-        Face(hangul, 1f, 0f),
-        Face(serif, 1f, 0f),
+        Face(cjk, Tok.fontHanEm * Tok.saverCjkEm, Tok.fontHanRise * Tok.saverCjkEm + Tok.saverCjkRise, FontCover.FILE_NOTOSANSHANS_DEMILIGHT),
+        Face(cjk, Tok.saverCjkEm, Tok.saverCjkRise, FontCover.FILE_NOTOSANSHANS_DEMILIGHT),
+        Face(cjk, Tok.saverCjkEm, Tok.saverHalfRise, FontCover.FILE_NOTOSANSHANS_DEMILIGHT),
+        Face(hangul, Tok.saverHangulEm, Tok.saverHangulRise, FontCover.FILE_NANUMGOTHIC_BOLD),
+        Face(cjk, Tok.fontHanEm, Tok.fontHanRise, FontCover.FILE_NOTOSANSHANS_DEMILIGHT),
+        Face(cjk, 1f, 0f, FontCover.FILE_NOTOSANSHANS_DEMILIGHT),
+        Face(hangul, 1f, 0f, FontCover.FILE_NANUMGOTHIC_BOLD),
+        Face(serif, 1f, 0f, FontCover.FILE_NOTOSERIFJP),
+        Face(serif, 1f, 0f, FontCover.FILE_NOTOSERIFJP, true),
+        Face(cjk, Tok.fontHanEm, Tok.fontHanRise, FontCover.FILE_NOTOSANSHANS_DEMILIGHT, true),
+        Face(cjk, 1f, 0f, FontCover.FILE_NOTOSANSHANS_DEMILIGHT, true),
     )
     private val paints = HashMap<Long, Paint>()
     private val widths = HashMap<Long, Float>()
@@ -183,6 +219,7 @@ class SaverText(fonts: FontFamily.Resolver, private val hanMinPx: Float) : Saver
             it.isSubpixelText = true
             it.typeface = f.type.value
             it.textSize = px * f.em
+            if (f.vert) it.fontFeatureSettings = VERT_FEATURES
         }
     }
 
@@ -349,17 +386,17 @@ class SaverText(fonts: FontFamily.Resolver, private val hanMinPx: Float) : Saver
     override fun raster(face: Int, px: Int, gid: Int, angle: Int, qx: Int, qy: Int): SaverRaster? {
         val k = rasterKey(face, px, gid, angle, qx, qy)
         synchronized(drawn) { rasters[k] }?.let { return it }
-        val r = draw(face, px, gid, angle, qx, qy) ?: return null
+        val r = draw(face, px, gid, turn(angle), qx, qy) ?: return null
         synchronized(drawn) { rasters.put(k, r) }
         return r
     }
 
-    override fun rasterOnce(face: Int, px: Int, gid: Int): SaverRaster? = draw(face, px, gid, 0, 0, 0)
+    override fun rasterOnce(face: Int, px: Int, gid: Int, turned: Boolean): SaverRaster? = draw(face, px, gid, if (turned) TURNED else 0f, 0, 0)
 
-    private fun draw(face: Int, px: Int, gid: Int, angle: Int, qx: Int, qy: Int): SaverRaster? {
+    private fun draw(face: Int, px: Int, gid: Int, deg: Float, qx: Int, qy: Int): SaverRaster? {
         val path = pathOf(face, px, gid) ?: return null
         val m = Matrix()
-        m.setRotate(turn(angle))
+        m.setRotate(deg)
         m.postTranslate(qx / PHASES.toFloat(), qy / PHASES.toFloat())
         val p = Path()
         path.transform(m, p)
@@ -433,6 +470,151 @@ class SaverText(fonts: FontFamily.Resolver, private val hanMinPx: Float) : Saver
             val v = if (bounds.bottom > bounds.top) intArrayOf((bounds.top * SUB).roundToInt() - 1, (bounds.bottom * SUB).roundToInt() + 1) else null
             Ink(box, h, v)
         }
+    }
+
+    private fun advance(face: Int, px: Int, gid: Int): Int {
+        val t = texts[gid]
+        return adv64(face, joined(face, px, gid, t, false))
+    }
+
+    private fun vmetrics(face: Int, px: Int): IntArray {
+        val m = paint(face, px).fontMetrics
+        return intArrayOf((-m.ascent * SUB).toInt(), (m.descent * SUB).toInt())
+    }
+
+    override fun units(st: SaverStyle, s: String): SaverUnits = synchronized(lock) {
+        val text = cased(s, st.case)
+        val cp = ArrayList<Int>()
+        val at = ArrayList<Int>()
+        val ch = ArrayList<Int>()
+        var i = 0
+        var b = 0
+        while (i < text.length) {
+            val c = text.codePointAt(i)
+            at += b
+            ch += i
+            cp += c
+            b += utf8(String(Character.toChars(c))).size
+            i += Character.charCount(c)
+        }
+        at += b
+        ch += text.length
+        val n = cp.size
+        val px = st.px
+        val em = px * SUB
+        val step = em * STEP_NUM / STEP_DEN
+        val g = ArrayList<VertGlyph>()
+        val units = ArrayList<VertUnit>()
+        fun unit(g0: Int, i0: Int, j0: Int, len: Int, space: Boolean) {
+            units += VertUnit(g0, g.size, at[i0], at[j0], cp[i0], cp[j0 - 1], len, Vert.script(cp[i0]), Vert.script(cp[j0 - 1]), space)
+        }
+        fun upright(face: Int, gid: Int, byte: Int): Int {
+            val f = faces[face]
+            val upem = FontCover.upem(f.file)
+            val a = FontCover.typoAscender(f.file)
+            val d = FontCover.typoDescender(f.file)
+            val top = if (a > d) (a.toLong() * upem / (a - d)).toInt() else a
+            val scale = px * SUB * f.em
+            val adv = (paint(face, px).measureText(texts[gid]) * SUB).toInt()
+            g += VertGlyph(face, 0, gid, byte, -adv / TWO, (em - scale.toInt()) / TWO + (top * scale / upem).toInt() + (f.rise * px * SUB).toInt())
+            return em
+        }
+        fun mark(face: Int, gid: Int, byte: Int): Int {
+            val v = checkNotNull(ink(face, px, gid).v)
+            g += VertGlyph(face, TURNED.toInt(), gid, byte, (v[0] + v[1]) / TWO, 0)
+            return advance(face, px, gid)
+        }
+        fun letter(face: Int, gid: Int, byte: Int, y: Int) {
+            val k = ink(face, px, gid)
+            val h = k.h
+            val v = k.v
+            if (h != null && v != null) {
+                g += VertGlyph(face, 0, gid, byte, -(h[0] + h[1]) / TWO, y + step / TWO - (v[0] + v[1]) / TWO)
+            } else {
+                g += VertGlyph(face, 0, gid, byte, -advance(face, px, gid) / TWO, y + step / TWO + (faces[face].rise * px * SUB).toInt())
+            }
+        }
+        var roman = -1
+        i = 0
+        while (i < n) {
+            if (bidiIgnorable(cp[i])) {
+                i++
+                continue
+            }
+            val g0 = g.size
+            var j = i + 1
+            if (Vert.blank(cp[i]) || Vert.orient(cp[i]) == Vert.TURN) {
+                val space = Vert.blank(cp[i])
+                while (j < n && Vert.blank(cp[j]) == space && (space || Vert.orient(cp[j]) == Vert.TURN)) j++
+                val tcy = !space && j - i <= TCY_MAX && (i until j).all { cp[it] in '0'.code..'9'.code }
+                if (space && roman == units.size && j < n && Vert.script(cp[j]) == Vert.LATIN) {
+                    unit(g0, i, j, em / TWO, true)
+                    i = j
+                    continue
+                }
+                if (!space && !tcy && (i until j).any { Vert.script(cp[it]) == Vert.LATIN }) {
+                    var len = 0
+                    for (k in i until j) {
+                        if (bidiIgnorable(cp[k])) continue
+                        letter(faceOf(st, cp[k]), gid(text.substring(ch[k], ch[k + 1])), at[k], len)
+                        len += step
+                    }
+                    unit(g0, i, j, len, false)
+                    roman = units.size
+                    i = j
+                    continue
+                }
+                val r = run(st, text.substring(ch[i], ch[j]))
+                var asc = 0
+                var desc = 0
+                if (r.g.isNotEmpty()) {
+                    val m = vmetrics(r.g[0].face, px)
+                    asc = m[0]
+                    desc = m[1]
+                }
+                if (!space) for (q in r.g) {
+                    val byte = at[i] + q.byte
+                    if (tcy) g += VertGlyph(q.face, 0, q.gid, byte, q.x64 + q.dx64 - r.width64 / TWO, (em - asc - desc) / TWO + asc + q.dy64)
+                    else g += VertGlyph(q.face, TURNED.toInt(), q.gid, byte, (desc - asc) / TWO - q.dy64, q.x64 + q.dx64)
+                }
+                unit(g0, i, j, if (tcy) em else r.width64, space)
+                i = j
+                continue
+            }
+            while (j < n && !Vert.blank(cp[j]) && (Vert.orient(cp[j]) != Vert.TURN || bidiIgnorable(cp[j]))) j++
+            var o0 = i
+            while (o0 < j) {
+                val own = faces[faceOf(st, cp[o0])].file
+                var o1 = o0 + 1
+                while (o1 < j && (bidiIgnorable(cp[o1]) || faces[faceOf(st, cp[o1])].file == own)) o1++
+                val run = text.substring(ch[o0], ch[o1])
+                val bi = BreakIterator.getCharacterInstance()
+                bi.setText(run)
+                var c0 = bi.first()
+                while (c0 != BreakIterator.DONE && c0 < run.length) {
+                    val c1 = bi.next().let { if (it == BreakIterator.DONE) run.length else it }
+                    var k = o0
+                    while (ch[k] - ch[o0] < c0) k++
+                    var e = k
+                    while (e < o1 && ch[e] - ch[o0] < c1) e++
+                    if (!bidiIgnorable(cp[k])) {
+                        val face = faceOf(st, cp[k])
+                        val gid = gid(run.substring(c0, c1))
+                        val vf = vertFace(face)
+                        val turn = Vert.orient(cp[k]) == Vert.UP_OR_TURN && !FontCover.alt(faces[face].file, cp[k])
+                        val gs = g.size
+                        unit(gs, k, e, if (turn) mark(face, gid, at[k]) else upright(vf, gid, at[k]), false)
+                    } else {
+                        val u = units[units.size - 1]
+                        units[units.size - 1] = VertUnit(u.g0, u.g1, u.b, at[e], u.c0, cp[e - 1], u.len, u.s0, Vert.script(cp[e - 1]), u.blank)
+                    }
+                    c0 = c1
+                }
+                o0 = o1
+            }
+            i = j
+        }
+        SaverUnits(g, units)
     }
 
     override fun box(face: Int, px: Int, gid: Int): SaverRect = ink(face, px, gid).box

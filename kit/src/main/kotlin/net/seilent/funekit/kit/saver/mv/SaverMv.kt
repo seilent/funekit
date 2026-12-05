@@ -16,6 +16,7 @@ import net.seilent.funekit.kit.saver.SaverRect
 import net.seilent.funekit.kit.saver.SaverWords
 import net.seilent.funekit.kit.saver.alpha256
 import net.seilent.funekit.kit.saver.ms
+import net.seilent.funekit.kit.saver.utf8
 import java.util.concurrent.Executor
 import kotlin.math.ceil
 import kotlin.math.max
@@ -25,6 +26,13 @@ internal const val MV_SLOTS = 3
 private const val TWO = 2L
 private const val THIRDS = 3L
 private const val A_BITS = 8
+private const val BYTE = 0xFFL
+private const val FNV_BASIS = -0x340d631b7bdddcdbL
+private const val FNV_PRIME = 0x100000001b3L
+private const val GOLDEN64 = -0x61c8864680b583ebL
+private const val MIX_SHIFT = 33
+private const val MIX_A = -0xae502812aa7333L
+private const val MIX_B = -0x3b314601e57a13adL
 
 private val full = A256.toInt()
 private val fadeMs = ms(fx(Tok.motion_backdropFade)).toLong()
@@ -47,6 +55,27 @@ private class MvPlanJob(val w: SaverWords?) {
     @Volatile
     var done = false
 }
+
+private fun fnv(h0: Long, s: ByteArray): Long {
+    var h = h0
+    for (c in s) {
+        h = h xor (c.toLong() and BYTE)
+        h *= FNV_PRIME
+    }
+    return h
+}
+
+private fun mix(h0: Long): Long {
+    var h = h0
+    h = h xor (h ushr MIX_SHIFT)
+    h *= MIX_A
+    h = h xor (h ushr MIX_SHIFT)
+    h *= MIX_B
+    h = h xor (h ushr MIX_SHIFT)
+    return h
+}
+
+private fun mvHash64(s: String, salt: Long = 0L): Long = mix(fnv(FNV_BASIS xor (salt * GOLDEN64), utf8(s)))
 
 class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val worker: Executor) {
     var on by mutableStateOf(false)
@@ -117,6 +146,8 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
     private val scratch = MvScratch()
     private val onePose = arrayListOf(MvPose())
     private val shown = ArrayList<SaverRect>(MV_SLOTS)
+    private val shownAt = IntArray(MV_SLOTS)
+    internal val vert = MvVertState()
     private val viewPose = MvPose()
     private val viewMap = IntArray(mvBands * mvBands)
     internal var title = ""
@@ -149,6 +180,8 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         words = null
         job = null
         for (s in slots) s.clear()
+        vert.rules.clear()
+        vert.cols.clear()
         fresh = true
         pushFrom = -1
         seek = -1
@@ -177,6 +210,8 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         words = null
         job = null
         for (s in slots) s.clear()
+        vert.rules.clear()
+        vert.cols.clear()
         turnAt = -1
         inAt = -1
         dropCards()
@@ -209,6 +244,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         haltAt = -1
         clock.reset()
         plan = null
+        vert.cols.clear()
         words = null
         job = null
         fresh = true
@@ -425,7 +461,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
             job = j
             worker.execute {
                 val w = j.w
-                if (w != null) j.plan = mvPlan(w)
+                if (w != null) j.plan = mvPlan(w, frame)
                 j.done = true
             }
         }
@@ -440,6 +476,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
             pushFrom = if (push) p else -1L
             plan = ready.plan
             planGen++
+            vert.cols.clear()
             words = ready.w
             job = null
             fresh = false
@@ -520,23 +557,35 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
 
     private fun hold(s: MvSlot) {
         val j = s.job ?: return
-        if (s.posted || s.pick == null) return
+        if (s.posted) return
+        if (s.pick == null) {
+            val pl = s.plan ?: return
+            if (!takePick(pl, s)) return
+        }
         s.posted = true
         val w = s.wide
         val k = s.phrase
+        val mate = if (s.kind == MvKind.Vert && j.rules.isNotEmpty()) ArrayList(s.mate) else null
         worker.execute {
             val r = mvCovs(j.g, glyphs)
-            if (r != null) mvBuild(j, r) else log?.invoke("saver mv atlas $k not built: a glyph has no raster")
+            if (r != null) {
+                mvBuild(j, r)
+            } else {
+                j.failed = true
+                log?.invoke("saver mv atlas $k not built: a glyph has no raster")
+            }
+            if (r != null && mate != null) mvInk(j, r, mate, glyphs)
             j.done = true
             if (w != null) {
-                if (r != null) mvBuild(w, r)
+                if (r != null) mvBuild(w, r) else w.failed = true
                 w.done = true
             }
         }
     }
 
     private fun ready(s: MvSlot) {
-        if (s.posted && !s.ready && s.job?.done == true) s.ready = true
+        val j = s.job ?: return
+        if (s.posted && !s.ready && j.done && !j.failed) s.ready = true
     }
 
     private fun wantCard(now: Long, q: Long) {
@@ -592,17 +641,24 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
                 val o = (if (free(slots[k % MV_SLOTS])) slots[k % MV_SLOTS] else null) ?: slots.firstOrNull { free(it) } ?: continue
                 o.clear()
                 shown.clear()
+                var ns = 0
                 for (r in slots) {
                     if (r === o || r.phrase < 0 || r.leave >= 0 || r.ink.empty) continue
                     val rp = r.plan ?: continue
-                    if (rp === pl && r.phrase >= k - TWO.toInt() && r.phrase < k && mvOffIn(pl, r.phrase) > l.ms) shown += r.ink
-                    if (rp !== pl && mvOffIn(rp, r.phrase) + r.lag > l.ms) shown += r.ink
+                    if (rp === pl && r.phrase >= k - TWO.toInt() && r.phrase < k && mvOffIn(pl, r.phrase) > l.ms) {
+                        shown += r.ink
+                        shownAt[ns++] = r.phrase
+                    }
+                    if (rp !== pl && mvOffIn(rp, r.phrase) + r.lag > l.ms) {
+                        shown += r.ink
+                        shownAt[ns++] = -1
+                    }
                 }
                 camera.pose(pl, walk, l.ms, viewPose)
                 val v = mvView(frame, ground?.map ?: noMap, viewPose, viewMap, scratch.uv)
-                if (!mvLay(frame, glyphs, pl, ws, o, k, v, shown)) continue
+                vert.seed = mvHash64(title, mvHash64(artist)).toInt()
+                if (!mvLay(frame, glyphs, pl, ws, o, k, v, shown, shownAt, vert, ::find)) continue
                 o.lag = if (seek >= 0 && l.ms <= seek) seek - l.ms else 0L
-                takePick(pl, o)
                 s = o
             }
             hold(s)
@@ -620,14 +676,79 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
                 s.lift = max(0L, now - s.inAt - (q - at - s.wait))
                 s.inPos = -1
             }
+            for (i in vert.rules.indices) {
+                val r = vert.rules[i]
+                if (r.plan === sp && r.phrase == s.phrase) {
+                    r.from = at + s.wait + r.at - s.lift
+                    if (s.inPos >= 0 && now - s.inAt >= r.at) r.from = min(r.from, q)
+                    r.job = if (r.on) null else j
+                    r.x = s.x
+                    r.y = s.y
+                } else if (s.held && s.ready && !r.on && r.plan === sp && r.section == s.section && r.phrase < s.phrase && find(r.phrase) == null) {
+                    r.on = true
+                    r.job = null
+                }
+            }
+        }
+        for (i in vert.rules.indices) {
+            val r = vert.rules[i]
+            val j = r.job ?: continue
+            if (r.on || !snap(r, j)) continue
+            r.on = true
+            r.job = null
         }
     }
 
-    private fun takePick(pl: MvPlan, s: MvSlot) {
+    private fun snap(r: MvRules, j: MvAtlas): Boolean {
+        if (!j.done || j.failed) return false
+        if (!j.snapped) {
+            j.snapped = true
+            val x0 = j.inkX0
+            val x1 = j.inkX1
+            val b0 = j.boxX0
+            val b1 = j.boxX1
+            j.rules = j.rules.map {
+                val d = if (x0 >= x1 || b0 >= b1) 0 else if (it.x1 <= (x0 + x1) / TWO.toInt()) x0 - b0 else x1 - b1
+                SaverRect(it.x0 + d, it.y0, it.x1 + d, it.y1)
+            }
+        }
+        if (j.rules.size == TWO.toInt()) {
+            for (k in 0 until TWO.toInt()) r.rule[k] = SaverRect(j.rules[k].x0 + r.x, j.rules[k].y0 + r.y, j.rules[k].x1 + r.x, j.rules[k].y1 + r.y)
+        }
+        return true
+    }
+
+    private fun takePick(pl: MvPlan, s: MvSlot): Boolean {
+        val l = if (s.phrase in pl.lines.indices) pl.lines[s.phrase] else null
+        var own: MvRules? = null
+        var from: MvRules? = null
+        for (r in vert.rules) {
+            if (r.plan !== s.plan) continue
+            if (r.phrase == s.phrase) own = r
+            else if (s.held && r.section == s.section && r.phrase < s.phrase) from = r
+            else if (l != null && s.kind == MvKind.Vert && l.pair >= 0 && l.pair < s.phrase && r.phrase == l.pair) from = r
+        }
         val n = mvPath(pl, s, walk, camera, lastPose, scratch)
-        s.pick = mvPick(frame, lab, boxes(s, -1), scratch.poses, scratch.ex, n, Ink.bg.toArgb(), scratch)
-        s.lower = s.pick
+        val pk = mvPick(frame, lab, boxes(s, -1), scratch.poses, scratch.ex, n, Ink.bg.toArgb(), scratch)
+        val kept = if (from != null && own == null) mvOn(from.pick, pk) else 0.0
+        if (from != null && kept >= mvContrastFloor) {
+            val fp = from.pick
+            pk.ink = fp.ink
+            pk.halo = fp.halo
+            pk.haloA = fp.haloA
+            pk.dark = fp.dark
+            pk.ring0 = fp.ring0
+            pk.ring1 = fp.ring1
+            pk.contrast = kept
+        }
+        s.pick = pk
+        s.lower = pk
+        if (own != null) {
+            own.pick = pk
+            own.picked = true
+        }
         rings(s)
+        return true
     }
 
     private fun leave(now: Long) {
@@ -645,6 +766,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
             }
             if (!shown) s.clear()
         }
+        vert.rules.clear()
         seek = -1
         pushFrom = -1
     }

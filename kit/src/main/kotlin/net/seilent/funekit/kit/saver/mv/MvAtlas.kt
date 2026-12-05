@@ -22,6 +22,7 @@ private const val MID = 0.5
 private const val CAP_MIN = 64
 private const val DIV_BITS = 24
 private const val PAGE = 4096
+private const val HALF_COV = 128
 
 internal const val MV_CELL_DIV = 2
 internal val mvLevels = max(TWO, (fx(Tok.mvBlurLevels) shr BITS).toInt())
@@ -42,6 +43,13 @@ internal class MvAtlas(val g: List<MvGlyph>, val ink: SaverRect) {
     var cells = true
     var unit = IntArray(0)
     var ubox: List<SaverRect> = emptyList()
+    var rules: List<SaverRect> = emptyList()
+    var inkX0 = Int.MAX_VALUE
+    var inkX1 = Int.MIN_VALUE
+    var boxX0 = Int.MAX_VALUE
+    var boxX1 = Int.MIN_VALUE
+    var snapped = false
+    var failed = false
     var pages: List<Bitmap> = emptyList()
     var lw = 0
     var lh = 0
@@ -157,7 +165,7 @@ private fun half(t: ByteArray, cw: Int, ch: Int, r: Int): MvCell {
 }
 
 private fun covOf(glyphs: SaverGlyphs, q: MvGlyph): MvCov? {
-    val g = glyphs.rasterOnce(q.face, q.px, q.gid) ?: return null
+    val g = glyphs.rasterOnce(q.face, q.px, q.gid, q.angle != 0) ?: return null
     val b = g.bitmap
     val buf = ByteArray(b.rowBytes * b.height)
     b.copyPixelsToBuffer(ByteBuffer.wrap(buf))
@@ -170,6 +178,20 @@ internal fun mvCovs(g: List<MvGlyph>, glyphs: SaverGlyphs): List<MvCov>? {
     val r = ArrayList<MvCov>(g.size)
     for (q in g) r += covOf(glyphs, q) ?: return null
     return r
+}
+
+internal fun mvInk(j: MvAtlas, r: List<MvCov>, mate: List<MvGlyph>, glyphs: SaverGlyphs) {
+    fun ink(q: MvGlyph, c: MvCov) {
+        j.boxX0 = min(j.boxX0, q.box.x0)
+        j.boxX1 = max(j.boxX1, q.box.x1)
+        for (y in 0 until c.h) for (x in 0 until c.w) {
+            if (ub(c.a[y * c.stride + x]) < HALF_COV) continue
+            j.inkX0 = min(j.inkX0, q.ox + c.x + x)
+            j.inkX1 = max(j.inkX1, q.ox + c.x + x + 1)
+        }
+    }
+    for (k in j.g.indices) if (k < r.size) ink(j.g[k], r[k])
+    for (q in mate) ink(q, covOf(glyphs, q) ?: continue)
 }
 
 internal fun mvBuild(j: MvAtlas, r: List<MvCov>) {

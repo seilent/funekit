@@ -1,6 +1,8 @@
 package net.seilent.funekit.kit.saver.mv
 
 import net.seilent.funekit.fx
+import net.seilent.funekit.fxInt
+import net.seilent.funekit.fxMul
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.saver.BITS
 import net.seilent.funekit.kit.saver.HALF
@@ -11,6 +13,7 @@ import net.seilent.funekit.kit.saver.cjkCp
 import net.seilent.funekit.kit.saver.cjkStop
 import net.seilent.funekit.kit.saver.ms
 import net.seilent.funekit.kit.saver.phraseCp
+import net.seilent.funekit.kit.saver.rnd
 import net.seilent.funekit.kit.saver.stopCp
 import net.seilent.funekit.kit.saver.stripped
 import net.seilent.funekit.kit.saver.utf8
@@ -45,6 +48,10 @@ private val denseSpread = fx(Tok.mvDenseSpread)
 private val chorusRun = (fx(Tok.mvChorusRun) shr BITS).toInt()
 internal val mvOutMs = ms(fx(Tok.motion_mvOut)).toLong()
 internal val mvOverlapMs = ms(fx(Tok.motion_mvOverlap)).toLong()
+private val marginU = fx(Tok.saverBottomMargin)
+private val lyricU = fx(Tok.mvLyric)
+private val ruleOverU = fx(Tok.mvRuleOver)
+private val vertTrack = fx(Tok.mvVertTrack)
 
 internal enum class MvKind { Vert, Lead, Big, Small }
 
@@ -193,7 +200,7 @@ internal fun mvReveal(kind: MvKind, last: Long): Long = last + when (kind) {
     MvKind.Big -> mvWordFadeMs
 }
 
-internal fun mvPlan(w: SaverWords): MvPlan {
+internal fun mvPlan(w: SaverWords, f: MvFrame): MvPlan {
     val p = MvPlan()
     val n = w.lines.size
     if (n <= 0 || w.ms.size != n) return p
@@ -313,7 +320,32 @@ internal fun mvPlan(w: SaverWords): MvPlan {
     if (deltas.isNotEmpty()) p.median = deltas.sorted()[deltas.size / TWO]
     p.dense = p.median > 0 && p.median < denseMs
     for (l in p.lines) for (k in intArrayOf(l.main, l.sub)) p.kana = p.kana || (!l.blank && k >= 0 && kana(w.lines[k]))
-    for (l in p.lines) if (!l.blank) l.kind = if (l.chorus) MvKind.Big else MvKind.Small
+    val em = f.textPx(lyricU)
+    val step = max(1, em + rnd(fxMul(vertTrack, fxInt(em))))
+    val cap = (f.h - TWO * f.px(marginU) - TWO * f.px(ruleOverU)) / step
+    fun glyphs(k: Int): Int {
+        val t = w.lines[k]
+        var c = 0
+        var i = 0
+        while (i < t.length) {
+            val cp = t.codePointAt(i)
+            if (!blankCp(cp)) c++
+            i += Character.charCount(cp)
+        }
+        return c
+    }
+    for (l in p.lines) if (!l.blank) {
+        val up = p.kana && mvVerticalText(w.lines[l.main])
+        l.kind = if (l.chorus) (if (up) MvKind.Lead else MvKind.Big) else if (up) MvKind.Vert else MvKind.Small
+    }
+    for (i in 0 until m - 1) {
+        val x = p.lines[i]
+        val y = p.lines[i + 1]
+        if (x.blank || y.blank || x.pair >= 0 || x.gap || y.entry || x.kind != y.kind || (x.kind != MvKind.Vert && x.kind != MvKind.Lead)) continue
+        if (x.kind == MvKind.Vert && (x.sub >= 0 || y.sub >= 0 || glyphs(x.main) > cap || glyphs(y.main) > cap)) continue
+        x.pair = i + 1
+        y.pair = i
+    }
     for (l in p.lines) {
         if (l.blank) continue
         val at = mvStagger(w, l, l.kind, l.main, mvBytes(w.lines[l.main]), p.dense, p.median)

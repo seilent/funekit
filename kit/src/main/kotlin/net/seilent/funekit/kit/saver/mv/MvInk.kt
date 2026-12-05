@@ -78,7 +78,7 @@ private const val HALF_TURN = 180.0
 
 private val full = A256.toInt()
 private val one = ONE.toDouble()
-private val contrastFloor = fx(Tok.mvContrast) / one
+internal val mvContrastFloor = fx(Tok.mvContrast) / one
 private val darkL = fx(Tok.mvDarkL) / one
 private val darkFlat = fx(Tok.mvDarkFlat) / one
 private val darkC = fx(Tok.mvDarkC) / one
@@ -143,6 +143,12 @@ private fun fromLab(l: Double, a: Double, b: Double, out: DoubleArray) {
 private fun yOf(c: Int): Double = YR * linTable[c shr R_SHIFT and BYTE] + YG * linTable[c shr G_SHIFT and BYTE] + YB * linTable[c and BYTE]
 
 private fun contrast(y1: Double, y2: Double): Double = (max(y1, y2) + FLARE) / (min(y1, y2) + FLARE)
+
+internal fun mvOn(p: MvPick, on: MvPick): Double {
+    val y = yOf(p.ink)
+    if (p.dark) return if (on.dark) contrast(y, labR((on.lo + LAB_16) / LAB_116)) else 0.0
+    return contrast(y, lin(gam(labR((on.hi + LAB_16) / LAB_116))) * (1 - p.haloA / A256.toDouble()))
+}
 
 private fun lch(l: Double, c0: Double, h: Double, rgb: DoubleArray): Int {
     var c = c0
@@ -383,17 +389,17 @@ internal fun mvPick(f: MvFrame, j: MvLab?, boxes: List<SaverRect>, poses: List<M
         while (true) {
             p.ink = lch(max(l, darkMin), c, h, rgb)
             p.contrast = contrast(yOf(p.ink), ylo)
-            if (p.contrast >= contrastFloor || l - step < darkMin) break
+            if (p.contrast >= mvContrastFloor || l - step < darkMin) break
             l -= step
         }
-        p.dark = p.contrast >= contrastFloor
+        p.dark = p.contrast >= mvContrastFloor
         p.ring0 = 0.0
         p.ring1 = 1.0
     }
     if (!p.dark) {
         p.ink = mvWhiteRgb
         val yw = yOf(p.ink)
-        val yf = max(0.0, (yw + FLARE) / contrastFloor - FLARE)
+        val yf = max(0.0, (yw + FLARE) / mvContrastFloor - FLARE)
         val lf = gam(yf)
         val lmed = gam(yg)
         val lmax = gam(yhi)

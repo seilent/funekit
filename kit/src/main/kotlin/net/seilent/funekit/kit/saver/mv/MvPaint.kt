@@ -22,6 +22,7 @@ import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.saver.A256
 import net.seilent.funekit.kit.saver.BITS
+import net.seilent.funekit.kit.saver.HALF
 import net.seilent.funekit.kit.saver.ONE
 import net.seilent.funekit.kit.saver.TOP_ALPHA
 import net.seilent.funekit.kit.saver.easeOut
@@ -39,6 +40,11 @@ private val smallFade = max(1L, mvSmallInMs)
 private val widenU = fx(Tok.mvWiden).toDouble()
 private val widenMs = max(1L, ms(fx(Tok.motion_mvWiden)).toLong()).toDouble()
 private val wakeMs = ms(fx(Tok.motion_npWake)).toLong()
+private val scatterMoveMs = ms(fx(Tok.motion_mvScatterMove)).toLong()
+private val leadStep = max(1L, ms(fx(Tok.motion_mvLeadStep)).toLong())
+private val scatterIn = max(1L, ms(fx(Tok.motion_mvScatterIn)).toLong())
+private val scatterU = fx(Tok.mvScatter)
+private val ruleA = rnd(fx(Tok.mvRuleA).coerceIn(0L, ONE) * TOP_ALPHA)
 private val full = A256.toInt()
 
 internal class MvQuads {
@@ -70,6 +76,7 @@ internal class MvPaints {
     var spans = IntArray(0)
     val grown = IntArray(BOX)
     val rest = Paint().also { it.isFilterBitmap = false }
+    var ruleMask: Bitmap? = null
     val matrix = Matrix()
     val pose = MvPose()
     val expo = MvExpo()
@@ -204,6 +211,27 @@ private fun grow(p: MvPaints, n: Int, x0: Int, y0: Int, x1: Int, y1: Int, reach:
     }
 }
 
+private fun ruleOps(nc: Canvas, mv: SaverMv, pos: Long, a: Int) {
+    var on: MvRules? = null
+    val rules = mv.vert.rules
+    for (i in rules.indices) {
+        val r = rules[i]
+        if (r.plan === mv.plan && r.picked && r.on && r.from <= pos && pos < r.until && (on == null || r.from > on.from)) on = r
+    }
+    val r = on ?: return
+    val pk = r.pick
+    if (a <= 0) return
+    val f = mv.frame
+    val p = mv.paints
+    val bm = p.ruleMask ?: mvAlpha8(ByteArray(f.h) { ruleA.toByte() }, 1, f.h).also { p.ruleMask = it }
+    for (c in r.rule) {
+        val y0 = max(0, c.y0)
+        val y1 = min(f.h, c.y1)
+        if (y0 >= y1) continue
+        for (x in c.x0 until c.x1) p.quads.add(nc, bm, 0, 0, 1, y1 - y0, f.x + x, f.y + y0, 1, pk.ink, a)
+    }
+}
+
 private fun lineOps(nc: Canvas, mv: SaverMv, s: MvSlot, at: Long, now: Long, a: Int) {
     val job = s.job ?: return
     val pl = s.plan ?: return
@@ -228,7 +256,10 @@ private fun lineOps(nc: Canvas, mv: SaverMv, s: MvSlot, at: Long, now: Long, a: 
     val e = e0
     if (pos < from || pos >= off + mvOutMs) return
     val small = s.kind == MvKind.Small
-    val move = mvWordFadeMs
+    val scatter = s.kind == MvKind.Vert
+    val lead = s.kind == MvKind.Lead
+    val move = if (scatter) scatterMoveMs else if (lead) TWO * leadStep else mvWordFadeMs
+    fun pop(q0: MvGlyph, t: Long): Long = if (t < 0) 0L else if (lead && s.lead > 0 && q0.run == 0 && !q0.sub && t < leadStep) HALF else ONE
     val left = max(off - l.ms - s.lag - s.wait, e - max(0L, pos - off))
     val q = if (pos >= off) fxProgress(pos - off, mvOutMs) else 0L
     var la = ((A256 - fxMul(A256, fxMul(q, q))) * a shr A_BITS).toInt()
@@ -276,7 +307,7 @@ private fun lineOps(nc: Canvas, mv: SaverMv, s: MvSlot, at: Long, now: Long, a: 
         if (live(k)) moving++
         if (done(k) && (k == 0 || !done(k - 1) || g[k - 1].run != g[k].run)) runs++
     }
-    val cost = if (!going && small) TWO else THREE
+    val cost = if (!going && (scatter || small || lead)) TWO else THREE
     val room = qd.room()
     val per = if (going) THREE else TWO
     val mode = if (room >= cost * moving + per * runs) THREE else if (room >= TWO * moving + per * runs) TWO else 1
@@ -367,17 +398,34 @@ private fun lineOps(nc: Canvas, mv: SaverMv, s: MvSlot, at: Long, now: Long, a: 
             val ox = if (small) rnd(fxMul(fxInt(q0.mid - cx), grow)) else 0
             val u = if (m < j.unit.size) j.unit[m] else m
             val box = if (u < j.ubox.size) j.ubox[u] else q0.box
-            val sx = f.x + s.x + box.x0 - j.pad + ox
-            val sy = f.y + s.y + box.y0 - j.pad
-            if (!going && small) {
+            if (!going && (scatter || small || lead)) {
+                val span = if (scatter) rnd(fxMul(scatterU, fxInt(q0.px))) else 0
+                val rest = if (scatter) ONE - easeOut(fxProgress(t0, move)) else 0L
+                val ga = if (scatter) (la * t0.coerceIn(0L, scatterIn) / scatterIn).toInt() else if (lead) fxMul(la.toLong(), pop(q0, t0)).toInt() else la
+                val dx = ox + q0.sx * rnd(fxMul(fxInt(span), rest))
+                val dy = q0.sy * rnd(fxMul(fxInt(span), rest))
                 val hc = if (u < j.hcell.size) j.hcell[u] else null
-                if (pass == 1) qd.strip(nc, j, cov, box.x0, box.y0, box.x1, box.y1, tx + ox, ty, rgb, la)
-                else if (hc != null) qd.cellAt(nc, j, hc, sx, sy, rgb, la * sa shr A_BITS)
+                if (pass == 1) qd.strip(nc, j, cov, box.x0, box.y0, box.x1, box.y1, tx + dx, ty + dy, rgb, ga)
+                else if (hc != null) qd.cellAt(nc, j, hc, f.x + s.x + box.x0 - j.pad + dx, f.y + s.y + box.y0 - j.pad + dy, rgb, ga * sa shr A_BITS)
                 continue
             }
             val at0 = fxProgress(t0, move)
-            val pk0 = if (small) ONE - q else if (going) fxMul(at0, ONE - q) else at0
-            val ease = if (small) ONE else easeOut(at0)
+            var pk0 = if (going) fxMul(at0, ONE - q) else at0
+            var ease = easeOut(at0)
+            var mx = 0
+            var my = 0
+            if (scatter || small || lead) {
+                pk0 = ONE - q
+                ease = if (scatter) ONE * t0.coerceIn(0L, scatterIn) / scatterIn else if (small) ONE else pop(q0, t0)
+                val span = if (scatter) rnd(fxMul(scatterU, fxInt(q0.px))) else 0
+                val rest = if (scatter) ONE - easeOut(at0) else 0L
+                mx = q0.sx * rnd(fxMul(fxInt(span), rest))
+                my = q0.sy * rnd(fxMul(fxInt(span), rest))
+            }
+            val dx = ox + mx
+            val dy = my
+            val sx = f.x + s.x + box.x0 - j.pad + dx
+            val sy = f.y + s.y + box.y0 - j.pad + dy
             val ga = fxMul(la.toLong(), ease).toInt()
             val b = fxMul(fxInt(mvLevels - 1), ONE - pk0)
             val l0 = if (mode == 1) rnd(b) else (b shr BITS).toInt()
@@ -385,7 +433,7 @@ private fun lineOps(nc: Canvas, mv: SaverMv, s: MvSlot, at: Long, now: Long, a: 
             val fr = if (mode == 1) 0L else b - fxInt(l0)
             fun level(lv: Int, qa: Int) {
                 val lc = if (lv > 0 && u < j.cell[lv].size) j.cell[lv][u] else null
-                if (lc == null) qd.strip(nc, j, cov, box.x0, box.y0, box.x1, box.y1, tx + ox, ty, rgb, qa)
+                if (lc == null) qd.strip(nc, j, cov, box.x0, box.y0, box.x1, box.y1, tx + dx, ty + dy, rgb, qa)
                 else qd.cellAt(nc, j, lc, sx, sy, rgb, qa)
             }
             if (pass == 0) {
@@ -441,6 +489,7 @@ fun DrawScope.saverMv(mv: SaverMv, now: Long, shown: Float = 1f) {
         val nc = c.nativeCanvas
         mv.effects?.ops(nc, qd, pos, a, paints.white, paints.black)
         for (k in order) lineOps(nc, mv, slots[k], pos, now, a)
+        ruleOps(nc, mv, pos, a)
         val inA = mv.cardFade(now)
         if (mv.cardAt >= 0) cardOps(nc, mv, mv.cardOld, a * min(mv.cardWas, full - inA) shr A_BITS)
         cardOps(nc, mv, mv.card, a * min(mv.cardA(pos), inA) shr A_BITS)
