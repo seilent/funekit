@@ -17,6 +17,16 @@ object FontCover {
     private const val BMP = 0xFFFF
     private const val RADIX = 16
     private const val PART = 30000
+    private const val SINGLE = 1
+    private const val LIGATURE = 4
+    private const val EXTENSION = 7
+    private const val COMPONENTS = 2
+    private const val NO_FEATURE = 0xFFFF
+    private const val HANI = "hani"
+    private const val DFLT = "DFLT"
+    private const val VERT = "vert, vrt2 or vkna"
+    private val vertical = setOf("vert", "vrt2", "vkna")
+    private val defaults = setOf("rvrn", "ccmp", "locl", "rlig")
     private val readable = setOf(0, 4, 6, 12, 13)
     private val android = listOf(3 to 10, 0 to 6, 0 to 4, 3 to 1, 0 to 3, 0 to 2, 0 to 1, 0 to 0)
 
@@ -135,6 +145,138 @@ object FontCover {
         }
 
         fun units(): Int = u16((table("head") ?: fail("no head table")) + 18)
+
+        private fun need(tag: String): Int = table(tag) ?: fail("no $tag table")
+
+        fun hheaAscender(): Int = s16(need("hhea") + 4)
+
+        fun hheaDescender(): Int = s16(need("hhea") + 6)
+
+        fun typoAscender(): Int = s16(need("OS/2") + 68)
+
+        fun typoDescender(): Int = s16(need("OS/2") + 70)
+
+        private fun tag(at: Int): String = String(CharArray(4) { u8(at + it).toChar() })
+
+        private fun covers(at: Int, gid: Int): Int {
+            when (u16(at)) {
+                1 -> {
+                    for (k in 0 until u16(at + 2)) if (u16(at + 4 + 2 * k) == gid) return k
+                    return -1
+                }
+                2 -> {
+                    for (k in 0 until u16(at + 2)) {
+                        val r = at + 4 + 6 * k
+                        if (gid in u16(r)..u16(r + 2)) return u16(r + 4) + gid - u16(r)
+                    }
+                    return -1
+                }
+                else -> fail("GSUB coverage format ${u16(at)}")
+            }
+        }
+
+        private fun single(sub: Int, gid: Int): Int? {
+            val k = covers(sub + u16(sub + 2), gid)
+            if (k < 0) return null
+            return when (u16(sub)) {
+                1 -> (gid + s16(sub + 4)) and BMP
+                2 -> u16(sub + 6 + 2 * k)
+                else -> fail("GSUB single substitution format ${u16(sub)}")
+            }
+        }
+
+        private fun lookup(at: Int): List<Int> {
+            val type = u16(at)
+            val subs = (0 until u16(at + 4)).map { at + u16(at + 6 + 2 * it) }
+            if (type == SINGLE) return subs
+            if (type != EXTENSION) fail("GSUB lookup type $type under $VERT")
+            return subs.map {
+                if (u16(it + 2) != SINGLE) fail("GSUB extension lookup type ${u16(it + 2)} under $VERT")
+                it + u32(it + 4).toInt()
+            }
+        }
+
+        fun alts(): List<Int> {
+            val gsub = table("GSUB") ?: return emptyList()
+            val scripts = gsub + u16(gsub + 4)
+            val features = gsub + u16(gsub + 6)
+            val lookups = gsub + u16(gsub + 8)
+            fun picked(ls: Int): List<Int> {
+                val req = u16(ls + 2)
+                val idx = (0 until u16(ls + 4)).map { u16(ls + 6 + 2 * it) } + (if (req != NO_FEATURE) listOf(req) else emptyList())
+                val out = sortedSetOf<Int>()
+                for (i in idx) {
+                    val r = features + 2 + 6 * i
+                    if (tag(r) !in vertical) continue
+                    val f = features + u16(r + 4)
+                    for (k in 0 until u16(f + 2)) out += u16(f + 4 + 2 * k)
+                }
+                return out.toList()
+            }
+            val sets = LinkedHashMap<String, List<Int>>()
+            val at = HashMap<String, Int>()
+            for (k in 0 until u16(scripts)) {
+                val r = scripts + 2 + 6 * k
+                val st = tag(r)
+                val sc = scripts + u16(r + 4)
+                if (u16(sc) != 0) {
+                    sets["$st default"] = picked(sc + u16(sc))
+                    at["$st default"] = sc + u16(sc)
+                }
+                for (m in 0 until u16(sc + 2)) {
+                    val lr = sc + 4 + 6 * m
+                    sets["$st ${tag(lr)}"] = picked(sc + u16(lr + 4))
+                }
+            }
+            val use = sets["$HANI default"] ?: sets["$DFLT default"] ?: emptyList()
+            for ((w, l) in sets) if (l != use) fail("GSUB $w lists other $VERT lookups than $HANI's default")
+            val ls = at["$HANI default"] ?: at["$DFLT default"]
+            if (ls != null) {
+                val req = u16(ls + 2)
+                if (req != NO_FEATURE && tag(features + 2 + 6 * req) !in vertical) {
+                    fail("GSUB the chosen language system's required feature ${tag(features + 2 + 6 * req)} is not $VERT")
+                }
+                val idx = (0 until u16(ls + 4)).map { u16(ls + 6 + 2 * it) } + (if (req != NO_FEATURE) listOf(req) else emptyList())
+                for (i in idx) {
+                    val r = features + 2 + 6 * i
+                    if (tag(r) !in defaults) continue
+                    val f = features + u16(r + 4)
+                    for (k in 0 until u16(f + 2)) {
+                        val lk = lookups + u16(lookups + 2 + 2 * u16(f + 4 + 2 * k))
+                        val type = u16(lk)
+                        for (m in 0 until u16(lk + 4)) {
+                            val st = lk + u16(lk + 6 + 2 * m)
+                            val t = if (type == EXTENSION) u16(st + 2) else type
+                            val sub = if (type == EXTENSION) st + u32(st + 4).toInt() else st
+                            if (t != LIGATURE) fail("GSUB ${tag(r)} holds a lookup of type $t in the chosen language system")
+                            for (n in 0 until u16(sub + 4)) {
+                                val set = sub + u16(sub + 6 + 2 * n)
+                                for (q in 0 until u16(set)) {
+                                    if (u16(set + u16(set + 2 + 2 * q) + 2) < COMPONENTS) {
+                                        fail("GSUB ${tag(r)} holds a ligature of one component in the chosen language system")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            val chain = use.map { lookup(lookups + u16(lookups + 2 + 2 * it)) }
+            val out = ArrayList<Int>()
+            var cp = covered.nextSetBit(0)
+            while (cp >= 0) {
+                val g0 = glyph(stb.at, cp).toInt()
+                var g = g0
+                for (subs in chain) for (sub in subs) {
+                    val to = single(sub, g) ?: continue
+                    g = to
+                    break
+                }
+                if (g != g0) out += cp
+                cp = covered.nextSetBit(cp + 1)
+            }
+            return out
+        }
     }
 
     private fun hex(v: Int) = "0x" + Integer.toHexString(v).uppercase()
@@ -192,6 +334,7 @@ object FontCover {
         }
         val o = StringBuilder("package ${Gen.pkg}\n\nobject FontCover {\n")
         o.append("    const val NONE = $NONE\n    const val SELAWIK = $SELAWIK\n    const val NOTO = $NOTO\n    const val NANUM = $NANUM\n")
+        files.forEachIndexed { k, n -> o.append("    const val FILE_${n.substringBefore('.').uppercase()} = $k\n") }
         packed(o, "starts", "ints", starts)
         packed(o, "ends", "ints", ends)
         packed(o, "faces", "bytes", owners)
@@ -200,6 +343,18 @@ object FontCover {
         packed(o, "controls", "ints", controls)
         packed(o, "advances", "ints", advances)
         packed(o, "units", "ints", units)
+        packed(o, "upems", "ints", faces.map { it.units() })
+        packed(o, "hheaAscenders", "ints", faces.map { it.hheaAscender() })
+        packed(o, "hheaDescenders", "ints", faces.map { it.hheaDescender() })
+        packed(o, "typoAscenders", "ints", faces.map { it.typoAscender() })
+        packed(o, "typoDescenders", "ints", faces.map { it.typoDescender() })
+        val alts = faces.map { it.alts() }
+        o.append("    private val alts = arrayOf(\n")
+        for (a in alts) {
+            val text = a.joinToString(",") { Integer.toString(it, RADIX) }
+            o.append("        ints(").append(text.chunked(PART).joinToString(", ") { "\"$it\"" }).append("),\n")
+        }
+        o.append("    )\n")
         o.append(
             """
             |
@@ -235,6 +390,18 @@ object FontCover {
             |        val i = controls.binarySearch(cp)
             |        return if (i < 0) 0f else advances[i].toFloat() / units[i]
             |    }
+            |
+            |    fun upem(file: Int): Int = upems[file]
+            |
+            |    fun hheaAscender(file: Int): Int = hheaAscenders[file]
+            |
+            |    fun hheaDescender(file: Int): Int = hheaDescenders[file]
+            |
+            |    fun typoAscender(file: Int): Int = typoAscenders[file]
+            |
+            |    fun typoDescender(file: Int): Int = typoDescenders[file]
+            |
+            |    fun alt(file: Int, cp: Int): Boolean = alts[file].binarySearch(cp) >= 0
             |
             |    private fun ints(vararg parts: String): IntArray {
             |        val text = parts.joinToString("")

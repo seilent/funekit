@@ -77,6 +77,7 @@ abstract class GenTask : DefaultTask() {
                 "TokFit.kt" to Gen.tokFitKt(dir, f, b),
                 "Glyphs.kt" to Gen.glyphsKt(dir),
                 "Moves.kt" to Moves.movesKt(dir),
+                "Vert.kt" to Vert.kt(dir),
                 "FontCover.kt" to FontCover.kt(fonts.files.toList()),
             )
         }
