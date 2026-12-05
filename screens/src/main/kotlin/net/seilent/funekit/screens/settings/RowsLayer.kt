@@ -103,7 +103,7 @@ fun <R : Any, L> RowsLayer(
     val p = m.pivot
     val rows = m.rows(p)
     val tops = m.tops(p)
-    val state = remember(m, m.names.getOrNull(p), draw, tops.toList()) { stateAt(m.pane(p).px, tops) }
+    val state = remember(m, m.names.getOrNull(p), draw, m.resets) { stateAt(m.pane(p).px, tops) }
     val coast = rememberCoast(Kind.List, s)
     val t = remember(state, s.touchPpu, s.stdPpu, s.ppu, coast) { ListTouch(Kind.List, state, s, scope, coast = coast) }
     DisposableEffect(t) { onDispose { t.stop() } }
@@ -136,7 +136,7 @@ fun <R : Any, L> RowsLayer(
     }
     LaunchedEffect(m, t) {
         val at = tops
-        snapshotFlow { scrollOf(state, at) to t.moving }.collect { (px, _) ->
+        snapshotFlow { scrollOf(state, if (m.listView) m.tops(p) else at) to t.moving }.collect { (px, _) ->
             m.pane(p).px = px
             m.poke()
         }

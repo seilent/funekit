@@ -38,6 +38,8 @@ class RowsPane {
     var dropping = false
     internal var rest = 0
     internal var fitAt = 0
+    internal var offset: Int? = null
+    internal var was = -1
 }
 
 abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, page) {
@@ -52,6 +54,15 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
             val from = groups.getOrNull(switchFrom)?.name
             val kept = groups.getOrNull(pivot)?.let { panes[it.name] }?.key?.takeIf { k -> rows(pivot).any { keyOf(it) == k } }
             val left = last
+            val before = tops(pivot)
+            if (listView) {
+                for ((p, g) in groups.withIndex()) {
+                    if (g.rows.isEmpty() || v.any { it.name == g.name && it.rows == g.rows }) continue
+                    val pn = pane(p)
+                    pn.was = g.rows.size
+                    pn.offset = tops(p)[focusRow(p)] - pn.px
+                }
+            }
             if (v.isEmpty()) {
                 if (groups.isNotEmpty()) restored = state()
                 held = held ?: was
@@ -64,6 +75,11 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
             val back = groups.indexOfFirst { it.name == from }
             switchFrom = if (back >= 0) back else switchFrom.coerceIn(0, max(0, groups.size - 1))
             resync()
+            for (pn in panes.values) {
+                pn.was = -1
+                pn.offset = null
+            }
+            if (!listView && !tops(pivot).contentEquals(before)) resets++
             if (kept != null && groups.getOrNull(pivot)?.name == was && rows(pivot).none { keyOf(it) == kept }) rows(pivot).getOrNull(pane.focus.row)?.let { pane.key = keyOf(it) }
             groups.getOrNull(pivot)?.name?.let { shown ->
                 last = shown
@@ -78,6 +94,8 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
     val lit = LitRow()
     val glow = Glow()
     val fade = ThumbFade()
+    internal var resets by mutableIntStateOf(0)
+        private set
     var view = 0
         set(v) {
             if (v == field) return
@@ -240,11 +258,32 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
         for (p in groups.indices) {
             val pn = pane(p)
             val rows = rows(p)
+            if (pn.was >= 0) {
+                reset(p, pn, rows)
+                continue
+            }
             val k = pn.key ?: continue
             val i = rows.indexOfFirst { keyOf(it) == k }
             val to = if (i >= 0) i else pn.focus.row.coerceIn(0, max(0, rows.size - 1))
             if (to != pn.focus.row) pn.focus.set(to, rows.size, 0L, false)
         }
+    }
+
+    private fun reset(p: Int, pn: RowsPane, rows: List<R>) {
+        val k = pn.key
+        val i = if (k == null) -1 else rows.indexOfFirst { keyOf(it) == k }
+        val shown = p == pivot
+        val moving = shown && (lists.firstOrNull()?.moving == true || aimKind != AimKind.None)
+        if (moving && i >= 0 && i == pn.focus.row && rows.size >= pn.was) return
+        val to = if (i >= 0) i else pn.focus.row.coerceIn(0, max(0, rows.size - 1))
+        if (to != pn.focus.row) pn.focus.set(to, rows.size, 0L, false)
+        if (shown && lists.firstOrNull()?.scroll?.dragging == true) return
+        val off = pn.offset
+        pn.px = (if (i >= 0 && off != null) tops(p)[i] - off else pn.px).coerceIn(0, limit(p))
+        if (!shown) return
+        if (aimKind != AimKind.None) stopAim()
+        haltList()
+        resets++
     }
 
     internal fun openAt(name: String) {
