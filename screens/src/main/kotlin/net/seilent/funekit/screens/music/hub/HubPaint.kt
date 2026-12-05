@@ -166,17 +166,10 @@ data class HubRow(
 
 fun thumbWalk(refs: List<ArtRef?>, geo: HubGeo, x0: Int, state: (ArtRef) -> HubThumb): List<HubThumb> {
     val out = ArrayList<HubThumb>()
-    val slots = geo.slots(x0)
     var x = x0
-    var misses = 0
     for (ref in refs) {
         if (x + geo.thumb > geo.thumbRight) break
-        val t = ref?.let(state) ?: HubThumb(null, true)
-        out += t
-        if (t.missed) {
-            if (++misses >= slots) break
-            continue
-        }
+        out += ref?.let(state) ?: HubThumb(null, true)
         x += geo.thumb + geo.thumbGap
     }
     return out
@@ -280,7 +273,6 @@ class HubDraw(
         var x = thumbX
         val y = Layout.thumbsTop(s, 0)
         for (t in ts) {
-            if (t.missed) continue
             val img = t.image
             if (img != null) {
                 drawImage(img, dstOffset = IntOffset(x, y), dstSize = IntSize(side, side))

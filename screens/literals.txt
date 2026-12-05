@@ -1,6 +1,5 @@
 screens/src/main/kotlin/net/seilent/funekit/screens/music/Paging.kt WINDOW 64 FB FB-paging rows asked on each side of the shown rows per window fill, the kit's own value (funeOS reads its index in process and pages nothing)
 screens/src/main/kotlin/net/seilent/funekit/screens/music/hub/HubLayer.kt AHEAD_ROWS 2 fos player/ui/tiles.h:22 the ALBUMS grid asks the art of two rows past the shown ones (funeOS ui/tiles.h:22 kAheadRows, hub.cpp:1173-1180)
-screens/src/main/kotlin/net/seilent/funekit/screens/music/hub/HubLayer.kt THUMB_READS 2 FB FB-thumb-reads a thumb strip reads at most twice its slots: the walk fills at most every slot and stops at as many misses as slots (thumbWalk)
 screens/src/main/kotlin/net/seilent/funekit/screens/music/queue/QueueLayer.kt AHEAD_ROWS 2 fos player/ui/tiles.h:22 the queue loads two rows past the shown ones, as the hub panes (HubLayer.kt AHEAD_ROWS, funeOS ui/tiles.h:22 kAheadRows)
 screens/src/main/kotlin/net/seilent/funekit/screens/music/queue/QueueModel.kt DIP_LEGS 2 FB FB-countdip the count line dips over one motion.valueChange and returns over another, where funeOS ui/detail.cpp:1931 draw_count draws it at once
 screens/src/main/kotlin/net/seilent/funekit/screens/music/nowplaying/Track.kt SECOND 1000L fos player/ui/nowplaying.cpp:121 the time line counts whole seconds (funeOS ui/nowplaying.cpp format_time)

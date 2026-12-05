@@ -111,7 +111,6 @@ import kotlin.math.max
 
 private const val HIDDEN = -1
 private const val AHEAD_ROWS = 2
-private const val THUMB_READS = 2
 
 fun hubDraw(m: HubModel, s: Scale, measurer: TextMeasurer, fonts: FontFamily.Resolver, density: Density, covers: Covers?, accent: Color, accentOff: Boolean, chrome: Chrome? = null): HubDraw {
     val geo = HubGeo(s)
@@ -468,7 +467,7 @@ fun HubLayer(
             val v = src.library.view(pn.gen)
             quiet {
                 m.show(v, p, f - AHEAD_ROWS, l + AHEAD_ROWS)
-                m.thumbs(v, p, f, l, THUMB_READS * geo.slots(draw.thumbX), src.library.caps)
+                m.thumbs(v, p, f, l, geo.slots(draw.thumbX), src.library.caps)
             }
             keepShown(m, draw)
             val tt = m.lists.getOrNull(p)
@@ -775,19 +774,12 @@ suspend fun loadArt(m: HubModel, v: LibraryView, cache: Art, draw: HubDraw, p: I
     }
     if (!hubThumbs(m.role(p))) return false
     val side = geo.thumb
-    val slots = geo.slots(draw.thumbX)
     for (r in max(0, f)..minOf(map.count - 1, l)) {
         val refs = pn.row(pn.cell(r, 0))?.id?.let { pn.thumbs[it] } ?: continue
         var x = draw.thumbX
-        var misses = 0
         for (ref in refs) {
             if (x + side > geo.thumbRight) break
             if (ref != null && m.art(v, cache, ref, side)) refused = true
-            val k = ref?.let { ArtKey.Cover(it, side) }
-            if (k == null || (k in m.art && m.art[k] == null)) {
-                if (++misses >= slots) break
-                continue
-            }
             x += side + geo.thumbGap
         }
     }
