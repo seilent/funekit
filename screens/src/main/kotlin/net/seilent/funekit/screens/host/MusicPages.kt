@@ -344,7 +344,7 @@ class AlbumColType(types: MusicTypes, private val chrome: Chrome) : MusicPageTyp
             onSheet = acts::sheet,
             onAlbumRing = { row ->
                 m.gen >= 0 && acts.playOpen(NpForm.Page) { s ->
-                    s.player.play(Listing.AlbumTracks(row.id), m.gen, 0, 0L)
+                    s.player.play(Listing.AlbumTracks(row.id), m.gen, -1, 0L)
                     true
                 }
             },
@@ -383,7 +383,7 @@ class ArtistType(types: MusicTypes, private val chrome: Chrome) : MusicPageType<
             onSheet = acts::sheet,
             onAlbumRing = { row ->
                 m.gen >= 0 && acts.playOpen(NpForm.Page) { s ->
-                    s.player.play(Listing.AlbumTracks(row.id), m.gen, 0, 0L)
+                    s.player.play(Listing.AlbumTracks(row.id), m.gen, -1, 0L)
                     true
                 }
             },

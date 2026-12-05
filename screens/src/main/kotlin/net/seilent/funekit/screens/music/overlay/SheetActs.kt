@@ -161,7 +161,8 @@ suspend fun runSheet(word: String, t: SheetTarget, src: MusicSource): SheetDone 
     when (word) {
         PLAY -> {
             val track = t.track
-            if (listing != null) p.play(listing, t.generation, t.start, 0L) else if (track != null) p.play(listOf(track), 0, 0L)
+            val start = if (t.kind == SheetKind.Song || t.kind == SheetKind.Entry) t.start else -1
+            if (listing != null) p.play(listing, t.generation, start, 0L) else if (track != null) p.play(listOf(track), 0, 0L)
         }
         SHUFFLE -> if (listing != null) p.play(listing, t.generation, -1, 0L, shuffle = true)
         PLAY_NEXT, ADD -> {

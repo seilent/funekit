@@ -97,7 +97,7 @@ class ApiQuickplay(private val library: Library, private val player: Player, pri
         }
         val g = library.generation.value
         if (library.view(g).page(listing, 0, 0).total == 0) return false
-        player.play(listing, g, 0, 0)
+        player.play(listing, g, -1, 0)
         return true
     }
 }
