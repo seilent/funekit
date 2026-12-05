@@ -15,41 +15,60 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import net.seilent.funekit.fx
+import net.seilent.funekit.fxInt
 import net.seilent.funekit.fxMul
 import net.seilent.funekit.fxProgress
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.saver.A256
+import net.seilent.funekit.kit.saver.BITS
 import net.seilent.funekit.kit.saver.ONE
 import net.seilent.funekit.kit.saver.TOP_ALPHA
 import net.seilent.funekit.kit.saver.easeOut
 import net.seilent.funekit.kit.saver.ms
+import net.seilent.funekit.kit.saver.rnd
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 private const val A_BITS = 8
 
 private val smallFade = max(1L, mvSmallInMs)
+private val widenU = fx(Tok.mvWiden).toDouble()
+private val widenMs = max(1L, ms(fx(Tok.motion_mvWiden)).toLong()).toDouble()
 private val wakeMs = ms(fx(Tok.motion_npWake)).toLong()
 private val full = A256.toInt()
 
-internal class MvPaints {
-    val glyph = Paint().also {
-        it.isAntiAlias = true
-        it.color = Color(Tok.color_mvWhite).toArgb()
-    }
-    val order = IntArray(MV_SLOTS)
-    val white = Ink.white.toArgb()
-    val halo = Paint().also {
-        it.isFilterBitmap = false
-        it.color = Color(Tok.color_black).toArgb()
-    }
-    val black = Color(Tok.color_black).toArgb()
-    val ground = Paint(Paint.FILTER_BITMAP_FLAG)
-    private val card = Paint()
+internal class MvQuads {
+    var used = 0
+    var page = 0
     private val src = Rect()
     private val dst = Rect()
+    private val paint = Paint().also { it.isFilterBitmap = false }
+
+    fun room(): Int = min(MV_OPS - used, FRAME_OPS - MV_TAIL - used - page)
+
+    fun add(nc: Canvas, b: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int, x: Int, y: Int, scale: Int, rgb: Int, a: Int) {
+        if (a <= 0 || x1 <= x0 || y1 <= y0 || room() <= 0) return
+        used++
+        src.set(x0, y0, x1, y1)
+        dst.set(x + x0 * scale, y + y0 * scale, x + x1 * scale, y + y1 * scale)
+        paint.color = rgb or OPAQUE
+        paint.alpha = min(a, TOP_ALPHA)
+        nc.drawBitmap(b, src, dst, paint)
+    }
+}
+
+internal class MvPaints {
+    val order = IntArray(MV_SLOTS)
+    val white = Ink.white.toArgb()
+    val black = Color(Tok.color_black).toArgb()
+    val ground = Paint(Paint.FILTER_BITMAP_FLAG)
+    val quads = MvQuads()
+    var spans = IntArray(0)
+    val grown = IntArray(BOX)
     val rest = Paint(Paint.FILTER_BITMAP_FLAG)
     val matrix = Matrix()
     val pose = MvPose()
@@ -58,15 +77,6 @@ internal class MvPaints {
     private val values = FloatArray(cm.array.size)
     private var gain = full
     private var lift = 0
-
-    fun quad(nc: Canvas, b: Bitmap, y0: Int, y1: Int, x: Int, y: Int, rgb: Int, a: Int) {
-        if (a <= 0 || y1 <= y0) return
-        src.set(0, y0, b.width, y1)
-        dst.set(x, y + y0, x + b.width, y + y1)
-        card.color = rgb or OPAQUE
-        card.alpha = min(a, TOP_ALPHA)
-        nc.drawBitmap(b, src, dst, card)
-    }
 
     fun expose(g: Int, l: Int) {
         if (g == gain && l == lift) return
@@ -91,6 +101,14 @@ internal class MvPaints {
 private const val RGB = 3
 private const val OPAQUE = 0xFF000000.toInt()
 private const val ROW = 5
+private const val FRAME_OPS = 96
+private const val MV_TAIL = 3
+private const val MV_OPS = 72
+private const val BOX = 4
+private const val TWO = 2
+private const val THREE = 3
+private const val RIGHT = 2
+private const val BOTTOM = 3
 
 private fun Paint.drawGround(nc: Canvas, g: Bitmap, ps: MvPose, f: MvFrame, m: Matrix, a: Int) {
     mvMatrix(ps, f, m)
@@ -128,23 +146,256 @@ fun DrawScope.saverMvRest(mv: SaverMv, now: Long) {
     drawIntoCanvas { c -> paints.rest.drawGround(c.nativeCanvas, g, paints.pose, f, paints.matrix, mv.groundA(now)) }
 }
 
-private fun cardOps(nc: Canvas, mv: SaverMv, c: MvCard, ca: Int) {
-    val cov = c.cov ?: return
-    val halo = c.halo ?: return
-    val up = c.s.pick ?: return
+private fun cardOps(nc: Canvas, mv: SaverMv, c: MvSlot, ca: Int) {
+    val j = c.job ?: return
+    if (!j.done || ca <= 0) return
+    val cov = j.cov ?: return
+    val ring = j.ring ?: return
+    if (j.pages.isEmpty()) return
+    val up = c.pick ?: return
     val low = c.lower ?: return
-    if (ca <= 0) return
+    val f = mv.frame
+    val qd = mv.paints.quads
+    val two = up.ink != low.ink || up.halo != low.halo || up.haloA != low.haloA
+    val tx = f.x + c.x + j.ink.x0 - j.pad
+    val ty = f.y + c.y + j.ink.y0 - j.pad
+    val cut = if (two) j.cut.coerceIn(0, j.lh) else j.lh
+    qd.band(nc, j, ring, 0, 0, j.lw, cut, tx, ty, up.halo, ca * up.haloA shr A_BITS)
+    qd.band(nc, j, cov, 0, 0, j.lw, cut, tx, ty, up.ink, ca)
+    qd.band(nc, j, ring, 0, cut, j.lw, j.lh, tx, ty, low.halo, ca * low.haloA shr A_BITS)
+    qd.band(nc, j, cov, 0, cut, j.lw, j.lh, tx, ty, low.ink, ca)
+}
+
+private fun MvQuads.band(nc: Canvas, j: MvAtlas, b: MvPlace, x0: Int, y0: Int, x1: Int, y1: Int, tx: Int, ty: Int, rgb: Int, a: Int) {
+    add(nc, j.pages[b.page], b.x0 + x0, b.y0 + y0, b.x0 + x1, b.y0 + y1, tx - b.x0, ty - b.y0, 1, rgb, a)
+}
+
+private fun MvQuads.strip(nc: Canvas, j: MvAtlas, b: MvPlace, x0: Int, y0: Int, x1: Int, y1: Int, tx: Int, ty: Int, rgb: Int, a: Int) {
+    val ox = j.pad - j.ink.x0
+    val oy = j.pad - j.ink.y0
+    band(nc, j, b, x0 + ox, y0 + oy, x1 + ox, y1 + oy, tx, ty, rgb, a)
+}
+
+private fun MvQuads.cellAt(nc: Canvas, j: MvAtlas, c: MvPlace, x: Int, y: Int, rgb: Int, a: Int) {
+    add(nc, j.pages[c.page], c.x0, c.y0, c.x1, c.y1, x - MV_CELL_DIV * c.x0, y - MV_CELL_DIV * c.y0, MV_CELL_DIV, rgb, a)
+}
+
+private fun MvQuads.whole(nc: Canvas, j: MvAtlas, cov: MvPlace, lv: Int, tx: Int, ty: Int, rgb: Int, a: Int) {
+    val c = j.whole[lv]
+    if (lv <= 0 || c == null) band(nc, j, cov, 0, 0, j.lw, j.lh, tx, ty, rgb, a) else cellAt(nc, j, c, tx, ty, rgb, a)
+}
+
+private fun grow(p: MvPaints, n: Int, x0: Int, y0: Int, x1: Int, y1: Int, reach: Int) {
+    val r = p.grown
+    val sp = p.spans
+    r[0] = x0 - reach
+    r[1] = y0 - reach
+    r[RIGHT] = x1 + reach
+    r[BOTTOM] = y1 + reach
+    for (i in 0 until n) {
+        val ox0 = sp[i * BOX]
+        val oy0 = sp[i * BOX + 1]
+        val ox1 = sp[i * BOX + RIGHT]
+        val oy1 = sp[i * BOX + BOTTOM]
+        if (ox1 <= x0) r[0] = max(r[0], (ox1 + x0) / TWO)
+        if (ox0 >= x1) r[RIGHT] = min(r[RIGHT], (x1 + ox0) / TWO)
+        if (oy1 <= y0 && ox1 > x0 && ox0 < x1) r[1] = max(r[1], (oy1 + y0) / TWO)
+        if (oy0 >= y1 && ox1 > x0 && ox0 < x1) r[BOTTOM] = min(r[BOTTOM], (y1 + oy0) / TWO)
+    }
+}
+
+private fun lineOps(nc: Canvas, mv: SaverMv, s: MvSlot, at: Long, now: Long, a: Int) {
+    val job = s.job ?: return
+    val pl = s.plan ?: return
+    val pk = s.pick ?: return
+    if (!job.done || job.pages.isEmpty() || s.phrase < 0 || s.phrase >= pl.lines.size || a <= 0) return
     val f = mv.frame
     val p = mv.paints
-    val two = up.ink != low.ink || up.halo != low.halo || up.haloA != low.haloA
-    val lh = cov.height
-    val tx = f.x + c.s.x + c.box.x0 - c.pad
-    val ty = f.y + c.s.y + c.box.y0 - c.pad
-    val cut = if (two) c.cut.coerceIn(0, lh) else lh
-    p.quad(nc, halo, 0, cut, tx, ty, up.halo, ca * up.haloA shr A_BITS)
-    p.quad(nc, cov, 0, cut, tx, ty, up.ink, ca)
-    p.quad(nc, halo, cut, lh, tx, ty, low.halo, ca * low.haloA shr A_BITS)
-    p.quad(nc, cov, cut, lh, tx, ty, low.ink, ca)
+    val qd = p.quads
+    val l = pl.lines[s.phrase]
+    var off = mvOffIn(pl, s.phrase) + s.lag
+    var pos = at
+    var e0 = pos - l.ms - s.lag - s.wait
+    val from = (if (l.pair >= 0 && l.pair < s.phrase) pl.lines[l.pair].ms else l.ms) + s.lag
+    if (s.wait > 0 && l.ms + s.lag + s.wait >= off) return
+    if (s.leave >= 0) {
+        val cut = l.ms + s.lag + s.cutE
+        off = min(off, cut)
+        pos = cut + (now - s.leave)
+        e0 = pos - l.ms - s.lag - s.wait
+    }
+    if (s.inAt >= 0) e0 = if (s.inPos >= 0) max(e0, now - s.inAt) else e0 + s.lift
+    val e = e0
+    if (pos < from || pos >= off + mvOutMs) return
+    val small = s.kind == MvKind.Small
+    val move = mvWordFadeMs
+    val left = max(off - l.ms - s.lag - s.wait, e - max(0L, pos - off))
+    val q = if (pos >= off) fxProgress(pos - off, mvOutMs) else 0L
+    var la = ((A256 - fxMul(A256, fxMul(q, q))) * a shr A_BITS).toInt()
+    val sa = pk.haloA
+    val ink = pk.ink
+    val halo = pk.halo
+    val going = q > 0
+    val wj = s.wide
+    val wide = small && s.widen && wj != null && wj.done && wj.pages.isNotEmpty() && (if (going) left else e) >= s.settle
+    val j = if (wide && wj != null) wj else job
+    val cov = j.cov ?: return
+    val ring = j.ring ?: return
+    val still = wide || (small && !s.widen)
+    val tx = f.x + s.x + j.ink.x0 - j.pad
+    val ty = f.y + s.y + j.ink.y0 - j.pad
+    if (small) la = (la * e.coerceIn(0L, smallFade) / smallFade).toInt()
+    if (!going && ((!small && e >= s.reveal) || (still && e >= 0))) {
+        qd.band(nc, j, ring, 0, 0, j.lw, j.lh, tx, ty, halo, la * sa shr A_BITS)
+        qd.band(nc, j, cov, 0, 0, j.lw, j.lh, tx, ty, ink, la)
+        return
+    }
+    var settled = going && (!small || still)
+    if (settled && !still) for (i in s.g.indices) if (left - s.g[i].at < move) settled = false
+    if (settled) {
+        val b = fxMul(fxInt(mvLevels - 1), q)
+        val l0 = (b shr BITS).toInt()
+        val l1 = min(l0 + 1, mvLevels - 1)
+        val fr = b - fxInt(l0)
+        qd.band(nc, j, ring, 0, 0, j.lw, j.lh, tx, ty, halo, la * sa shr A_BITS)
+        qd.whole(nc, j, cov, l0, tx, ty, ink, la - fxMul(la.toLong(), fr).toInt())
+        if (fr > 0) qd.whole(nc, j, cov, l1, tx, ty, ink, fxMul(la.toLong(), fr).toInt())
+        return
+    }
+    if (e < 0) return
+    val grow = if (small && s.widen) (widenU * (1 - exp(-e.toDouble() / widenMs))).roundToLong() else 0L
+    val cx = (j.ink.x0 + j.ink.x1) / TWO
+    val g = s.g
+    val n = g.size
+    fun done(k: Int): Boolean = !small && (if (going) left else e) - g[k].at >= move
+    fun head(k: Int): Boolean = !s.grouped || k == 0 || k >= j.unit.size || j.unit[k] != j.unit[k - 1]
+    fun live(k: Int): Boolean = head(k) && !done(k) && (going || small || (e >= g[k].at && e - g[k].at < move))
+    var moving = 0
+    var runs = 0
+    for (k in 0 until n) {
+        if (live(k)) moving++
+        if (done(k) && (k == 0 || !done(k - 1) || g[k - 1].run != g[k].run)) runs++
+    }
+    val cost = if (!going && small) TWO else THREE
+    val room = qd.room()
+    val per = if (going) THREE else TWO
+    val mode = if (room >= cost * moving + per * runs) THREE else if (room >= TWO * moving + per * runs) TWO else 1
+    if (small && !going && room < TWO * moving) {
+        qd.band(nc, j, ring, 0, 0, j.lw, j.lh, tx, ty, halo, la * sa shr A_BITS)
+        qd.band(nc, j, cov, 0, 0, j.lw, j.lh, tx, ty, ink, la)
+        return
+    }
+    var spans = 0
+    var k = 0
+    while (k < n) {
+        if (!done(k)) {
+            k++
+            continue
+        }
+        var ux0 = g[k].box.x0
+        var uy0 = g[k].box.y0
+        var ux1 = g[k].box.x1
+        var uy1 = g[k].box.y1
+        var b = k + 1
+        while (b < n && g[b].run == g[k].run && done(b)) {
+            val gb = g[b].box
+            if (!gb.empty) {
+                ux0 = min(ux0, gb.x0)
+                uy0 = min(uy0, gb.y0)
+                ux1 = max(ux1, gb.x1)
+                uy1 = max(uy1, gb.y1)
+            }
+            b++
+        }
+        if ((spans + 1) * BOX > p.spans.size) p.spans = p.spans.copyOf(max(BOX, p.spans.size * TWO))
+        p.spans[spans * BOX] = ux0
+        p.spans[spans * BOX + 1] = uy0
+        p.spans[spans * BOX + RIGHT] = ux1
+        p.spans[spans * BOX + BOTTOM] = uy1
+        spans++
+        k = b
+    }
+    val ns = spans
+    val walk = fxMul(fxInt(mvLevels - 1), q)
+    val w0 = (walk shr BITS).toInt()
+    val w1 = min(w0 + 1, mvLevels - 1)
+    val wf = walk - fxInt(w0)
+    val reach = min(j.pad, TWO * j.shade)
+    fun part(i: Int, lv: Int, qa: Int) {
+        val sp = p.spans
+        val x0 = sp[i * BOX]
+        val y0 = sp[i * BOX + 1]
+        val x1 = sp[i * BOX + RIGHT]
+        val y1 = sp[i * BOX + BOTTOM]
+        val c = j.whole[lv]
+        if (lv <= 0 || c == null) {
+            qd.strip(nc, j, cov, x0, y0, x1, y1, tx, ty, ink, qa)
+            return
+        }
+        grow(p, ns, x0, y0, x1, y1, j.pad)
+        val r = p.grown
+        val cx0 = (r[0] - j.ink.x0 + j.pad) / MV_CELL_DIV
+        val cy0 = (r[1] - j.ink.y0 + j.pad) / MV_CELL_DIV
+        val cx1 = (r[RIGHT] - j.ink.x0 + j.pad + MV_CELL_DIV - 1) / MV_CELL_DIV
+        val cy1 = (r[BOTTOM] - j.ink.y0 + j.pad + MV_CELL_DIV - 1) / MV_CELL_DIV
+        qd.add(nc, j.pages[c.page], c.x0 + cx0, c.y0 + cy0, min(c.x1, c.x0 + cx1), min(c.y1, c.y0 + cy1), tx - MV_CELL_DIV * c.x0, ty - MV_CELL_DIV * c.y0, MV_CELL_DIV, ink, qa)
+    }
+    for (pass in 0 until TWO) {
+        val rgb = if (pass == 1) ink else halo
+        for (i in 0 until ns) {
+            val sp = p.spans
+            val x0 = sp[i * BOX]
+            val y0 = sp[i * BOX + 1]
+            val x1 = sp[i * BOX + RIGHT]
+            val y1 = sp[i * BOX + BOTTOM]
+            if (pass == 0) {
+                grow(p, ns, x0, y0, x1, y1, reach)
+                val r = p.grown
+                qd.strip(nc, j, ring, r[0], r[1], r[RIGHT], r[BOTTOM], tx, ty, rgb, la * sa shr A_BITS)
+            } else if (!going) {
+                qd.strip(nc, j, cov, x0, y0, x1, y1, tx, ty, rgb, la)
+            } else {
+                part(i, w0, la - fxMul(la.toLong(), wf).toInt())
+                if (wf > 0) part(i, w1, fxMul(la.toLong(), wf).toInt())
+            }
+        }
+        if (pass == 0 && mode < THREE) continue
+        for (m in 0 until n) {
+            if (!live(m)) continue
+            val q0 = g[m]
+            val t0 = (if (going) left else e) - q0.at
+            val ox = if (small) rnd(fxMul(fxInt(q0.mid - cx), grow)) else 0
+            val u = if (m < j.unit.size) j.unit[m] else m
+            val box = if (u < j.ubox.size) j.ubox[u] else q0.box
+            val sx = f.x + s.x + box.x0 - j.pad + ox
+            val sy = f.y + s.y + box.y0 - j.pad
+            if (!going && small) {
+                val hc = if (u < j.hcell.size) j.hcell[u] else null
+                if (pass == 1) qd.strip(nc, j, cov, box.x0, box.y0, box.x1, box.y1, tx + ox, ty, rgb, la)
+                else if (hc != null) qd.cellAt(nc, j, hc, sx, sy, rgb, la * sa shr A_BITS)
+                continue
+            }
+            val at0 = fxProgress(t0, move)
+            val pk0 = if (small) ONE - q else if (going) fxMul(at0, ONE - q) else at0
+            val ease = if (small) ONE else easeOut(at0)
+            val ga = fxMul(la.toLong(), ease).toInt()
+            val b = fxMul(fxInt(mvLevels - 1), ONE - pk0)
+            val l0 = if (mode == 1) rnd(b) else (b shr BITS).toInt()
+            val l1 = min(l0 + 1, mvLevels - 1)
+            val fr = if (mode == 1) 0L else b - fxInt(l0)
+            fun level(lv: Int, qa: Int) {
+                val lc = if (lv > 0 && u < j.cell[lv].size) j.cell[lv][u] else null
+                if (lc == null) qd.strip(nc, j, cov, box.x0, box.y0, box.x1, box.y1, tx + ox, ty, rgb, qa)
+                else qd.cellAt(nc, j, lc, sx, sy, rgb, qa)
+            }
+            if (pass == 0) {
+                level(mvLevels - 1, ga * sa shr A_BITS)
+                continue
+            }
+            level(l0, ga - fxMul(ga.toLong(), fr).toInt())
+            if (fr > 0) level(l1, fxMul(ga.toLong(), fr).toInt())
+        }
+    }
 }
 
 private fun old(mv: SaverMv, s: MvSlot): Boolean = s.leave >= 0 || s.plan !== mv.plan
@@ -173,7 +424,9 @@ fun DrawScope.saverMv(mv: SaverMv, now: Long, shown: Float = 1f) {
     if (a < full && pl != null && mv.open(pl, pos, mv.cardIn(now), mv.cardOn(now)) > 0) return
     if (pos < 0) return
     val paints = mv.paints
-    drawIntoCanvas { c -> mv.effects?.ops(c.nativeCanvas, pos, a, paints.white, paints.black) }
+    val qd = paints.quads
+    qd.used = if (mv.ground != null && !mv.cardUp(now, pos) && mv.lastMix > 0) TWO else 1
+    qd.page = if (a < full) 1 else 0
     val order = paints.order
     val slots = mv.slots
     for (k in order.indices) {
@@ -186,52 +439,14 @@ fun DrawScope.saverMv(mv: SaverMv, now: Long, shown: Float = 1f) {
     }
     drawIntoCanvas { c ->
         val nc = c.nativeCanvas
-        for (k in order) {
-            val s = slots[k]
-            val sp = s.plan ?: continue
-            if (s.phrase < 0 || s.phrase >= sp.lines.size || s.g.isEmpty()) continue
-            val pk = s.pick
-            val ink = (pk?.ink ?: mvWhiteRgb) or OPAQUE
-            val l = sp.lines[s.phrase]
-            var off = mvOffIn(sp, s.phrase) + s.lag
-            var p = pos
-            if (s.leave >= 0) {
-                val at = l.ms + s.lag + s.cutE
-                off = min(off, at)
-                p = at + (now - s.leave)
-            }
-            val e = p - l.ms - s.lag
-            if (p < l.ms + s.lag || p >= off + mvOutMs) continue
-            val q = if (p >= off) fxProgress(p - off, mvOutMs) else 0L
-            var la = ((A256 - fxMul(A256, fxMul(q, q))) * a shr A_BITS).toInt()
-            val small = s.kind == MvKind.Small
-            if (small) la = (la * min(e, smallFade) / smallFade).toInt()
-            val going = q > 0
-            val left = max(off - l.ms - s.lag, e - max(0L, p - off))
-            val h = s.halo
-            if (h != null && pk != null && !pk.dark && pk.haloA > 0) {
-                paints.halo.alpha = min(la * pk.haloA shr A_BITS, TOP_ALPHA)
-                nc.drawBitmap(h.bitmap, (f.x + s.x + h.x).toFloat(), (f.y + s.y + h.y).toFloat(), paints.halo)
-            }
-            paints.glyph.color = ink
-            for (i in s.g.indices) {
-                val g = s.g[i]
-                val t0 = (if (going) left else e) - g.at
-                val ga = when {
-                    small || t0 >= mvWordFadeMs -> la
-                    !going && t0 < 0 -> 0
-                    else -> fxMul(la.toLong(), easeOut(fxProgress(t0, mvWordFadeMs))).toInt()
-                }
-                if (ga <= 0) continue
-                val r = mv.glyphs.raster(g.face, g.px, g.gid, 0, 0, 0) ?: continue
-                paints.glyph.alpha = min(ga, TOP_ALPHA)
-                nc.drawBitmap(r.bitmap, (f.x + s.x + g.ox + r.x).toFloat(), (f.y + s.y + g.oy + r.y).toFloat(), paints.glyph)
-            }
-        }
+        mv.effects?.ops(nc, qd, pos, a, paints.white, paints.black)
+        for (k in order) lineOps(nc, mv, slots[k], pos, now, a)
         val inA = mv.cardFade(now)
         if (mv.cardAt >= 0) cardOps(nc, mv, mv.cardOld, a * min(mv.cardWas, full - inA) shr A_BITS)
         cardOps(nc, mv, mv.card, a * min(mv.cardA(pos), inA) shr A_BITS)
     }
     val flash = if (pl != null) mv.open(pl, pos, mv.cardIn(now), mv.cardOn(now)) * a shr A_BITS else 0
-    if (flash > 0) drawRect(Ink.white, Offset(f.x.toFloat(), f.y.toFloat()), Size(f.w.toFloat(), f.h.toFloat()), flash / A256.toFloat())
+    if (flash > 0 && qd.used < MV_OPS && qd.used + qd.page < FRAME_OPS - MV_TAIL) {
+        drawRect(Ink.white, Offset(f.x.toFloat(), f.y.toFloat()), Size(f.w.toFloat(), f.h.toFloat()), flash / A256.toFloat())
+    }
 }

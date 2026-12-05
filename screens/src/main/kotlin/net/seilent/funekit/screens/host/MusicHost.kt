@@ -63,8 +63,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
@@ -306,6 +308,7 @@ import net.seilent.funekit.screens.settings.pivotNames
 import net.seilent.funekit.screens.settings.settingsChrome
 import net.seilent.funekit.screens.settings.valueSheet
 import java.util.concurrent.Executor
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.reflect.KClass
 
 private const val OVER = 1
@@ -3514,13 +3517,18 @@ class MusicHost<S : Any> internal constructor(
         val s = env.np
         val f = remember(win, sp, s) { mvFrame(win.width, win.height, sp, s) }
         val work = np.workContext
-        val worker = remember(work) { Executor { run -> scope.launch(work) { run.run() } } }
+        val worker = remember(work) {
+            val d = work[ContinuationInterceptor] ?: scope.coroutineContext[ContinuationInterceptor]
+            val one = ((d as? CoroutineDispatcher) ?: Dispatchers.Default).limitedParallelism(1)
+            Executor { run -> scope.launch(work + one) { run.run() } }
+        }
         val m = remember(f, p.text, worker) { SaverMv(f, p.text, worker) }
         SaverMvGroundFeed(e, f.w, f.h, src, { !mvDropped && mvAhead() }, { !mvDropped && r.mvDue }, { r.up }, { np.shown.track }, { np.shown.art }, { np.lyrics.pending && np.lyrics.track == np.shown.track }, app::log)
         DisposableEffect(e, m) {
             if (r.session || e.mvOn) r.land(now())
             m.pos = SaverPositionAt { t -> saverPositionAt(np, t, ::npNanosAt) }
             m.running = { r.playing }
+            m.log = { app.log(it) }
             e.mv = m
             e.mvOnly = mvOnly
             r.onEnd = ::mvEnd

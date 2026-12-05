@@ -3,6 +3,7 @@ package net.seilent.funekit.kit.saver.mv
 import net.seilent.funekit.Case
 import net.seilent.funekit.Weight
 import net.seilent.funekit.fx
+import net.seilent.funekit.fxInt
 import net.seilent.funekit.fxMul
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.gen.TokBoard
@@ -28,6 +29,7 @@ import net.seilent.funekit.kit.saver.cjkStop
 import net.seilent.funekit.kit.saver.fxTextPx
 import net.seilent.funekit.kit.saver.fxToPx
 import net.seilent.funekit.kit.saver.markCp
+import net.seilent.funekit.kit.saver.ms
 import net.seilent.funekit.kit.saver.phraseCp
 import net.seilent.funekit.kit.saver.rnd
 import net.seilent.funekit.kit.saver.rtl
@@ -36,12 +38,16 @@ import net.seilent.funekit.kit.saver.utf8
 import net.seilent.funekit.kit.saver.utf8Next
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
 private const val SMALL_ROWS = 2
+private const val UNITS = 10
+private const val PAD_MORE = 2
 private const val BUSY = 1.5
 private const val PER_BAND = 4
 private const val CELL_SPLIT = 16
@@ -62,6 +68,8 @@ private val bigRows = (fx(Tok.mvBigRows) shr BITS).toInt()
 private val widen = fx(Tok.mvWiden)
 private val bigY = fx(Tok.mvBigY)
 private val smallY = fx(Tok.mvSmallY)
+private val blurU = fx(Tok.mvBlur)
+private val widenTau = max(1L, ms(fx(Tok.motion_mvWiden)).toLong()).toDouble()
 
 class MvFrame(val x: Int, val y: Int, val w: Int, val h: Int, val ppu: Float, val board: TokBoard.Board) {
     private val ppu64 = fx(ppu)
@@ -94,6 +102,7 @@ internal class MvGlyph(
     val sub: Boolean,
 ) {
     var at = 0L
+    var mid = 0
 }
 
 internal class MvSlot {
@@ -114,7 +123,17 @@ internal class MvSlot {
     var leave = -1L
     var cutE = 0L
     var pick: MvPick? = null
-    var halo: MvHalo? = null
+    var lower: MvPick? = null
+    var grouped = false
+    var settle = 0L
+    var job: MvAtlas? = null
+    var wide: MvAtlas? = null
+    var posted = false
+    var ready = false
+    var wait = 0L
+    var inAt = -1L
+    var inPos = -1L
+    var lift = 0L
 
     fun clear() {
         phrase = -1
@@ -134,7 +153,17 @@ internal class MvSlot {
         leave = -1
         cutE = 0
         pick = null
-        halo = null
+        lower = null
+        grouped = false
+        settle = 0
+        job = null
+        wide = null
+        posted = false
+        ready = false
+        wait = 0
+        inAt = -1
+        inPos = -1
+        lift = 0
     }
 }
 
@@ -397,7 +426,80 @@ internal fun mvLay(f: MvFrame, glyphs: SaverGlyphs, p: MvPlan, w: SaverWords, s:
         last = max(last, q.at)
     }
     s.reveal = mvReveal(kind, last)
+    val move = s.reveal - last
+    val starts = LongArray(g.size) { g[it].at }.also { it.sort() }
+    var peak = 0
+    var pb = 0
+    for (pa in starts.indices) {
+        while (pb < starts.size && starts[pb] < starts[pa] + move) pb++
+        peak = max(peak, pb - pa)
+    }
     val still = kind == MvKind.Small && (s.rows > SMALL_ROWS || !narrow)
+    if (kind == MvKind.Small) peak = g.size
+    val grouped = still || mvOffIn(p, phrase) - l.ms < s.reveal + mvOutMs || peak > UNITS
+    val mb = utf8(main)
+    val sb = utf8(sub)
+    val nx = Utf8Next(0, 0)
+    fun cjkAt(q: MvGlyph): Boolean {
+        val t = if (q.sub) sb else mb
+        if (q.byte >= t.size) return false
+        utf8Next(t, q.byte, nx)
+        return cjkCp(nx.cp)
+    }
+    fun joined(x: MvGlyph, y: MvGlyph): Boolean {
+        if (x.run != y.run || x.sub != y.sub || cjkAt(x) || cjkAt(y)) return false
+        val t = if (x.sub) sb else mb
+        var c = min(min(x.byte, y.byte), t.size)
+        val e = min(max(x.byte, y.byte), t.size)
+        while (c < e) {
+            utf8Next(t, c, nx)
+            c = nx.at
+            if (blankCp(nx.cp)) return false
+        }
+        return true
+    }
+    val unit = IntArray(g.size)
+    val ubox = ArrayList<SaverRect>()
+    val urow = ArrayList<Int>()
+    for (k in g.indices) {
+        if (k > 0 && grouped && joined(g[k - 1], g[k])) {
+            unit[k] = unit[k - 1]
+            ubox[ubox.size - 1] = ubox.last().unite(g[k].box)
+            continue
+        }
+        unit[k] = ubox.size
+        ubox += g[k].box
+        urow += g[k].run * TWO + if (g[k].sub) 1 else 0
+    }
+    val cap = if (still) 0 else UNITS
+    while (grouped && ubox.size > cap) {
+        var best = -1
+        var thin = Int.MAX_VALUE
+        for (u in 0 until ubox.size - 1) {
+            val both = ubox[u].unite(ubox[u + 1])
+            if (urow[u] == urow[u + 1] && both.x1 - both.x0 < thin) {
+                thin = both.x1 - both.x0
+                best = u
+            }
+        }
+        if (best < 0) break
+        ubox[best] = ubox[best].unite(ubox[best + 1])
+        ubox.removeAt(best + 1)
+        urow.removeAt(best + 1)
+        for (i in unit.indices) if (unit[i] > best) unit[i]--
+    }
+    if (grouped && kind != MvKind.Small) {
+        val first = LongArray(ubox.size) { Long.MAX_VALUE }
+        for (k in g.indices) first[unit[k]] = min(first[unit[k]], g[k].at)
+        var end = 0L
+        for (k in g.indices) {
+            g[k].at = first[unit[k]]
+            end = max(end, g[k].at)
+        }
+        s.reveal = end + move
+    }
+    for (k in g.indices) g[k].mid = (ubox[unit[k]].x0 + ubox[unit[k]].x1) / TWO
+    s.grouped = grouped
     s.widen = kind == MvKind.Small && !still
     val cx = (f.w - ink.x0 - ink.x1) / TWO
     val y0 = rnd(fxMul(if (kind == MvKind.Big) bigY else smallY, f.h.toLong() shl BITS)) - (ink.y0 + ink.y1) / TWO
@@ -433,6 +535,33 @@ internal fun mvLay(f: MvFrame, glyphs: SaverGlyphs, p: MvPlan, w: SaverWords, s:
     }
     s.ink = SaverRect(ink.x0 + s.x, ink.y0 + s.y, ink.x1 + s.x, ink.y1 + s.y)
     s.glyphs = s.ink
+    val j = MvAtlas(ArrayList(g), ink)
+    j.unit = unit
+    j.ubox = ubox
+    if (s.widen) {
+        val mx = (ink.x0 + ink.x1) / TWO
+        var far = 0
+        val wg = ArrayList<MvGlyph>(g.size)
+        for (q in g) {
+            val dx = rnd(fxMul(fxInt(q.mid - mx), widen))
+            wg += MvGlyph(q.face, q.gid, q.byte, q.px, q.ox + dx, q.oy, SaverRect(q.box.x0 + dx, q.box.y0, q.box.x1 + dx, q.box.y1), q.run, q.sub)
+            far = max(far, abs(q.mid - mx))
+        }
+        var wi = wg[0].box
+        for (q in wg) wi = wi.unite(q.box)
+        val reach = TWO.toDouble() * far * widen / ONE
+        s.settle = if (reach > 1) ceil(widenTau * ln(reach)).toLong() else 0L
+        s.wide = MvAtlas(wg, wi)
+    }
+    val r1 = max(1, f.px(blurU))
+    for (lv in 0 until mvLevels) j.rad[lv] = lv * r1
+    j.pad = j.rad[mvLevels - 1] + PAD_MORE
+    val wa = s.wide
+    if (wa != null) {
+        j.rad.copyInto(wa.rad)
+        wa.pad = j.pad
+    }
+    s.job = j
     return true
 }
 

@@ -1,6 +1,5 @@
 package net.seilent.funekit.kit.saver.mv
 
-import android.graphics.Bitmap
 import net.seilent.funekit.Case
 import net.seilent.funekit.Weight
 import net.seilent.funekit.fx
@@ -18,17 +17,12 @@ import net.seilent.funekit.kit.saver.SaverGlyphs
 import net.seilent.funekit.kit.saver.SaverRect
 import net.seilent.funekit.kit.saver.SaverStyle
 import net.seilent.funekit.kit.saver.rnd
-import kotlin.math.abs
 import kotlin.math.ceil
-import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToLong
 
 private const val TWO = 2
 private const val PAD_MORE = 2
-private const val MID = 0.5
-private const val TOP = 255.0
 
 private val bottomMargin = fx(Tok.saverBottomMargin)
 private val cardU = fx(Tok.mvCard)
@@ -42,32 +36,7 @@ private val cardY = fx(Tok.mvCardY)
 private val haloFade = fx(Tok.mvHaloFade)
 private val rule = max(1, rnd(fx(Tok.mvCardRule)))
 
-internal class MvCard {
-    val s = MvSlot()
-    var box = SaverRect.NONE
-    var pill = SaverRect.NONE
-    var pad = 0
-    var cut = 0
-    var lower: MvPick? = null
-    var cov: Bitmap? = null
-    var halo: Bitmap? = null
-    val laid: Boolean get() = s.g.isNotEmpty()
-    val ready: Boolean get() = cov != null
-
-    fun clear() {
-        s.clear()
-        box = SaverRect.NONE
-        pill = SaverRect.NONE
-        pad = 0
-        cut = 0
-        lower = null
-        cov = null
-        halo = null
-    }
-}
-
-internal fun mvLayCard(f: MvFrame, glyphs: SaverGlyphs, title: String, artist: String, c: MvCard): Boolean {
-    val s = c.s
+internal fun mvLayCard(f: MvFrame, glyphs: SaverGlyphs, title: String, artist: String, s: MvSlot): Boolean {
     val m = f.px(bottomMargin)
     val wide = f.w - TWO * m
     var st = SaverStyle(Weight.Light, f.textPx(cardU), f.to64(trackU), false, Case.Mixed)
@@ -116,57 +85,20 @@ internal fun mvLayCard(f: MvFrame, glyphs: SaverGlyphs, title: String, artist: S
         }
     }
     if (s.g.isEmpty()) return false
-    if (title.isNotEmpty()) c.pill = SaverRect(-half - padx, 0, half + padx, tall)
+    val pill = if (title.isNotEmpty()) SaverRect(-half - padx, 0, half + padx, tall) else SaverRect.NONE
     var ink = s.g[0].box
     for (g in s.g) ink = ink.unite(g.box)
-    if (!c.pill.empty) ink = ink.unite(c.pill)
-    c.box = ink
+    if (!pill.empty) ink = ink.unite(pill)
     s.x = mvFit(f.w / TWO, m - ink.x0, f.w - m - ink.x1)
     s.y = mvFit(rnd(fxMul(cardY, fxInt(f.h))) - tall / TWO, m - ink.y0, f.h - m - ink.y1)
     s.ink = SaverRect(ink.x0 + s.x, ink.y0 + s.y, ink.x1 + s.x, ink.y1 + s.y)
     s.glyphs = s.ink
-    c.pad = ceil(f.pxf(haloFade)).toInt() + PAD_MORE
-    c.cut = if (title.isEmpty() || artist.isEmpty()) 0 else tall + gap / TWO - ink.y0 + c.pad
+    val j = MvAtlas(ArrayList(s.g), ink)
+    j.pill = pill
+    if (!pill.empty) j.line = rule
+    j.cells = false
+    j.pad = ceil(f.pxf(haloFade)).toInt() + PAD_MORE
+    j.cut = if (title.isEmpty() || artist.isEmpty()) 0 else tall + gap / TWO - ink.y0 + j.pad
+    s.job = j
     return true
-}
-
-internal fun mvCardBuild(c: MvCard, glyphs: SaverGlyphs) {
-    val up = c.s.pick ?: return
-    val low = c.lower ?: return
-    val j = c.box
-    val pad = c.pad
-    val lw = j.x1 - j.x0 + TWO * pad
-    val lh = j.y1 - j.y0 + TWO * pad
-    if (lw <= 0 || lh <= 0) return
-    val ox = pad - j.x0
-    val oy = pad - j.y0
-    val a = IntArray(lw * lh)
-    for (g in c.s.g) {
-        val r = glyphs.raster(g.face, g.px, g.gid, 0, 0, 0) ?: return
-        mvPut(a, lw, lh, r.bitmap, g.ox + r.x + ox, g.oy + r.y + oy)
-    }
-    val p = c.pill
-    if (!p.empty) {
-        val x0 = (p.x0 + ox).toDouble()
-        val x1 = (p.x1 + ox).toDouble()
-        val cy = (p.y0 + p.y1) / TWO.toDouble() + oy
-        val rad = (p.y1 - p.y0) / TWO.toDouble()
-        val half = rule / TWO.toDouble()
-        for (y in max(0, p.y0 + oy) until min(lh, p.y1 + oy)) for (x in max(0, p.x0 + ox) until min(lw, p.x1 + ox)) {
-            val sx = x + MID
-            val sy = y + MID
-            val qx = min(max(sx, x0 + rad), x1 - rad)
-            val d = hypot(sx - qx, sy - cy) - (rad - half)
-            val v = ((half + MID - abs(d)).coerceIn(0.0, 1.0) * TOP).roundToLong().toInt()
-            val i = y * lw + x
-            if (v > a[i]) a[i] = v
-        }
-    }
-    val b = mvRing(a, lw, lh, up.ring0, up.ring1)
-    if (c.cut in 1 until lh && (low.ring0 != up.ring0 || low.ring1 != up.ring1)) {
-        val o = mvRing(a, lw, lh, low.ring0, low.ring1)
-        o.copyInto(b, c.cut * lw, c.cut * lw)
-    }
-    c.halo = mvAlpha8(b, lw, lh)
-    c.cov = mvAlpha8(a, lw, lh)
 }

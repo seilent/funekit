@@ -2,8 +2,6 @@ package net.seilent.funekit.kit.saver.mv
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Rect
 import net.seilent.funekit.fx
 import net.seilent.funekit.fxInt
 import net.seilent.funekit.fxMul
@@ -60,8 +58,8 @@ internal fun mvEdge(x: Double, y: Double, w: Double, h: Double): Double {
 }
 
 private inline fun mask(w: Int, h: Int, at: (Int, Int) -> Int): Bitmap {
-    val px = IntArray(w * h)
-    for (y in 0 until h) for (x in 0 until w) px[y * w + x] = at(x, y)
+    val px = ByteArray(w * h)
+    for (y in 0 until h) for (x in 0 until w) px[y * w + x] = at(x, y).toByte()
     return mvAlpha8(px, w, h)
 }
 
@@ -100,9 +98,6 @@ internal class MvFx(private val f: MvFrame) {
     @Volatile
     var done = false
         private set
-    private val src = Rect()
-    private val dst = Rect()
-    private val paint = Paint().also { it.isFilterBitmap = false }
 
     fun build() {
         edge = mask(ew, eh) { x, y -> (mvEdge(x + MID, y + MID, ew.toDouble(), eh.toDouble()) * BYTE_TOP).roundToInt() }
@@ -117,16 +112,9 @@ internal class MvFx(private val f: MvFrame) {
         done = true
     }
 
-    private fun quad(nc: Canvas, b: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int, x: Int, y: Int, s: Int, rgb: Int, a: Int) {
-        if (a <= 0 || x1 <= x0 || y1 <= y0) return
-        src.set(x0, y0, x1, y1)
-        dst.set(f.x + x + x0 * s, f.y + y + y0 * s, f.x + x + x1 * s, f.y + y + y1 * s)
-        paint.color = rgb
-        paint.alpha = min(a, BYTE_TOP)
-        nc.drawBitmap(b, src, dst, paint)
-    }
-
-    fun ops(nc: Canvas, pos: Long, a: Int, white: Int, black: Int) {
+    fun ops(nc: Canvas, qd: MvQuads, pos: Long, a: Int, white: Int, black: Int) {
+        fun quad(b: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int, x: Int, y: Int, s: Int, rgb: Int, qa: Int) =
+            qd.add(nc, b, x0, y0, x1, y1, f.x + x, f.y + y, s, rgb, qa)
         if (!done || a <= 0) return
         val e = edge
         val l = leak
@@ -134,18 +122,18 @@ internal class MvFx(private val f: MvFrame) {
         if (e == null || l == null || g == null) return
         val deg = (pos % leakMs) * TURN * ONE / leakMs
         val lx = leakX + rnd(fxMul(swing, sinDeg(deg))) - lw * FX_DIV / TWO
-        quad(nc, l, 0, 0, lw, lh, lx, leakY, FX_DIV, white, leakA * a shr A_BITS)
-        quad(nc, e, 0, 0, ew, by, 0, 0, FX_DIV, black, a)
-        quad(nc, e, 0, eh - by, ew, eh, 0, 0, FX_DIV, black, a)
-        quad(nc, e, 0, by, bx, eh - by, 0, 0, FX_DIV, black, a)
-        quad(nc, e, ew - bx, by, ew, eh - by, 0, 0, FX_DIV, black, a)
+        quad(l, 0, 0, lw, lh, lx, leakY, FX_DIV, white, leakA * a shr A_BITS)
+        quad(e, 0, 0, ew, by, 0, 0, FX_DIV, black, a)
+        quad(e, 0, eh - by, ew, eh, 0, 0, FX_DIV, black, a)
+        quad(e, 0, by, bx, eh - by, 0, 0, FX_DIV, black, a)
+        quad(e, ew - bx, by, ew, eh - by, 0, 0, FX_DIV, black, a)
         val half = gh / TWO
         val ga = grainA * a shr A_BITS
         val step = pos / grainStepMs
         val o1 = ((step * O1) and U32) % (half + 1)
         val o2 = ((step * O2 + O2_ADD) and U32) % (half + 1)
-        quad(nc, g, 0, o1.toInt(), gw, o1.toInt() + half, 0, -o1.toInt() * GRAIN_DIV, GRAIN_DIV, white, ga)
-        quad(nc, g, 0, o2.toInt(), gw, o2.toInt() + half, 0, f.h - (half + o2.toInt()) * GRAIN_DIV, GRAIN_DIV, white, ga)
+        quad(g, 0, o1.toInt(), gw, o1.toInt() + half, 0, -o1.toInt() * GRAIN_DIV, GRAIN_DIV, white, ga)
+        quad(g, 0, o2.toInt(), gw, o2.toInt() + half, 0, f.h - (half + o2.toInt()) * GRAIN_DIV, GRAIN_DIV, white, ga)
     }
 
     fun drop() {

@@ -59,6 +59,8 @@ interface SaverGlyphs {
 
     fun raster(face: Int, px: Int, gid: Int, angle: Int, qx: Int, qy: Int): SaverRaster? = null
 
+    fun rasterOnce(face: Int, px: Int, gid: Int): SaverRaster? = null
+
     fun keep(face: Int, px: Int, gid: Int) {}
 
     fun sweep() {}
@@ -344,6 +346,14 @@ class SaverText(fonts: FontFamily.Resolver, private val hanMinPx: Float) : Saver
     override fun raster(face: Int, px: Int, gid: Int, angle: Int, qx: Int, qy: Int): SaverRaster? {
         val k = rasterKey(face, px, gid, angle, qx, qy)
         synchronized(drawn) { rasters[k] }?.let { return it }
+        val r = draw(face, px, gid, angle, qx, qy) ?: return null
+        synchronized(drawn) { rasters.put(k, r) }
+        return r
+    }
+
+    override fun rasterOnce(face: Int, px: Int, gid: Int): SaverRaster? = draw(face, px, gid, 0, 0, 0)
+
+    private fun draw(face: Int, px: Int, gid: Int, angle: Int, qx: Int, qy: Int): SaverRaster? {
         val path = pathOf(face, px, gid) ?: return null
         val m = Matrix()
         m.setRotate(turn(angle))
@@ -359,9 +369,7 @@ class SaverText(fonts: FontFamily.Resolver, private val hanMinPx: Float) : Saver
         val c = Canvas(bits)
         c.translate(-x.toFloat(), -y.toFloat())
         c.drawPath(p, Paint(Paint.ANTI_ALIAS_FLAG))
-        val r = SaverRaster(bits, x, y)
-        synchronized(drawn) { rasters.put(k, r) }
-        return r
+        return SaverRaster(bits, x, y)
     }
 
     internal fun hasRaster(face: Int, px: Int, gid: Int, angle: Int, qx: Int, qy: Int): Boolean =
