@@ -33,7 +33,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import net.seilent.funekit.Scale
-import net.seilent.funekit.gen.TokBoard
 import net.seilent.funekit.kit.StatusInk
 import net.seilent.funekit.kit.hostGround
 import net.seilent.funekit.kit.pxSize
@@ -76,7 +75,7 @@ internal fun rememberSaverParts(
 ): SaverParts {
     val e = remember(s.board, s.stdPpu, s.widthPx, s.heightPx, fonts) { SaverScenes(s.board, s.stdPpu, s.widthPx, s.heightPx, SaverText(fonts)) }
     val tiles = remember(e, work) { SaverTiles(e, work, r::poke) }
-    val ground = remember(s.board) { SaverGround(s.board === TokBoard.v1 || s.board === TokBoard.r1) }
+    val ground = remember(s.board) { SaverGround(s.board.backdropRows) }
     val store = remember { SaverFrames(r::poke) }
     val lay = remember(e, tiles) { SaverLay(e, Executor { run -> scope.launch(work) { run.run() } }, tiles::ask) }
     DisposableEffect(e, lay) {
