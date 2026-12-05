@@ -451,6 +451,8 @@ class MusicHost<S : Any> internal constructor(
 ) : MusicActs {
     lateinit var stack: PageStack<S>
     private var app: MusicApp<S> = app0
+    private var lyricsStyle by mutableStateOf(app0.lyricsStyle)
+    private var noSynced by mutableStateOf(app0.noSynced)
     private var env by mutableStateOf(env0)
     private var src by mutableStateOf(src0)
     private var volume by mutableStateOf(volume0)
@@ -569,6 +571,8 @@ class MusicHost<S : Any> internal constructor(
         eqRead: Map<EqId, List<RowPivot<EqLine>>>,
     ) {
         this.app = app
+        lyricsStyle = app.lyricsStyle
+        noSynced = app.noSynced
         this.env = env
         if (src !== this.src) dropExits()
         this.src = src
@@ -3499,7 +3503,7 @@ class MusicHost<S : Any> internal constructor(
         val e = p.e
         val l = np.lyrics
         LaunchedEffect(l, mvOnly) {
-            snapshotFlow { app.lyricsStyle to (if (mvOnly) NoSynced.Text else app.noSynced) }.collect { (st, ns) ->
+            snapshotFlow { lyricsStyle to (if (mvOnly) NoSynced.Text else noSynced) }.collect { (st, ns) ->
                 l.style = st
                 l.noSynced = ns
             }
