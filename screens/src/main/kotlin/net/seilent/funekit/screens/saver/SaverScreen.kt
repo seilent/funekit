@@ -188,8 +188,9 @@ internal fun SaverRate(window: Window?) {
     }
 }
 
-internal fun SaverParts.frame(r: SaverRun, t: Long, backdrop: NpBackdrop, photo: NpPicture?, blur: Boolean, staged: Boolean, art: Boolean) {
-    ground.feed(e, t, backdrop, store.of(photo), blur, staged)
+internal fun SaverParts.frame(r: SaverRun, t: Long, backdrop: NpBackdrop, photo: NpPicture?, blur: Boolean, staged: Boolean, art: Boolean, current: (NpPicture) -> Boolean) {
+    val shown = backdrop.shown
+    ground.feed(e, t, backdrop, store.of(photo), blur, staged, e.startAt >= 0 && shown != null && !current(shown))
     e.step(t)
     ground.step(e, t, r.hiding)
     r.npReady(t, art)
@@ -224,6 +225,7 @@ fun SaverScreen(
     window: Window?,
     now: () -> Long,
     log: (String) -> Unit,
+    current: (track: Long?, shown: NpPicture) -> Boolean = { _, _ -> true },
 ) {
     val r = remember { SaverRun() }
     val gate = rememberUpdatedState(SaverGate(blur = blur, lyricsScene = lyricsScene))
@@ -261,6 +263,7 @@ fun SaverScreen(
     val density = LocalDensity.current
     val covers = rememberCovers()
     val st by rememberUpdatedState(status)
+    val cur by rememberUpdatedState(current)
     val half = remember(g) { npFlat(g) }
     val inks = remember(half, np, measurer, fonts, density, covers) { NpInks(NpMeasure(half.g, measurer, fonts, density, covers), np) }
     LaunchedEffect(inks) { snapshotFlow { np.revision }.collect { inks.prime(now()) } }
@@ -271,9 +274,10 @@ fun SaverScreen(
         if (r.up) {
             SaverRate(window)
             LaunchedEffect(p) {
+                val drawn = { q: NpPicture -> if (q.whole) np.artFor == np.shown.track && feeds.coverShown === np.artId else cur(np.shown.track, q) }
                 while (true) {
                     val t = withFrameMillis { now() }
-                    p.frame(r, t, b, photo(), gate.value.blur, false, np.artFor == np.shown.track)
+                    p.frame(r, t, b, photo(), gate.value.blur, false, np.artFor == np.shown.track, drawn)
                     if (!p.settle(r, t, false)) break
                 }
             }

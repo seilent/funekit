@@ -80,6 +80,7 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
     private var scene = Long.MIN_VALUE
     private var cuts = 0
     private var cutSeen = false
+    private var wasStale = false
     private var bandOf: NpPicture? = null
     private var bandN = -1
     private var bandAt = Long.MIN_VALUE
@@ -124,20 +125,24 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         byFrame = true
     }
 
-    fun feed(e: SaverScenes, now: Long, b: NpBackdrop, made: NpPicture?, blur: Boolean, staged: Boolean) {
+    fun feed(e: SaverScenes, now: Long, b: NpBackdrop, made: NpPicture?, blur: Boolean, staged: Boolean, stale: Boolean) {
         val show = sync(e)
+        if (stale && !wasStale) drop()
+        wasStale = stale
         val shown = b.shown
+        val p = if (stale) null else shown
+        val f = if (stale) null else made
         if (!blur || shown == null || shown.whole) {
-            set(shown)
+            set(p)
             return
         }
-        if (e.startAt >= 0 && frame == null && (made == null || e.stage(now) != SaverStage.Black)) {
-            set(shown)
-        } else if (made != null && !(staged && !show && frame !== made)) {
-            setFrame(made)
-        } else if (made == null && show) {
+        if (e.startAt >= 0 && frame == null && (f == null || e.stage(now) != SaverStage.Black)) {
+            set(p)
+        } else if (f != null && !(staged && !show && frame !== f)) {
+            setFrame(f)
+        } else if (f == null && (show || stale)) {
             setFrame(null)
-        } else if (byFrame && fsrc !== frame && fsrc !== made) {
+        } else if (byFrame && fsrc !== frame && fsrc !== f) {
             fsrc = null
         }
     }

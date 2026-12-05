@@ -442,6 +442,7 @@ class MusicHost<S : Any> internal constructor(
     private var npHalves by mutableStateOf(npHalves0)
     private var npHalfInks by mutableStateOf(npHalfInks0)
     private var npSongArt = false
+    private var npCoverShown: Any? = null
     private var navGround by mutableStateOf(navGround0)
     private var split by mutableStateOf(split0)
     private var scaleAt: List<Any> = scaleKey(env.page)
@@ -2793,6 +2794,7 @@ class MusicHost<S : Any> internal constructor(
         val shown = np.lyricsView && np.lyrics.shown(np.variant)
         NpGround(backdrop, shown, np.art?.takeIf { !np.artPhone }, np.artId, app.backdrop, npGeo.s, np.workContext, ::now, { it }) { id, same ->
             npSongArt = id != null
+            npCoverShown = id
             if (id != null && !same) app.npSongArtShown()
         }
     }
@@ -3430,6 +3432,7 @@ class MusicHost<S : Any> internal constructor(
         if (!saverShown) return
         SaverRate(LocalActivity.current?.window)
         LaunchedEffect(e) {
+            val current = { p: NpPicture -> if (p.whole) np.artFor == np.shown.track && npCoverShown === np.artId else app.backdropCurrent(np.shown.track, p) }
             while (true) {
                 if (idle?.away == true || stack.overlay?.kind == OverKind.Volume) snapshotFlow { idle?.away != true && stack.overlay?.kind != OverKind.Volume }.first { it }
                 val t = withFrameMillis { now() }
@@ -3442,7 +3445,7 @@ class MusicHost<S : Any> internal constructor(
                     }
                     continue
                 }
-                parts.frame(r, t, backdrop, saverPhoto(), gate.value.blur, r.t16At >= 0 && e.progress(t) < 1f, np.artFor == np.shown.track)
+                parts.frame(r, t, backdrop, saverPhoto(), gate.value.blur, r.t16At >= 0 && e.progress(t) < 1f, np.artFor == np.shown.track, current)
                 if (r.t16At >= 0 && t - r.t16At >= Tok.motion_saverFade.toLong()) r.t16At = -1
                 if (!parts.settle(r, t, r.t16At >= 0)) break
             }

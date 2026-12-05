@@ -23,6 +23,8 @@ import kotlin.coroutines.CoroutineContext
 class NpFeeds(val np: NowPlayingModel, val g: NpLayout, val backdrop: NpBackdrop, val src: MusicSource?) {
     var feed: NpFeed? by mutableStateOf(null)
         internal set
+    var coverShown: Any? = null
+        internal set
 }
 
 @Composable
@@ -81,8 +83,8 @@ fun rememberNpFeeds(
     val p by phone.collectAsState()
     val feed = NowPlayingFeed(np, g, src, p, null, log, now)
     val pic by backdrop.collectAsState()
-    NpGround(b, cover(pic), np.art?.takeIf { !np.artPhone }, np.artId, backdrop, g.s, work, now, cut)
     val feeds = remember(g, src) { NpFeeds(np, g, b, src) }
+    NpGround(b, cover(pic), np.art?.takeIf { !np.artPhone }, np.artId, backdrop, g.s, work, now, cut) { id, _ -> feeds.coverShown = id }
     feeds.feed = feed
     return feeds
 }
