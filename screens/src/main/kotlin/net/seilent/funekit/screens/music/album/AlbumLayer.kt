@@ -131,6 +131,10 @@ fun AlbumLayer(
         if (m.counted != m.count) {
             t.count(m.count, t.first)
             m.counted = m.count
+            if (m.song != null && m.count > 0) {
+                m.song = null
+                m.aimTo(m.intoView(m.focus.row))
+            }
         }
         m.restoreAt(now())
     }

@@ -698,6 +698,10 @@ class MusicHost<S : Any> internal constructor(
                 resumeFrom = null
             }
             val m = models.enter(e.entry, e.page)
+            albumSong?.takeIf { it.first == e.entry }?.let {
+                albumSong = null
+                (m as? AlbumModel)?.song = it.second
+            }
             src?.let { m.card = it.library.state.value.card }
             types.enter(m, e)
             shown(e, false)
@@ -1603,8 +1607,10 @@ class MusicHost<S : Any> internal constructor(
         if (over != null && stack.overlay === over) stack.accept()
     }
 
-    private fun sheetPush(page: MusicPage, kind: MoveKind, row: Int, album: Long, head: Row?, over: Overlay? = stack.overlay) {
-        stack.cutPush(at(page, kind, row, head), kind, row, album)
+    private fun sheetPush(page: MusicPage, kind: MoveKind, row: Int, album: Long, head: Row?, over: Overlay? = stack.overlay, song: Long? = null) {
+        val to = at(page, kind, row, head)
+        albumSong = song?.let { t -> entryOf(to)?.entry?.let { it to t } }
+        stack.cutPush(to, kind, row, album)
         scope.launch {
             withFrameMillis {}
             withFrameMillis {}
@@ -1639,7 +1645,9 @@ class MusicHost<S : Any> internal constructor(
         }
     }
 
-    private fun goAlbum(generation: Long, s: MusicSource, album: suspend (LibraryView) -> Long?) {
+    private var albumSong: Pair<Long, Long>? = null
+
+    private fun goAlbum(generation: Long, s: MusicSource, song: Long?, album: suspend (LibraryView) -> Long?) {
         val over = stack.overlay
         scope.launch(FailFast) {
             val row = act("album", READ_AT) {
@@ -1650,7 +1658,7 @@ class MusicHost<S : Any> internal constructor(
             }
             if (stack.overlay !== over || over?.closing == true) return@launch
             if (row == null) return@launch refuse(over)
-            sheetPush(MusicPage.Album(row.id), albumPushKind(entryOf(stack.top), models, row, false), -1, row.id, row, over)
+            sheetPush(MusicPage.Album(row.id), albumPushKind(entryOf(stack.top), models, row, false), -1, row.id, row, over, song)
         }
     }
 
@@ -1706,11 +1714,11 @@ class MusicHost<S : Any> internal constructor(
         }
         if (word == GO_TO_ALBUM) {
             val track = t.track ?: return true
-            goAlbum(t.generation, s) { v -> v.trackIds(track)?.album }
+            goAlbum(t.generation, s, track) { v -> v.trackIds(track)?.album }
             return false
         }
         if (word == OPEN_ALBUM) {
-            goAlbum(t.generation, s) { t.id }
+            goAlbum(t.generation, s, null) { t.id }
             return false
         }
         if (word == GO_TO_ARTIST) {

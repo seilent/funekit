@@ -205,6 +205,7 @@ class AlbumModel(entry: Long, val id: Long) : PageModel(entry, MusicPage.Album(i
     var aims by mutableIntStateOf(0)
         private set
     var aimed = 0
+    internal var song: Long? = null
     var geo: AlbumGeo? = null
     override var lists: List<ListTouch> = emptyList()
     val wake = Channel<Unit>(Channel.CONFLATED)
@@ -324,6 +325,13 @@ class AlbumModel(entry: Long, val id: Long) : PageModel(entry, MusicPage.Album(i
         val l = Listing.AlbumTracks(id)
         total = v.page(l, 0, 0).total
         if (total == 0) onRings = false
+        val at = song?.let { s -> v.page(l, 0, total).rows.indexOfFirst { it.id == s }.takeIf { it >= 0 } }
+        if (at == null) {
+            song = null
+        } else {
+            onRings = false
+            focus.set(at, total, 0L, false)
+        }
         gen = v.generation
         loads++
     }
