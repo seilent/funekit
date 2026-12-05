@@ -37,6 +37,8 @@ enum class EqOutcome { Done, Refused, Stale, NoSpace, NameTaken, NameNotAllowed,
 
 data class EqSaved(val outcome: EqOutcome, val name: String)
 
+interface EqSnap
+
 class EqEntry(
     val title: String,
     val start: String,
@@ -94,6 +96,10 @@ interface EqRows {
     suspend fun update(slot: String, name: String): EqOutcome = EqOutcome.Refused
 
     fun hasEntry(slot: String): Boolean = true
+
+    fun snapshot(slot: String): EqSnap
+
+    suspend fun restore(slot: String, snap: EqSnap): EqOutcome
 }
 
 internal const val CAP_OFF = 2

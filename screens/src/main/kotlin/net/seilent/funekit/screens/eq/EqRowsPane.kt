@@ -535,8 +535,8 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         )
     }
 
-    private fun sendNumber(acts: EqActs, name: String, slot: String, l: EqPaneLine, v: Int, enters: Boolean) =
-        send(acts, name, enters, { if (l.kind == EqKind.Preamp) rows.preamp(slot, v) else rows.gain(slot, l.band, v) })
+    private fun sendNumber(acts: EqActs, name: String, slot: String, l: EqPaneLine, v: Int) =
+        send(acts, name, true, { if (l.kind == EqKind.Preamp) rows.preamp(slot, v) else rows.gain(slot, l.band, v) })
 
     private fun valueEntry(name: String, slot: String, l: EqPaneLine, acts: EqActs): EqEntry? {
         val p = pivotOf(slot) ?: return null
@@ -556,7 +556,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
             { text ->
                 val n = eqParse(EqField.Gain, pre, text)
                 val q = pivotOf(slot)
-                if (n != null && q != null && gen(name) == g && numberOf(q, l) != null) sendNumber(acts, name, slot, l, n, true)
+                if (n != null && q != null && gen(name) == g && numberOf(q, l) != null) sendNumber(acts, name, slot, l, n)
             },
         )
     }
@@ -571,7 +571,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
     ) : RowAdjust {
         override val key: String = l.key
         private val pre = l.kind == EqKind.Preamp
-        private var start = 0
+        private lateinit var snap: EqSnap
         private var done = false
 
         private fun here(): EqPivot? = pivotOf(slot)
@@ -587,7 +587,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         override fun open(now: Long): Boolean {
             val p = pivotOf(slot) ?: return false
             val v = numberOf(p, l) ?: return false
-            start = v
+            snap = rows.snapshot(slot)
             hud.open(now, cols(v), "$header ${p.name}", line2(p, v))
             return true
         }
@@ -616,7 +616,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
             val v = numberOf(p, l) ?: return
             val n = eqStepGain(v, d, pre, coarse)
             if (n == v) return
-            sendNumber(acts, name, slot, l, n, true)
+            sendNumber(acts, name, slot, l, n)
             hud.set(cols(n), line2(p, n))
         }
 
@@ -633,9 +633,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         }
 
         override fun revert() {
-            val p = here() ?: return
-            val v = numberOf(p, l) ?: return
-            if (v != start) sendNumber(acts, name, slot, l, start, false)
+            send(acts, name, false, { rows.restore(slot, snap) })
         }
 
         override fun finish() {
@@ -665,7 +663,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         override val title: String = (n + 1).toString()
         override val items: List<String> = fieldTitles
         private var live by mutableIntStateOf(-1)
-        private var start = 0
+        private lateinit var snap: EqSnap
         private var last: EqBand? = null
         private val gen0 = gen(name)
 
@@ -699,7 +697,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         override fun press(i: Int): FieldPress {
             val b = band() ?: return FieldPress.None
             val f = fieldOf(i)
-            start = numberOf(b, f)
+            snap = rows.snapshot(slot)
             live = i
             if (f != EqField.Type) return FieldPress.Field
             val types = pivotOf(slot)?.types ?: EqBandType.entries
@@ -779,11 +777,8 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         }
 
         private fun drop() {
-            val i = live
-            if (i < 0) return
-            val f = fieldOf(i)
-            val b = band()
-            if (f != EqField.Type && b != null && numberOf(b, f) != start) sendField(f, start)
+            if (live < 0) return
+            send(acts, name, false, { rows.restore(slot, snap) })
             endField()
         }
 
