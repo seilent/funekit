@@ -55,7 +55,7 @@ class LauncherHomePaint(
     override fun peekRect(): Edges? {
         if (!quickplay) return null
         val s = geo.s
-        val b = projectedBounds(frontPane(), qpProjection(0f, s.stdPpu), PEEK_GROW).and(Edges(0, 0, s.widthPx, s.heightPx))
+        val b = projectedBounds(frontPane(), qpProjection(0f, s), PEEK_GROW).and(Edges(0, 0, s.widthPx, s.heightPx))
         val pk = Edges(0, b.y0, min(b.x1, px(Tok.homeTextX, s.stdPpu)), b.y1)
         return if (pk.x1 <= pk.x0 || pk.y1 <= pk.y0) null else pk
     }

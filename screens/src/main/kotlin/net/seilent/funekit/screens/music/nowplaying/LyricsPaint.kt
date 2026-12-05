@@ -113,7 +113,7 @@ class LyricsInk(
 ) : LyricInk {
     val dir: Int = lyricDir(if (lines.isNullOrEmpty()) plainTexts else lines)
     val rtl: Boolean get() = dir == Bidi.DIRECTION_RIGHT_TO_LEFT
-    private val width64 = pen64(Tok.canvasW - Tok.edge - Tok.edge, g.p)
+    private val width64 = pen64(g.s.canvasW - Tok.edge - Tok.edge, g.p)
     private val cache = HashMap<Pair<Int, Boolean>, List<Word>>()
     val plain: List<Word?> by lazy {
         plainTexts.flatMap { s -> if (s.isEmpty()) listOf(null) else wrap(s, t.plain, lyricLineDir(s, dir)) }
@@ -161,9 +161,9 @@ private fun rowDraw(w: Word, x64: Int, base: Int, a: Float, x0: Int, y0: Int, x1
 fun lyricColumnRows(g: NpLayout, t: LyricTable, c: LyricColumn, words: (LyricBlock) -> List<Word>, rtl: Boolean): List<LyricRowDraw> {
     val ppu = fx(g.p)
     val x0 = px(Tok.edge, g.p)
-    val x1 = px(Tok.canvasW - Tok.edge, g.p)
+    val x1 = px(g.s.canvasW - Tok.edge, g.p)
     val left64 = pen64(Tok.edge, g.p)
-    val right64 = pen64(Tok.canvasW - Tok.edge, g.p)
+    val right64 = pen64(g.s.canvasW - Tok.edge, g.p)
     val cap = px(Tok.scrollbar_x, g.p)
     val out = ArrayList<LyricRowDraw>()
     for (d in c.draws) {
@@ -201,9 +201,9 @@ fun lyricPlainRows(g: NpLayout, t: LyricTable, rows: List<Word?>, q: Int, end: B
     val plain = lyricPlain(g, t)
     val off = fxOfPx(q.toFloat(), ppu)
     val x0 = px(Tok.edge, g.p)
-    val x1 = px(Tok.canvasW - Tok.edge, g.p)
+    val x1 = px(g.s.canvasW - Tok.edge, g.p)
     val left64 = pen64(Tok.edge, g.p)
-    val right64 = pen64(Tok.canvasW - Tok.edge, g.p)
+    val right64 = pen64(g.s.canvasW - Tok.edge, g.p)
     val cap = px(Tok.scrollbar_x, g.p)
     val roomY1 = px64(t.bottom, ppu)
     val a = lyricAlpha(fx(t.plain.alpha)) / A256
@@ -311,5 +311,5 @@ fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, covers: Covers?, 
 
 fun lyricTarget(h: NpHalf, plain: LyricPlain): Edges {
     val top = h.y - h.dy
-    return Edges(h.x + px(Tok.edge, h.g.p), top + plain.y0, h.x + px(Tok.canvasW - Tok.edge, h.g.p), top + plain.y1)
+    return Edges(h.x + px(Tok.edge, h.g.p), top + plain.y0, h.x + px(h.g.s.canvasW - Tok.edge, h.g.p), top + plain.y1)
 }

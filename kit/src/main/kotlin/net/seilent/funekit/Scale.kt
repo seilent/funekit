@@ -5,6 +5,7 @@ import android.util.DisplayMetrics
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.gen.TokBoard
 import net.seilent.funekit.gen.TokFit
+import net.seilent.funekit.gen.TokLandscape
 import java.math.RoundingMode
 import kotlin.math.abs
 import kotlin.math.max
@@ -63,8 +64,15 @@ class Scale(
     val fit: Scale? = null,
     val coast: Boolean = false,
     val headerDrop: Int = 0,
+    val landscape: Landscape? = null,
 ) {
     val touchPpu: Float get() = fit?.stdPpu ?: stdPpu
+    val canvasW: Float get() = when {
+        landscape == null -> Tok.canvasW
+        widthPx == px(TokLandscape.canvasW, stdPpu) -> TokLandscape.canvasW
+        else -> w
+    }
+    val perspective: Float get() = landscape?.let { it.motion_perspective * canvasW / TokLandscape.canvasW } ?: Tok.motion_perspective
     val minStem: Long = fx(board.minStemPx)
 }
 
@@ -158,6 +166,7 @@ private fun build(
     board: TokBoard.Board,
     fit: Scale?,
     coast: Boolean,
+    landscape: Landscape? = null,
 ): Scale {
     val stdH = w.heightPx / stdPpu
     val navOn = nav == Nav.Buttons && w.navigationBars.bottom > 0 && surface != Surface.Home && surface != Surface.Saver
@@ -182,17 +191,35 @@ private fun build(
         stdImeTop = if (w.ime.bottom > 0) (w.heightPx - w.ime.bottom) / stdPpu else null,
         fit = fit,
         coast = coast,
+        landscape = landscape,
     )
 }
 
-fun scale(w: Window, nav: Nav, surface: Surface): Scale {
+private fun sideL(w: Window): Int = max(w.navigationBars.left, w.cutout.left)
+
+private fun sideR(w: Window): Int = max(w.navigationBars.right, w.cutout.right)
+
+private fun centred(w: Window, widthPx: Int): Int =
+    if (widthPx < w.widthPx) sideL(w) + ((w.widthPx - sideL(w) - sideR(w) - widthPx) / HALF).roundToInt() else 0
+
+private fun landscapeScale(w: Window, nav: Nav, surface: Surface): Scale {
+    val widthPx = w.widthPx - sideL(w) - sideR(w)
+    val stdPpu = min(widthPx / TokLandscape.canvasW, w.heightPx / TokBoard.pb.canvasH)
+    val at = TokLandscape.At(w.heightPx / stdPpu, stdPpu)
+    return build(w, nav, surface, stdPpu, widthPx, sideL(w), at, null, phonePanel(w.dpi), at)
+}
+
+fun scale(w: Window, nav: Nav, surface: Surface, wide: Boolean = false): Scale {
+    if (wide && w.widthPx > w.heightPx) return landscapeScale(w, nav, surface)
     val stdPpu = min(w.widthPx / Tok.canvasW, w.heightPx / TokBoard.v1.canvasH)
     val widthPx = min(w.widthPx, px(Tok.canvasW, stdPpu))
-    val sideL = max(w.navigationBars.left, w.cutout.left)
-    val sideR = max(w.navigationBars.right, w.cutout.right)
-    val left = if (widthPx < w.widthPx) sideL + ((w.widthPx - sideL - sideR - widthPx) / HALF).roundToInt() else 0
+    val left = centred(w, widthPx)
     val board = TokFit.at(w.heightPx / stdPpu, stdPpu)
     val coast = phonePanel(w.dpi)
+    val ww = w.widthPx - sideL(w) - sideR(w)
+    if (wide && widthPx < ww && (surface == Surface.Home || surface == Surface.Page)) {
+        return build(w, nav, surface, stdPpu, ww, sideL(w), board, null, coast)
+    }
     val fit = build(w, nav, surface, stdPpu, widthPx, left, board, null, coast)
     if (surface != Surface.Page) return fit
     val page = pagePpu(w, stdPpu) ?: return fit
@@ -222,6 +249,7 @@ fun Scale.kept(): Scale {
         stdImeTop = b.stdImeTop,
         coast = coast,
         headerDrop = headerDrop,
+        landscape = b.landscape,
     )
 }
 
@@ -247,6 +275,7 @@ fun Scale.dropped(d: Int): Scale = Scale(
     fit = fit?.dropped(d),
     coast = coast,
     headerDrop = d,
+    landscape = landscape,
 )
 
 fun keptU(u: Float, s: Scale): Long {

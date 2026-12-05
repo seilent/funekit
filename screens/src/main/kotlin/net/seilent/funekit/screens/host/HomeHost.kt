@@ -240,7 +240,7 @@ fun HomeLayer(
 }
 
 fun DrawScope.homeT6(ink: HomeInk, menu: HomeMenu, geo: HomeGeo, t: Float, ringLit: Boolean, now: Long, off: Float, look: HomeLook) {
-    val m = t6(t, geo.s.stdPpu, geo.s.widthPx).compose()
+    val m = t6(t, geo.s).compose()
     withTransform({ transform(m) }) {
         clipRect(0f, 0f, geo.s.widthPx.toFloat(), geo.s.heightPx.toFloat()) {
             homeMenu(ink, menu, geo, menu.restAt(now, ringLit), look, off)
@@ -265,7 +265,7 @@ fun projectedBounds(r: Edges, m: M3, grow: Int): Edges {
     return Edges(x0 - grow, y0 - grow, x1 + grow, y1 + grow)
 }
 
-fun homeRingAt(s: Scale, homeOff: Float, t: Float, grow: Int): Edges = projectedBounds(homeRingRect(s, homeOff, false), t6(t, s.stdPpu, s.widthPx), grow)
+fun homeRingAt(s: Scale, homeOff: Float, t: Float, grow: Int): Edges = projectedBounds(homeRingRect(s, homeOff, false), t6(t, s), grow)
 
 fun DrawScope.qpRingCut(l: QpLayout, words: QpInk, st: QuickplayState, boxes: QpBoxes, look: QpLook, active: Boolean, tiles: List<Edges>, geo: HomeGeo, t: Float, homeOff: Float, qpOff: Long) {
     val s = geo.s
@@ -277,7 +277,7 @@ fun DrawScope.qpRingCut(l: QpLayout, words: QpInk, st: QuickplayState, boxes: Qp
         qpPanel(l, words, st, boxes, t, 1f, active, look, qpOff)
         drawContext.canvas.restore()
     }
-    val pq = qpProjection(t, l.s.stdPpu)
+    val pq = qpProjection(t, l.s)
     for (e in tiles) {
         val d = projectedBounds(e, pq, 0).and(rb)
         if (d.w > 0 && d.h > 0) drawRect(Ink.bg, Offset(d.x0.toFloat(), d.y0.toFloat()), Size(d.w.toFloat(), d.h.toFloat()))

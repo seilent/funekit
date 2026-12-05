@@ -163,7 +163,7 @@ class AdjustHud : OverHud {
     fun colX(i: Int, s: Scale): Int {
         val p = s.stdPpu
         if (cols.size < COLS) return s.widthPx / HALF
-        return if (i == 0) px(Tok.edge + Tok.adjustColumn, p) else px(Tok.canvasW - Tok.edge - Tok.adjustColumn, p)
+        return if (i == 0) px(Tok.edge + Tok.adjustColumn, p) else px(s.canvasW - Tok.edge - Tok.adjustColumn, p)
     }
 
     fun hit(x: Float, y: Float, s: Scale): AdjustHit {
@@ -251,7 +251,7 @@ fun adjustPlace(h: AdjustHud, s: Scale, ink: AdjustInk, now: Long): AdjustPlace 
         texts += AdjustText(ns, col.num, x64, base, o.number * Tok.overlayLit, null)
     }
     val tb = px(b.overlayTitleBottom, p) - Metrics.descent(ink.px(Roles.toastTitle))
-    val clip = IntRect(px(Tok.edge, p), 0, px(Tok.canvasW - Tok.edge, p), s.heightPx)
+    val clip = IntRect(px(Tok.edge, p), 0, px(s.canvasW - Tok.edge, p), s.heightPx)
     val dx = pen64(px(o.textDx, p).toFloat())
     texts += AdjustText(Roles.toastTitle, h.line2, pen64(Tok.edge, p) + dx, tb, o.text * Tok.overlayDim * Roles.toastTitle.alpha, clip)
     texts += AdjustText(Roles.toastArtist, h.line1, pen64(Tok.edge, p) + dx, tb - px(Tok.overlayTextPitch, p), o.text * Tok.overlayDim * Roles.toastArtist.alpha, clip)

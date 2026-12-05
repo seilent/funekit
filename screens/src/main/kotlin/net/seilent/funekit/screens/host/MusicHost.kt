@@ -503,7 +503,7 @@ class MusicHost<S : Any> internal constructor(
     private var returnAsked = false
     private var owed by mutableLongStateOf(0L)
     internal val saver = SaverRun()
-    val hud = VolumeHud(env.np.board, env.np.w, env.np.h)
+    val hud = VolumeHud(env.np.board, env.np.w, env.np.h, env.np.canvasW)
     private val seekHold = SeekHold(scope, hud, { app.log(it) }, { now() }) { d, t, u -> np.keySeek(d, t, u) }
     private var seekLoop: Job? = null
     private val volumeOverlay = Overlay(OverKind.Volume, hud) { if (hud.pendingSeek() != null) volSeek() }
@@ -611,6 +611,7 @@ class MusicHost<S : Any> internal constructor(
         hud.board = env.np.board
         hud.w = env.np.w
         hud.h = env.np.h
+        hud.canvasW = env.np.canvasW
         np.lyrics.phoneLyrics = app.phoneLyrics != null
     }
 

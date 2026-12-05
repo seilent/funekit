@@ -590,7 +590,7 @@ internal fun t8PeekEye(h: HomeSide, rect: Edges): Float {
     val hs = h.scale
     val sp = hs.stdPpu
     val w = h.paint.itemWord(0) ?: return ((rect.y0 + rect.y1) / MID).toFloat()
-    val m = t6(1f, sp, hs.widthPx)
+    val m = t6(1f, hs)
     val y = px(h.paint.baseline(0) - h.off - Tok.capHeight * Roles.homeItem.size, sp).toFloat()
     val x0 = px(Tok.homeTextX, sp).toFloat()
     val a = Math.round(m.map(x0, y).y)
@@ -602,8 +602,8 @@ internal fun npPeekRect(menu: Edges, pane: Edges, src: Edges): Edges = Edges(max
 
 private fun meet(a: Edges, b: Edges): Edges? = a.and(b).takeIf { it.w > 0 && it.h > 0 }
 
-fun npEye(stdPpu: Float, heightPx: Int, hinge: Float, eye: Float): NpEye =
-    NpEye(max(1f, whole(Tok.motion_perspective, stdPpu)), whole(hinge, stdPpu), Math.round(eye * heightPx).toFloat())
+fun npEye(s: Scale, hinge: Float, eye: Float): NpEye =
+    NpEye(max(1f, whole(s.perspective, s.stdPpu)), whole(hinge, s.stdPpu), Math.round(eye * s.heightPx).toFloat())
 
 private fun quad(deg: Float, e: NpEye, x: Float, y: Float): M3 = M3.translate(Math.round(x).toFloat(), Math.round(y).toFloat()) * turn(deg, e.hinge, e.eye, e.d)
 
@@ -736,7 +736,7 @@ fun moveCtx(t: Turn<*>, home: HomeSide?, from: PageSide?, to: PageSide?, forms: 
         val hp = hs.stdPpu
         e = e.copy(turn = true, homeU = hp)
         turnEye = TurnEye(
-            npEye(hp, hs.heightPx, Tok.motion_t8OutHinge, Tok.motion_t8OutEye),
+            npEye(hs, Tok.motion_t8OutHinge, Tok.motion_t8OutEye),
             max(1f, whole(Tok.motion_t7Persp, hp)),
             Math.round(Moves.kT4nInEye * hs.heightPx).toFloat(),
             Math.round(Tok.motion_t7EyeX * hs.widthPx).toFloat(),
@@ -1046,7 +1046,7 @@ class MovePaint(private val move: PageMove) {
         val s = (m.from ?: return null).scale
         val p = s.stdPpu
         val h = m.home
-        val d = max(1f, whole(Tok.motion_perspective, p))
+        val d = max(1f, whole(s.perspective, p))
         val ineye = Math.round(Tok.motion_t8InEye * s.heightPx).toFloat()
         return when {
             m.ends.npForm == NpForm.Front && h != null && h.paint.frontPane() != null -> {
@@ -1100,7 +1100,7 @@ class MovePaint(private val move: PageMove) {
         val p = s.stdPpu
         val h = m.home
         val w = s.widthPx.toFloat()
-        val d = max(1f, whole(Tok.motion_perspective, p))
+        val d = max(1f, whole(s.perspective, p))
         val peye = Math.round(s.board.motion_t7EyeY * s.heightPx).toFloat()
         val cx = Math.round(Tok.motion_t7EyeX * w).toFloat()
         val x1 = px(Tok.qpEdge, p)
@@ -1152,7 +1152,7 @@ class MovePaint(private val move: PageMove) {
             quadAt(rec, NP_RING, v.at(Part.NpRing, Prop.A, now), t) { with(np.paint) { npStillRing(now, null) } }
         }
         if (v.kind == MoveKind.T8) {
-            val out = npEye(p, s.heightPx, Tok.motion_t8OutHinge, Tok.motion_t8OutEye)
+            val out = npEye(s, Tok.motion_t8OutHinge, Tok.motion_t8OutEye)
             quadAt(rec, NP_OUT, v.at(Part.NpOut, Prop.A, now), quad(v.at(Part.NpOut, Prop.R, now), out, 0f, 0f)) { with(np.paint) { npPart(Part.NpOut, now, null) } }
             backRing()
             val to = m.to

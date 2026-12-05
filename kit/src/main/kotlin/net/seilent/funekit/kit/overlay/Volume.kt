@@ -48,7 +48,12 @@ class VolumeLook(
     val seek: Float = 0f,
 )
 
-class VolumeHud(var board: TokBoard.Board = TokBoard.v1, var w: Float = Tok.canvasW, var h: Float = board.canvasH) : OverHud {
+class VolumeHud(
+    var board: TokBoard.Board = TokBoard.v1,
+    var w: Float = Tok.canvasW,
+    var h: Float = board.canvasH,
+    var canvasW: Float = Tok.canvasW,
+) : OverHud {
     enum class Hit { None, Exit, Plus, Minus, Prev, Ring, Next }
     enum class Act { None, Pass, Plus, Minus, Prev, Ring, Next, Volume, Seek, Draw, SeekEnd }
     class Pos(val on: Boolean = false, val ms: Long = 0, val dur: Long = 0, val track: Long = 0)
@@ -523,7 +528,7 @@ class VolumeHud(var board: TokBoard.Board = TokBoard.v1, var w: Float = Tok.canv
 
     fun hit(x: Float, y: Float, k: Float = 1f, size: Float = 1f): Hit {
         val r = Tok.vol_hit / HALF * size
-        val cx = Tok.canvasW / HALF
+        val cx = canvasW / HALF
         val ringY = board.vol_ringY
         fun inside(gx: Float, gy: Float, half: Float) = x >= gx - half && x < gx + half && y >= gy - half && y < gy + half
         if (inside(Tok.vol_exitX, board.vol_exitY, Tok.adjustExit / HALF)) return Hit.Exit

@@ -123,7 +123,7 @@ class VolumeInk(
     val seekRight: Word = Word.none,
 )
 
-class VolumeParts(val board: TokBoard.Board, val ppu: Float, val w: Float = Tok.canvasW) {
+class VolumeParts(val board: TokBoard.Board, val ppu: Float, val w: Float = Tok.canvasW, val canvasW: Float = Tok.canvasW) {
     val minStem: Long = fx(board.minStemPx)
     val cx: Int get() = px(w, ppu) / HALF
     val ringY: Int get() = px(board.vol_ringY, ppu)
@@ -146,7 +146,7 @@ class VolumeParts(val board: TokBoard.Board, val ppu: Float, val w: Float = Tok.
 
     fun exitBase(): Int = px(board.vol_exitY, ppu) + capMid(rolePx(Roles.volExit))
 
-    fun numberRoom64(): Int = pen64(Tok.canvasW / HALF - Tok.vol_plus * ROOM / EIGHTHS, ppu) - pen64(Tok.vol_numberX, ppu)
+    fun numberRoom64(): Int = pen64(canvasW / HALF - Tok.vol_plus * ROOM / EIGHTHS, ppu) - pen64(Tok.vol_numberX, ppu)
 
     fun numberX(number: Word): Float = Tok.vol_numberX * ppu - number.inkLeft
 
@@ -573,7 +573,7 @@ fun VolumeLayer(hud: VolumeHud, s: Scale, modifier: Modifier = Modifier) {
     val fonts = LocalFontFamilyResolver.current
     val density = LocalDensity.current
     val covers = rememberCovers()
-    val v = remember(hud.board, hud.w, s.ppu) { VolumeParts(hud.board, s.ppu, hud.w) }
+    val v = remember(hud.board, hud.w, hud.canvasW, s.ppu) { VolumeParts(hud.board, s.ppu, hud.w, hud.canvasW) }
     val glow = remember { Glow() }
     val cur = hud.artist to hud.title
     val old = hud.oldArtist to hud.oldTitle

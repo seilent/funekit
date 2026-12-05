@@ -644,7 +644,7 @@ fun qpOff(touch: ListTouch, st: QuickplayState, l: QpLayout): Long = st.pos(touc
 
 fun DrawScope.qpPanel(l: QpLayout, ink: QpInk, st: QuickplayState, boxes: QpBoxes, t: Float, aq: Float, active: Boolean, look: QpLook, off: Long) {
     if (aq <= 0f) return
-    val m = qpProjection(t, l.s.stdPpu).compose()
+    val m = qpProjection(t, l.s).compose()
     layered(aq) {
         withTransform({ transform(m) }) {
             clipRect(0f, 0f, min(l.panelPx + tileGlowReach(l.s), l.s.widthPx).toFloat(), l.s.heightPx.toFloat()) { quickplay(l, ink, st, boxes, off, look, active) }
@@ -678,7 +678,7 @@ fun qpMenuLook(t: Float): HomeLook {
 }
 
 fun DrawScope.qpMenu(ink: HomeInk, menu: HomeMenu, geo: HomeGeo, t: Float, ringLit: Boolean, now: Long, homeOff: Float) {
-    val m = t6(t, geo.s.stdPpu, geo.s.widthPx).compose()
+    val m = t6(t, geo.s).compose()
     withTransform({ transform(m) }) {
         clipRect(0f, 0f, geo.s.widthPx.toFloat(), geo.s.heightPx.toFloat()) {
             homeMenu(ink, menu, geo, menu.restAt(now, ringLit), qpMenuLook(t), homeOff)
@@ -687,7 +687,7 @@ fun DrawScope.qpMenu(ink: HomeInk, menu: HomeMenu, geo: HomeGeo, t: Float, ringL
 }
 
 fun menuPeek(s: Scale, panelPx: Int): Edges {
-    val m: M3 = t6(1f, s.stdPpu, s.widthPx)
+    val m: M3 = t6(1f, s)
     val pts = listOf(m.map(0f, 0f), m.map(s.widthPx.toFloat(), 0f), m.map(0f, s.heightPx.toFloat()), m.map(s.widthPx.toFloat(), s.heightPx.toFloat()))
     val x0 = max(panelPx, floor(pts.minOf { it.x }).toInt() - 1)
     val x1 = min(s.widthPx, ceil(pts.maxOf { it.x }).toInt() + 1)
