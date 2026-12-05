@@ -483,7 +483,7 @@ fun Modifier.arbiter(a: Arbiter, swipes: Swipes): Modifier {
             val t0 = down.uptimeMillis
             val vel = Velocity(Tok.motion_flingWindow.toLong())
             vel.add(t0, y0)
-            a.listAt(down.position)?.landAim()
+            if (!down.isConsumed) a.listAt(down.position)?.landAim()
             val hit = a.tapAt(down.position)
             var list = if (hit?.solo == true) null else a.listAt(down.position)
             val tracker = if (list?.fling is Fling.Platform) VelocityTracker() else null
