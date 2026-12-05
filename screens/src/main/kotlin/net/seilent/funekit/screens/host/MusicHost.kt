@@ -44,6 +44,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.InterceptPlatformTextInput
@@ -3468,6 +3469,11 @@ class MusicHost<S : Any> internal constructor(
         }
         val b = backdrop
         val paint = remember(npGeo, npHalves, npHalfInks, env.accent, env.accentOff) { npPaint { false } }
+        val bands = rememberGraphicsLayer()
+        DisposableEffect(paint) { onDispose { paint.dropBands() } }
+        LaunchedEffect(paint) {
+            snapshotFlow { r.zoom }.collect { if (it == null) paint.dropBands() }
+        }
         Canvas(
             Modifier.offset { IntOffset(s.left - env.page.left, 0) }.pxSize(s.widthPx, s.heightPx)
                 .graphicsLayer { alpha = if (r.zoom != null || r.t16At >= 0) 1f else e.progress(r.tick) },
@@ -3478,7 +3484,7 @@ class MusicHost<S : Any> internal constructor(
             if (z != null) {
                 drawRect(Ink.bg)
                 with(ground) { wake(e, b, t, r.wakeGround, z.alpha(NpWakeBand.Art, t)) }
-                wakeOps(paint, z, t)
+                wakeOps(paint, z, t, bands)
                 return@Canvas
             }
             if (t16 >= 0) {
@@ -3486,7 +3492,7 @@ class MusicHost<S : Any> internal constructor(
                 npZoomOps(paint, t16Parts(t - t16), t - t16, t)
                 return@Canvas
             }
-            saverScene(parts, paint, t)
+            saverScene(parts, paint, t, bands)
         }
     }
 

@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.text.font.FontFamily
@@ -212,9 +214,9 @@ internal suspend fun SaverParts.settle(r: SaverRun, t: Long, staged: Boolean): B
     return true
 }
 
-internal fun DrawScope.saverScene(p: SaverParts, paint: NpPaint, t: Long) {
+internal fun DrawScope.saverScene(p: SaverParts, paint: NpPaint, t: Long, layer: GraphicsLayer) {
     with(p.ground) { ground(p.e, t) }
-    if (!iludeOps(paint, p.e, p.e.stage(t), t, null)) saverLanes(p.e, t, null)
+    if (!iludeOps(paint, p.e, p.e.stage(t), t, null, layer)) saverLanes(p.e, t, null)
 }
 
 @Composable
@@ -273,6 +275,7 @@ fun SaverScreen(
     val paint = remember(g, np, half, inks, accent, accentOff) {
         NpPaint(g, np, listOf(half to inks), { np.shownArt }, accent, hideFocus = { false }, status = { st() }, accentOff = accentOff)
     }
+    val bands = rememberGraphicsLayer()
     Box(Modifier.fillMaxSize().hostGround()) {
         if (r.up) {
             SaverRate(window)
@@ -285,7 +288,7 @@ fun SaverScreen(
                 }
             }
             Canvas(Modifier.offset { IntOffset(s.left, 0) }.pxSize(s.widthPx, s.heightPx).graphicsLayer { alpha = p.e.progress(r.tick) }) {
-                saverScene(p, paint, r.tick)
+                saverScene(p, paint, r.tick, bands)
             }
         }
     }

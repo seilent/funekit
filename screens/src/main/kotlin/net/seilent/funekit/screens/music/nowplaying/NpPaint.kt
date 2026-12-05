@@ -4,12 +4,16 @@ import android.os.SystemClock
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.CompositingStrategy
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
@@ -376,6 +380,8 @@ fun DrawScope.npParts(
 
 class NpZoom(val k: Float, val x: Float, val y: Float)
 
+private data class NpViewKey(val shown: NpShown, val playing: Boolean, val variant: Boolean)
+
 class NpInks(private val measure: NpMeasure, private val m: NowPlayingModel) {
     private var key: NpShown? = null
     private var keyVariant = false
@@ -451,6 +457,12 @@ class NpPaint(
     }
 
     private val fade = Paint()
+    private var bandsLayer: GraphicsLayer? = null
+    private var bandsOwner: Any? = null
+    private var bandsAt = -1L
+    private var bandsFrom = -1L
+    private var bandsKey: Any? = null
+    private var bandsSize = IntSize.Zero
 
     override fun DrawScope.npPart(part: Part, now: Long, rec: DrawRecord?) = partAt(part, 1f, null, now, rec)
 
@@ -468,8 +480,54 @@ class NpPaint(
         if (a > 0f) partAt(part, a, zoom, now, rec)
     }
 
-    fun DrawScope.npBandZoom(band: NpWakeBand, a: Float, zoom: (NpLayout) -> NpZoom, now: Long, rec: DrawRecord?) {
-        if (a > 0f) page(now, rec, { h -> h.g.wakeBands[band] }, zoom, a) { it - NpPart.Status }
+    fun DrawScope.npBands(owner: Any?, at: Long, from: Long, fresh: Boolean, now: Long, layer: GraphicsLayer) {
+        val s = IntSize(size.width.roundToInt(), size.height.roundToInt())
+        if (s.width <= 0 || s.height <= 0) return
+        val held = bandsLayer != null && bandsOwner === owner && bandsAt == at && bandsFrom == from && bandsSize == s
+        if (held && !fresh) return
+        val key = NpViewKey(m.shown, m.phone?.playing ?: m.state.playing, m.variant)
+        if (held && bandsKey == key) return
+        layer.compositingStrategy = CompositingStrategy.Offscreen
+        layer.record(s) { page(now, null) { it - NpPart.Status } }
+        bandsLayer = layer
+        bandsOwner = owner
+        bandsAt = at
+        bandsFrom = from
+        bandsKey = key
+        bandsSize = s
+    }
+
+    fun dropBands() {
+        bandsLayer = null
+        bandsOwner = null
+        bandsKey = null
+    }
+
+    fun DrawScope.npBandZoom(band: NpWakeBand, a: Float, zoom: (NpLayout) -> NpZoom) {
+        val lay = bandsLayer
+        if (a <= 0f || lay == null) return
+        for ((h, _) in halves) {
+            val shown = h.parts - NpPart.Status
+            if (shown.isEmpty()) continue
+            val r = h.g.wakeBands[band] ?: continue
+            if (r.w <= 0 || r.h <= 0) continue
+            val z = zoom(h.g)
+            val at = Offset(-h.x.toFloat(), -(h.y - h.dy).toFloat())
+            val blit: DrawScope.(NpRect) -> Unit = { c ->
+                zoomed(null, z.k, z.x, z.y) {
+                    clipRect(c.x0.toFloat(), c.y0.toFloat(), c.x1.toFloat(), c.y1.toFloat()) {
+                        faded(null, a, c) { translate(at.x, at.y) { drawLayer(lay) } }
+                    }
+                }
+            }
+            if (!h.flat && NpPart.Back in shown) {
+                val c = NpRect(if (r.x0 > 0) r.x0 else minOf(r.x0, h.g.ringRect.x0), if (r.y0 > 0) r.y0 else minOf(r.y0, h.g.ringRect.y0), r.x1, r.y1)
+                translate(h.x.toFloat(), (h.y - h.dy).toFloat()) {
+                    clipRect(0f, h.dy.toFloat(), h.g.s.widthPx.toFloat(), (h.clip + h.dy).toFloat(), ClipOp.Difference) { blit(c) }
+                }
+            }
+            npHalf(h) { blit(r) }
+        }
     }
 
     private fun DrawScope.partAt(part: Part, a: Float, zoom: ((NpLayout) -> NpZoom)?, now: Long, rec: DrawRecord?) {

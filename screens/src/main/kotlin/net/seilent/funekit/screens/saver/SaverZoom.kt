@@ -1,6 +1,7 @@
 package net.seilent.funekit.screens.saver
 
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import net.seilent.funekit.fxU
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.motion.Part
@@ -20,6 +21,7 @@ import net.seilent.funekit.screens.music.nowplaying.NpZoom
 
 private const val HALVES = 2
 private const val SAVER_NP = "saver.np"
+private val CONTENT_DELAY = Tok.motion_npWakeContentDelay.toLong()
 
 private val PARTS = listOf(
     Part.NpStatus, Part.NpArtist, Part.NpAlbum, Part.NpIn, Part.NpBar, Part.NpTimeL, Part.NpTimeR, Part.NpTitle, Part.NpNext,
@@ -69,9 +71,11 @@ internal fun wakeXf(g: NpLayout, z: SaverZoom, b: NpWakeBand, now: Long): NpZoom
     return if (back) NpZoom(s, artX(g), artY(g) + Tok.npT16PageDrop * g.p) else NpZoom(s, midX(g), artY(g) + Tok.npWakePageDrop * g.p)
 }
 
-internal fun DrawScope.wakeOps(p: NpPaint, z: SaverZoom, now: Long) {
+internal fun DrawScope.wakeOps(p: NpPaint, z: SaverZoom, now: Long, layer: GraphicsLayer) {
+    val ilude = z.stage == SaverStage.In || z.stage == SaverStage.Hold
     with(p) {
-        for (b in NpWakeBand.entries) npBandZoom(b, opacity(z.alpha(b, now)), { g -> wakeXf(g, z, b, now) }, now, null)
+        npBands(if (ilude) null else z, if (ilude) z.zoomAt else -1L, if (ilude) z.fromAt else -1L, z.t0 >= 0 && now < z.t0 + CONTENT_DELAY, now, layer)
+        for (b in NpWakeBand.entries) npBandZoom(b, opacity(z.alpha(b, now)), { g -> wakeXf(g, z, b, now) })
     }
 }
 
@@ -85,10 +89,15 @@ internal fun iludeRests(e: SaverScenes, now: Long): Boolean {
     return z >= 0 && now >= maxOf(z, if (e.fromScale > 0) e.fromAt else -1) + Tok.motion_npWake.toLong()
 }
 
-internal fun DrawScope.iludeOps(p: NpPaint, e: SaverScenes, st: SaverStage, t: Long, rec: DrawRecord?): Boolean {
+internal fun DrawScope.iludeOps(p: NpPaint, e: SaverScenes, st: SaverStage, t: Long, rec: DrawRecord?, layer: GraphicsLayer): Boolean {
     when (st) {
         SaverStage.Out -> npZoomOps(p, e.npParts(t), t - e.outAt(), t)
-        SaverStage.In, SaverStage.Hold -> if (iludeRests(e, t)) with(p) { rest(t, rec, SAVER_NP) } else wakeOps(p, iludeZoom(e), t)
+        SaverStage.In, SaverStage.Hold -> if (iludeRests(e, t)) {
+            p.dropBands()
+            with(p) { rest(t, rec, SAVER_NP) }
+        } else {
+            wakeOps(p, iludeZoom(e), t, layer)
+        }
         else -> return false
     }
     return true
