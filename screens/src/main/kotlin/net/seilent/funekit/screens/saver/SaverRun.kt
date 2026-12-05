@@ -142,6 +142,7 @@ internal class SaverRun {
             else -> NP_OPAQUE
         }
         wakeGround = SaverWakeGround(keep, keep && gate?.value?.blur == true && g?.frame != null, f)
+        if (!rests) s.mvRest(now)
         land(now, keep)
         if (rests) return
         zoom = w
@@ -154,6 +155,7 @@ internal class SaverRun {
         zoom = null
         full = false
         ground?.release()
+        scenes?.mvRestEnd()
         wakeGround = SaverWakeGround.NONE
         poke()
     }

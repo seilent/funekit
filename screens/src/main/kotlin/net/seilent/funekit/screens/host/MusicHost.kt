@@ -135,6 +135,7 @@ import net.seilent.funekit.kit.saver.SaverScenes
 import net.seilent.funekit.kit.saver.mv.MvFrame
 import net.seilent.funekit.kit.saver.mv.SaverMv
 import net.seilent.funekit.kit.saver.mv.saverMv
+import net.seilent.funekit.kit.saver.mv.saverMvRest
 import net.seilent.funekit.kit.saver.t16Parts
 import net.seilent.funekit.kit.saver.t16Scale
 import net.seilent.funekit.kit.statusRow
@@ -3439,7 +3440,7 @@ class MusicHost<S : Any> internal constructor(
 
     private fun mvEnd(t: Long) {
         syncMode(false)
-        if (saver.session && saver.up && !saver.hiding) saver.wake(t, false)
+        if (saver.session && saver.up && !saver.hiding) saver.wake(t, saverNp)
         saver.session = false
     }
 
@@ -3499,6 +3500,7 @@ class MusicHost<S : Any> internal constructor(
         DisposableEffect(e, m) {
             if (r.session || e.mvOn) r.land(now())
             m.pos = SaverPositionAt { t -> saverPositionAt(np, t, ::npNanosAt) }
+            m.running = { r.playing }
             e.mv = m
             e.mvOnly = mvOnly
             r.onEnd = ::mvEnd
@@ -3531,13 +3533,18 @@ class MusicHost<S : Any> internal constructor(
         val win = LocalWindowInfo.current.containerSize
         Canvas(
             Modifier.offset { IntOffset(-env.page.left, 0) }.pxSize(win.width, win.height)
-                .graphicsLayer { alpha = if (e.mvOn) e.progress(r.tick) else 0f },
+                .graphicsLayer { alpha = if (e.mvOn) e.progress(r.tick) else if (r.zoom != null && e.mvResting) 1f else 0f },
         ) {
             val t = r.tick
-            val m = e.mv
-            if (!e.mvOn || m == null) return@Canvas
+            val m = e.mv ?: return@Canvas
+            if (r.zoom != null && m.resting) {
+                drawRect(Ink.bg)
+                saverMvRest(m, t)
+                return@Canvas
+            }
+            if (!e.mvOn) return@Canvas
             drawRect(Ink.bg)
-            saverMv(m, t)
+            saverMv(m, t, shown = e.progress(t))
         }
     }
 
@@ -3563,12 +3570,24 @@ class MusicHost<S : Any> internal constructor(
             view.keepScreenOn = keep
             onDispose { view.keepScreenOn = false }
         }
+        LaunchedEffect(this) {
+            snapshotFlow { r.zoom != null && !(stack.phase == Phase.Rest && stack.top?.let(::isNp) == true) }.collect { if (it) r.wakeLand() }
+        }
         if (!saverShown) return
         SaverRate(LocalActivity.current?.window)
         LaunchedEffect(e) {
             while (true) {
                 if (stack.overlay?.kind == OverKind.Volume) snapshotFlow { stack.overlay?.kind != OverKind.Volume }.first { it }
                 val t = withFrameMillis { now() }
+                val z = r.zoom
+                if (z != null) {
+                    r.tick = t
+                    if (t >= z.end()) {
+                        r.wakeLand()
+                        break
+                    }
+                    continue
+                }
                 r.tick = t
                 e.step(t)
                 if (!e.visible(t)) {
@@ -3578,7 +3597,17 @@ class MusicHost<S : Any> internal constructor(
                 r.full = !r.hiding && e.progress(t) >= 1f
             }
         }
+        val paint = remember(npGeo, npHalves, npHalfInks, env.accent, env.accentOff) { npPaint { false } }
+        val bands = rememberGraphicsLayer()
+        DisposableEffect(paint) { onDispose { paint.dropBands() } }
+        LaunchedEffect(paint) {
+            snapshotFlow { r.zoom }.collect { if (it == null) paint.dropBands() }
+        }
         MvCanvas(r, e)
+        Canvas(Modifier.offset { IntOffset(s.left - env.page.left, 0) }.pxSize(s.widthPx, s.heightPx)) {
+            val z = r.zoom ?: return@Canvas
+            wakeOps(paint, z, r.tick, bands)
+        }
     }
 
     private fun saverInputs(c: IdleClock): List<Any?> = listOf(
@@ -3715,6 +3744,7 @@ class MusicHost<S : Any> internal constructor(
         LaunchedEffect(paint) {
             snapshotFlow { r.zoom }.collect { if (it == null) paint.dropBands() }
         }
+        MvCanvas(r, e)
         Canvas(
             Modifier.offset { IntOffset(s.left - env.page.left, 0) }.pxSize(s.widthPx, s.heightPx)
                 .graphicsLayer { alpha = if (r.zoom != null || r.t16At >= 0) 1f else e.progress(r.tick) },
@@ -3723,8 +3753,10 @@ class MusicHost<S : Any> internal constructor(
             val z = r.zoom
             val t16 = r.t16At
             if (z != null) {
-                drawRect(Ink.bg)
-                with(ground) { wake(e, b, t, r.wakeGround, z.alpha(NpWakeBand.Art, t)) }
+                if (!e.mvResting) {
+                    drawRect(Ink.bg)
+                    with(ground) { wake(e, b, t, r.wakeGround, z.alpha(NpWakeBand.Art, t)) }
+                }
                 wakeOps(paint, z, t, bands)
                 return@Canvas
             }
@@ -3736,7 +3768,6 @@ class MusicHost<S : Any> internal constructor(
             if (e.mvOn) return@Canvas
             saverScene(parts, paint, t, bands)
         }
-        MvCanvas(r, e)
     }
 
     @Composable

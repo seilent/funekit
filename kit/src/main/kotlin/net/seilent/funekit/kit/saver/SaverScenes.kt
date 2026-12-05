@@ -1,5 +1,6 @@
 package net.seilent.funekit.kit.saver
 
+import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -195,7 +196,14 @@ class SaverScenes(
     var mvWant = false
         private set
     val mvOn: Boolean get() = mv?.on == true
+    val mvResting: Boolean get() = mv?.resting == true
     internal var iludeScene = false
+    private var mvAskDue = false
+    private var mvWantKey = 0L
+    private var mvHeldSet = false
+    private var mvHeldKey = 0L
+    private var mvHeld: Bitmap? = null
+    private var mvHeldMap = IntArray(0)
 
     internal fun toPx(u: Long): Long = fxToPx(u, ppu64)
 
@@ -229,7 +237,10 @@ class SaverScenes(
         afterChange = false
         iludeScene = false
         rng.seed(this.seed)
-        if (mvWant && mvBegin()) return
+        if (mvWant && mvBegin()) {
+            mvPush(now)
+            return
+        }
         if (lay?.takeFirst(this, now, seed) == true) return
         firstAt = now + rng.uniform(delayMin, delayMax)
         wordShapes = 0
@@ -259,6 +270,31 @@ class SaverScenes(
         cutDue = -1
         keyUntil = -1
         gen++
+    }
+
+    fun mvGround(due: Boolean, want: Long, set: Boolean, key: Long, g: Bitmap?, map: IntArray) {
+        mvAskDue = due
+        mvWantKey = want
+        mvHeldSet = set
+        mvHeldKey = key
+        mvHeld = g
+        mvHeldMap = map
+    }
+
+    private fun mvPush(now: Long) {
+        val m = mv ?: return
+        if (!m.on || !visible(now) || !mvAskDue) return
+        val up = now != shownAt
+        if (m.ground != null && m.groundKey != mvWantKey) m.dip(now, up)
+        if (mvHeldSet && (m.ground == null || m.groundKey == mvHeldKey)) m.ground(mvHeld, mvHeldKey, mvHeldMap, now, up)
+    }
+
+    fun mvRest(now: Long) {
+        if (mvOn) mv?.rest(now)
+    }
+
+    fun mvRestEnd() {
+        mv?.restEnd()
     }
 
     fun setMv(on: Boolean, known: Boolean, now: Long): Boolean {
@@ -970,7 +1006,8 @@ class SaverScenes(
         if (!visible(now) || hiding()) return
         if (keyUntil >= 0 && now >= keyUntil) keyUntil = -1
         if (mvOn) {
-            mv?.step(now)
+            mvPush(now)
+            mv?.step(now, alpha256(fade.at(now)))
             return
         }
         if (mvOnly) return
