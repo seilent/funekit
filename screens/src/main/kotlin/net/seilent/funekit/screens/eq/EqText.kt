@@ -22,6 +22,9 @@ private const val FX = 65536.0
 private const val OCTAVE = 2.0
 private const val FX_BITS = 16
 private const val Q_STEP = 10
+private const val COARSE_GAIN = 10
+private const val COARSE_POINTS = 6
+private const val COARSE_Q = 100
 private const val FRESH_Q = 140
 private const val PARSE_CAP = 40
 private const val DSD_BASE = 32
@@ -195,12 +198,12 @@ internal fun eqRangeText(f: EqField, preamp: Boolean): String {
 internal fun eqAtEnd(f: EqField, preamp: Boolean, value: Int, dir: Int): Boolean =
     if (dir > 0) value >= hi(f, preamp) else value <= lo(f, preamp)
 
-internal fun eqStepGain(v: Int, delta: Int, preamp: Boolean): Int = snap(v, 1, delta).coerceIn(lo(EqField.Gain, preamp), hi(EqField.Gain, preamp))
+internal fun eqStepGain(v: Int, delta: Int, preamp: Boolean, coarse: Boolean = false): Int = snap(v, if (coarse) COARSE_GAIN else 1, delta).coerceIn(lo(EqField.Gain, preamp), hi(EqField.Gain, preamp))
 
-internal fun eqStepQ(v: Int, delta: Int): Int = snap(v, Q_STEP, delta).coerceIn(qMin, qMax)
+internal fun eqStepQ(v: Int, delta: Int, coarse: Boolean = false): Int = snap(v, if (coarse) COARSE_Q else Q_STEP, delta).coerceIn(qMin, qMax)
 
-internal fun eqStepFreq(milliHz: Int, grid: Int, delta: Int): Int {
-    var n = 1
+internal fun eqStepFreq(milliHz: Int, grid: Int, delta: Int, coarse: Boolean = false): Int {
+    var n = if (coarse) COARSE_POINTS else 1
     var g = grid
     if (g < 0) {
         g = gridNear(milliHz, delta)

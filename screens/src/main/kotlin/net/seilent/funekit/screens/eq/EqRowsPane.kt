@@ -605,9 +605,19 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
                 AdjustHit.Down0 -> -1
                 else -> return
             }
+            step(d, false)
+        }
+
+        override fun key(d: Int): Boolean {
+            if (!hud.shown || hud.hiding) return false
+            step(d, true)
+            return true
+        }
+
+        private fun step(d: Int, coarse: Boolean) {
             val p = here() ?: return
             val v = numberOf(p, l) ?: return
-            val n = eqStepGain(v, d, pre)
+            val n = eqStepGain(v, d, pre, coarse)
             if (n == v) return
             sendNumber(acts, name, slot, l, n, true)
             hud.set(cols(n), line2(p, n))
@@ -743,14 +753,24 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
                 AdjustHit.Down0 -> -1
                 else -> return
             }
+            step(d, false)
+        }
+
+        override fun key(d: Int): Boolean {
+            if (!hud.shown || hud.hiding) return false
+            step(d, true)
+            return true
+        }
+
+        private fun step(d: Int, coarse: Boolean) {
             val b = band() ?: return
             if (live < 1) return
             val f = fieldOf(live)
             val v = numberOf(b, f)
             val next = when (f) {
-                EqField.Freq -> eqStepFreq(b.milliHz, b.grid, d)
-                EqField.Gain -> eqStepGain(v, d, false)
-                else -> eqStepQ(v, d)
+                EqField.Freq -> eqStepFreq(b.milliHz, b.grid, d, coarse)
+                EqField.Gain -> eqStepGain(v, d, false, coarse)
+                else -> eqStepQ(v, d, coarse)
             }
             if (next == v) return
             sendField(f, next)

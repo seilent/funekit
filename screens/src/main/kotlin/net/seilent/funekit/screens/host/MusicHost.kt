@@ -3160,6 +3160,7 @@ class MusicHost<S : Any> internal constructor(
     }
 
     fun fieldKey(d: Int): Boolean {
+        if (range?.second?.key(d) == true) return true
         val r = fieldRun ?: return false
         if (!r.sheet.key(d)) return false
         fieldSync(r)

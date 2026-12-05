@@ -12,4 +12,6 @@ interface RowAdjust : AdjustSource {
     fun finish()
 
     fun landed() {}
+
+    fun key(d: Int): Boolean = false
 }
