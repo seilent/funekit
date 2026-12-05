@@ -1,5 +1,8 @@
 package net.seilent.funekit.kit.saver
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import net.seilent.funekit.Weight
 import net.seilent.funekit.fx
@@ -185,9 +188,11 @@ class SaverScenes(
     internal var twin = false
     internal var live: () -> Boolean = { true }
     internal val ink by lazy { SaverInk() }
-    var mv: SaverMv? = null
+    private var mvSet by mutableStateOf<SaverMv?>(null)
+    var mv: SaverMv?
+        get() = mvSet
         set(v) {
-            field = v
+            mvSet = v
             v?.setWords(wantWords)
         }
     var mvOnly = false

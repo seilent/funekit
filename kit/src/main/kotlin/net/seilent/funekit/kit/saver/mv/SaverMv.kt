@@ -1,5 +1,8 @@
 package net.seilent.funekit.kit.saver.mv
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import net.seilent.funekit.kit.saver.SaverGlyphs
 import net.seilent.funekit.kit.saver.SaverPositionAt
 import net.seilent.funekit.kit.saver.SaverWords
@@ -17,7 +20,7 @@ private class MvPlanJob(val w: SaverWords?) {
 }
 
 class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val worker: Executor) {
-    var on = false
+    var on by mutableStateOf(false)
         private set
     var pos: SaverPositionAt? = null
     internal var plan: MvPlan? = null
