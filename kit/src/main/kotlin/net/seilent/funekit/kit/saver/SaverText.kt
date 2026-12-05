@@ -14,6 +14,7 @@ import android.util.LongSparseArray
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontSynthesis
+import androidx.compose.ui.text.font.FontWeight
 import net.seilent.funekit.Case
 import net.seilent.funekit.Fonts
 import net.seilent.funekit.Weight
@@ -69,6 +70,8 @@ private const val OTHER = 5
 private const val HALF_KANA = 6
 private const val HANGUL = 7
 private const val HAN_PLAIN = 8
+private const val OTHER_PLAIN = 9
+private const val HANGUL_PLAIN = 10
 private const val FACE_BITS = 40
 private const val PX_BITS = 24
 private const val GID_MASK = (1L shl PX_BITS) - 1
@@ -92,7 +95,7 @@ private const val ARABIC_SYMBOLS_END = 0x10EFF
 
 private fun px64(v: Int): Int = ((v + SUB_HALF) shr SUB_BITS) * SUB
 
-private class Face(val type: Typeface, val em: Float, val rise: Float)
+private class Face(val type: Lazy<Typeface>, val em: Float, val rise: Float)
 
 private class Ink(val box: SaverRect, val h: IntArray?, val v: IntArray?)
 
@@ -138,16 +141,20 @@ private class Shaped(
     fun end(k: Int): Int = if (k + 1 < starts.size) starts[k + 1] else t.length
 }
 
-class SaverText(fonts: FontFamily.Resolver) : SaverGlyphs {
+class SaverText(fonts: FontFamily.Resolver, private val hanMinPx: Float) : SaverGlyphs {
     private val lock = Any()
+    private val cjk = lazy { fonts.resolve(Fonts.cjk, FontWeight.Normal, FontStyle.Normal, FontSynthesis.None).value as Typeface }
+    private val hangul = lazy { fonts.resolve(Fonts.hangul, FontWeight.Normal, FontStyle.Normal, FontSynthesis.None).value as Typeface }
     private val faces = Weight.entries.map {
-        Face(fonts.resolve(Fonts.selawik, Fonts.weight(it), FontStyle.Normal, FontSynthesis.None).value as Typeface, 1f, 0f)
+        Face(lazyOf(fonts.resolve(Fonts.selawik, Fonts.weight(it), FontStyle.Normal, FontSynthesis.None).value as Typeface), 1f, 0f)
     } + listOf(
-        Face(Typeface.DEFAULT, Tok.fontHanEm * Tok.saverCjkEm, Tok.fontHanRise * Tok.saverCjkEm + Tok.saverCjkRise),
-        Face(Typeface.DEFAULT, Tok.saverCjkEm, Tok.saverCjkRise),
-        Face(Typeface.DEFAULT, Tok.saverCjkEm, Tok.saverHalfRise),
-        Face(Typeface.DEFAULT, Tok.saverHangulEm, Tok.saverHangulRise),
-        Face(Typeface.DEFAULT, Tok.fontHanEm, Tok.fontHanRise),
+        Face(cjk, Tok.fontHanEm * Tok.saverCjkEm, Tok.fontHanRise * Tok.saverCjkEm + Tok.saverCjkRise),
+        Face(cjk, Tok.saverCjkEm, Tok.saverCjkRise),
+        Face(cjk, Tok.saverCjkEm, Tok.saverHalfRise),
+        Face(hangul, Tok.saverHangulEm, Tok.saverHangulRise),
+        Face(cjk, Tok.fontHanEm, Tok.fontHanRise),
+        Face(cjk, 1f, 0f),
+        Face(hangul, 1f, 0f),
     )
     private val paints = HashMap<Long, Paint>()
     private val widths = HashMap<Long, Float>()
@@ -168,20 +175,23 @@ class SaverText(fonts: FontFamily.Resolver) : SaverGlyphs {
             it.isAntiAlias = true
             it.isLinearText = true
             it.isSubpixelText = true
-            it.typeface = f.type
+            it.typeface = f.type.value
             it.textSize = px * f.em
         }
     }
 
     private fun faceOf(st: SaverStyle, c: Int): Int = when {
-        st.saver && cjkCp(c) -> when {
+        !cjkCp(c) -> st.weight.ordinal
+        st.px < hanMinPx -> if (hangulCp(c)) HANGUL_PLAIN else OTHER_PLAIN
+        st.saver -> when {
             hanCp(c) -> HAN
             halfKanaCp(c) -> HALF_KANA
             hangulCp(c) -> HANGUL
             else -> OTHER
         }
         hanCp(c) -> HAN_PLAIN
-        else -> st.weight.ordinal
+        hangulCp(c) -> HANGUL_PLAIN
+        else -> OTHER_PLAIN
     }
 
     private fun shape(st: SaverStyle, s: String): Shaped {
@@ -234,7 +244,9 @@ class SaverText(fonts: FontFamily.Resolver) : SaverGlyphs {
         )
     }
 
-    private fun adv64(face: Int, adv: Float): Int = if (face >= HAN) px64((adv * SUB).roundToInt()) else (adv * SUB).toInt()
+    private fun scaled(face: Int): Boolean = faces[face].em != 1f
+
+    private fun adv64(face: Int, adv: Float): Int = if (scaled(face)) px64((adv * SUB).roundToInt()) else (adv * SUB).toInt()
 
     override fun layout(st: SaverStyle, s: String): SaverLayout = synchronized(lock) { shape(st, s) }
 
@@ -295,7 +307,7 @@ class SaverText(fonts: FontFamily.Resolver) : SaverGlyphs {
             val gid = gid(text)
             if (j > 0) track += st.track64
             w = if (sh.join[a]) adv64(f, joined(f, st.px, gid, text, sh.level[a].toInt() and 1 == 1)) else adv64(f, sh.adv[a])
-            if (f >= HAN) pen = px64(pen + track) - track
+            if (scaled(f)) pen = px64(pen + track) - track
             x = pen + track
             out += RunGlyph(f, gid, x, 0, 0, sh.bytes[a])
             pen += w
@@ -310,7 +322,7 @@ class SaverText(fonts: FontFamily.Resolver) : SaverGlyphs {
         val sh = shape(st, s)
         var pen = 0
         for (j in sh.face.indices) {
-            if (sh.face[j] >= HAN) pen = px64(pen)
+            if (scaled(sh.face[j])) pen = px64(pen)
             pen += adv64(sh.face[j], sh.adv[j]) + st.track64
         }
         pen

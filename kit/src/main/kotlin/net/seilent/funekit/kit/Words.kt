@@ -20,8 +20,12 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.isSpecified
+import net.seilent.funekit.Fonts
 import net.seilent.funekit.Role
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.saver.cjkCp
+import net.seilent.funekit.kit.saver.hanCp
+import net.seilent.funekit.kit.saver.hangulCp
 import java.text.Bidi
 import kotlin.math.abs
 import kotlin.math.floor
@@ -75,21 +79,6 @@ private const val ARABIC_FORMS_B = 0xFE70
 private const val ARABIC_FORMS_B_END = 0xFEFF
 private const val ARABIC_EXTENDED_C = 0x10EFD
 private const val ARABIC_EXTENDED_C_END = 0x10EFF
-private const val HAN_A = 0x3400
-private const val HAN_A_END = 0x4DBF
-private const val HAN = 0x4E00
-private const val HAN_END = 0x9FFF
-private const val HAN_COMPAT = 0xF900
-private const val HAN_COMPAT_END = 0xFAFF
-private const val HAN_B = 0x20000
-private const val HAN_B_END = 0x3134F
-private const val HAN_COMPAT_SUPPLEMENT = 0x2F800
-private const val HAN_COMPAT_SUPPLEMENT_END = 0x2FA1F
-private const val ITERATION = 0x3005
-private const val ITERATION_END = 0x3007
-private const val HANGZHOU = 0x3021
-private const val HANGZHOU_END = 0x3029
-private const val VERTICAL_ITERATION = 0x303B
 
 private val shifts = HashMap<List<Any?>, Float>()
 
@@ -245,23 +234,31 @@ private fun width64Of(p: Paint, flat: Paint, track: Float, t: String, start: Int
 
 private fun flatOf(p: Paint): Paint = Paint(p).also { it.letterSpacing = 0f }
 
-private class Piece(val start: Int, val end: Int, val covered: Boolean, val rtl: Boolean, val han: Boolean = false)
+private enum class Cjk { None, Han, Other, Hangul }
 
-private fun han(cp: Int): Boolean = cp in HAN_A..HAN_A_END || cp in HAN..HAN_END || cp in HAN_COMPAT..HAN_COMPAT_END || cp in HAN_B..HAN_B_END ||
-    cp in HAN_COMPAT_SUPPLEMENT..HAN_COMPAT_SUPPLEMENT_END || cp in ITERATION..ITERATION_END || cp in HANGZHOU..HANGZHOU_END || cp == VERTICAL_ITERATION
+private class Piece(val start: Int, val end: Int, val covered: Boolean, val rtl: Boolean, val cjk: Cjk = Cjk.None) {
+    val han: Boolean get() = cjk == Cjk.Han
+}
 
 private fun hanOn(p: Paint, minPx: Float): Boolean = p.textSize >= minPx
 
-private fun hanIn(t: String): Boolean = t.codePoints().anyMatch(::han)
+private fun cjkOf(cp: Int, hanOn: Boolean): Cjk = when {
+    hanCp(cp) -> if (hanOn) Cjk.Han else Cjk.Other
+    hangulCp(cp) -> Cjk.Hangul
+    cjkCp(cp) -> Cjk.Other
+    else -> Cjk.None
+}
 
-private fun hanSplit(t: String, pieces: List<Piece>): List<Piece> = pieces.flatMap { r ->
+private fun cjkIn(t: String): Boolean = t.codePoints().anyMatch(::cjkCp)
+
+private fun cjkSplit(t: String, pieces: List<Piece>, hanOn: Boolean): List<Piece> = pieces.flatMap { r ->
     val out = ArrayList<Piece>()
     var i = r.start
     while (i < r.end) {
-        val h = han(t.codePointAt(i))
+        val k = cjkOf(t.codePointAt(i), hanOn)
         var j = i + Character.charCount(t.codePointAt(i))
-        while (!h && j < r.end && !han(t.codePointAt(j))) j += Character.charCount(t.codePointAt(j))
-        out += Piece(i, j, r.covered, r.rtl, h)
+        while (k != Cjk.Han && j < r.end && cjkOf(t.codePointAt(j), hanOn) == k) j += Character.charCount(t.codePointAt(j))
+        out += Piece(i, j, r.covered, r.rtl, k)
         i = j
     }
     out
@@ -297,17 +294,29 @@ private fun visual(t: String, runs: List<CoverRun>, base: Int): List<Piece> {
 
 private fun whole(t: String, base: Int): List<Piece> = visual(t, listOf(CoverRun(0, t.length, true)), base)
 
-private class Paints(val paint: Paint, val regular: Paint) {
+private class Paints(val paint: Paint, val regular: Paint, style: TextStyle, fonts: FontFamily.Resolver, density: Density) {
     val flat = flatOf(paint)
     val flatRegular = if (regular === paint) flat else flatOf(regular)
-    val han by lazy { hanPaint(paint) }
-    val hanRegular by lazy { if (regular === paint) han else hanPaint(regular) }
+    val cjk by lazy { glyphPaint(style.copy(fontFamily = Fonts.cjk), fonts, density) }
+    val han by lazy { hanPaint(cjk) }
+    val hangul by lazy { glyphPaint(style.copy(fontFamily = Fonts.hangul), fonts, density) }
+    val flatCjk by lazy { flatOf(cjk) }
     val flatHan by lazy { flatOf(han) }
-    val flatHanRegular by lazy { if (regular === paint) flatHan else flatOf(hanRegular) }
+    val flatHangul by lazy { flatOf(hangul) }
 
-    fun paintFor(r: Piece): Paint = if (r.han) (if (r.covered) han else hanRegular) else if (r.covered) paint else regular
+    fun paintFor(r: Piece): Paint = when (r.cjk) {
+        Cjk.Han -> han
+        Cjk.Other -> cjk
+        Cjk.Hangul -> hangul
+        Cjk.None -> if (r.covered) paint else regular
+    }
 
-    fun flatFor(r: Piece): Paint = if (r.han) (if (r.covered) flatHan else flatHanRegular) else if (r.covered) flat else flatRegular
+    fun flatFor(r: Piece): Paint = when (r.cjk) {
+        Cjk.Han -> flatHan
+        Cjk.Other -> flatCjk
+        Cjk.Hangul -> flatHangul
+        Cjk.None -> if (r.covered) flat else flatRegular
+    }
 }
 
 private fun widthOf(pieces: List<Piece>, t: String, ps: Paints, track: Float): Float = pieces.fold(0f) { w, r ->
@@ -317,17 +326,17 @@ private fun widthOf(pieces: List<Piece>, t: String, ps: Paints, track: Float): F
     w.roundToInt() + adv.roundToInt() + full - adv
 }
 
-private fun shown(t: String, pieces: List<Piece>, ps: Paints, hanMinPx: Float): List<Piece> = if (hanOn(ps.paint, hanMinPx) && hanIn(t)) hanSplit(t, pieces) else pieces
+private fun shown(t: String, pieces: List<Piece>, ps: Paints, hanMinPx: Float): List<Piece> = if (cjkIn(t)) cjkSplit(t, pieces, hanOn(ps.paint, hanMinPx)) else pieces
 
 fun textWidth(role: Role, style: TextStyle, fonts: FontFamily.Resolver, density: Density, covers: Covers?, hanMinPx: Float, base: Int = Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT): (String) -> Float {
     val paint = glyphPaint(style, fonts, density)
     val track = paint.letterSpacing * paint.textSize
     val cover = if (style.fontWeight == FontWeight.Normal) null else covers?.at(style.fontWeight)
     if (cover == null) {
-        val ps = Paints(paint, paint)
+        val ps = Paints(paint, paint, style, fonts, density)
         return { cased(it, role).let { t -> widthOf(shown(t, whole(t, base), ps, hanMinPx), t, ps, track) } }
     }
-    val ps = Paints(paint, glyphPaint(style.copy(fontWeight = FontWeight.Normal), fonts, density))
+    val ps = Paints(paint, glyphPaint(style.copy(fontWeight = FontWeight.Normal), fonts, density), style, fonts, density)
     return { s ->
         val t = cased(s, role)
         widthOf(shown(t, visual(t, cover.runs(t), base), ps, hanMinPx), t, ps, track)
@@ -351,8 +360,8 @@ fun TextMeasurer.word(
     val paint = glyphPaint(style, fonts, density)
     val track = paint.letterSpacing * paint.textSize
     val regularStyle = style.copy(fontWeight = FontWeight.Normal)
-    val ps = Paints(paint, if (lacked == null) paint else glyphPaint(regularStyle, fonts, density))
-    val split = hanOn(paint, hanMinPx) && hanIn(t)
+    val ps = Paints(paint, if (lacked == null) paint else glyphPaint(regularStyle, fonts, density), style, fonts, density)
+    val split = cjkIn(t)
     val levels = if (lacked == null) shown(t, whole(t, base), ps, hanMinPx) else emptyList()
     val one = lacked == null && !split
     val pieces = when {
@@ -368,8 +377,12 @@ fun TextMeasurer.word(
         if (r.han) pen = pen.roundToInt().toFloat()
         val p = ps.paintFor(r)
         val part = t.substring(r.start, r.end)
-        val covered = if (r.covered) style else regularStyle
-        val face = if (r.han) covered.copy(fontSize = covered.fontSize * Tok.fontHanEm) else covered
+        val face = when (r.cjk) {
+            Cjk.Han -> style.copy(fontFamily = Fonts.cjk, fontSize = style.fontSize * Tok.fontHanEm)
+            Cjk.Other -> style.copy(fontFamily = Fonts.cjk)
+            Cjk.Hangul -> style.copy(fontFamily = Fonts.hangul)
+            Cjk.None -> if (r.covered) style else regularStyle
+        }
         val dy = if (r.han) -rise else 0f
         val own = one && !fixed
         val st = if (own) face.copy(textDirection = TextDirection.ContentOrLtr) else face.copy(textDirection = if (r.rtl) TextDirection.Rtl else TextDirection.Ltr)
@@ -397,7 +410,7 @@ internal fun glyphInks(text: String, role: Role, style: TextStyle, fonts: FontFa
     val t = cased(text, role)
     val paint = glyphPaint(style, fonts, density)
     val track = paint.letterSpacing * paint.textSize
-    val ps = Paints(paint, paint)
+    val ps = Paints(paint, paint, style, fonts, density)
     val pieces = shown(t, whole(t, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT), ps, hanMinPx)
     val rise = hanRise(paint)
     val out = ArrayList<RectF>()

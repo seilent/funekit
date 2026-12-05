@@ -1,0 +1,6 @@
+from funeOS v0.4.5 player/build.sh
+commit 3095b175df5291c6d3d99cb1dd8a56e6af9994fa
+f3e035dbcb69d828d6b61f9ea42f87f361977252ec398b8afaed484b50723472 kit/src/main/res/font/notosanshans_demilight.otf player/build.sh:125-126 https://raw.githubusercontent.com/googlefonts/noto-cjk/a384263c8b32e184c824cd1a2d2b87db06e8455d/NotoSansHans-DemiLight.otf
+9a83877e343381d01b0b39a83be28fa4ece1309e73583663feb656a3da2a0ad2 kit/src/main/res/font/nanumgothic_bold.ttf player/build.sh:127-128 https://sources.debian.org/data/main/f/fonts-nanum/20140930-1/NanumGothicBold.ttf
+cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30 kit/src/main/assets/Apache-NotoSansHans.txt player/build.sh:156-157 https://raw.githubusercontent.com/googlefonts/noto-cjk/a384263c8b32e184c824cd1a2d2b87db06e8455d/LICENSE
+22fec9ba9c9eee012d05bfe0ea0c8f75ad5fec4a557e3506e94cacde04b4dba0 kit/src/main/assets/OFL-NanumGothic.txt player/build.sh:158-159 https://sources.debian.org/data/main/f/fonts-nanum/20140930-1/debian/copyright

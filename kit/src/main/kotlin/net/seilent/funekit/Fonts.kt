@@ -19,6 +19,8 @@ private const val STEM_SEMI = 128L
 
 object Fonts {
     val selawik = FontFamily(Weight.entries.map { Font(file(it), weight(it)) })
+    val cjk = FontFamily(Font(R.font.notosanshans_demilight))
+    val hangul = FontFamily(Font(R.font.nanumgothic_bold))
 
     fun file(w: Weight): Int = when (w) {
         Weight.Light -> R.font.selawkl

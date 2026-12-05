@@ -75,7 +75,7 @@ internal fun rememberSaverParts(
     onSkip: (Int) -> Unit = {},
     onSeek: (Int, () -> Boolean) -> Unit = { _, _ -> },
 ): SaverParts {
-    val text = remember(fonts) { SaverText(fonts) }
+    val text = remember(fonts, s.board.fontHanMinPx) { SaverText(fonts, s.board.fontHanMinPx) }
     val e = remember(s.board, s.stdPpu, s.widthPx, s.heightPx, text) { SaverScenes(s.board, s.stdPpu, s.widthPx, s.heightPx, text) }
     val tiles = remember(e, work) { SaverTiles(e, work, r::poke) }
     val ground = remember(s.board) { SaverGround(s.board.backdropRows) }
