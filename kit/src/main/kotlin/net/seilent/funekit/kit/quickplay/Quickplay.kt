@@ -695,6 +695,8 @@ fun QuickplayFront(
     snap: Int = 0,
     onHold: (QpTile) -> Boolean = { false },
     frozen: Boolean = false,
+    onPress: (QpTile) -> Unit = {},
+    onVeto: () -> Unit = {},
 ) {
     val s = l.s
     val sp = s.stdPpu
@@ -719,22 +721,27 @@ fun QuickplayFront(
     fun tap(i: Int) = Tap(
         onPress = {
             st.down(i, now())
+            onPress(l.tiles[i])
             poke()
         },
         onCancel = {
             st.cancel(now())
+            onVeto()
             poke()
         },
         onTap = {
             if (st.tap(i, now())) {
                 st.into(l, qpPos(touch, st, l))
                 onPlay(l.tiles[i])
+            } else {
+                onVeto()
             }
             poke()
         },
         onLong = {
             if (onHold(l.tiles[i])) {
                 st.resetPresses()
+                onVeto()
                 poke()
                 true
             } else {

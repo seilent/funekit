@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -27,16 +28,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.seilent.funekit.Scale
 import net.seilent.funekit.api.ArtRef
 import net.seilent.funekit.api.Busy
 import net.seilent.funekit.api.Disconnected
+import net.seilent.funekit.api.FailFast
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.NoCard
+import net.seilent.funekit.api.PlayRequest
 import net.seilent.funekit.api.Refused
 import net.seilent.funekit.api.Stale
 import net.seilent.funekit.gen.Tok
@@ -340,6 +346,8 @@ fun homeStarting(t: Turn<*>, menu: HomeMenu, touch: ListTouch) {
 
 class HomeShown(val home: Boolean, val pan: Boolean, val front: Boolean, val frontFrozen: Boolean, val peek: Boolean)
 
+internal class QpAsk(val tile: QpTile, val source: QpSource, val request: Deferred<PlayRequest?>)
+
 class HomeState internal constructor(
     entries: List<HomeEntry>,
     scale: Scale,
@@ -377,6 +385,7 @@ class HomeState internal constructor(
     internal var frame by mutableLongStateOf(0L)
     private var peekDown = false
     private var held: List<HomeEntry>? = null
+    internal var asked: QpAsk? = null
 
     val quickplay: QuickplayState get() = qp
 
@@ -715,6 +724,7 @@ fun <S : Any> HomeLayer(
     onEntry: (HomeEntry) -> Unit,
     onRing: () -> Unit = { host.playOpen(npOpenForm(true, false)) { shuffleLibrary(it) } },
 ) {
+    val scope = host.scope
     val stack = host.stack
     HomeBack(state, stack)
     val atHome = stack.top == null
@@ -761,6 +771,22 @@ fun <S : Any> HomeLayer(
         val track = if (q.kind == QpKind.Song) q.id else null
         return host.openMusic(SheetTarget(SheetKind.Tile, q.title, listing, g, track = track, pin = q.kind.api(), id = q.id, pinned = qp.data.pins.any { it.kind == q.kind && it.id == q.id }, from = SheetFrom.Tile))
     }
+    val log: (String) -> Unit = { state.log(it) }
+    fun veto(k: QpAsk? = state.asked) {
+        if (k == null) return
+        if (state.asked === k) state.asked = null
+        scope.launch(FailFast) { k.request.await()?.let { r -> acted(log, "quickplay veto", ENQUEUE) { k.source.veto(r.id) } } }
+    }
+    fun ask(t: QpTile) {
+        val prev = state.asked?.request
+        veto()
+        val q = source ?: return
+        if (qpResumes(t, music?.player?.state?.value?.track, models.np.variant)) return
+        state.asked = QpAsk(t, q, scope.async(FailFast) {
+            prev?.join()
+            acted(log, "quickplay request", ENQUEUE) { q.request(t.item) }
+        })
+    }
     if (shown.peek) {
         val peek = rememberLook(qpLayout, qpBox, covered = false) { qpAlpha(0f, menu.peek(state.frame)) to qp.look(qpLayout, state.frame) }
         Canvas(Modifier.pxSize(page.widthPx, page.heightPx)) {
@@ -780,18 +806,37 @@ fun <S : Any> HomeLayer(
         }
     }
     if (atHome && pan.front) {
+        DisposableEffect(state) { onDispose { veto() } }
         QuickplayFront(
             qpLayout, qpWords, qp, qpBox, a, qpTouch, { state.frame }, now, live = frontLive, visible = shown.front, poke = poke,
             onPlay = { t ->
+                val k = state.asked?.takeIf { it.tile === t }
+                if (k == null) veto()
+                state.asked = null
                 val q = source
                 if (!qpResumes(t, music?.player?.state?.value?.track, models.np.variant)) {
                     val untap = {
                         qp.press.untap(now())
                         poke()
                     }
-                    val asked = q != null && host.playOpen(npOpenForm(true, true), refused = untap) { q.play(t.item) }
-                    if (!asked) untap()
+                    val asked = q != null && host.playOpen(npOpenForm(true, true), refused = untap) {
+                        val r = k?.request?.await()
+                        if (k == null || r == null) {
+                            q.play(t.item)
+                        } else if (k.source.commit(r.id)) {
+                            true
+                        } else {
+                            log("quickplay: nothing to play")
+                            untap()
+                            false
+                        }
+                    }
+                    if (!asked) {
+                        untap()
+                        if (k != null) veto(k)
+                    }
                 } else {
+                    if (k != null) veto(k)
                     host.openNp(npOpenForm(true, true)) { source?.resume() }
                 }
             },
@@ -800,6 +845,8 @@ fun <S : Any> HomeLayer(
             snap = stack.snap,
             onHold = ::qpHold,
             frozen = shown.frontFrozen,
+            onPress = { ask(it) },
+            onVeto = { veto() },
         )
     }
 }

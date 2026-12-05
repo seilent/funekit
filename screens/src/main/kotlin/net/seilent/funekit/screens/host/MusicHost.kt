@@ -420,7 +420,7 @@ class MusicHost<S : Any> internal constructor(
     private val jump: Overlay,
     private val menuHost: MenuHost,
     private val movePaint: MovePaint,
-    private val scope: CoroutineScope,
+    internal val scope: CoroutineScope,
     app0: MusicApp<S>,
     env0: MusicEnv,
     src0: MusicSource?,

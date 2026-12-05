@@ -17,9 +17,11 @@ import net.seilent.funekit.api.Kind as ApiKind
 import net.seilent.funekit.api.Library
 import net.seilent.funekit.api.LibraryView
 import net.seilent.funekit.api.Listing
+import net.seilent.funekit.api.PlayRequest
 import net.seilent.funekit.api.Player
 import net.seilent.funekit.api.Quickplay
 import net.seilent.funekit.api.Row
+import net.seilent.funekit.api.TrackSet
 import net.seilent.funekit.api.history
 import net.seilent.funekit.api.newAlbums
 import net.seilent.funekit.api.pins
@@ -40,6 +42,12 @@ interface QpSource {
     suspend fun play(item: QpItem): Boolean
 
     suspend fun resume() {}
+
+    suspend fun request(item: QpItem): PlayRequest? = null
+
+    suspend fun commit(request: Long): Boolean = false
+
+    suspend fun veto(request: Long) {}
 }
 
 class ApiQuickplay(private val library: Library, private val player: Player, private val quickplay: Quickplay) : QpSource {
@@ -100,6 +108,22 @@ class ApiQuickplay(private val library: Library, private val player: Player, pri
         player.play(listing, g, -1, 0)
         return true
     }
+
+    override suspend fun request(item: QpItem): PlayRequest? {
+        if (item.kind == QpKind.Song) return player.request(TrackSet.Ids(listOf(item.id)), 0)
+        val listing = when (item.kind) {
+            QpKind.Album -> Listing.AlbumTracks(item.id)
+            QpKind.Artist -> Listing.ArtistTracks(item.id)
+            else -> return null
+        }
+        val g = library.generation.value
+        if (library.view(g).page(listing, 0, 0).total == 0) return null
+        return player.request(TrackSet.Listed(listing, g), -1)
+    }
+
+    override suspend fun commit(request: Long): Boolean = player.commit(request)
+
+    override suspend fun veto(request: Long) = player.veto(request)
 }
 
 fun ApiKind.qp(): QpKind = when (this) {
