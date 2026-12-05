@@ -54,6 +54,10 @@ abstract class GenTask : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val fit: RegularFileProperty
 
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val boards: RegularFileProperty
+
     @get:OutputDirectory
     abstract val out: DirectoryProperty
 
@@ -61,11 +65,12 @@ abstract class GenTask : DefaultTask() {
     fun run() {
         val dir = root.get().asFile
         val f = fit.get().asFile
+        val b = boards.get().asFile
         val files = gen {
             mapOf(
                 "Tok.kt" to Gen.tokKt(dir),
-                "TokBoard.kt" to Gen.tokBoardKt(dir, f),
-                "TokFit.kt" to Gen.tokFitKt(dir, f),
+                "TokBoard.kt" to Gen.tokBoardKt(dir, f, b),
+                "TokFit.kt" to Gen.tokFitKt(dir, f, b),
                 "Glyphs.kt" to Gen.glyphsKt(dir),
                 "Moves.kt" to Moves.movesKt(dir),
             )
@@ -351,11 +356,13 @@ class GenPlugin : Plugin<Project> {
     override fun apply(project: Project) {
         val root = project.layout.projectDirectory.dir("funeos")
         val fit = project.layout.projectDirectory.file("fit.txt")
+        val boards = project.layout.projectDirectory.file("boards.txt")
         val checks = project.layout.buildDirectory.dir("checks")
         val gen = project.tasks.register("gen", GenTask::class.java) {
             group = "funekit"
             this.root.set(root)
             this.fit.set(fit)
+            this.boards.set(boards)
             out.set(project.layout.buildDirectory.dir("generated/funeos/kotlin"))
         }
         val checkTokPin = project.tasks.register("checkTokPin", CheckSourceTask::class.java) {
@@ -378,7 +385,7 @@ class GenPlugin : Plugin<Project> {
         val checkCites = project.tasks.register("checkCites", CheckCitesTask::class.java) {
             group = "verification"
             this.root.set(root)
-            literals.from(project.rootDir.resolve("kit/literals.txt"), project.rootDir.resolve("screens/literals.txt"))
+            literals.from(project.rootDir.resolve("kit/literals.txt"), project.rootDir.resolve("screens/literals.txt"), boards)
             stamp.set(checks.map { it.file("checkCites") })
         }
         project.tasks.matching { it.name == "check" }.configureEach {

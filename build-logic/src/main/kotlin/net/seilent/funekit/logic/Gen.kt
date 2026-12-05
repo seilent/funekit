@@ -24,6 +24,7 @@ object Gen {
     )
     private val fitParams = setOf("fitLo", "fitHi", "fitT", "fitStep", "fitPpu", "fitH", "fitAbove", "fitFree")
     private val number = Regex("^-?[0-9]+(\\.[0-9]+)?$")
+    private val factName = Regex("^[a-z][A-Za-z0-9]*$")
     private val color = Regex("^#[0-9A-Fa-f]{6}$")
     private val mc = MathContext.DECIMAL64
 
@@ -251,15 +252,43 @@ object Gen {
     private fun keptRows(t: Tokens, cls: Map<String, String>) =
         t.names.indices.filter { t.names[it] in t.board && cls[t.names[it]] != "x" }
 
-    fun tokBoardKt(root: File, fit: File): String {
-        val t = tokens(root)
-        return boardKt("TokBoard", t, keptRows(t, fitFor(t, fit)))
+    class Fact(val name: String, val values: List<Boolean>)
+
+    fun facts(f: File): List<Fact> {
+        if (!f.isFile) throw GenException("boards: ${f.name} is missing")
+        val names = boards.map { it.first }
+        val read = LinkedHashMap<String, Array<Boolean?>>()
+        f.readLines().forEachIndexed { i, line ->
+            if (line.isBlank()) return@forEachIndexed
+            val p = line.trim().split(Regex("\\s+"))
+            val b = names.indexOf(p[0])
+            if (p.size < 6 || b < 0 || !factName.matches(p[1]) || p[1] in keywords || (p[2] != "true" && p[2] != "false") || p[3] != "fos")
+                throw GenException("boards: ${f.name}:${i + 1} needs a board of $names, a name, true or false, fos, a cite and a reason")
+            val v = read.getOrPut(p[1]) { arrayOfNulls(names.size) }
+            if (v[b] != null) throw GenException("boards: ${f.name}:${i + 1} gives ${p[0]} ${p[1]} twice")
+            v[b] = p[2] == "true"
+        }
+        return read.map { (n, v) -> Fact(n, v.map { it ?: throw GenException("boards: ${f.name} gives $n no value for every board of $names") }) }
     }
 
-    private fun boardKt(name: String, t: Tokens, kept: List<Int>): String {
+    private fun factsFor(t: Tokens, f: File): List<Fact> {
+        val facts = facts(f)
+        val ids = t.names.map(::tokId).toSet()
+        val clash = facts.map { it.name }.filter { it in ids || it in fitParams }
+        if (clash.isNotEmpty()) throw GenException("boards: ${f.name} names clash with tokens or TokFit: $clash")
+        return facts
+    }
+
+    fun tokBoardKt(root: File, fit: File, facts: File): String {
+        val t = tokens(root)
+        return boardKt("TokBoard", t, keptRows(t, fitFor(t, fit)), factsFor(t, facts))
+    }
+
+    private fun boardKt(name: String, t: Tokens, kept: List<Int>, facts: List<Fact>): String {
         val types = boardTypes(t, kept)
         val o = StringBuilder("package $pkg\n\nobject $name {\n    abstract class Board {\n")
         for (i in kept) o.append("        abstract val ${tokId(t.names[i])}: ${types[i]}\n")
+        for (f in facts) o.append("        abstract val ${f.name}: Boolean\n")
         o.append("    }\n")
         for ((b, board) in boards.withIndex()) {
             o.append("\n    object ${board.first} : Board() {\n")
@@ -268,14 +297,16 @@ object Gen {
                 val text = if (types[i] == "String") quote(v) else lit(v).text
                 o.append("        override val ${tokId(t.names[i])}: ${types[i]} = $text\n")
             }
+            for (f in facts) o.append("        override val ${f.name}: Boolean = ${f.values[b]}\n")
             o.append("    }\n")
         }
         return o.append("}\n").toString()
     }
 
-    fun tokFitKt(root: File, fit: File): String {
+    fun tokFitKt(root: File, fit: File, facts: File): String {
         val t = tokens(root)
         val cls = fitFor(t, fit)
+        val each = factsFor(t, facts)
         val kept = keptRows(t, cls)
         val types = boardTypes(t, kept)
         val o = StringBuilder("package $pkg\n\nimport kotlin.math.roundToInt\n\nobject TokFit {\n")
@@ -312,6 +343,7 @@ object Gen {
             }
             o.append("        override val $id: ${types[i]} = $e\n")
         }
+        for (f in each) o.append("        override val ${f.name}: Boolean = fitStep.${f.name}\n")
         return o.append("    }\n}\n").toString()
     }
 

@@ -72,7 +72,7 @@ if [ "$mode" = cites ]; then
         [ -d "$(dirname "$out")" ] || { echo "funeos-sync: no directory for $out" >&2; exit 2; }
         lits=("$literals")
     else
-        lits=(kit/literals.txt screens/literals.txt)
+        lits=(kit/literals.txt screens/literals.txt tokens/boards.txt)
         out=tokens/funeos/CITES
     fi
     cites=$(awk 'NF >= 5 && $4 == "fos" { print $5 }' "${lits[@]}" | LC_ALL=C sort -u)

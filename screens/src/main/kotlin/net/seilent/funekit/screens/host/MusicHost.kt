@@ -78,6 +78,7 @@ import net.seilent.funekit.Case
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
+import net.seilent.funekit.fxU
 import net.seilent.funekit.api.Busy
 import net.seilent.funekit.api.Card
 import net.seilent.funekit.api.Disconnected
@@ -128,6 +129,7 @@ import net.seilent.funekit.kit.StatusInk
 import net.seilent.funekit.kit.rememberStatusInk
 import net.seilent.funekit.kit.saver.SaverStage
 import net.seilent.funekit.kit.saver.t16Parts
+import net.seilent.funekit.kit.saver.t16Scale
 import net.seilent.funekit.kit.statusRow
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.stack.MovePaint
@@ -2525,17 +2527,25 @@ class MusicHost<S : Any> internal constructor(
             val e = entryOf(sc) ?: continue
             if (e.page == MusicPage.NowPlaying) {
                 key(e.entry) {
-                    NowPlayingLayer(
-                        np, npGeo, env.covers, np.shownArt, npStatusInk, env.a, env.accent, env.accentOff, env.now,
-                        live = rest && stack.top == sc && (!saver.up || saver.hiding), visible = sh.visible && !npCovered, frozen = sh.frozen || npCovered,
-                        hideFocus = stack.hideFocus, snap = stack.snap,
-                        onAct = ::npTap,
-                        onSeek = { ms -> if (npSeekLive()) seekTo(ms, src) },
-                        split = split,
-                        backdrop = backdrop,
-                        onArtHold = ::npArtHold,
-                        asleep = npCovered,
-                    )
+                    Box(
+                        Modifier.graphicsLayer {
+                            val k = saverPageZoom()
+                            scaleX = k
+                            scaleY = k
+                        },
+                    ) {
+                        NowPlayingLayer(
+                            np, npGeo, env.covers, np.shownArt, npStatusInk, env.a, env.accent, env.accentOff, env.now,
+                            live = rest && stack.top == sc && (!saver.up || saver.hiding), visible = sh.visible && !npCovered, frozen = sh.frozen || npCovered,
+                            hideFocus = stack.hideFocus, snap = stack.snap,
+                            onAct = ::npTap,
+                            onSeek = { ms -> if (npSeekLive()) seekTo(ms, src) },
+                            split = split,
+                            backdrop = backdrop,
+                            onArtHold = ::npArtHold,
+                            asleep = npCovered,
+                        )
+                    }
                 }
                 continue
             }
@@ -3346,6 +3356,12 @@ class MusicHost<S : Any> internal constructor(
     )
 
     private fun saverPhoto(): NpPicture? = backdrop.shown?.takeIf { !it.whole }
+
+    private fun saverPageZoom(): Float {
+        val e = saver.scenes
+        if (e == null || !saver.up || saver.hiding || saver.t16At >= 0 || saver.zoom != null || !env.np.board.mipPan || e.progress(saver.tick) >= 1f) return 1f
+        return fxU(t16Scale(saver.tick - e.shownAt))
+    }
 
     private suspend fun saverArm(c: IdleClock) {
         try {
