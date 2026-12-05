@@ -31,6 +31,8 @@ import net.seilent.funekit.api.ArtRef
 import kotlin.math.ceil
 import kotlin.math.floor
 
+private const val HALF = 2f
+
 fun gridCols(w: Float): Int {
     var n = 1
     while (Tok.gridX + (n + 1) * Tok.gridTile + n * Tok.gridGap <= w - Tok.gridX) n++
@@ -39,7 +41,9 @@ fun gridCols(w: Float): Int {
 
 class HubGrid(val s: Scale) {
     private val sp = s.stdPpu
-    val cols: Int = gridCols(s.widthPx / sp)
+    private val w: Float = if (s.widthPx == px(Tok.canvasW, sp)) Tok.canvasW else s.widthPx / sp
+    val cols: Int = gridCols(w)
+    private val left: Float = (w - cols * Tok.gridTile - (cols - 1) * Tok.gridGap) / HALF
     val tile: Int = px(Tok.gridTile, sp)
     val pitch: Int = px(Tok.tileRowPitch, sp)
     val cellH: Int = px(Tok.tileCellH, sp)
@@ -50,7 +54,7 @@ class HubGrid(val s: Scale) {
     val caption: Role = Roles.gridCaption
     val box: Role = Roles.boxCaptionLib
 
-    fun x(k: Int): Int = px(Tok.gridX + k * (Tok.gridTile + Tok.gridGap), sp)
+    fun x(k: Int): Int = px(left + k * (Tok.gridTile + Tok.gridGap), sp)
 
     fun tileAt(k: Int, top: Int): Edges = Edges(x(k), top, x(k) + tile, top + tile)
 
