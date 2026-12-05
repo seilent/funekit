@@ -1,5 +1,7 @@
 package net.seilent.funekit.screens.music.nowplaying
 
+import android.icu.lang.UCharacter
+import android.icu.lang.UCharacterEnums.ECharacterDirection
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyListState
@@ -82,12 +84,12 @@ private fun strong(s: String): Int? {
     while (i < t.length) {
         val c = t.codePointAt(i)
         i += Character.charCount(c)
-        when (Character.getDirectionality(c)) {
-            Character.DIRECTIONALITY_POP_DIRECTIONAL_ISOLATE -> if (iso > 0) iso--
-            Character.DIRECTIONALITY_LEFT_TO_RIGHT_ISOLATE, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ISOLATE,
-            Character.DIRECTIONALITY_FIRST_STRONG_ISOLATE -> iso++
-            Character.DIRECTIONALITY_LEFT_TO_RIGHT -> if (iso == 0) return Bidi.DIRECTION_LEFT_TO_RIGHT
-            Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> if (iso == 0) return Bidi.DIRECTION_RIGHT_TO_LEFT
+        when (UCharacter.getDirection(c)) {
+            ECharacterDirection.POP_DIRECTIONAL_ISOLATE.toInt() -> if (iso > 0) iso--
+            ECharacterDirection.LEFT_TO_RIGHT_ISOLATE.toInt(), ECharacterDirection.RIGHT_TO_LEFT_ISOLATE.toInt(),
+            ECharacterDirection.FIRST_STRONG_ISOLATE.toInt() -> iso++
+            ECharacterDirection.LEFT_TO_RIGHT -> if (iso == 0) return Bidi.DIRECTION_LEFT_TO_RIGHT
+            ECharacterDirection.RIGHT_TO_LEFT, ECharacterDirection.RIGHT_TO_LEFT_ARABIC -> if (iso == 0) return Bidi.DIRECTION_RIGHT_TO_LEFT
         }
     }
     return null

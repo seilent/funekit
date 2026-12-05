@@ -1,5 +1,8 @@
 package net.seilent.funekit.kit.saver
 
+import android.icu.lang.UCharacter
+import android.icu.lang.UCharacterEnums.ECharacterDirection
+
 private const val IDEO_SPACE = 0x3000
 private const val MARK = 0x300
 private const val MARK_END = 0x36F
@@ -281,12 +284,12 @@ internal fun rtl(s: String): Boolean {
     while (i < s.length) {
         val c = s.codePointAt(i)
         i += Character.charCount(c)
-        when (Character.getDirectionality(c)) {
-            Character.DIRECTIONALITY_POP_DIRECTIONAL_ISOLATE -> if (iso > 0) iso--
-            Character.DIRECTIONALITY_LEFT_TO_RIGHT_ISOLATE, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ISOLATE,
-            Character.DIRECTIONALITY_FIRST_STRONG_ISOLATE -> iso++
-            Character.DIRECTIONALITY_LEFT_TO_RIGHT -> if (iso == 0) return false
-            Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> if (iso == 0) return true
+        when (UCharacter.getDirection(c)) {
+            ECharacterDirection.POP_DIRECTIONAL_ISOLATE.toInt() -> if (iso > 0) iso--
+            ECharacterDirection.LEFT_TO_RIGHT_ISOLATE.toInt(), ECharacterDirection.RIGHT_TO_LEFT_ISOLATE.toInt(),
+            ECharacterDirection.FIRST_STRONG_ISOLATE.toInt() -> iso++
+            ECharacterDirection.LEFT_TO_RIGHT -> if (iso == 0) return false
+            ECharacterDirection.RIGHT_TO_LEFT, ECharacterDirection.RIGHT_TO_LEFT_ARABIC -> if (iso == 0) return true
         }
     }
     return false
