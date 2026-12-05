@@ -967,7 +967,8 @@ class MusicHost<S : Any> internal constructor(
                 else -> 0
             }
             val t = now()
-            if (np.slideUp(t, d, npArtHalf.g.s.w, npNanosAt(t))) scope.launch(FailFast) { carded(app::log, toast, ::now, "slide") { if (d > 0) src?.player?.next() else src?.player?.prev() } }
+            val queued = src?.library?.state?.value?.card == Card.Present
+            if (np.slideUp(t, if (queued) d else 0, npArtHalf.g.s.w, npNanosAt(t))) scope.launch(FailFast) { act("slide", PLAYING) { if (d > 0) src?.player?.next() else src?.player?.prev() } }
         }
 
         override fun cancel() = np.cancelTouch()
