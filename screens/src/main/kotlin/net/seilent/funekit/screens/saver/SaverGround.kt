@@ -267,6 +267,12 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         if (e.startAt < 0) leg = GLeg.None else legAt = if (e.lightAt >= 0 && e.stage(now) != SaverStage.Cut) e.npZoom() else now
     }
 
+    fun turn(e: SaverScenes, now: Long) {
+        if (leg != GLeg.Content || legAt >= 0) return
+        val st = e.stage(now)
+        if (st == SaverStage.Out || st == SaverStage.Black) legAt = e.npZoom()
+    }
+
     fun latches(photo: NpPicture?, made: NpPicture?): Boolean =
         (photo != null && laid != null && latched === photo) || (made != null && frame === made)
 

@@ -140,7 +140,11 @@ internal fun SaverFeeds(
         snapshotFlow { Triple(np.shown, np.variant, np.shownArt) }.collect { (n, phone, art) ->
             e.setTrack(n.title, n.artist, n.album, phone)
             e.setArt(art)
-            if (seen != null && n.track != seen && r.up && !r.hiding) e.trackStart(now())
+            if (seen != null && n.track != seen && r.up && !r.hiding) {
+                val t = now()
+                p.ground.turn(e, t)
+                e.trackStart(t)
+            }
             seen = n.track
             r.poke()
         }
