@@ -82,6 +82,7 @@ import net.seilent.funekit.kit.thumbProps
 import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.kit.touch.FuneList
 import net.seilent.funekit.kit.touch.Kind
+import net.seilent.funekit.kit.touch.ListAim
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.kit.touch.Tap
@@ -527,18 +528,24 @@ fun HubLayer(
         val u = m.aimU
         if (jump != null) tt.toPx(Math.round(jump.from * u))
         val from = m.pane.track.q.toFloat()
-        val to = m.aim.toFloat()
+        val aim = ListAim(m.aim)
+        val to = aim.to.toFloat()
         val d = Tok.motion_scroll
         var t0 = -1L
         var e = 0f
-        while (if (jump != null) !jump.done(e.toLong()) else e < d) {
-            if (tt.scroll.dragging || tt.moving || m.aimCut != cut || tt.cuts != cuts) break
-            withFrameMillis { at ->
-                if (t0 < 0) t0 = at
-                e = (at - t0).toFloat()
-                val q = if (jump != null) jump.at(e.toLong()) * u else lerp(from, to, Curves.easeIn.at((e / d).coerceIn(0f, 1f)))
-                if (m.aimCut == cut && tt.cuts == cuts) tt.toPx(Math.round(q))
+        tt.aim = aim
+        try {
+            while (if (jump != null) !jump.done(e.toLong()) else e < d) {
+                if (tt.scroll.dragging || tt.moving || m.aimCut != cut || tt.cuts != cuts || tt.aim !== aim) break
+                withFrameMillis { at ->
+                    if (t0 < 0) t0 = at
+                    e = (at - t0).toFloat()
+                    val q = if (jump != null) jump.at(e.toLong()) * u else lerp(from, to, Curves.easeIn.at((e / d).coerceIn(0f, 1f)))
+                    if (m.aimCut == cut && tt.cuts == cuts && tt.aim === aim) tt.toPx(Math.round(q))
+                }
             }
+        } finally {
+            if (tt.aim === aim) tt.aim = null
         }
     }
 

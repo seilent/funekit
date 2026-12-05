@@ -48,6 +48,8 @@ class Tap(
     val onCut: (() -> Unit)? = null,
 )
 
+class ListAim(val to: Int)
+
 class TapSlot {
     var tap: Tap? = null
 }
@@ -102,6 +104,7 @@ class ListTouch(
     private var clock: Job? = null
     private var stopped = false
     internal var aiming = false
+    var aim: ListAim? = null
 
     val px: Int get() = checkNotNull(rows).q
     val first: Int get() = checkNotNull(rows).first
@@ -123,6 +126,12 @@ class ListTouch(
         val r = checkNotNull(rows)
         r.at(px)
         state.requestScrollToItem(r.drawFirst)
+    }
+
+    internal fun landAim() {
+        val to = aim ?: return
+        aim = null
+        toPx(to.to)
     }
 
     fun count(n: Int, anchor: Int) {
@@ -474,6 +483,7 @@ fun Modifier.arbiter(a: Arbiter, swipes: Swipes): Modifier {
             val t0 = down.uptimeMillis
             val vel = Velocity(Tok.motion_flingWindow.toLong())
             vel.add(t0, y0)
+            a.listAt(down.position)?.landAim()
             val hit = a.tapAt(down.position)
             var list = if (hit?.solo == true) null else a.listAt(down.position)
             val tracker = if (list?.fling is Fling.Platform) VelocityTracker() else null

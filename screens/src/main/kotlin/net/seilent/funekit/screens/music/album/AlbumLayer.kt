@@ -57,6 +57,7 @@ import net.seilent.funekit.kit.thumbProps
 import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.kit.touch.FuneList
 import net.seilent.funekit.kit.touch.Kind
+import net.seilent.funekit.kit.touch.ListAim
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.kit.touch.Tap
@@ -213,20 +214,23 @@ fun AlbumLayer(
         val n = m.aims
         val cuts = t.cuts
         val from = m.track.q.toFloat()
-        val to = m.aim.toFloat()
+        val aim = ListAim(m.aim)
+        val to = aim.to.toFloat()
         val d = Tok.motion_scroll
         var t0 = -1L
         var e = 0f
+        t.aim = aim
         try {
             while (e < d) {
-                if (t.scroll.dragging || t.moving || t.cuts != cuts) break
+                if (t.scroll.dragging || t.moving || t.cuts != cuts || t.aim !== aim) break
                 withFrameMillis { at ->
                     if (t0 < 0) t0 = at
                     e = (at - t0).toFloat()
-                    if (t.cuts == cuts) t.toPx(Math.round(lerp(from, to, Curves.easeIn.at((e / d).coerceIn(0f, 1f)))))
+                    if (t.cuts == cuts && t.aim === aim) t.toPx(Math.round(lerp(from, to, Curves.easeIn.at((e / d).coerceIn(0f, 1f)))))
                 }
             }
         } finally {
+            if (t.aim === aim) t.aim = null
             if (n > m.aimed) m.aimed = n
         }
     }
