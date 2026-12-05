@@ -525,11 +525,11 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         val w = s.wide
         val k = s.phrase
         worker.execute {
-            val ok = mvBuild(j, glyphs)
+            val r = mvCovs(j.g, glyphs)
+            if (r != null) mvBuild(j, r) else log?.invoke("saver mv atlas $k not built: a glyph has no raster")
             j.done = true
-            if (!ok) log?.invoke("saver mv atlas $k not built: a glyph has no raster")
             if (w != null) {
-                if (!mvBuild(w, glyphs)) log?.invoke("saver mv atlas $k wide not built: a glyph has no raster")
+                if (r != null) mvBuild(w, r)
                 w.done = true
             }
         }

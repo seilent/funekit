@@ -65,11 +65,11 @@ internal class MvPaints {
     val order = IntArray(MV_SLOTS)
     val white = Ink.white.toArgb()
     val black = Color(Tok.color_black).toArgb()
-    val ground = Paint(Paint.FILTER_BITMAP_FLAG)
+    val ground = Paint().also { it.isFilterBitmap = false }
     val quads = MvQuads()
     var spans = IntArray(0)
     val grown = IntArray(BOX)
-    val rest = Paint(Paint.FILTER_BITMAP_FLAG)
+    val rest = Paint().also { it.isFilterBitmap = false }
     val matrix = Matrix()
     val pose = MvPose()
     val expo = MvExpo()

@@ -55,7 +55,7 @@ internal class MvAtlas(val g: List<MvGlyph>, val ink: SaverRect) {
     var done = false
 }
 
-private class MvCov(val a: ByteArray, val w: Int, val h: Int, val stride: Int, val x: Int, val y: Int)
+internal class MvCov(val a: ByteArray, val w: Int, val h: Int, val stride: Int, val x: Int, val y: Int)
 
 private class MvCell(val px: ByteArray, val w: Int, val h: Int)
 
@@ -166,18 +166,22 @@ private fun covOf(glyphs: SaverGlyphs, q: MvGlyph): MvCov? {
     return c
 }
 
-internal fun mvBuild(j: MvAtlas, glyphs: SaverGlyphs): Boolean {
+internal fun mvCovs(g: List<MvGlyph>, glyphs: SaverGlyphs): List<MvCov>? {
+    val r = ArrayList<MvCov>(g.size)
+    for (q in g) r += covOf(glyphs, q) ?: return null
+    return r
+}
+
+internal fun mvBuild(j: MvAtlas, r: List<MvCov>) {
     val pad = j.pad
     val lw = j.ink.x1 - j.ink.x0 + TWO * pad
     val lh = j.ink.y1 - j.ink.y0 + TWO * pad
-    if (lw <= 0 || lh <= 0) return true
-    val r = arrayOfNulls<MvCov>(j.g.size)
-    for (k in j.g.indices) r[k] = covOf(glyphs, j.g[k]) ?: return false
+    if (lw <= 0 || lh <= 0 || r.size != j.g.size) return
     val ox = pad - j.ink.x0
     val oy = pad - j.ink.y0
     val a = ByteArray(lw * lh)
     for (k in j.g.indices) {
-        val c = r[k] ?: continue
+        val c = r[k]
         put(a, lw, lh, c, j.g[k].ox + c.x + ox, j.g[k].oy + c.y + oy)
     }
     val p = j.pill
@@ -214,7 +218,7 @@ internal fun mvBuild(j: MvAtlas, glyphs: SaverGlyphs): Boolean {
         val ch = ubx.y1 - ubx.y0 + TWO * pad
         var t = ByteArray(cw * ch)
         for (k in of[u]) {
-            val c = r[k] ?: continue
+            val c = r[k]
             put(t, cw, ch, c, j.g[k].ox + c.x - ubx.x0 + pad, j.g[k].oy + c.y - ubx.y0 + pad)
         }
         if (lv == mvLevels) t = mvRing(t, cw, ch, j.ring0, j.ring1)
@@ -281,5 +285,4 @@ internal fun mvBuild(j: MvAtlas, glyphs: SaverGlyphs): Boolean {
     j.cov = cov
     j.ring = ring
     j.pages = List(bufs.size) { mvAlpha8(bufs[it], wide, heights[it]) }
-    return true
 }
