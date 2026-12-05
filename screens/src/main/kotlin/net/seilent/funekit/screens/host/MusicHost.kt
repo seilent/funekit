@@ -2819,8 +2819,8 @@ class MusicHost<S : Any> internal constructor(
 
     @Composable
     private fun NpBackdropFeed() {
-        val shown = np.lyricsView && np.lyrics.shown(np.variant)
-        NpGround(backdrop, shown, np.art?.takeIf { !np.artPhone }, np.artId, app.backdrop, npGeo.s, np.workContext, ::now, { it }) { id, same ->
+        val cover = np.lyricsView && np.lyrics.shown(np.variant) || (saver.up && saver.scenes?.mvOn != true && !app.backdropWanted(np.shown.track))
+        NpGround(backdrop, cover, np.art?.takeIf { !np.artPhone }, np.artId, app.backdrop, npGeo.s, np.workContext, ::now, { same -> same || saver.up }) { id, same ->
             npSongArt = id != null
             npCoverShown = id
             if (id != null && !same) app.npSongArtShown()

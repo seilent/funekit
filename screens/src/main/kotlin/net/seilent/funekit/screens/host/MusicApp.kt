@@ -56,6 +56,8 @@ interface MusicApp<S : Any> {
 
     fun backdropCurrent(track: Long?, shown: NpPicture): Boolean = true
 
+    fun backdropWanted(track: Long?): Boolean = true
+
     val lyricsView: Boolean get() = false
 
     val lyricsMode: Boolean get() = false
