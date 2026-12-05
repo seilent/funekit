@@ -44,7 +44,7 @@ class LauncherHomePaint(
     override val quickplay: Boolean = true,
     private val homeOff: () -> Float = { 0f },
 ) : HomePaint {
-    override fun peekAlpha(at: Long): Float = if (quickplay) Tok.qpPeekAlpha * menu.peek(at) else 0f
+    override fun peekAlpha(at: Long): Float = if (quickplay) qpLayout.lay.peekAlpha * menu.peek(at) else 0f
 
     override fun baseline(item: Int): Float = geo.baseline(item)
 
@@ -56,7 +56,7 @@ class LauncherHomePaint(
         if (!quickplay) return null
         val s = geo.s
         val b = projectedBounds(frontPane(), qpProjection(0f, s), PEEK_GROW).and(Edges(0, 0, s.widthPx, s.heightPx))
-        val pk = Edges(0, b.y0, min(b.x1, px(Tok.homeTextX, s.stdPpu)), b.y1)
+        val pk = Edges(0, b.y0, min(b.x1, px(geo.lay.textX, s.stdPpu)), b.y1)
         return if (pk.x1 <= pk.x0 || pk.y1 <= pk.y0) null else pk
     }
 

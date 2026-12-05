@@ -44,6 +44,7 @@ import net.seilent.funekit.kit.artTile
 import net.seilent.funekit.kit.boxInk
 import net.seilent.funekit.kit.home.HomeGeo
 import net.seilent.funekit.kit.home.HomeInk
+import net.seilent.funekit.kit.home.HomeLay
 import net.seilent.funekit.kit.home.HomeLook
 import net.seilent.funekit.kit.home.HomeMenu
 import net.seilent.funekit.kit.home.homeMenu
@@ -87,7 +88,7 @@ const val QP_HINT = "press and hold a media item to pin it to quickplay."
 val QP_HEADERS = listOf("Pins", "History", "New")
 
 private const val SECTIONS = 3
-private const val COLUMNS = 2
+internal const val COLUMNS = 2
 private const val SIDES = 2
 private const val PASSES = 2
 private const val NEW = 2
@@ -138,7 +139,8 @@ fun qpInk(m: TextMeasurer, fonts: FontFamily.Resolver, s: Scale, density: Densit
     val hs = roleStyle(Roles.quickplayHeader, s, density, Ink.white, ppu = sp)
     val ts = roleStyle(Roles.qpHint, s, density, Ink.white, ppu = sp)
     val w = textWidth(Roles.qpHint, ts, fonts, density, null, s.board.fontHanMinPx)
-    val lines = qpHintLines(status.ifEmpty { QP_HINT }, pen64(Tok.qpHintW, sp)) { pen64(w(it)) }
+    val hintW = s.landscape?.let { Tok.qpHintW + (s.homeLay.qpW - it.qpWLand) } ?: Tok.qpHintW
+    val lines = qpHintLines(status.ifEmpty { QP_HINT }, pen64(hintW, sp)) { pen64(w(it)) }
     return QpInk(
         QP_HEADERS.map { m.word(it, Roles.quickplayHeader, hs, fonts, density, null, s.board.fontHanMinPx) },
         m.word(QP_NOW, Roles.quickplayHeader, hs, fonts, density, null, s.board.fontHanMinPx),
@@ -147,12 +149,12 @@ fun qpInk(m: TextMeasurer, fonts: FontFamily.Resolver, s: Scale, density: Densit
     )
 }
 
-private object QpU {
+private class QpU(l: HomeLay) {
     val baseline = fx(Tok.qpBaseline)
     val tileTop = fx(Tok.qpTileTop)
-    val tile = fx(Tok.qpTile)
+    val tile = fx(l.qpTile)
     val gutter = fx(Tok.qpGutter)
-    val edge = fx(Tok.qpEdge)
+    val edge = fx(l.qpEdge)
     val sectionGap = fx(Tok.qpSectionGap)
     val hintBase = fx(Tok.qpHintBase)
     val hintStep = fx(Tok.qpHintStep)
@@ -165,35 +167,37 @@ private object QpU {
 
 class QpLayout(val s: Scale, val q: QpTiles, private val hintLines: Int) {
     private val sp = s.stdPpu
+    val lay = s.homeLay
+    private val u = QpU(lay)
     val ppu = fx(sp)
     private val view = fx(s.stdH)
     val tiles: List<QpTile> get() = q.tiles
     val count: Int get() = q.tiles.size
     val playing: Boolean = q.tiles.firstOrNull()?.section == QP_PLAYING
     val paused: Boolean = playing && q.paused
-    private val playArt = COLUMNS * QpU.tile + QpU.gutter
-    val playSpan = QpU.playTop + playArt + QpU.playGap
-    private val border = fxDiv(fxInt(px64(QpU.border, ppu)), ppu)
-    val panelPx: Int = px(Tok.qpW, sp)
+    private val playArt = COLUMNS * u.tile + u.gutter
+    val playSpan = u.playTop + playArt + u.playGap
+    private val border = fxDiv(fxInt(px64(u.border, ppu)), ppu)
+    val panelPx: Int = px(lay.qpW, sp)
     val caption: Role = Roles.boxCaption
 
     fun sectionHeight(k: Int): Long {
-        if (k == 0 && q.counts[0] == 0) return QpU.hintBase + QpU.hintStep * max(0, hintLines - 1)
-        val rows = (q.counts[k] + 1) / COLUMNS
-        return QpU.tileTop + if (rows > 0) rows * QpU.tile + (rows - 1) * QpU.gutter else 0L
+        if (k == 0 && q.counts[0] == 0) return u.hintBase + u.hintStep * max(0, hintLines - 1)
+        val rows = (q.counts[k] + lay.cols - 1) / lay.cols
+        return u.tileTop + if (rows > 0) rows * u.tile + (rows - 1) * u.gutter else 0L
     }
 
-    fun sectionGap(k: Int): Long = if (k == 0 && q.counts[0] == 0) QpU.hintGap else QpU.sectionGap
+    fun sectionGap(k: Int): Long = if (k == 0 && q.counts[0] == 0) u.hintGap else u.sectionGap
 
     fun sectionTop(k: Int): Long {
-        var top = QpU.baseline
+        var top = u.baseline
         if (k == QP_PLAYING) return top
         if (playing) top += playSpan
         for (i in 0 until k) top += sectionHeight(i) + sectionGap(i)
         return top
     }
 
-    fun hintTop(i: Int): Long = sectionTop(0) + QpU.hintBase + i * QpU.hintStep
+    fun hintTop(i: Int): Long = sectionTop(0) + u.hintBase + i * u.hintStep
 
     fun firstSection(): Int = if (playing) QP_PLAYING else if (q.counts[0] > 0) 0 else 1
 
@@ -207,15 +211,15 @@ class QpLayout(val s: Scale, val q: QpTiles, private val hintLines: Int) {
 
     fun tileTop(i: Int): Long {
         val t = q.tiles[i]
-        if (t.section == QP_PLAYING) return sectionTop(QP_PLAYING) + QpU.playTop
-        return sectionTop(t.section) + QpU.tileTop + (local(i) / COLUMNS) * (QpU.tile + QpU.gutter)
+        if (t.section == QP_PLAYING) return sectionTop(QP_PLAYING) + u.playTop
+        return sectionTop(t.section) + u.tileTop + (local(i) / lay.cols) * (u.tile + u.gutter)
     }
 
-    fun tileX(i: Int): Long = QpU.edge + (local(i) % COLUMNS) * (QpU.tile + QpU.gutter)
+    fun tileX(i: Int): Long = u.edge + (local(i) % lay.cols) * (u.tile + u.gutter)
 
-    fun tileSide(i: Int): Long = if (q.tiles[i].section == QP_PLAYING) playArt else QpU.tile
+    fun tileSide(i: Int): Long = if (q.tiles[i].section == QP_PLAYING) playArt else u.tile
 
-    val limit: Long = max(0L, sectionTop(NEW) + sectionHeight(NEW) + QpU.endPad - view)
+    val limit: Long = max(0L, sectionTop(NEW) + sectionHeight(NEW) + u.endPad - view)
 
     val contentPx: Int = s.heightPx + px64(limit, ppu)
 
@@ -236,7 +240,7 @@ class QpLayout(val s: Scale, val q: QpTiles, private val hintLines: Int) {
         val side = fxDiv(fxInt(px64(tileSide(focus), ppu)), ppu)
         var top = tileTop(focus) - border
         val bottom = top + side + SIDES * border
-        if (local(focus) < COLUMNS) top = if (t.section == firstSection()) 0L else sectionTop(t.section) - asc
+        if (local(focus) < lay.cols) top = if (t.section == firstSection()) 0L else sectionTop(t.section) - asc
         return top to bottom
     }
 
@@ -258,7 +262,7 @@ class QpLayout(val s: Scale, val q: QpTiles, private val hintLines: Int) {
             if (best >= 0) break
             for (i in 0 until count) {
                 val ty = tileTop(i)
-                if ((pass == 0 && local(i) % COLUMNS != local(focus) % COLUMNS) || ty < off || ty + tileSide(i) > off + view) continue
+                if ((pass == 0 && local(i) % lay.cols != local(focus) % lay.cols) || ty < off || ty + tileSide(i) > off + view) continue
                 val d = abs(ty - top)
                 if (best < 0 || d < dist) {
                     best = i
@@ -594,7 +598,7 @@ fun qpBoxes(m: TextMeasurer, fonts: FontFamily.Resolver, l: QpLayout, density: D
 fun DrawScope.quickplay(l: QpLayout, ink: QpInk, st: QuickplayState, boxes: QpBoxes, off: Long, look: QpLook, active: Boolean) {
     val s = l.s
     val sp = s.stdPpu
-    val x = penPx(pen64(Tok.qpTextX, sp))
+    val x = penPx(pen64(l.lay.qpTextX, sp))
     val ha = Roles.quickplayHeader.alpha
     clipRect(0f, 0f, size.width, s.heightPx.toFloat()) {
         if (l.playing) word(if (l.paused) ink.paused else ink.now, x, l.pxOf(l.sectionTop(QP_PLAYING) - off).toFloat(), Ink.white, ha)
@@ -634,7 +638,7 @@ fun DrawScope.layered(a: Float, block: DrawScope.() -> Unit) {
     drawContext.canvas.restore()
 }
 
-fun qpAlpha(t: Float, peek: Float): Float = (Tok.qpPeekAlpha + (1 - Tok.qpPeekAlpha) * t) * peek
+fun qpAlpha(t: Float, peek: Float, h: HomeLay): Float = (h.peekAlpha + (1 - h.peekAlpha) * t) * peek
 
 private fun ListTouch.held(): Boolean = moving || scroll.dragging
 
@@ -653,7 +657,7 @@ fun DrawScope.qpPanel(l: QpLayout, ink: QpInk, st: QuickplayState, boxes: QpBoxe
 }
 
 fun qpWordRecords(rec: DrawRecord, l: QpLayout, ink: QpInk, off: Long, waiting: Boolean = false) {
-    val x = penPx(pen64(Tok.qpTextX, l.s.stdPpu))
+    val x = penPx(pen64(l.lay.qpTextX, l.s.stdPpu))
     val ha = Roles.quickplayHeader.alpha
     if (l.playing) rec.word("qp.header.playing", if (l.paused) ink.paused else ink.now, x, l.pxOf(l.sectionTop(QP_PLAYING) - off).toFloat(), ha)
     QP_HEADERS.forEachIndexed { i, h -> rec.word("qp.header.${h.lowercase()}", ink.headers[i], x, l.pxOf(l.sectionTop(i) - off).toFloat(), ha) }
@@ -663,8 +667,8 @@ fun qpWordRecords(rec: DrawRecord, l: QpLayout, ink: QpInk, off: Long, waiting: 
 fun qpPeekWords(rec: DrawRecord, l: QpLayout, ink: QpInk, off: Long, alpha: Float, waiting: Boolean = false) {
     val s = l.s
     val sp = s.stdPpu
-    rec.move(Tok.qpPeekX * sp, Tok.qpPeekY * sp) {
-        rec.zoom(Tok.qpPeekScale, 0f, 0f) {
+    rec.move(l.lay.peekX * sp, l.lay.peekY * sp) {
+        rec.zoom(l.lay.peekScale, 0f, 0f) {
             rec.fade(alpha) {
                 rec.clip(0f, 0f, l.panelPx.toFloat(), s.heightPx.toFloat()) { qpWordRecords(rec, l, ink, off, waiting) }
             }
@@ -687,6 +691,8 @@ fun DrawScope.qpMenu(ink: HomeInk, menu: HomeMenu, geo: HomeGeo, t: Float, ringL
 }
 
 fun menuPeek(s: Scale, panelPx: Int): Edges {
+    val h = s.homeLay
+    if (h.landscape) return Edges(px(h.menuX, s.stdPpu), 0, s.widthPx, s.heightPx)
     val m: M3 = t6(1f, s)
     val pts = listOf(m.map(0f, 0f), m.map(s.widthPx.toFloat(), 0f), m.map(0f, s.heightPx.toFloat()), m.map(s.widthPx.toFloat(), s.heightPx.toFloat()))
     val x0 = max(panelPx, floor(pts.minOf { it.x }).toInt() - 1)
@@ -701,7 +707,8 @@ fun DrawScope.qpFront(l: QpLayout, ink: QpInk, st: QuickplayState, boxes: QpBoxe
 
 fun peekHit(s: Scale): Edges {
     val sp = s.stdPpu
-    return Edges(0, px(Tok.qpPeekY, sp), px(Tok.qpPeekX + Tok.qpW * Tok.qpPeekScale, sp), px(Tok.qpPeekY + s.stdH * Tok.qpPeekScale, sp))
+    val h = s.homeLay
+    return Edges(0, px(h.peekY, sp), px(h.peekX + h.qpW * h.peekScale, sp), px(h.peekY + s.stdH * h.peekScale, sp))
 }
 
 @Composable
@@ -748,8 +755,9 @@ fun QuickplayFront(
     }
     fun tap(i: Int) = Tap(
         onPress = {
+            if (l.lay.landscape) onPress(l.tiles[i])
             st.down(i, now())
-            onPress(l.tiles[i])
+            if (!l.lay.landscape) onPress(l.tiles[i])
             poke()
         },
         onCancel = {
@@ -779,17 +787,18 @@ fun QuickplayFront(
     )
     val back = Tap(onPress = {}, onCancel = {}, onTap = onBack, solo = true)
     val look = rememberLook(l, boxes, hideFocus, snap, covered = !visible || frozen) { st.look(l, frame(), hideFocus) }
+    val lw = if (l.lay.landscape) l.panelPx else s.widthPx
     Box(Modifier.pxSize(s.widthPx, s.heightPx)) {
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) {
             if (visible) qpFront(l, ink, st, boxes, touch, look.value)
         }
-        FuneList(a, touch, Modifier.pxSize(s.widthPx, s.heightPx), if (live) 0 else HIDDEN) {
+        FuneList(a, touch, Modifier.pxSize(lw, s.heightPx), if (live) 0 else HIDDEN) {
             item {
-                Box(Modifier.pxSize(s.widthPx, l.contentPx)) {
+                Box(Modifier.pxSize(lw, l.contentPx)) {
                     if (live && !st.waiting) for (i in 0 until l.count) Box(Modifier.pxAt(l.rect(i, 0L)).tapTarget(a, tap(i)))
                 }
             }
         }
-        if (live) Box(Modifier.pxAt(menuPeek(s, l.panelPx)).tapTarget(a, back))
+        if (live && !l.lay.landscape) Box(Modifier.pxAt(menuPeek(s, l.panelPx)).tapTarget(a, back))
     }
 }

@@ -6,6 +6,7 @@ import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.gen.TokBoard
 import net.seilent.funekit.gen.TokFit
 import net.seilent.funekit.gen.TokLandscape
+import net.seilent.funekit.kit.home.HomeLay
 import java.math.RoundingMode
 import kotlin.math.abs
 import kotlin.math.max
@@ -73,6 +74,7 @@ class Scale(
         else -> w
     }
     val perspective: Float get() = landscape?.let { it.motion_perspective * canvasW / TokLandscape.canvasW } ?: Tok.motion_perspective
+    val homeLay: HomeLay by lazy(LazyThreadSafetyMode.NONE) { HomeLay(this) }
     val minStem: Long = fx(board.minStemPx)
 }
 

@@ -592,7 +592,7 @@ internal fun t8PeekEye(h: HomeSide, rect: Edges): Float {
     val w = h.paint.itemWord(0) ?: return ((rect.y0 + rect.y1) / MID).toFloat()
     val m = t6(1f, hs)
     val y = px(h.paint.baseline(0) - h.off - Tok.capHeight * Roles.homeItem.size, sp).toFloat()
-    val x0 = px(Tok.homeTextX, sp).toFloat()
+    val x0 = px(hs.homeLay.textX, sp).toFloat()
     val a = Math.round(m.map(x0, y).y)
     val b = Math.round(m.map(x0 + penPx(pen64(w.width)), y).y)
     return ((a + b) / MID + px(Tok.motion_t8PeekEye, sp)).toFloat()
@@ -713,7 +713,8 @@ fun moveCtx(t: Turn<*>, home: HomeSide?, from: PageSide?, to: PageSide?, forms: 
             val sm = if (fw > 0f && ww > 0f) fw / ww else rolePx(Roles.homeItem, hs, hs.stdPpu).toFloat() / rolePx(Roles.pageHeader, ps, ps.stdPpu)
             val hx = c.headerRestX()
             val hy = headerBase(ps)
-            val ix = if (t2) penPx(pen64(Tok.homeTextX, hs.stdPpu)) else Tok.homeTextX * hs.stdPpu
+            val tx = hs.homeLay.textX
+            val ix = if (t2) penPx(pen64(tx, hs.stdPpu)) else tx * hs.stdPpu
             val iy = Math.round((home.paint.baseline(item) - home.off) * hs.stdPpu).toFloat()
             look = if (lit && !t2) Tok.alpha_full else c.headerAlpha
             e = e.copy(
@@ -729,7 +730,7 @@ fun moveCtx(t: Turn<*>, home: HomeSide?, from: PageSide?, to: PageSide?, forms: 
     }
     if (home != null && (k == MoveKind.T2 || k == MoveKind.T2n || k == MoveKind.T2w)) e = e.copy(peek0 = home.paint.peekAlpha(t.at))
     if (k == MoveKind.T2w) e = e.copy(zoom = false, slideX = SLIDE_X / SLIDE_W * s.widthPx)
-    if (home != null && (k == MoveKind.T4h || k == MoveKind.T4n)) e = e.copy(peek1 = if (home.paint.quickplay) Tok.qpPeekAlpha else 0f)
+    if (home != null && (k == MoveKind.T4h || k == MoveKind.T4n)) e = e.copy(peek1 = if (home.paint.quickplay) home.scale.homeLay.peekAlpha else 0f)
     var turnEye: TurnEye? = null
     if (k == MoveKind.T4n && t.morph && !t.retarget && to == null && from != null && from.paint.item < 0 && home != null) {
         val hs = home.scale

@@ -6,7 +6,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.drawscope.withTransform
 import net.seilent.funekit.Scale
-import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.px
 import kotlin.math.PI
 import kotlin.math.abs
@@ -104,15 +103,17 @@ fun Modifier.project(m: () -> M3): Modifier {
 }
 
 fun t6(p: Float, s: Scale): M3 {
-    val k = 1 + p * (Tok.motion_quickplayScale - 1)
+    val h = s.homeLay
+    val k = 1 + p * (h.menuScale - 1)
     val hinge = floor(s.widthPx * k)
     val d = px(s.perspective, s.stdPpu).toFloat()
-    val x = p * Tok.motion_quickplayMenuX * s.stdPpu
-    val y = p * Tok.motion_quickplayMenuY * s.stdPpu
-    return M3.translate(x, y) * M3.scale(k) * turn(p * Tok.motion_quickplayAngle, hinge, 0f, d)
+    val x = p * h.menuPx * s.stdPpu
+    val y = p * h.menuPy * s.stdPpu
+    return M3.translate(x, y) * M3.scale(k) * turn(p * h.menuAngle, hinge, 0f, d)
 }
 
 fun qpProjection(p: Float, s: Scale): M3 {
-    val k = Tok.qpPeekScale + (1 - Tok.qpPeekScale) * p
-    return M3.translate((1 - p) * Tok.qpPeekX * s.stdPpu, (1 - p) * Tok.qpPeekY * s.stdPpu) * M3.scale(k)
+    val h = s.homeLay
+    val k = h.peekScale + (1 - h.peekScale) * p
+    return M3.translate((1 - p) * h.peekX * s.stdPpu, (1 - p) * h.peekY * s.stdPpu) * M3.scale(k)
 }

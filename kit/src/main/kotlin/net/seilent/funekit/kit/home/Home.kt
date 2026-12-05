@@ -56,9 +56,10 @@ interface HomeEntry {
 }
 
 class HomeInk(val s: Scale, val keys: List<HomeEntry>, val names: List<Word>, val subs: List<Word>, val watermark: Word, val drops: List<Float>) {
-    private val x64 = pen64(Tok.homeTextX, s.stdPpu)
+    val lay = s.homeLay
+    private val x64 = pen64(lay.textX, s.stdPpu)
     private val itemPx = rolePx(Roles.homeItem, s, s.stdPpu)
-    private val bases = keys.indices.map { px(homeBaseline(it), s.stdPpu) }
+    private val bases = keys.indices.map { px(homeBaseline(it, lay), s.stdPpu) }
     private val rects = keys.indices.map { itemRect(this, it, x64, bases[it], s) }
     private val glowNames = keys.indices.map { listOf(GlowText(names[it], x64, bases[it], itemPx)) }
 
@@ -71,6 +72,7 @@ class HomeInk(val s: Scale, val keys: List<HomeEntry>, val names: List<Word>, va
 
 fun homeInk(m: TextMeasurer, fonts: FontFamily.Resolver, s: Scale, density: Density, keys: List<HomeEntry>, subOf: (HomeEntry) -> String = { it.sub }): HomeInk {
     val sp = s.stdPpu
+    val lay = s.homeLay
     val item = roleStyle(Roles.homeItem, s, density, Ink.white, ppu = sp)
     val sub = roleStyle(Roles.homeSubtitle, s, density, Ink.white, ppu = sp)
     val subs = keys.map { m.word(subOf(it), Roles.homeSubtitle, sub, fonts, density, null, s.board.fontHanMinPx) }
@@ -80,43 +82,44 @@ fun homeInk(m: TextMeasurer, fonts: FontFamily.Resolver, s: Scale, density: Dens
         keys.map { m.word(it.word, Roles.homeItem, item, fonts, density, null, s.board.fontHanMinPx) },
         subs,
         m.word(WATERMARK, Roles.watermark, roleStyle(Roles.watermark, s, density, Ink.white, ppu = sp), fonts, density, null, s.board.fontHanMinPx),
-        keys.indices.map { subDropOf(glyphInks(keys[it].word, Roles.homeItem, item, fonts, density, s.board.fontHanMinPx), subs[it], sp) },
+        keys.indices.map { subDropOf(glyphInks(keys[it].word, Roles.homeItem, item, fonts, density, s.board.fontHanMinPx), subs[it], sp, lay) },
     )
 }
 
-private fun subDropOf(name: List<RectF>, sub: Word, sp: Float): Float {
+private fun subDropOf(name: List<RectF>, sub: Word, sp: Float, lay: HomeLay): Float {
     if (sub.text.isEmpty()) return Tok.homeSubtitleDrop
     val x = penPx(pen64(Tok.homeSubtitleX, sp))
     val y0 = px(Tok.homeSubtitleDrop + Tok.capHeight * Roles.homeSubtitle.size, sp) + sub.inkTop
     val tail = name.any { it.bottom > y0 && it.right > x + sub.inkLeft && it.left < x + sub.inkRight }
-    return if (tail) Tok.homeSubtitleTailDrop else Tok.homeSubtitleDrop
+    return if (tail) lay.subtitleTailDrop else Tok.homeSubtitleDrop
 }
 
-fun homeBaseline(i: Int): Float = Tok.homeFirstBaseline + i * Tok.homePitch
+fun homeBaseline(i: Int, l: HomeLay): Float = l.first + i * l.pitch
 
 class HomeGeo(val s: Scale, val count: Int) {
     private val sp = s.stdPpu
-    val view: Float = s.board.homeWatermarkBaseline - Tok.homeWatermarkGap - Tok.homeFirstBaseline + Tok.homePitch
-    val limit: Float = (count * Tok.homePitch - view).let { if (it < 1f) 0f else it }
+    val lay = s.homeLay
+    val view: Float = lay.watermark - Tok.homeWatermarkGap - lay.first + lay.pitch
+    val limit: Float = (count * lay.pitch - view).let { if (it < 1f) 0f else it }
     val contentPx: Int = s.heightPx + px(limit, sp)
-    val watermarkBaseline: Float = max(s.board.homeWatermarkBaseline, baseline(count - 1) + Tok.homeWatermarkGap)
+    val watermarkBaseline: Float = max(lay.watermark, baseline(count - 1) + Tok.homeWatermarkGap)
 
-    fun baseline(i: Int): Float = homeBaseline(i)
+    fun baseline(i: Int): Float = homeBaseline(i, lay)
 
-    fun ringHit(): Edges = Edges(0, 0, px(Tok.homeBarX, sp), px(Tok.homeRingHitBottom, sp))
+    fun ringHit(): Edges = Edges(if (lay.landscape) px(lay.qpW, sp) else 0, 0, px(lay.barX, sp), px(lay.ringHitBottom, sp))
 
     fun itemHit(i: Int): Edges {
         val top = baseline(i) - Tok.homeBarTop
-        return Edges(px(Tok.homeBarX, sp), px(top, sp), s.widthPx, px(top + Tok.homePitch, sp))
+        return Edges(px(lay.barX, sp), px(top, sp), s.widthPx, px(top + lay.pitch, sp))
     }
 
     fun offU(offPx: Int): Float = offPx / sp
 
     fun want(item: Int, off: Float): Float {
-        val top = item * Tok.homePitch
+        val top = item * lay.pitch
         return when {
             top < off -> top
-            top + Tok.homePitch > off + view -> top + Tok.homePitch - view
+            top + lay.pitch > off + view -> top + lay.pitch - view
             else -> off
         }
     }
@@ -237,10 +240,11 @@ class HomeMenu(val count: Int) {
     fun shift(geo: HomeGeo, px: () -> Int): Float = if (restPx < 0 || px() != restPx) 0f else restOff - geo.offU(restPx)
 
     fun afterScroll(off: Float, geo: HomeGeo, now: Long) {
-        val top = focus.row * Tok.homePitch
-        if (top >= off && top + Tok.homePitch <= off + geo.view) return
-        val first = ceil(off / Tok.homePitch).toInt()
-        val last = max(first, floor((off + geo.view) / Tok.homePitch).toInt() - 1)
+        val pitch = geo.lay.pitch
+        val top = focus.row * pitch
+        if (top >= off && top + pitch <= off + geo.view) return
+        val first = ceil(off / pitch).toInt()
+        val last = max(first, floor((off + geo.view) / pitch).toInt() - 1)
         move((if (top < off) first else last).coerceIn(0, count - 1), now, false)
     }
 
@@ -291,8 +295,9 @@ fun homeRingHaloReach(ppu: Float): Int = px(Tok.homeRingHalo, ppu) + px(Tok.home
 
 fun homeRingRect(s: Scale, off: Float, halo: Boolean = true): Edges {
     val sp = s.stdPpu
-    val cx = px(Tok.homeRingX, sp)
-    val cy = px(Tok.homeRingY - off, sp)
+    val lay = s.homeLay
+    val cx = px(lay.ringX, sp)
+    val cy = px(lay.ringY - off, sp)
     val r = px(Tok.homeRingSize, sp) / HALF + 1 + if (halo) homeRingHaloReach(sp) else 0
     return Edges(cx - r, cy - r, cx + r, cy + r)
 }
@@ -313,12 +318,13 @@ fun DrawScope.homeMenu(ink: HomeInk, m: HomeMenu, geo: HomeGeo, rest: HomeRest, 
     val sp = s.stdPpu
     val markA = look?.mark ?: 1f
     val ringA = look?.ring ?: 1f
-    val x0 = pen64(Tok.homeTextX, sp)
+    val lay = geo.lay
+    val x0 = pen64(lay.textX, sp)
     val wb = px(geo.watermarkBaseline - off, sp).toFloat()
     val wa = Roles.watermark.alpha * markA
     word(ink.watermark, penPx(x0), wb, Ink.white, wa)
     rec?.word("home.watermark", ink.watermark, penPx(x0), wb, wa)
-    val c = Offset(px(Tok.homeRingX, sp).toFloat(), px(Tok.homeRingY - off, sp).toFloat())
+    val c = Offset(px(lay.ringX, sp).toFloat(), px(lay.ringY - off, sp).toFloat())
     val d = px(Tok.homeRingSize, sp).toFloat()
     val ra = rest.ring * ringA
     val stroke = px(Tok.homeRingStroke, sp).toFloat()

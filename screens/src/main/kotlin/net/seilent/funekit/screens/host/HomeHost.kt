@@ -158,6 +158,7 @@ fun HomeLayer(
     poke: () -> Unit,
     onSelect: (HomeEntry) -> Unit,
     onRing: () -> Unit = {},
+    onDown: () -> Unit = {},
 ) {
     val s = geo.s
     val sp = s.stdPpu
@@ -206,6 +207,7 @@ fun HomeLayer(
         var pressed: HomeEntry? = null
         return Tap(
             onPress = {
+                onDown()
                 pressed = ink.keys[i]
                 menu.down(i, now())
                 poke()
@@ -292,9 +294,10 @@ fun DrawScope.panFrame(ink: HomeInk, menu: HomeMenu, geo: HomeGeo, pan: QpPan, n
     homeT6(ink, menu, geo, p, ringLit, now, homeOff, panMenuLook(p))
     if (under) {
         homeT6(ink, menu, geo, p, ringLit, now, homeOff, ring)
-        qpRingCut(l, words, st, boxes, look, pan.active, pan.tiles, geo, p, homeOff, qpOff)
+        val tiles = if (!l.lay.landscape) pan.tiles else if (st.waiting) emptyList() else (0 until l.count).map { l.rect(it, qpOff) }
+        qpRingCut(l, words, st, boxes, look, pan.active, tiles, geo, p, homeOff, qpOff)
     }
-    if (!(pan.front && pan.still)) qpPanel(l, words, st, boxes, p, qpAlpha(p, menu.peek(now)), pan.active, look, qpOff)
+    if (!(pan.front && pan.still)) qpPanel(l, words, st, boxes, p, qpAlpha(p, menu.peek(now), l.lay), pan.active, look, qpOff)
     if (!under) homeT6(ink, menu, geo, p, ringLit, now, homeOff, ring)
 }
 
@@ -404,6 +407,8 @@ class HomeState internal constructor(
 
     val pan: QpPan get() = qp.pan
 
+    val landscape: Boolean get() = geo.lay.landscape
+
     fun starting(t: Turn<*>) {
         held = entries
         homeStarting(t, menu, homeTouch)
@@ -446,18 +451,36 @@ class HomeState internal constructor(
     }
 
     fun show(front: Boolean) {
+        if (landscape) return focus(front)
         if (!panLayers(front)) return
         qp.press.drop()
         qp.pan.show(front, now())
         poke()
     }
 
-    fun acts(s: Swipe): Boolean = if (qp.pan.front) peekDown && s == Swipe.Left else gate && s == Swipe.Right
+    fun focus(front: Boolean) {
+        val p = qp.pan
+        if (front == p.front || (front && !gate)) return
+        val t = now()
+        menu.ring.drop()
+        qpTouch.land()
+        qpLandAim(qp, qpTouch, qpLayout)
+        if (front) {
+            val vis = qpLayout.visible(qp.focus, qpPos(qpTouch, qp, qpLayout), qpLayout.headerAsc())
+            qp.ask(vis, qpLayout.pxOf(vis))
+            qpTouch.state.requestScrollToItem(0, qpLayout.pxOf(vis))
+        }
+        p.show(front, t)
+        p.land(t)
+        poke()
+    }
+
+    fun acts(s: Swipe): Boolean = !landscape && if (qp.pan.front) peekDown && s == Swipe.Left else gate && s == Swipe.Right
 
     fun homePan(stack: PageStack<*>): Pan = object : Pan {
         override fun begin(x: Float, origin: Float, down: Offset): Boolean {
             val pan = qp.pan
-            if (stack.top != null || stack.phase != Phase.Rest || pan.moving(now())) return false
+            if (landscape || stack.top != null || stack.phase != Phase.Rest || pan.moving(now())) return false
             val front = pan.front
             if (front && !inPeek(down)) return false
             if (if (front) x >= origin else x <= origin) return false
@@ -509,6 +532,7 @@ class HomeState internal constructor(
             poke()
         }
         peekDown = p.front && inPeek(at)
+        if (landscape && gate && inPanel(at)) homeTouch.halt()
     }
 
     fun off(): Float = menu.off(homeTouch.state.firstVisibleItemScrollOffset, geo)
@@ -520,6 +544,7 @@ class HomeState internal constructor(
     }
 
     internal fun gateOff() {
+        if (landscape) return focus(false)
         val p = qp.pan
         val toFront = if (p.dragged) !p.front else p.front && !p.still
         if (!toFront) return
@@ -528,6 +553,8 @@ class HomeState internal constructor(
     }
 
     private fun inPeek(o: Offset): Boolean = o.x >= peekBox.x0 && o.x < peekBox.x1 && o.y >= peekBox.y0 && o.y < peekBox.y1
+
+    private fun inPanel(o: Offset): Boolean = peekHit(scale).let { o.x >= it.x0 && o.x < it.x1 && o.y >= it.y0 && o.y < it.y1 }
 
     private fun panLayers(front: Boolean): Boolean {
         if (front && !gate) return false
@@ -761,9 +788,10 @@ fun <S : Any> HomeLayer(
     val now = state.now
     val poke = state.poke
     val pan = qp.pan
-    val homeLive = atHome && rest && !pan.front
-    val frontLive = atHome && rest && pan.front
-    SideEffect { state.qpDrawn = atHome && (shown.peek || shown.pan || pan.front) }
+    val landscape = state.landscape
+    val homeLive = atHome && rest && (landscape || !pan.front)
+    val frontLive = atHome && rest && (if (landscape) state.gate else pan.front)
+    SideEffect { state.qpDrawn = atHome && ((landscape && state.gate) || shown.peek || shown.pan || pan.front) }
     DisposableEffect(state) { onDispose { state.qpDrawn = false } }
     LaunchedEffect(stack.turn) { if (stack.turn == null) state.landed() }
     LaunchedEffect(music, qp) {
@@ -828,7 +856,7 @@ fun <S : Any> HomeLayer(
         scope.launch(FailFast) { warm(k) }
     }
     if (shown.peek) {
-        val peek = rememberLook(qpLayout, qpBox, covered = false) { qpAlpha(0f, menu.peek(state.frame)) to qp.look(qpLayout, state.frame) }
+        val peek = rememberLook(qpLayout, qpBox, covered = false) { qpAlpha(0f, menu.peek(state.frame), qpLayout.lay) to qp.look(qpLayout, state.frame) }
         Canvas(Modifier.pxSize(page.widthPx, page.heightPx)) {
             val (aq, look) = peek.value
             qpPanel(qpLayout, qpWords, qp, qpBox, 0f, aq, false, look, qpOff(qpTouch, qp, qpLayout))
@@ -838,14 +866,15 @@ fun <S : Any> HomeLayer(
         ink, menu, geo, a, homeTouch, { state.frame }, now, ringLit, live = homeLive, visible = shown.home, poke = poke,
         onRing = onRing,
         onSelect = onEntry,
+        onDown = { if (landscape) state.focus(false) },
     )
-    if (homeLive) Box(Modifier.pxAt(peekHit(scale)).tapTarget(a, Tap(onPress = {}, onCancel = {}, onTap = { state.show(true) }), PEEK))
+    if (homeLive && !landscape) Box(Modifier.pxAt(peekHit(scale)).tapTarget(a, Tap(onPress = {}, onCancel = {}, onTap = { state.show(true) }), PEEK))
     if (shown.pan) {
         Canvas(Modifier.pxSize(page.widthPx, page.heightPx)) {
             panFrame(ink, menu, geo, pan, state.frame, ringLit, state.off(), qpLayout, qpWords, qp, qpBox, qpOff(qpTouch, qp, qpLayout))
         }
     }
-    if (atHome && pan.front) {
+    if (atHome && (pan.front || frontLive)) {
         DisposableEffect(state) { onDispose { veto() } }
         QuickplayFront(
             qpLayout, qpWords, qp, qpBox, a, qpTouch, { state.frame }, now, live = frontLive, visible = shown.front, poke = poke,
@@ -893,7 +922,10 @@ fun <S : Any> HomeLayer(
             snap = stack.snap,
             onHold = ::qpHold,
             frozen = shown.frontFrozen,
-            onPress = { ask(it) },
+            onPress = {
+                if (landscape) state.focus(true)
+                ask(it)
+            },
             onVeto = { veto() },
         )
     }
