@@ -36,6 +36,8 @@ class RowsPane {
     var restoreU: Float? = null
     var reach by mutableIntStateOf(0)
     var dropping = false
+    internal var rest = 0
+    internal var fitAt = 0
 }
 
 abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, page) {
@@ -77,6 +79,12 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
     val glow = Glow()
     val fade = ThumbFade()
     var view = 0
+        set(v) {
+            if (v == field) return
+            field = v
+            refit = true
+        }
+    private var refit = false
     var ppu = 0f
         private set
     var heightOf: (R) -> Int = { 0 }
@@ -120,6 +128,8 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
     internal abstract fun keyOf(r: R): String
 
     protected open val slack: Int = 0
+
+    internal open val listView: Boolean get() = false
 
     protected open fun pressLook(r: R): Boolean = true
 
@@ -170,17 +180,45 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
     }
 
     fun scale(to: Float) {
-        if (to == ppu) return
-        for (pn in panes.values) {
-            val u = pn.restoreU
-            if (u != null) {
-                pn.px = px(u, to)
-                pn.restoreU = null
-            } else if (ppu > 0f) {
-                pn.px = px(pn.px / ppu, to)
+        if (to != ppu) {
+            for (pn in panes.values) {
+                val u = pn.restoreU
+                if (u != null) {
+                    pn.px = px(u, to)
+                    pn.restoreU = null
+                } else if (ppu > 0f) {
+                    pn.px = px(pn.px / ppu, to)
+                }
+                if (ppu > 0f) {
+                    pn.rest = px(pn.rest / ppu, to)
+                    if (pn.fitAt >= 0) pn.fitAt = px(pn.fitAt / ppu, to)
+                    pn.reach = px(pn.reach / ppu, to)
+                }
             }
+            if (ppu > 0f) aim = px(aim / ppu, to)
+            ppu = to
         }
-        ppu = to
+        if (!refit) return
+        refit = false
+        for (p in groups.indices) fit(p)
+    }
+
+    private fun fit(p: Int) {
+        val rows = rows(p)
+        if (rows.isEmpty() && !listView) return
+        val pn = pane(p)
+        val shown = p == pivot
+        val at = if (shown) target() else pn.px
+        if (at != pn.fitAt) pn.rest = at
+        val f = focusRow(p)
+        val lo = if (rows.isEmpty()) 0 else tops(p)[f] + heights(p)[f] - view
+        val hi = if (listView) Int.MAX_VALUE else tops(p)[f]
+        if (shown && aimKind != AimKind.None) {
+            stopAim()
+            settle()
+        }
+        pn.px = min(max(pn.rest, lo), hi).coerceIn(0, limit(p))
+        pn.fitAt = pn.px
     }
 
     protected fun setFocus(pn: RowsPane, rows: List<R>, i: Int, now: Long, animate: Boolean) {
@@ -264,6 +302,7 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
         val pn = pane
         pn.focus.dropUnpress()
         pn.px = off
+        pn.fitAt = -1
         val rows = rows(pivot)
         val f = focusRow(pivot)
         val to = clampFocusToView(f, tops(pivot), heights(pivot), off, view)
@@ -274,6 +313,7 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
 
     fun aimTo(q: Int, kind: AimKind, ms: Float = Tok.motion_scroll, curve: Curve = Curves.easeIn) {
         if (q == target()) return
+        pane.fitAt = -1
         aim = q
         aimMs = ms
         aimCurve = curve
@@ -402,6 +442,7 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
         }
         pn.dropping = true
         if (aimKind == AimKind.Drop && ms < aimMs) {
+            pn.fitAt = -1
             aimMs = ms
             aimAt++
         } else {

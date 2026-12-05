@@ -53,6 +53,8 @@ class EqModel(entry: Long, page: EqId) : RowsPage<EqLine>(entry, page) {
         aimTo(ensureVisible(tops(pivot)[i], heights(pivot)[i], target(), view, limit(pivot)), AimKind.Into)
     }
 
+    override val listView: Boolean get() = true
+
     internal fun leave() {
         val from = owed ?: return
         owed = null
