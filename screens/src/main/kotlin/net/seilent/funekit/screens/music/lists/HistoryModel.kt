@@ -180,6 +180,15 @@ class HistoryModel(entry: Long) : PivotPage(entry, MusicPage.History) {
         return true
     }
 
+    override fun toTop(now: Long): Boolean {
+        val n = count(pivot)
+        if (n == 0 || (pane.focus.row == 0 && pane.track.q == 0 && pane.lists.firstOrNull()?.moving != true)) return false
+        haltList()
+        pane.focus.set(0, n, now, false)
+        pane.aimTo(0)
+        return true
+    }
+
     override fun land() {
         switchAt = null
         motion.end()

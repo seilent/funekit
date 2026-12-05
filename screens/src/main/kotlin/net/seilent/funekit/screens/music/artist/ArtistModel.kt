@@ -419,6 +419,15 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
         return true
     }
 
+    override fun toTop(now: Long): Boolean {
+        val pn = pane
+        if (pn.count == 0 || (pn.focus.row == 0 && pn.track.q == 0 && lists.getOrNull(pivot)?.moving != true)) return false
+        haltList()
+        pn.focus.set(0, pn.count, now, false)
+        pn.aimTo(0)
+        return true
+    }
+
     override fun land() {
         switchAt = null
         motion.end()
