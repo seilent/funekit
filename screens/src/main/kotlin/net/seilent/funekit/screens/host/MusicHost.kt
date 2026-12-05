@@ -43,6 +43,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -2594,7 +2595,9 @@ class MusicHost<S : Any> internal constructor(
         if (!painter) return
         Canvas(Modifier.pxSize(env.box.widthPx, env.box.heightPx)) {
             val t = stack.clock
-            with(movePaint) { drawMove(t, null) }
+            clipRect {
+                with(movePaint) { drawMove(t, null) }
+            }
         }
     }
 
