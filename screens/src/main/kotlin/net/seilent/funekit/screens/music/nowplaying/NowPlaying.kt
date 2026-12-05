@@ -14,6 +14,7 @@ import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.Glow
 import net.seilent.funekit.kit.motion.Curves
 import net.seilent.funekit.kit.motion.Press
+import net.seilent.funekit.kit.motion.VariantMotion
 import net.seilent.funekit.kit.np.NP_BACK
 import net.seilent.funekit.kit.np.NP_HEART
 import net.seilent.funekit.kit.np.NP_MARK
@@ -108,6 +109,9 @@ class NowPlayingModel {
 
     private var held = NpShown.None
     private var heldMark = false
+    private var varEdge = false
+    private var varIn = false
+    private var varAt = -1L
     var heldPos = 0L
         private set
     var bottomBand = true
@@ -137,8 +141,39 @@ class NowPlayingModel {
     private fun phoneIs(p: PhoneTrack?) {
         val edge = (p == null) != (phone == null)
         phone = p
-        if (edge) lyrics.land(p != null)
+        if (!edge) return
+        lyrics.land(p != null)
+        varEdge = true
     }
+
+    internal val variantHeld: Boolean get() = varEdge
+
+    internal fun variantRuns(now: Long, gate: Boolean, held: Boolean): Boolean {
+        if (!varEdge) return false
+        varEdge = false
+        val f = variantFade(now)
+        val run = gate && (f != null || held)
+        varIn = variant
+        varAt = if (run) now else -1L
+        bump()
+        return run && f?.from != true
+    }
+
+    internal fun variantLand() {
+        if (!varEdge && varAt < 0) return
+        varEdge = false
+        varAt = -1L
+        bump()
+    }
+
+    internal fun variantFade(now: Long): VariantMotion.Frame? {
+        if (varAt < 0) return null
+        val d = if (varIn) VariantMotion.Dir.In else VariantMotion.Dir.Out
+        val e = now - varAt
+        return if (e < VariantMotion.total(d)) VariantMotion.frame(d, e) else null
+    }
+
+    internal fun variantFading(now: Long): Boolean = varEdge || variantFade(now) != null
 
     fun feed(s: PlayerState) {
         if (s == state && phone == null) return
@@ -211,6 +246,10 @@ class NowPlayingModel {
         slideStep(now)
         lyrics.stepTo(now)
         if (artLate != null) artIn(now)
+        if (varAt >= 0 && variantFade(now) == null) {
+            varAt = -1L
+            bump()
+        }
     }
 
     fun touching(): Boolean = touchDown
@@ -419,7 +458,7 @@ class NowPlayingModel {
 
     private fun titleHeld(g: NpLayout): Boolean = touchDown && !seeking && !variant && !lyricsShown() && shown.track != null && g.titleHit(downX, downY)
 
-    private fun markLive(now: Long): Boolean = !lyricsShown() && !lyrics.fading(now) && markAt(now) && (!variant || lyrics.phoneLyrics)
+    private fun markLive(now: Long): Boolean = !lyricsShown() && !lyrics.fading(now) && !variantFading(now) && markAt(now) && (!variant || lyrics.phoneLyrics)
 
     fun seekShown(): Boolean = !variant && shown.track != null && shown.durationMs > 0
 
@@ -514,7 +553,8 @@ class NowPlayingModel {
 
     fun pressing(now: Long): Boolean = press.any { it.stale(now.toFloat()) }
 
-    fun animating(now: Long): Boolean = !idleDone(now) || pressing(now) || slideBusy() || lyrics.fading(now) || titleGlow.moving(now) || artFading(now)
+    fun animating(now: Long): Boolean =
+        !idleDone(now) || pressing(now) || slideBusy() || lyrics.fading(now) || titleGlow.moving(now) || artFading(now) || variantFading(now)
 
     internal val shownArt: ImageBitmap? get() = art?.takeIf { if (variant) artPhone else !artPhone && artFor == shown.track }
     internal val artStart: Long get() = artFrom

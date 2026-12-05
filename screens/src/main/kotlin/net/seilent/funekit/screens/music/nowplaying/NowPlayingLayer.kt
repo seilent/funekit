@@ -14,8 +14,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -36,6 +41,19 @@ import net.seilent.funekit.kit.touch.Tap
 import net.seilent.funekit.kit.touch.tapTarget
 
 private const val HIDDEN = -1
+
+private class VariantHold(old0: GraphicsLayer, live0: GraphicsLayer) {
+    var old = old0
+    var live = live0
+    var drawn: Boolean? = null
+
+    fun swap() {
+        val o = old
+        old = live
+        live = o
+        drawn = null
+    }
+}
 
 private fun seekEdges(h: NpHalf): Edges {
     val r = h.g.seekBand
@@ -113,6 +131,7 @@ fun NowPlayingLayer(
     backdrop: NpBackdrop? = null,
     onArtHold: () -> Boolean = { false },
     asleep: Boolean = false,
+    variantFade: Boolean = false,
 ) {
     val s = g.s
     val halves = remember(g, split) { split?.halves ?: listOf(npFlat(g)) }
@@ -171,43 +190,86 @@ fun NowPlayingLayer(
         val statusAlpha = rememberLook(m, covered = covered) { npStatusAlpha(m, frame) }
         val glow = rememberLook(m, covered = covered) { npTitleGlow(m, frame) }
         val full = Modifier.pxSize(s.widthPx, s.heightPx)
-        Canvas(full) { npBackRings(halves, back.value, k) }
-        if (lyricsNow) {
-            val lh = halves.holding(NpPart.Art)
-            NpLyrics(m.lyrics, m, lh.g, covers, a, now, lh) { k }
-        } else {
-            Canvas(full) {
-                halves.forEachIndexed { i, h ->
-                    val t = text.value[i]
-                    npHalf(h) {
-                        if (NpPart.Top in h.parts) npTop(h.g, inks[i], variant, k, null)
-                        if (NpPart.Art in h.parts) npArt(h.g, art, variant, k, m.artIn(frame), t.covers)
-                        if (NpPart.Title in h.parts) npTitle(h.g, inks[i], variant, k, null, glow.value?.let { RowGlow(m.titleGlow, it) })
+        val one = rememberGraphicsLayer()
+        val two = rememberGraphicsLayer()
+        val hold = remember(one, two) { VariantHold(one, two) }
+        val gate by rememberUpdatedState(variantFade)
+        LaunchedEffect(m) {
+            snapshotFlow { gate }.collect { if (!it) m.variantLand() }
+        }
+        LaunchedEffect(m) {
+            snapshotFlow { m.revision }.collect {
+                if (!m.variantHeld) return@collect
+                val t = withFrameMillis { it }
+                if (m.variantRuns(t, gate, hold.drawn == !m.variant)) hold.swap()
+            }
+        }
+        Box(
+            full.drawWithContent {
+                val v = m.variantFade(frame)
+                val live = hold.live
+                val old = hold.old
+                old.scaleX = 1f
+                old.scaleY = 1f
+                if (v != null && v.from) {
+                    old.alpha = v.alpha
+                    drawLayer(old)
+                    return@drawWithContent
+                }
+                if (!m.variantHeld) {
+                    live.record { this@drawWithContent.drawContent() }
+                    hold.drawn = m.variant
+                }
+                if (v != null) {
+                    old.alpha = 0f
+                    drawLayer(old)
+                }
+                val z = v?.scale ?: 1f
+                live.alpha = v?.alpha ?: 1f
+                live.scaleX = z
+                live.scaleY = z
+                if (v != null) live.pivotOffset = Offset(v.ox * size.width, v.oy * size.height)
+                drawLayer(live)
+            },
+        ) {
+            Canvas(full) { npBackRings(halves, back.value, k) }
+            if (lyricsNow) {
+                val lh = halves.holding(NpPart.Art)
+                NpLyrics(m.lyrics, m, lh.g, covers, a, now, lh) { k }
+            } else {
+                Canvas(full) {
+                    halves.forEachIndexed { i, h ->
+                        val t = text.value[i]
+                        npHalf(h) {
+                            if (NpPart.Top in h.parts) npTop(h.g, inks[i], variant, k, null)
+                            if (NpPart.Art in h.parts) npArt(h.g, art, variant, k, m.artIn(frame), t.covers)
+                            if (NpPart.Title in h.parts) npTitle(h.g, inks[i], variant, k, null, glow.value?.let { RowGlow(m.titleGlow, it) })
+                        }
+                    }
+                }
+                Canvas(full) { halves.forEach { h -> if (NpPart.Mark in h.parts) npHalf(h) { npMark(h.g, mark.value, k, null) } } }
+                Canvas(full) {
+                    halves.forEachIndexed { i, h ->
+                        val t = text.value[i]
+                        if (NpPart.Times in h.parts) npHalf(h) { npTimeBand(h.g, time[i], t.shown.durationMs, accent, k, null) }
                     }
                 }
             }
-            Canvas(full) { halves.forEach { h -> if (NpPart.Mark in h.parts) npHalf(h) { npMark(h.g, mark.value, k, null) } } }
-            Canvas(full) {
-                halves.forEachIndexed { i, h ->
-                    val t = text.value[i]
-                    if (NpPart.Times in h.parts) npHalf(h) { npTimeBand(h.g, time[i], t.shown.durationMs, accent, k, null) }
-                }
-            }
-        }
-        Canvas(full) { halves.forEach { h -> if (NpPart.Rings in h.parts) npHalf(h) { npRings(h.g, rings.value, k, null) } } }
-        if (status != null) Canvas(full) { halves.forEach { h -> if (NpPart.Status in h.parts) npHalf(h) { statusRow(status, accent, accentOff, statusAlpha.value * k) } } }
-        Box(
-            full.tapTarget(
-                a,
-                Tap(
-                    onPress = { touch.press() },
-                    onCancel = { touch.cancel(now()) },
-                    onTap = { touch.tap(now()) },
-                    onLong = { touch.hold() },
-                    onAt = { o -> touch.at(o.x, o.y, now()) },
+            Canvas(full) { halves.forEach { h -> if (NpPart.Rings in h.parts) npHalf(h) { npRings(h.g, rings.value, k, null) } } }
+            if (status != null) Canvas(full) { halves.forEach { h -> if (NpPart.Status in h.parts) npHalf(h) { statusRow(status, accent, accentOff, statusAlpha.value * k) } } }
+            Box(
+                full.tapTarget(
+                    a,
+                    Tap(
+                        onPress = { touch.press() },
+                        onCancel = { touch.cancel(now()) },
+                        onTap = { touch.tap(now()) },
+                        onLong = { touch.hold() },
+                        onAt = { o -> touch.at(o.x, o.y, now()) },
+                    ),
+                    if (live) 0 else HIDDEN,
                 ),
-                if (live) 0 else HIDDEN,
-            ),
-        )
+            )
+        }
     }
 }

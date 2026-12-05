@@ -1310,7 +1310,7 @@ class MusicHost<S : Any> internal constructor(
         stack.reset(under + app.screen(musicEntry(stack.entry(), MusicPage.NowPlaying, MoveKind.T7, entryOf(under.lastOrNull()), models)))
     }
 
-    private fun npFading(t: Long): Boolean = stack.overlay == null && stack.top?.let(::isNp) == true && np.lyrics.fading(t)
+    private fun npFading(t: Long): Boolean = stack.overlay == null && stack.top?.let(::isNp) == true && (np.lyrics.fading(t) || np.variantFading(t))
 
     fun openVolume(t: Long) {
         val k = stack.turn?.kind
@@ -2545,6 +2545,7 @@ class MusicHost<S : Any> internal constructor(
                             backdrop = backdrop,
                             onArtHold = ::npArtHold,
                             asleep = npCovered,
+                            variantFade = rest && stack.top == sc && stack.overlay == null && !saver.up && idle?.away != true,
                         )
                     }
                 }
@@ -3395,7 +3396,7 @@ class MusicHost<S : Any> internal constructor(
                     withTimeoutOrNull((if (t < lead) minOf(at, lead) else at) - t) { snapshotFlow { saverInputs(c) }.drop(1).first() }
                     continue
                 }
-                saver.showAt(t, due, Tok.motion_saverFadeForm == "staged" && !backdrop.fading(t) && np.lyrics.dim(t) == 0L, backdrop, saverPhoto(), g.blur)
+                saver.showAt(t, due, Tok.motion_saverFadeForm == "staged" && !backdrop.fading(t) && np.lyrics.dim(t) == 0L && !np.variantFading(t), backdrop, saverPhoto(), g.blur)
                 snapshotFlow { saver.up }.first { !it }
             }
         } finally {

@@ -7,7 +7,7 @@ private const val LEGS = 2
 object VariantMotion {
     enum class Dir { In, Out }
 
-    data class Frame(val from: Boolean, val alpha: Float, val scale: Float)
+    data class Frame(val from: Boolean, val alpha: Float, val scale: Float, val ox: Float = Tok.motion_nowPlayingOriginX, val oy: Float = Tok.motion_nowPlayingOriginY)
 
     fun total(dir: Dir): Long =
         (if (dir == Dir.In) Tok.motion_nowPlayingFade + Tok.motion_nowPlayingIn else LEGS * Tok.motion_variantFade).toLong()
