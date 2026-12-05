@@ -16,12 +16,14 @@ import net.seilent.funekit.api.Anchor
 import net.seilent.funekit.api.EngineEvent
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.PlayFails
+import net.seilent.funekit.api.PlayRequest
 import net.seilent.funekit.api.Player
 import net.seilent.funekit.api.PlayerCaps
 import net.seilent.funekit.api.PlayerState
 import net.seilent.funekit.api.Refused
 import net.seilent.funekit.api.Repeat
 import net.seilent.funekit.api.Stale
+import net.seilent.funekit.api.TrackSet
 import net.seilent.funekit.api.engine.Format
 import net.seilent.funekit.api.engine.Output
 import kotlin.random.Random
@@ -46,6 +48,9 @@ class FakePlayer internal constructor(
     private var streamed: Long? = null
     private var fails = PlayFails.NONE
     private var failEdge = true
+    private val picks = Random(SEED)
+    private var held: FakeRequest? = null
+    private var requests = 0L
 
     override val state: StateFlow<PlayerState> = _state.asStateFlow()
     override val events: SharedFlow<EngineEvent> = bus.asSharedFlow()
@@ -53,12 +58,40 @@ class FakePlayer internal constructor(
 
     override suspend fun play(ids: List<Long>, index: Int, posMs: Long) = lock.withLock {
         library.present()
+        held = null
         start(ids, index, posMs, null, false)
     }
 
     override suspend fun play(listing: Listing, generation: Long, index: Int, posMs: Long, shuffle: Boolean) = lock.withLock {
         library.present()
+        held = null
         start(library.ids(listing, generation), index, posMs, listing, shuffle)
+    }
+
+    override suspend fun request(tracks: TrackSet, index: Int, shuffle: Boolean): PlayRequest? = lock.withLock {
+        library.present()
+        held = null
+        val ids = library.ids(tracks)
+        if (ids.isEmpty()) return@withLock null
+        val at = when {
+            index in ids.indices -> index
+            shuffle || queue.shuffle -> picks.nextInt(ids.size)
+            else -> 0
+        }
+        val h = FakeRequest(++requests, ids, at, (tracks as? TrackSet.Listed)?.listing, shuffle)
+        held = h
+        PlayRequest(h.id, ids[at])
+    }
+
+    override suspend fun commit(request: Long): Boolean = lock.withLock {
+        val h = held?.takeIf { it.id == request } ?: return@withLock false
+        held = null
+        start(h.ids, h.at, 0, h.from, h.shuffle)
+        true
+    }
+
+    override suspend fun veto(request: Long) = lock.withLock {
+        if (held?.id == request) held = null
     }
 
     override suspend fun toggle() = lock.withLock { if (_state.value.playing) halt() else proceed() }
@@ -150,6 +183,7 @@ class FakePlayer internal constructor(
     override suspend fun playAt(index: Int, revision: Long) = lock.withLock {
         library.present()
         fresh(revision)
+        held = null
         if (index !in 0 until queue.size) return@withLock
         queue.select(index)
         load(0, true)
@@ -524,3 +558,5 @@ internal fun failTitle(title: String, file: String, card: Boolean): String {
     val dot = name.lastIndexOf('.')
     return if (dot > 0) name.substring(0, dot) else name
 }
+
+private class FakeRequest(val id: Long, val ids: List<Long>, val at: Int, val from: Listing?, val shuffle: Boolean)
