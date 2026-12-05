@@ -1388,6 +1388,11 @@ class MovePaint(private val move: PageMove) {
             val bottom = if (!mo.push && m.rowBottom >= 0) m.rowBottom else wordBottom(s, y, sc, progress(Prop.S, sc), mo.b.header)
             spriteAt(rec, "morph", mo.word.word, sc, v.at(Part.Word, Prop.X, now), y, wa, bottom)
         }
+        if (to != null && mo != null && !mo.push && !morphing && m.ends.morphKind == MorphKind.Row) {
+            val r = mo.b
+            val ra = r.look * ca
+            if (ra > 0f) spriteAt(rec, "row", r.word, r.s, r.x, r.y, ra, size.height.toInt())
+        }
         val span = max(1, Tok.motion_leave.toInt())
         val e = (now - m.fadeAt).coerceIn(0L, span.toLong())
         for ((i, f) in m.fades.withIndex()) {
