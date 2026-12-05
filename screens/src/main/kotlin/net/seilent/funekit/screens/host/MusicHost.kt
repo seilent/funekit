@@ -220,6 +220,7 @@ import net.seilent.funekit.screens.music.nowplaying.npHalf
 import net.seilent.funekit.screens.music.nowplaying.npStatusAlpha
 import net.seilent.funekit.screens.music.nowplaying.npFlat
 import net.seilent.funekit.screens.music.nowplaying.npNanosAt
+import net.seilent.funekit.screens.music.nowplaying.shifted
 import net.seilent.funekit.screens.music.overlay.ADD
 import net.seilent.funekit.screens.music.overlay.ADD_TO_PLAYLIST
 import net.seilent.funekit.screens.music.overlay.CARD_GONE
@@ -565,6 +566,7 @@ class MusicHost<S : Any> internal constructor(
     private val npArtHalf: NpHalf get() = npHalves.holding(NpPart.Art)
 
     private val npSeekHalf: NpHalf get() = npHalves.holding(NpPart.Times)
+    private val npX: Int get() = env.npX
 
     internal fun update(
         app: MusicApp<S>,
@@ -890,7 +892,10 @@ class MusicHost<S : Any> internal constructor(
     fun heldTarget(from: S?, o: Offset): Boolean? {
         val e = entryOf(from)
         val m = modelOf(from) ?: return null
-        if (e?.page == MusicPage.NowPlaying) return npHalves.holding(NpPart.Back).let { h -> (h.holds(o.x, o.y) || h.ringHolds(o.x, o.y)) && h.g.backHit(h.ux(o.x), h.uy(o.y)) }
+        if (e?.page == MusicPage.NowPlaying) return npHalves.holding(NpPart.Back).let { h ->
+            val x = o.x - npX
+            (h.holds(x, o.y) || h.ringHolds(x, o.y)) && h.g.backHit(h.ux(x), h.uy(o.y))
+        }
         val c = types.chrome(m)
         val b: Edges? = c?.headerBox()
         val d = c?.scale?.headerDrop ?: 0
@@ -933,7 +938,7 @@ class MusicHost<S : Any> internal constructor(
     }
 
     fun up(t: Long, upX: Float?) {
-        if (np.seeking) np.seekUp(npSeekHalf.g, upX?.let { npSeekHalf.ux(it) } ?: np.seekX)?.let { ms -> if (npSeekLive()) seekTo(ms, src) }
+        if (np.seeking) np.seekUp(npSeekHalf.g, upX?.let { npSeekHalf.ux(it - npX) } ?: np.seekX)?.let { ms -> if (npSeekLive()) seekTo(ms, src) }
         np.gestureUp()
         hubOf(stack.top)?.let {
             it.fade.release(t)
@@ -959,13 +964,13 @@ class MusicHost<S : Any> internal constructor(
         override fun begin(x: Float, origin: Float, down: Offset): Boolean {
             if (stack.phase != Phase.Rest || env.a.gesture.edge != Gesture.Edge.None) return false
             if (np.seeking) return true
-            val ok = np.slideLock(npArtHalf.ux(x))
+            val ok = np.slideLock(npArtHalf.ux(x - npX))
             if (ok) env.poke()
             return ok
         }
 
         override fun drag(x: Float) {
-            if (np.seeking) np.seekMove(npSeekHalf.g, npSeekHalf.ux(x)) else np.slideDrag(npArtHalf.ux(x), npArtHalf.g.s.w)
+            if (np.seeking) np.seekMove(npSeekHalf.g, npSeekHalf.ux(x - npX)) else np.slideDrag(npArtHalf.ux(x - npX), npArtHalf.g.s.w)
         }
 
         override fun end(s: Swipe) {
@@ -2584,7 +2589,7 @@ class MusicHost<S : Any> internal constructor(
             if (e.page == MusicPage.NowPlaying) {
                 key(e.entry) {
                     Box(
-                        Modifier.graphicsLayer {
+                        Modifier.offset { IntOffset(npX, 0) }.pxSize(env.np.widthPx, env.np.heightPx).graphicsLayer {
                             val k = saverPageZoom()
                             scaleX = k
                             scaleY = k
@@ -2601,6 +2606,7 @@ class MusicHost<S : Any> internal constructor(
                             onArtHold = ::npArtHold,
                             asleep = npCovered,
                             variantFade = rest && stack.top == sc && stack.overlay == null && !saver.up && idle?.away != true,
+                            bandX = npX,
                         )
                     }
                 }
@@ -3335,7 +3341,7 @@ class MusicHost<S : Any> internal constructor(
                 snapshotFlow { np.revision }.first { it != seen }
             }
         }
-        Canvas(Modifier.offset { IntOffset(env.page.left - s.left, 0) }.pxSize(s.widthPx, s.heightPx)) {
+        Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) {
             npHalf(h) { statusRow(ink, env.accent, env.accentOff, npStatusAlpha(np, at)) }
         }
     }
@@ -3366,11 +3372,17 @@ class MusicHost<S : Any> internal constructor(
             stack.touch()
         }
         val solo = remember { Tap({}, {}, {}, solo = true) }
+        val box = env.box
+        val sx = box.left - s.left
+        val wide = s.widthPx < box.widthPx
+        val ox = if (wide) sx else 0
+        val bw = if (wide) box.widthPx else s.widthPx
+        val dx by rememberUpdatedState(ox)
         Box(
-            Modifier.offset { IntOffset(s.left - env.page.left, 0) }.pxSize(s.widthPx, s.heightPx).pointerInput(hud) {
+            Modifier.offset { IntOffset(env.npX + ox, 0) }.pxSize(bw, s.heightPx).pointerInput(hud) {
                 awaitEachGesture {
                     val d = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    fun u(o: Offset) = o.x / scale.ppu to o.y / scale.ppu
+                    fun u(o: Offset) = (o.x + dx) / scale.ppu to o.y / scale.ppu
                     hud.touch()
                     hud.setStep(volume.stepPct())
                     hud.bottomBand = app.bottomBand
@@ -3410,10 +3422,12 @@ class MusicHost<S : Any> internal constructor(
                 }
             },
         ) {
-            VolumeLayer(hud, s)
-            val strip = npStatusShown
-            if (strip != null && npStripShown()) NpStrip(strip)
-            if (blocks) Box(Modifier.pxAt(Edges(0, 0, s.widthPx, px(s.h - Tok.gesture_bottom, s.ppu))).tapTarget(env.a, solo, OVER + 1))
+            Box(Modifier.offset { IntOffset(-ox, 0) }) {
+                VolumeLayer(hud, s, scrim = if (wide) Edges(sx, 0, sx + box.widthPx, box.heightPx) else null)
+                val strip = npStatusShown
+                if (strip != null && npStripShown()) NpStrip(strip)
+            }
+            if (blocks) Box(Modifier.pxAt(Edges(0, 0, bw, px(s.h - Tok.gesture_bottom, s.ppu))).tapTarget(env.a, solo, OVER + 1))
         }
     }
 
@@ -3684,7 +3698,7 @@ class MusicHost<S : Any> internal constructor(
             snapshotFlow { r.zoom }.collect { if (it == null) paint.dropBands() }
         }
         MvCanvas(r, e)
-        Canvas(Modifier.offset { IntOffset(s.left - env.page.left, 0) }.pxSize(s.widthPx, s.heightPx)) {
+        Canvas(Modifier.offset { IntOffset(env.npX, 0) }.pxSize(s.widthPx, s.heightPx)) {
             val z = r.zoom ?: return@Canvas
             wakeOps(paint, z, r.tick, bands)
         }
@@ -3826,7 +3840,7 @@ class MusicHost<S : Any> internal constructor(
         }
         MvCanvas(r, e)
         Canvas(
-            Modifier.offset { IntOffset(s.left - env.page.left, 0) }.pxSize(s.widthPx, s.heightPx)
+            Modifier.offset { IntOffset(env.npX, 0) }.pxSize(s.widthPx, s.heightPx)
                 .graphicsLayer { alpha = if (r.zoom != null || r.t16At >= 0) 1f else e.progress(r.tick) },
         ) {
             val t = r.tick
@@ -3863,7 +3877,7 @@ class MusicHost<S : Any> internal constructor(
         val s = env.np
         val whole = Modifier.windowBox()
         val solo = remember { Tap({}, {}, {}, solo = true) }
-        val box = if (r.session) whole else Modifier.offset { IntOffset(s.left - env.page.left, 0) }.pxSize(s.widthPx, s.heightPx)
+        val box = if (r.session) whole else Modifier.offset { IntOffset(env.npX, 0) }.pxSize(s.widthPx, s.heightPx)
         Box(
             box.pointerInput(r) {
                 awaitEachGesture {
@@ -3914,7 +3928,9 @@ fun <S : Any> rememberMusicHost(
     val np = music.np
     np.lyricsView = app.lyricsView
     val npGeo = remember(env.np) { NpLayout(env.np) }
-    val npHalves = remember(npGeo, split) { split?.halves ?: listOf(npFlat(npGeo)) }
+    val npX = env.npX
+    val npSplit = remember(split, npX) { split?.let { if (npX == 0) it else NpSplit(it.upper.shifted(-npX), it.lower.shifted(-npX)) } }
+    val npHalves = remember(npGeo, npSplit) { npSplit?.halves ?: listOf(npFlat(npGeo)) }
     val phone by app.phone.collectAsState()
     val phoneLyrics = app.phoneLyrics
     val feed = NowPlayingFeed(np, npHalves.holding(NpPart.Art).g, src, phone, phoneLyrics, app::log, env.now)
@@ -3949,7 +3965,7 @@ fun <S : Any> rememberMusicHost(
     types.rescan.chrome = remember(rescan) { settingsChrome(rescan, HeaderLook.Page) }
     val navGround = remember(env.bands, env.accent, env.page.headerDrop) { NavGround(env.bands, env.accent, dy = env.page.headerDrop) }
     remember(np) { np.lyrics.also { it.seed(app.lyricsMode) } }
-    val host = remember { MusicHost(music, models, toast, jump, menuHost, movePaint, scope, app, env, src, volume, types, npGeo, npHalves, npHalfInks, navGround, split, view, idle) }
+    val host = remember { MusicHost(music, models, toast, jump, menuHost, movePaint, scope, app, env, src, volume, types, npGeo, npHalves, npHalfInks, navGround, npSplit, view, idle) }
     val life = LocalLifecycleOwner.current
     DisposableEffect(host, life) {
         val stop = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) host.seekStop() }
@@ -3964,7 +3980,7 @@ fun <S : Any> rememberMusicHost(
         np.lyrics.held = held
         onDispose { if (np.lyrics.held === held) np.lyrics.held = { null } }
     }
-    host.update(app, env, src, volume, types, phone, feed, npGeo, npHalves, npHalfInks, navGround, split, view, settings.mapValues { it.value.first }, eq.mapValues { it.value.first })
+    host.update(app, env, src, volume, types, phone, feed, npGeo, npHalves, npHalfInks, navGround, npSplit, view, settings.mapValues { it.value.first }, eq.mapValues { it.value.first })
     return host
 }
 

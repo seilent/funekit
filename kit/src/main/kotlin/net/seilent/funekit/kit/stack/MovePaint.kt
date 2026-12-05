@@ -390,6 +390,8 @@ class MoveCtx(
 ) {
     val scale: Scale? get() = (to ?: from)?.scale ?: home?.scale
 
+    val left: Int get() = minOf(from?.scale?.left ?: Int.MAX_VALUE, to?.scale?.left ?: Int.MAX_VALUE, home?.scale?.left ?: Int.MAX_VALUE)
+
     val lift: Boolean get() = rows
 
     var tail: Int = -1
@@ -1049,16 +1051,36 @@ class MovePaint(private val move: PageMove) {
     }
 
     private inline fun DrawScope.dropped(rec: DrawRecord?, side: PageSide, crossinline block: DrawScope.() -> Unit) {
+        val x = (side.scale.left - ctx.left).toFloat()
         val y = side.scale.headerDrop.toFloat()
-        if (y == 0f) {
+        if (x == 0f && y == 0f) {
             block()
             return
         }
-        inset(0f, y, 0f, 0f) {
-            val d = this
-            if (rec == null) d.block() else rec.move(0f, y) { d.block() }
+        if (x == 0f) {
+            inset(0f, y, 0f, 0f) {
+                val d = this
+                if (rec == null) d.block() else rec.move(0f, y) { d.block() }
+            }
+            return
+        }
+        translate(x, 0f) {
+            inset(0f, y, 0f, 0f) {
+                val d = this
+                if (rec == null) d.block() else rec.move(x, y) { d.block() }
+            }
         }
     }
+
+    private fun npX(m: MoveCtx): Float {
+        val k = move.kind
+        val np = (if (k == MoveKind.T7) m.to else m.from) ?: return 0f
+        return (np.scale.left - m.left).toFloat()
+    }
+
+    private fun atNp(t: M3?, nx: Float): M3? = if (nx == 0f || t == null) t else M3.translate(nx, 0f) * t * M3.translate(-nx, 0f)
+
+    private fun onNp(t: M3?, nx: Float): M3? = if (nx == 0f || t == null) t else M3.translate(nx, 0f) * t
 
     private fun underXf(m: MoveCtx, now: Long): M3? {
         val v = move
@@ -1078,7 +1100,7 @@ class MovePaint(private val move: PageMove) {
             m.to != null -> M3.translate(Math.round(v.at(Part.NpUnder, Prop.X, now)).toFloat(), 0f) * turn(v.at(Part.NpUnder, Prop.R, now), 0f, ineye, max(1f, whole(Tok.motion_t8InD, p)))
             else -> {
                 val eye = Math.round(s.board.motion_t7EyeY * s.heightPx).toFloat()
-                cam(Part.NpUnder, max(1f, whole(Tok.motion_t7Persp, p)), eye, Math.round(Tok.motion_t7EyeX * s.widthPx).toFloat(), now)
+                atNp(cam(Part.NpUnder, max(1f, whole(Tok.motion_t7Persp, p)), eye, Math.round(Tok.motion_t7EyeX * s.widthPx).toFloat(), now), npX(m))
             }
         }
     }
@@ -1091,6 +1113,7 @@ class MovePaint(private val move: PageMove) {
         val to = m.to
         val s = (to ?: m.from ?: return null).scale
         val d = s.headerDrop.toFloat()
+        val ox = to?.let { (it.scale.left - m.left).toFloat() } ?: 0f
         val bar = if (s.navOn) px(s.stdContentBottom, s.stdPpu).toFloat() else Float.MAX_VALUE
         val c = if (k == MoveKind.T8) {
             CarryAt(k, true, false, bar + d, under = if (v.at(Part.NpUnder, Prop.A, now) > 0f) underXf(m, now) else null)
@@ -1107,7 +1130,7 @@ class MovePaint(private val move: PageMove) {
                 v.at(Part.Pivots, Prop.A, now), v.at(Part.Pivots, Prop.X, now), v.at(Part.Pivots, Prop.Y, now),
             )
         }
-        val t = (if (k == MoveKind.T8) carryOf(x, y, c) else carryOf(x, y - d, c)?.let { if (d == 0f) it else M3.translate(0f, d) * it * M3.translate(0f, -d) }) ?: return null
+        val t = (if (k == MoveKind.T8) carryOf(x, y, c) else carryOf(x - ox, y - d, c)?.let { if (d == 0f && ox == 0f) it else M3.translate(ox, d) * it * M3.translate(-ox, -d) }) ?: return null
         return android.graphics.Matrix().also { it.setValues(floatArrayOf(t.a, t.b, t.c, t.d, t.e, t.f, t.g, t.h, t.i)) }
     }
 
@@ -1118,6 +1141,7 @@ class MovePaint(private val move: PageMove) {
         val s = np.scale
         val p = s.stdPpu
         val h = m.home
+        val nx = npX(m)
         val w = s.widthPx.toFloat()
         val d = max(1f, whole(s.perspective, p))
         val peye = Math.round(s.board.motion_t7EyeY * s.heightPx).toFloat()
@@ -1169,11 +1193,11 @@ class MovePaint(private val move: PageMove) {
             val rcy = ((ring.y0 + ring.y1) / MID).toFloat()
             val t = M3.translate((1 - rs) * rcx + v.at(Part.NpRing, Prop.X, now), (1 - rs) * rcy + v.at(Part.NpRing, Prop.Y, now)) *
                 M3.scale(rs) * turn(v.at(Part.NpRing, Prop.R, now), rcx, rcy, d)
-            quadAt(rec, NP_RING, v.at(Part.NpRing, Prop.A, now), t) { with(np.paint) { npStillRing(now, null) } }
+            quadAt(rec, NP_RING, v.at(Part.NpRing, Prop.A, now), onNp(t, nx)) { with(np.paint) { npStillRing(now, null) } }
         }
         if (v.kind == MoveKind.T8) {
             val out = npEye(s, Tok.motion_t8OutHinge, Tok.motion_t8OutEye)
-            quadAt(rec, NP_OUT, v.at(Part.NpOut, Prop.A, now), quad(v.at(Part.NpOut, Prop.R, now), out, 0f, 0f)) { with(np.paint) { npPart(Part.NpOut, now, null) } }
+            quadAt(rec, NP_OUT, v.at(Part.NpOut, Prop.A, now), onNp(quad(v.at(Part.NpOut, Prop.R, now), out, 0f, 0f), nx)) { with(np.paint) { npPart(Part.NpOut, now, null) } }
             backRing()
             val to = m.to
             val ua = v.at(Part.NpUnder, Prop.A, now)
@@ -1217,7 +1241,7 @@ class MovePaint(private val move: PageMove) {
                 return@leave
             }
             val la = v.at(Part.NpLeave, Prop.A, now)
-            val t = cam(Part.NpLeave, max(1f, whole(Tok.motion_t7PaneD, p)), peye, cx, now)
+            val t = atNp(cam(Part.NpLeave, max(1f, whole(Tok.motion_t7PaneD, p)), peye, cx, now), nx)
             val from = m.from
             when {
                 front && h != null -> {
@@ -1232,7 +1256,7 @@ class MovePaint(private val move: PageMove) {
         }
         val opaque = e.npForm == NpForm.Page
         if (opaque) leave()
-        val camIn = cam(Part.NpIn, max(1f, whole(Tok.motion_t7Persp, p)), peye, cx, now)
+        val camIn = onNp(cam(Part.NpIn, max(1f, whole(Tok.motion_t7Persp, p)), peye, cx, now), nx)
         for (part in NP_PARTS) quadAt(rec, NP_PART + part.name, v.at(part, Prop.A, now), camIn) { with(np.paint) { npPart(part, now, null) } }
         backRing()
         if (!opaque) leave()
@@ -1246,7 +1270,7 @@ class MovePaint(private val move: PageMove) {
         if (from != null) {
             val fp = from.paint
             if (fp.grounded) dropped(rec, from) { with(fp) { ground(v.at(Part.LeaveGround, Prop.A, now), 0f) } }
-            quadAt(rec, TURN_LEAVE, v.at(Part.Leave, Prop.A, now), quad(v.at(Part.Leave, Prop.R, now), te.out, 0f, 0f), drop = from.scale.headerDrop) {
+            quadAt(rec, TURN_LEAVE, v.at(Part.Leave, Prop.A, now), onNp(quad(v.at(Part.Leave, Prop.R, now), te.out, 0f, 0f), npX(m)), drop = from.scale.headerDrop) {
                 with(fp) { content(Content.Rest, now, null, "leave", m.leaveThumb) }
                 val c = fp.chrome
                 if (c != null) {

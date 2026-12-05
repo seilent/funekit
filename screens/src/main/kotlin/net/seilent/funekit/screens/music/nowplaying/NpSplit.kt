@@ -47,6 +47,8 @@ class NpHalf(
     }
 }
 
+internal fun NpHalf.shifted(dx: Int): NpHalf = NpHalf(g, x + dx, y, dy, parts, from, to, flat)
+
 fun npFlat(g: NpLayout): NpHalf = NpHalf(g, 0, 0, 0, NP_PARTS, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY, true)
 
 fun List<NpHalf>.at(wx: Float, wy: Float): NpHalf? = firstOrNull { it.holds(wx, wy) } ?: firstOrNull { it.ringHolds(wx, wy) }

@@ -55,10 +55,11 @@ private class VariantHold(old0: GraphicsLayer, live0: GraphicsLayer) {
     }
 }
 
-private fun seekEdges(h: NpHalf): Edges {
+private fun seekEdges(h: NpHalf, bandX: Int): Edges {
     val r = h.g.seekBand
     val top = h.y - h.dy
-    return Edges(h.x + r.x0, maxOf(h.y, top + r.y0), h.x + r.x1, minOf(h.y + h.clip, top + r.y1))
+    val x = h.x + bandX
+    return Edges(x + r.x0, maxOf(h.y, top + r.y0), x + r.x1, minOf(h.y + h.clip, top + r.y1))
 }
 
 class NpTouch(private val m: NowPlayingModel, private val halves: List<NpHalf>, private val act: (NpAct) -> Unit, private val seek: (Long) -> Unit, private val artHold: () -> Boolean = { false }) {
@@ -138,6 +139,7 @@ fun NowPlayingLayer(
     onArtHold: () -> Boolean = { false },
     asleep: Boolean = false,
     variantFade: Boolean = false,
+    bandX: Int = 0,
 ) {
     val s = g.s
     val halves = remember(g, split) { split?.halves ?: listOf(npFlat(g)) }
@@ -176,8 +178,8 @@ fun NowPlayingLayer(
     val liveNow by rememberUpdatedState(live)
     val halvesNow by rememberUpdatedState(halves)
     val owner = remember { Any() }
-    LaunchedEffect(m, owner) {
-        snapshotFlow { if (liveNow && !m.lyricsShown() && m.seekShown()) seekEdges(halvesNow.holding(NpPart.Times)) else null }.collect { m.band(owner, it) }
+    LaunchedEffect(m, owner, bandX) {
+        snapshotFlow { if (liveNow && !m.lyricsShown() && m.seekShown()) seekEdges(halvesNow.holding(NpPart.Times), bandX) else null }.collect { m.band(owner, it) }
     }
     DisposableEffect(m, owner) { onDispose { m.band(owner, null) } }
     PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx)) { covered ->
@@ -271,7 +273,7 @@ fun NowPlayingLayer(
                         onCancel = { touch.cancel(now()) },
                         onTap = { touch.tap(now()) },
                         onLong = { touch.hold() },
-                        onAt = { o -> touch.at(o.x, o.y, now()) },
+                        onAt = { o -> touch.at(o.x - bandX, o.y, now()) },
                     ),
                     if (live) 0 else HIDDEN,
                 ),

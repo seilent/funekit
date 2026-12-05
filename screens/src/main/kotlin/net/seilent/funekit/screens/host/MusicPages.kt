@@ -122,6 +122,8 @@ data class MusicEnv(
     val box: Scale = page,
 )
 
+internal val MusicEnv.npX: Int get() = np.left - page.left
+
 class PageThumb(val fade: ThumbFade, val on: Boolean, val poke: () -> Unit)
 
 class PageAt(val live: Boolean, val visible: Boolean, val frozen: Boolean, val hideFocus: Boolean, val snap: Int, val covered: Boolean, val leavesLit: () -> Boolean)

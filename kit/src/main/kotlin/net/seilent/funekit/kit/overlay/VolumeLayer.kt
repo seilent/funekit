@@ -504,9 +504,10 @@ fun DrawScope.volumePlate(hud: VolumeHud, v: VolumeParts, ink: VolumeInk, glow: 
     volumePlate(v, ink, glow, d, rec)
 }
 
-fun DrawScope.volumePlate(v: VolumeParts, ink: VolumeInk, glow: Glow, d: VolumeDraw, rec: DrawRecord? = null) {
-    drawRect(Ink.black, alpha = d.scrim)
-    if (rec != null) rec.skip(SCRIM) { rec.box("volume.scrim", Mark.Bar, Rect(0f, 0f, size.width, size.height), d.scrim, Ink.black) }
+fun DrawScope.volumePlate(v: VolumeParts, ink: VolumeInk, glow: Glow, d: VolumeDraw, rec: DrawRecord? = null, scrim: Edges? = null) {
+    val sr = scrim?.let { Rect(it.x0.toFloat(), it.y0.toFloat(), it.x1.toFloat(), it.y1.toFloat()) } ?: Rect(0f, 0f, size.width, size.height)
+    drawRect(Ink.black, sr.topLeft, sr.size, d.scrim)
+    if (rec != null) rec.skip(SCRIM) { rec.box("volume.scrim", Mark.Bar, sr, d.scrim, Ink.black) }
     val plate = d.plate
     if (plate != null) {
         val m = Matrix().apply { setValues(plate.map { it.toFloat() }.toFloatArray()) }
@@ -567,7 +568,7 @@ fun DrawScope.volumePlate(v: VolumeParts, ink: VolumeInk, glow: Glow, d: VolumeD
 }
 
 @Composable
-fun VolumeLayer(hud: VolumeHud, s: Scale, modifier: Modifier = Modifier) {
+fun VolumeLayer(hud: VolumeHud, s: Scale, modifier: Modifier = Modifier, scrim: Edges? = null) {
     val rev = hud.revision
     val m = rememberTextMeasurer()
     val fonts = LocalFontFamilyResolver.current
@@ -597,6 +598,6 @@ fun VolumeLayer(hud: VolumeHud, s: Scale, modifier: Modifier = Modifier) {
     }
     val look = rememberLook(hud, v, ink, covered = false) { v.drawn(hud, ink, frameAt) }
     Canvas(modifier.pxSize(s.widthPx, s.heightPx)) {
-        look.value?.let { volumePlate(v, ink, glow, it) }
+        look.value?.let { volumePlate(v, ink, glow, it, scrim = scrim) }
     }
 }
