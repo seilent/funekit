@@ -89,6 +89,7 @@ internal fun rememberSaverParts(
         r.photo = photo
         r.onSkip = onSkip
         r.onSeek = onSeek
+        r.unidle = np::unidle
         e.setPositionAt { t -> saverPositionAt(np, t, ::npNanosAt) }
         onDispose {
             r.land(now())
@@ -102,6 +103,7 @@ internal fun rememberSaverParts(
                 r.photo = { null }
                 r.onSkip = {}
                 r.onSeek = { _, _ -> }
+                r.unidle = {}
             }
         }
     }

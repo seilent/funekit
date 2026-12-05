@@ -250,6 +250,14 @@ class NowPlayingModel {
         }
     }
 
+    internal fun unidle(now: Long) {
+        inputAt = now
+        idle = false
+        idleAt = -1L
+        idleTo = 1f
+        bump()
+    }
+
     fun wake(now: Long) {
         touched(now)
         bump()

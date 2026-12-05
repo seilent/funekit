@@ -73,6 +73,7 @@ internal class SaverRun {
     private var tap = NO_TAP
     var onSkip: (Int) -> Unit = {}
     var onSeek: (Int, () -> Boolean) -> Unit = { _, _ -> }
+    var unidle: (Long) -> Unit = {}
 
     fun show(now: Long, seed: Long, staged: Boolean, photoShown: Boolean) {
         val s = scenes ?: return
@@ -101,6 +102,7 @@ internal class SaverRun {
     fun wake(now: Long, np: Boolean) {
         val s = scenes
         if (!up || s == null || hiding) return
+        unidle(now)
         val t16 = t16At
         t16At = -1
         if (!np) {
@@ -178,6 +180,7 @@ internal class SaverRun {
         wakeLand()
         t16At = -1
         if (!up) return
+        unidle(now)
         val s = scenes
         if (keep && s != null) ground?.keep(s, now) else ground?.release()
         s?.land()
