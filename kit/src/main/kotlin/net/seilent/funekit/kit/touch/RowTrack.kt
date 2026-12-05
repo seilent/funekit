@@ -27,6 +27,8 @@ data class RowSpec(
 ) {
     val whole: Boolean get() = ppu64 == fxInt(1) && pitch64 == fxInt(pitch) && top64 == 0L
 
+    fun topOf(r: Int): Int = rowTop(r, pitch64, ppu64, top64)
+
     companion object {
         fun of(pitchU: Float, s: Scale, view: Int, above: Int = 0): RowSpec {
             val p64 = fx(pitchU)
@@ -40,6 +42,9 @@ data class RowSpec(
         }
     }
 }
+
+private fun rowTop(r: Int, pitch64: Long, ppu64: Long, top64: Long): Int =
+    if (top64 == 0L) px64(r * pitch64, ppu64) else px64(top64 + r * pitch64, ppu64) - px64(top64, ppu64)
 
 class RowTrack(pitch: Int, view: Int, q: Int = 0, above: Int = 0, pitch64: Long = fxInt(pitch), ppu64: Long = fxInt(1), whole: Boolean = ppu64 == fxInt(1) && pitch64 == fxInt(pitch), collapse: Boolean = false, top64: Long = 0L) : Track {
     var pitch = pitch
@@ -67,7 +72,7 @@ class RowTrack(pitch: Int, view: Int, q: Int = 0, above: Int = 0, pitch64: Long 
 
     val boxTop: Int get() = px64(top64, ppu64)
 
-    fun topOf(r: Int): Int = if (top64 == 0L) px64(r * pitch64, ppu64) else px64(top64 + r * pitch64, ppu64) - boxTop
+    fun topOf(r: Int): Int = rowTop(r, pitch64, ppu64, top64)
 
     fun rowAt(px: Int): Int {
         var r = (fxOfPx(px.toFloat(), ppu64) / pitch64).toInt()

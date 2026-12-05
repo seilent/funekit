@@ -78,13 +78,6 @@ private fun colTouch(m: AlbumColModel, geo: AlbumColGeo, spec: RowSpec): ListTou
     return touch
 }
 
-fun colScrubSection(m: AlbumColModel, letter: Int): Int? {
-    val map = m.map ?: return null
-    val present = (0 until Section.count).filter { map.has(it) }
-    if (present.isEmpty()) return null
-    return present[Section.first(present.size, letter) { present[it] }]
-}
-
 @Composable
 fun AlbumColLayer(
     m: AlbumColModel,
@@ -282,13 +275,14 @@ fun AlbumColLayer(
         }
     }
 
-    val buckets = remember { (0 until Section.count).toList() }
-    val scrubs = live && m.count > 0
+    val map = m.map
+    val buckets = remember(map) { (0 until Section.count).filter { map?.has(it) == true } }
+    val scrubs = live && buckets.isNotEmpty() && geo.spec().topOf(m.count) > geo.view
     PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx)) { covered ->
         Column {
             Box(Modifier.pxSize(s.widthPx, geo.boxTop))
             val list = Modifier.pxSize(s.widthPx, geo.view)
-            Box(if (scrubs) list.edgeScrub(s, buckets, a) { l -> colScrubSection(m, l)?.let { m.jump(it, now()) } } else list) {
+            Box(if (scrubs) list.edgeScrub(s, buckets, a) { m.jump(it, now()) } else list) {
                 FuneList(a, t, Modifier.pxSize(s.widthPx, geo.view), if (live) 0 else HIDDEN, rowTap) {
                     items(m.count) { r ->
                         val look = rememberLook(r, m, hideFocus, snap, covered = covered) { m.look(r, frame, focusShown) }

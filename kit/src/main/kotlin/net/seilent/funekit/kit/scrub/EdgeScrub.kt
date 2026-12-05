@@ -20,15 +20,19 @@ import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.kit.touch.Axis
 import net.seilent.funekit.kit.touch.axisOf
 import net.seilent.funekit.px
+import kotlin.math.min
+
+private const val HALF = 2f
 
 @Composable
 fun <T : Any> Modifier.edgeScrub(scale: Scale, buckets: List<T>, arbiter: Arbiter? = null, layer: Int = 0, onBucket: (T) -> Unit): Modifier =
-    edgeScrub(px(Tok.gesture_edgeRight, scale.touchPpu).toFloat(), px(Tok.touchSlop, scale.touchPpu).toFloat(), buckets, arbiter, layer, onBucket)
+    edgeScrub(px(Tok.gesture_edgeRight, scale.touchPpu).toFloat(), px(Tok.touchSlop, scale.touchPpu).toFloat(), scale.heightPx / HALF, buckets, arbiter, layer, onBucket)
 
 @Composable
 fun <T : Any> Modifier.edgeScrub(
     bandPx: Float,
     slopPx: Float,
+    reachPx: Float,
     buckets: List<T>,
     arbiter: Arbiter? = null,
     layer: Int = 0,
@@ -37,45 +41,50 @@ fun <T : Any> Modifier.edgeScrub(
     val haptic = LocalHapticFeedback.current
     val cap = Platform.exclusionCapPx(LocalDensity.current.density).toFloat()
     val current by rememberUpdatedState(onBucket)
+    val letters by rememberUpdatedState(buckets)
     return systemGestureExclusion { c ->
         if (buckets.isEmpty()) {
             Rect.Zero
         } else {
-            val z = Scrub.zone(c.size.width.toFloat(), c.size.height.toFloat(), bandPx, cap)
+            val z = Scrub.zone(c.size.width.toFloat(), c.size.height.toFloat(), bandPx).lowest(reachPx).lowest(cap)
             Rect(z.left, z.top, z.right, z.bottom)
         }
-    }.pointerInput(buckets, bandPx, slopPx, cap, arbiter, layer) {
+    }.pointerInput(bandPx, slopPx, reachPx, arbiter, layer) {
         fun hit(b: T) {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             current(b)
         }
+        fun covered() = arbiter != null && arbiter.modal > layer
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            val h = size.height.toFloat()
-            val zone = Scrub.zone(size.width.toFloat(), h, bandPx, cap)
-            if (arbiter != null && arbiter.modal > layer) return@awaitEachGesture
-            if (buckets.isEmpty() || !zone.contains(down.position.x, down.position.y)) return@awaitEachGesture
-            val s = Scrub(buckets)
+            val zone = Scrub.zone(size.width.toFloat(), size.height.toFloat(), bandPx)
+            if (covered()) return@awaitEachGesture
+            if (letters.isEmpty() || !zone.contains(down.position.x, down.position.y)) return@awaitEachGesture
+            var band = zone.lowest(reachPx)
+            var s: Scrub<T>? = null
             val x0 = down.position.x
             val y0 = down.position.y
             while (true) {
                 val e = awaitPointerEvent(PointerEventPass.Initial)
                 val c = e.changes.firstOrNull { it.id == down.id } ?: break
+                if (covered()) break
                 if (!c.pressed) {
-                    if (s.active) c.consume()
+                    if (s != null) c.consume()
                     break
                 }
-                if (!s.active) {
+                if (s == null) {
                     val dx = c.position.x - x0
                     val dy = c.position.y - y0
                     if (dx * dx + dy * dy <= slopPx * slopPx) continue
                     if (axisOf(dx, dy) == Axis.Horizontal) break
-                    s.down(x0, y0, zone)
+                    s = Scrub(letters.toList())
+                    if (!s.down(x0, y0, zone)) break
+                    band = band.copy(top = min(band.top, c.position.y))
                 }
-                s.move(c.position.y, h)?.let { hit(it) }
+                s.move(c.position.y, band)?.let { hit(it) }
                 c.consume()
             }
-            s.up()
+            s?.up()
         }
     }
 }

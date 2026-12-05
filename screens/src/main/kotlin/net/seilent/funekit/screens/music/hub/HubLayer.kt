@@ -201,13 +201,6 @@ fun hubThumbAt(m: HubModel, geo: HubGeo, p: Int, off: Int): ThumbRect? {
     return thumbOf(geo.s, geo.top, geo.bottom, geo.view.toLong(), m.panes[p].track.topOf(n).toLong(), off.toLong())
 }
 
-fun hubScrubSection(m: HubModel, letter: Int): Int? {
-    val map = m.pane.map ?: return null
-    val present = (0 until Section.count).filter { map.has(it) }
-    if (present.isEmpty()) return null
-    return present[Section.first(present.size, letter) { present[it] }]
-}
-
 fun hubJump(m: HubModel, section: Int, now: Long) {
     val row = m.jumpTo(section, now) ?: return
     m.lists.getOrNull(m.pivot)?.toRow(row)
@@ -641,8 +634,9 @@ fun HubLayer(
 
     val count = if (m.carded || scanShown(m.scanning, scanSongs(m.generation, m.songs))) 0 else pn.map?.count ?: 0
     val text = m.line(p)
-    val buckets = remember { (0 until Section.count).toList() }
-    val scrubs = live && count > 0 && buckets.any { pn.map?.has(it) == true }
+    val map = m.pane.map
+    val buckets = remember(map) { (0 until Section.count).filter { map?.has(it) == true } }
+    val scrubs = live && buckets.isNotEmpty() && geo.spec(m.role(p), view).topOf(count) > view
     val watch = Modifier.pivotWatch(m, chrome, live, now).then(
         if (live && q != null) {
             Modifier.pointerInput(m, geo) {
@@ -666,7 +660,7 @@ fun HubLayer(
         ) {
             Box(Modifier.pxSize(s.widthPx, geo.top))
             val list = Modifier.pxSize(s.widthPx, view)
-            Box(if (scrubs) list.edgeScrub(s, buckets, a) { l -> hubScrubSection(m, l)?.let { hubJump(m, it, now()) } } else list) {
+            Box(if (scrubs) list.edgeScrub(s, buckets, a) { hubJump(m, it, now()) } else list) {
                 key(p) {
                     FuneList(a, t, Modifier.pxSize(s.widthPx, view), if (live) 0 else HIDDEN, rowTap) {
                         items(count) { r ->

@@ -5,7 +5,7 @@ kit/src/main/kotlin/net/seilent/funekit/Scale.kt A105_PPI 407.94f FB FB-page the
 kit/src/main/kotlin/net/seilent/funekit/Scale.kt DEADBAND 0.9f FB FB-page a page keeps the fit ppu unless its physical ppu is at least 10 % under it, so the A105 and panels near its size keep the fit scale
 kit/src/main/kotlin/net/seilent/funekit/Scale.kt FLOOR 0.5f FB FB-page a density that would draw pages more than 2 times smaller than fit is taken as bogus and the window keeps fit
 kit/src/main/kotlin/net/seilent/funekit/Scale.kt AXIS 1.1f FB FB-page a density report whose larger axis is more than 1.1 times the smaller is untrusted
-kit/src/main/kotlin/net/seilent/funekit/Platform.kt EXCLUSION_DP 200 platform View.setSystemGestureExclusionRects the platform cap on system gesture exclusion, 200 dp per edge
+kit/src/main/kotlin/net/seilent/funekit/Platform.kt EXCLUSION_DP 200 platform View.setSystemGestureExclusionRects the platform cap on system gesture exclusion off the home activity, 200 dp per edge
 kit/src/main/kotlin/net/seilent/funekit/Platform.kt import android.graphics.Color.TRANSPARENT platform android.graphics.Color.TRANSPARENT the transparent system bar scrim for edge to edge
 kit/src/main/kotlin/net/seilent/funekit/Fonts.kt SEMI_LIGHT 350 FB FB-lit-2 Selawik SemiLight: its OS/2 weight class is 300 like Light, so the family keys it at 350, the SemiLight class
 kit/src/main/kotlin/net/seilent/funekit/Fonts.kt style TextUnitType.Sp platform TextUnitType.Sp text px expressed as sp under the given Density, the one unit conversion for text
@@ -40,7 +40,7 @@ kit/src/main/kotlin/net/seilent/funekit/kit/Text.kt EM 2048 fos player/gfx/font.
 kit/src/main/kotlin/net/seilent/funekit/kit/Text.kt HALF 2 fos player/ui/rows.cpp:1299 a line centered in its box (funeOS ui/rows.cpp draw_status, list_row_base)
 kit/src/main/kotlin/net/seilent/funekit/kit/Status.kt PERCENT 100 fos player/ui/rows.cpp:1306 battery percent clamp and level width (funeOS ui/rows.cpp draw_status)
 kit/src/main/kotlin/net/seilent/funekit/kit/Status.kt HALF 2 fos player/ui/rows.cpp:1332 glyph centers in the status box (funeOS ui/rows.cpp draw_status)
-kit/src/main/kotlin/net/seilent/funekit/kit/scrub/Scrub.kt HALF 2f FB FB-scrub the scrub zone is centered on the edge band height
+kit/src/main/kotlin/net/seilent/funekit/kit/scrub/EdgeScrub.kt HALF 2f FB FB-scrub the scrub band reaches half the window height above the list bottom
 kit/src/main/kotlin/net/seilent/funekit/kit/Text.kt WHITE 0xFFFFFFFFL fos player/ui/roles.h:127 foreground white, funeOS ui/roles.h kWhite (text, glyphs, rings and the ACCENT OFF accent)
 kit/src/main/kotlin/net/seilent/funekit/kit/Accent.kt HALF 2 fos player/ui/accent.cpp:22 a hue rounds to the nearest grid step (funeOS ui/accent.cpp hue_on_grid kStep / 2)
 kit/src/main/kotlin/net/seilent/funekit/kit/Status.kt SKIN 9 fos player/ui/rows.cpp:1312 battery outline stroke 2/9 of its height (funeOS ui/rows.cpp draw_status)

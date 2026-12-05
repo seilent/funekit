@@ -1,9 +1,11 @@
 package net.seilent.funekit.kit.scrub
 
-private const val HALF = 2f
+import kotlin.math.max
 
 data class ScrubZone(val left: Float, val top: Float, val right: Float, val bottom: Float) {
     fun contains(x: Float, y: Float) = x in left..right && y in top..bottom
+
+    fun lowest(h: Float): ScrubZone = copy(top = max(top, bottom - h))
 }
 
 class Scrub<T : Any>(private val buckets: List<T>) {
@@ -20,9 +22,9 @@ class Scrub<T : Any>(private val buckets: List<T>) {
         return active
     }
 
-    fun move(y: Float, height: Float): T? {
+    fun move(y: Float, band: ScrubZone): T? {
         if (!active) return null
-        val i = at(buckets.size, y, height)
+        val i = at(buckets.size, y - band.top, band.bottom - band.top)
         if (i == index) return null
         index = i
         return buckets[i]
@@ -39,10 +41,6 @@ class Scrub<T : Any>(private val buckets: List<T>) {
             return (y * count / height).toInt().coerceIn(0, count - 1)
         }
 
-        fun zone(width: Float, height: Float, edge: Float, cap: Float): ScrubZone {
-            val h = minOf(height, cap)
-            val top = (height - h) / HALF
-            return ScrubZone(width - edge, top, width, top + h)
-        }
+        fun zone(width: Float, height: Float, edge: Float): ScrubZone = ScrubZone(width - edge, 0f, width, height)
     }
 }
