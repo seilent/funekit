@@ -625,7 +625,9 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         val m = pn.map ?: return false
         if (m.count == 0) return false
         val lead = if (onLabel(pivot, 0)) 1 else 0
-        if (pn.focus.row == lead && pn.col == 0 && pn.track.q == 0) return false
+        val t = lists.getOrNull(pivot)
+        if (pn.focus.row == lead && pn.col == 0 && pn.track.q == 0 && t?.moving != true && t?.aim == null) return false
+        haltList()
         pn.setFocus(lead, 0, now, false)
         aimTo(0)
         return true
