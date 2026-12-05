@@ -866,9 +866,9 @@ class MusicHost<S : Any> internal constructor(
 
     fun heldTarget(from: S?, o: Offset): Boolean? {
         val e = entryOf(from)
-        if (e == null && rowsOf(from) == null) return null
+        val m = modelOf(from) ?: return null
         if (e?.page == MusicPage.NowPlaying) return npHalves.holding(NpPart.Back).let { h -> (h.holds(o.x, o.y) || h.ringHolds(o.x, o.y)) && h.g.backHit(h.ux(o.x), h.uy(o.y)) }
-        val c = types.chrome(modelOf(from))
+        val c = types.chrome(m)
         val b: Edges? = c?.headerBox()
         val d = c?.scale?.headerDrop ?: 0
         val y = o.y - d
