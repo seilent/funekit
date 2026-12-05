@@ -92,8 +92,8 @@ fun QueueLayer(
                 }
             }
         },
-        lines = { frame, covered ->
-            val lines = rememberLook(m, covered = covered) { m.countLine(frame()) to m.line() }
+        lines = { _, covered ->
+            val lines = rememberLook(m, covered = covered) { m.countLine() to m.line() }
             Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { with(draw) { lines(lines.value.first, lines.value.second, null, "queue") } }
         },
         item = { r, frame, covered ->

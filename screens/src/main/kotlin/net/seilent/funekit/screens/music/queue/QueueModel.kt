@@ -2,7 +2,6 @@ package net.seilent.funekit.screens.music.queue
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.channels.Channel
@@ -12,7 +11,6 @@ import net.seilent.funekit.kit.GlowPair
 import net.seilent.funekit.kit.PressSlots
 import net.seilent.funekit.kit.RowModel
 import net.seilent.funekit.kit.ThumbFade
-import net.seilent.funekit.kit.motion.lerp
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.kit.touch.RowTrack
@@ -40,9 +38,6 @@ import kotlin.math.max
 
 const val QUEUE_EMPTY = "nothing here"
 private const val OF = " of "
-private const val DIP_LEGS = 2
-
-data class CountLine(val text: String, val alpha: Float)
 
 class QueueModel(entry: Long) : PageModel(entry, MusicPage.Queue) {
     val paging = Paging(Listing.Queue)
@@ -71,8 +66,6 @@ class QueueModel(entry: Long) : PageModel(entry, MusicPage.Queue) {
     private var stated = false
     private var untracked = false
     private var shown by mutableStateOf<String?>(null)
-    private var next: String? = null
-    private var countAt by mutableLongStateOf(-1L)
     var opened = false
         private set
     val pitch: Int get() = pane.pitch
@@ -106,27 +99,10 @@ class QueueModel(entry: Long) : PageModel(entry, MusicPage.Queue) {
         return (index + 1).toString() + OF + size
     }
 
-    fun countLine(now: Long): CountLine? {
+    fun countLine(): String? {
         if (cardLine(card).isNotEmpty()) return null
         val c = count() ?: return null
-        val at = countAt
-        if (at < 0) return CountLine(shown ?: c, 1f)
-        val d = Tok.motion_valueChange.toLong()
-        val e = now - at
-        val text = if (e >= d) next ?: shown ?: c else shown ?: c
-        val a = when {
-            e < d -> lerp(1f, Tok.motion_valueDip, e.toFloat() / d)
-            e < DIP_LEGS * d -> lerp(Tok.motion_valueDip, 1f, (e - d).toFloat() / d)
-            else -> 1f
-        }
-        return CountLine(text, a)
-    }
-
-    private fun counted(at: Long) {
-        val c = count() ?: return
-        if (c == shown || c == next) return
-        next = c
-        countAt = at
+        return shown ?: c
     }
 
     fun empty(): Boolean = loaded && size == 0
@@ -135,16 +111,11 @@ class QueueModel(entry: Long) : PageModel(entry, MusicPage.Queue) {
 
     fun look(i: Int, now: Long, focusShown: Boolean): ListLook = pane.look(i, now, focusShown, Tok.type_listPrimary_alpha, Tok.type_listPrimary_alphaDim)
 
-    fun animating(now: Long): Boolean = countAt >= 0 || pane.animating(now)
+    fun animating(now: Long): Boolean = pane.animating(now)
 
     fun wakeAt(now: Long): Long? = pane.wakeAt(now)
 
     fun tick(now: Long, thumb: Boolean, moving: Boolean) {
-        if (countAt >= 0 && now - countAt >= DIP_LEGS * Tok.motion_valueChange.toLong()) {
-            shown = next ?: shown
-            next = null
-            countAt = -1L
-        }
         pane.tick(now, thumb, moving)
     }
 
@@ -168,8 +139,6 @@ class QueueModel(entry: Long) : PageModel(entry, MusicPage.Queue) {
         opened = true
         state(st)
         shown = count()
-        next = null
-        countAt = -1L
         seen = keyOf(st)
         place(st.index, now, false)
         return true
@@ -200,9 +169,9 @@ class QueueModel(entry: Long) : PageModel(entry, MusicPage.Queue) {
         val key = keyAt(focus.row)
         val off = focus.row * pitch - track.q
         state(st)
-        counted(now)
         paging.reload(v)
         if (paging.window == null && size > 0) paging.show(v, 0, 0)
+        shown = count()
         pane.reset()
         if (size == 0) {
             focus.set(0, 0, now, false)

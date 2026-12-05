@@ -58,8 +58,8 @@ class QueueDraw(
         rec?.row(name, k, s, size.width.toInt(), look.alpha, look.focused, 1f, glow != null, accent, accentOff, focusShown)
     }
 
-    fun DrawScope.lines(count: CountLine?, line: String?, rec: DrawRecord?, name: String) {
-        listLines(geo, words, count?.text, count?.alpha ?: 1f, line, rec, name)
+    fun DrawScope.lines(count: String?, line: String?, rec: DrawRecord?, name: String) {
+        listLines(geo, words, count, 1f, line, rec, name)
     }
 }
 
@@ -97,7 +97,7 @@ class QueuePaint(
     }
 
     override fun DrawScope.rest(now: Long, rec: DrawRecord?, name: String) {
-        with(d) { lines(m.countLine(now), m.line(), rec, name) }
+        with(d) { lines(m.countLine(), m.line(), rec, name) }
         val off = m.track.q
         if (m.rowsShown == 0) return
         val first = maxOf(0, off / geo.pitch)
