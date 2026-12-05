@@ -7,6 +7,8 @@ enum class Repeat { Off, All, One }
 
 data class PlayerCaps(val sleep: Boolean = false, val endArm: Boolean = false, val speeds: List<Int> = emptyList())
 
+data class PlayRequest(val id: Long, val track: Long)
+
 interface Player {
     val state: StateFlow<PlayerState>
     val events: SharedFlow<EngineEvent>
@@ -38,4 +40,7 @@ interface Player {
     suspend fun sleep(minutes: Int): Unit = throw UnsupportedOperationException()
     suspend fun endOfTrack(): Unit = throw UnsupportedOperationException()
     suspend fun playService(id: Long): Unit = throw UnsupportedOperationException()
+    suspend fun request(tracks: TrackSet, index: Int, shuffle: Boolean = false): PlayRequest? = null
+    suspend fun commit(request: Long): Boolean = false
+    suspend fun veto(request: Long) {}
 }
