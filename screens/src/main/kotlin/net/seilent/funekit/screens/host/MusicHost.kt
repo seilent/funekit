@@ -847,6 +847,11 @@ class MusicHost<S : Any> internal constructor(
         hubOf(stack.top)?.colPick = -1
     }
 
+    fun home() {
+        warm()
+        if (stack.top != null) music.hub.home = true
+    }
+
     fun down() {
         volDue = false
         np.bottomBand = app.bottomBand

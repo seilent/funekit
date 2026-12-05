@@ -338,6 +338,7 @@ class HubState(first: HubSet = HubSet.Music) {
     var entered = false
     var songs by mutableIntStateOf(-1)
     val fade = ThumbFade()
+    internal var home = false
 
     fun open() {
         for (pn in panes) {
@@ -350,6 +351,15 @@ class HubState(first: HubSet = HubSet.Music) {
         a.col = 0
         a.track.at(0)
         if (set == HubSet.Music) panes[HUB_PLAYLISTS].gen = -1L
+        if (!home) return
+        home = false
+        if (folder == base) return
+        levels.clear()
+        folder = base
+        settle = FolderLevel(base, -1, -1L, null, "")
+        settleFrom = -1L
+        entered = false
+        panes[HUB_FOLDERS].into(Listing.Folder(base))
     }
 }
 
