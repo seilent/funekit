@@ -126,10 +126,10 @@ fun <R : Any, L> RowsLayer(
             withFrameMillis { at ->
                 frame = at
                 val tt = m.lists.firstOrNull()
-                m.tick(at, draw.thumbAt(m.pivot, m.pane.px) != null, tt?.moving == true || tt?.scroll?.dragging == true)
+                m.tick(at, draw.thumbAt(m.pivot, m.pane.px) != null, tt?.moving == true || tt?.scroll?.dragging == true || m.aimKind != AimKind.None)
             }
             val tt = m.lists.firstOrNull()
-            if (m.animating(frame) || tt?.moving == true || tt?.scroll?.dragging == true) continue
+            if (m.animating(frame) || tt?.moving == true || tt?.scroll?.dragging == true || m.aimKind != AimKind.None) continue
             val w = m.wakeAt(frame)
             if (w == null) m.wake.receive() else withTimeoutOrNull(w - frame) { m.wake.receive() }
         }
