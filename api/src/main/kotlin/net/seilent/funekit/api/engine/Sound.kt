@@ -6,6 +6,8 @@ enum class Crossfeed { Off, Default, ChuMoy, JanMeier }
 
 enum class Tube { Off, Low, Mid, High }
 
+enum class Priority { Newest, Usb, Bluetooth }
+
 data class Sound(
     val gapless: Boolean,
     val crossfadeMs: Int,
@@ -18,6 +20,11 @@ data class Sound(
     val volume: Int?,
     val volumePct: Int?,
     val volumeStepPct: Int?,
+    val priority: Priority = Priority.Usb,
+    val volumeStep: Int = 5,
+    val maxVolume: Int = 100,
+    val powerOnVolume: Int = 0,
+    val balance: Int = 0,
 )
 
 data class Outputs(

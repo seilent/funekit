@@ -53,7 +53,7 @@ class FakeSettings internal constructor(private val player: FakePlayer) : Settin
 
     override suspend fun setVolumePercent(pct: Int) = lock.withLock { owned { percentVolume(pct) } }
 
-    override suspend fun stepVolume(detents: Int) = lock.withLock { owned { volumeStep(it, detents, STEP_PCT) } }
+    override suspend fun stepVolume(detents: Int) = lock.withLock { owned { volumeStep(it, detents, _sound.value.volumeStep) } }
 
     override suspend fun setDop(on: Boolean) = lock.withLock {
         val d = dac
@@ -94,7 +94,7 @@ class FakeSettings internal constructor(private val player: FakePlayer) : Settin
 
     private fun dopOf(d: Dac): Boolean? = if (_sound.value.output == Output.Usb && d in dopDacs) dops[d] ?: false else null
 
-    private fun at(s: Sound, v: Int?): Sound = s.copy(volume = v, volumePct = v?.let { volumePercent(it) }, volumeStepPct = v?.let { STEP_PCT })
+    private fun at(s: Sound, v: Int?): Sound = s.copy(volume = v, volumePct = v?.let { volumePercent(it) }, volumeStepPct = v?.let { s.volumeStep })
 
     private fun level(): Int? = dac?.let { levels.getOrPut(it) { DAC_VOLUME } }
 
@@ -104,7 +104,6 @@ class FakeSettings internal constructor(private val player: FakePlayer) : Settin
         const val MAX_VOLUME = 255
         const val PERCENT = 100
         const val SPAN = 141
-        const val STEP_PCT = 5
         const val DAC_NAME = "fake dac"
         const val DOP_NOT_OFFERED = "dop not offered"
         const val NOT_OFFERED = "output not offered"
