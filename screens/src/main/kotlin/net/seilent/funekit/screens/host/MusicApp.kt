@@ -66,6 +66,8 @@ interface MusicApp<S : Any> {
 
     val lyricsStyle: LyricsStyle get() = LyricsStyle.Text
 
+    val mvOffered: Boolean get() = true
+
     val noSynced: NoSynced get() = NoSynced.Saver
 
     fun npArtHold(): Boolean = false

@@ -458,6 +458,7 @@ class MusicHost<S : Any> internal constructor(
     private var app: MusicApp<S> = app0
     private var lyricsStyle by mutableStateOf(app0.lyricsStyle)
     private var noSynced by mutableStateOf(app0.noSynced)
+    private var mvOffered by mutableStateOf(app0.mvOffered)
     private var env by mutableStateOf(env0)
     private var src by mutableStateOf(src0)
     private var volume by mutableStateOf(volume0)
@@ -578,6 +579,7 @@ class MusicHost<S : Any> internal constructor(
         this.app = app
         lyricsStyle = app.lyricsStyle
         noSynced = app.noSynced
+        mvOffered = app.mvOffered
         this.env = env
         if (src !== this.src) dropExits()
         this.src = src
@@ -2877,13 +2879,14 @@ class MusicHost<S : Any> internal constructor(
 
     private fun lyricsOpen(other: Boolean) {
         val l = np.lyrics
+        val mv = other && mvOffered
         if (np.variant || l.mode) {
-            if (!other) lyricsToggle()
+            if (!mv) lyricsToggle()
             return
         }
         if (!l.any(np.shown.track, false)) return
         val was = l.other
-        l.other = other
+        l.other = mv
         if (l.styleNow() == LyricsStyle.Mv && l.lyricsOn()) {
             l.other = was
             return
@@ -3416,9 +3419,10 @@ class MusicHost<S : Any> internal constructor(
 
     fun takeOther(other: Boolean) {
         val l = np.lyrics
+        val mv = other && mvOffered
         if (other && l.wanted(true)) app.lyricsModeChanged(true)
-        l.other = other
-        l.carry = other
+        l.other = mv
+        l.carry = mv
     }
 
     val lyricsOther: Boolean get() = np.lyrics.other
@@ -3444,7 +3448,7 @@ class MusicHost<S : Any> internal constructor(
 
     private fun mvAhead(): Boolean {
         val l = np.lyrics
-        return l.style == LyricsStyle.Mv && npSettledOrEntering() && !np.variant && l.timed(np.shown.track, false) && !l.mode &&
+        return l.style == LyricsStyle.Mv && l.offered && npSettledOrEntering() && !np.variant && l.timed(np.shown.track, false) && !l.mode &&
             (!saver.up || saver.hiding || saver.session) && !saver.soon
     }
 
@@ -3474,7 +3478,7 @@ class MusicHost<S : Any> internal constructor(
     private fun mvInputs(on: Boolean): List<Any?> {
         val l = np.lyrics
         return listOf(
-            on, l.want, l.quiet, l.other, l.style, l.noSynced, l.mode, l.revision, np.shown.track, np.variant, stack.phase, stack.top,
+            on, l.want, l.quiet, l.other, l.style, l.noSynced, l.offered, l.mode, l.revision, np.shown.track, np.variant, stack.phase, stack.top,
             stack.taken, stack.overlay, fieldRun, saver.up, saver.hiding, saver.zoom, saver.session,
         )
     }
@@ -3510,9 +3514,10 @@ class MusicHost<S : Any> internal constructor(
         val e = p.e
         val l = np.lyrics
         LaunchedEffect(l, mvOnly) {
-            snapshotFlow { lyricsStyle to (if (mvOnly) NoSynced.Text else noSynced) }.collect { (st, ns) ->
+            snapshotFlow { Triple(lyricsStyle, if (mvOnly) NoSynced.Text else noSynced, mvOffered) }.collect { (st, ns, on) ->
                 l.style = st
                 l.noSynced = ns
+                l.offered = on
             }
         }
         val win = LocalWindowInfo.current.containerSize

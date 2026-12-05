@@ -104,6 +104,8 @@ class LyricsModel {
         internal set
     var noSynced by mutableStateOf(NoSynced.Saver)
         internal set
+    var offered by mutableStateOf(true)
+        internal set
     private var otherOn by mutableStateOf(false)
     var other: Boolean
         get() = otherOn
@@ -201,7 +203,7 @@ class LyricsModel {
 
     fun lyricsOn(): Boolean = want && !quiet
 
-    fun styleNow(): LyricsStyle = if (!other) style else if (style == LyricsStyle.Mv) LyricsStyle.Text else LyricsStyle.Mv
+    fun styleNow(): LyricsStyle = if (!offered) LyricsStyle.Text else if (!other) style else if (style == LyricsStyle.Mv) LyricsStyle.Text else LyricsStyle.Mv
 
     fun any(shown: Long?, phone: Boolean): Boolean = read(shown, phone) && (lines.isNotEmpty() || plain.isNotEmpty())
 
