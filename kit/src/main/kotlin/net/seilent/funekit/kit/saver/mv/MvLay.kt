@@ -169,7 +169,7 @@ internal class MvSlot {
 
 private fun pitchOf(px: Int): Int = Metrics.ascent(px) + Metrics.descent(px)
 
-private fun style(px: Int): SaverStyle = SaverStyle(Weight.Light, px, 0, false, Case.Mixed)
+private fun style(px: Int, ja: Boolean): SaverStyle = SaverStyle(Weight.Light, px, 0, false, Case.Mixed, ja)
 
 private fun trimmed(b: ByteArray, b0: Int, b1: Int): IntArray {
     var a = b0
@@ -329,9 +329,10 @@ internal fun mvLay(f: MvFrame, glyphs: SaverGlyphs, p: MvPlan, w: SaverWords, s:
     val m = f.px(bottomMargin)
     val span = f.h - TWO * m
     val width = f.w - TWO * m
+    val ja = p.kana
     val kind = l.kind
-    var st = style(f.textPx(if (kind == MvKind.Big) chorusU else lyricU))
-    val ss = style(f.textPx(subU))
+    var st = style(f.textPx(if (kind == MvKind.Big) chorusU else lyricU), ja)
+    val ss = style(f.textPx(subU), ja)
     val main = ofLine(w, l.main)
     val sub = if (l.sub >= 0) ofLine(w, l.sub) else ""
     val sizes = ArrayList<Long>()
@@ -365,7 +366,7 @@ internal fun mvLay(f: MvFrame, glyphs: SaverGlyphs, p: MvPlan, w: SaverWords, s:
         cut = false
         var k = 0
         while (!held && k < sizes.size) {
-            st = style(f.textPx(sizes[k]))
+            st = style(f.textPx(sizes[k]), ja)
             val tall = if (mvRows(glyphs, st, main, wide, rows)) rows.size * pitchOf(st.px) else Int.MAX_VALUE
             held = if (k < big) rows.size <= bigRows && tall <= band else tall <= room
             k++

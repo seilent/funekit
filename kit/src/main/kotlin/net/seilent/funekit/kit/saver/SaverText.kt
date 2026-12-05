@@ -26,7 +26,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-data class SaverStyle(val weight: Weight, val px: Int, val track64: Int, val saver: Boolean, val case: Case = Case.Upper)
+data class SaverStyle(val weight: Weight, val px: Int, val track64: Int, val saver: Boolean, val case: Case = Case.Upper, val serif: Boolean = false)
 
 class RunGlyph(val face: Int, val gid: Int, val x64: Int, val dx64: Int, val dy64: Int, val byte: Int)
 
@@ -75,6 +75,7 @@ private const val HANGUL = 7
 private const val HAN_PLAIN = 8
 private const val OTHER_PLAIN = 9
 private const val HANGUL_PLAIN = 10
+private const val SERIF = 11
 private const val FACE_BITS = 40
 private const val PX_BITS = 24
 private const val GID_MASK = (1L shl PX_BITS) - 1
@@ -148,6 +149,7 @@ class SaverText(fonts: FontFamily.Resolver, private val hanMinPx: Float) : Saver
     private val lock = Any()
     private val cjk = lazy { fonts.resolve(Fonts.cjk, FontWeight.Normal, FontStyle.Normal, FontSynthesis.None).value as Typeface }
     private val hangul = lazy { fonts.resolve(Fonts.hangul, FontWeight.Normal, FontStyle.Normal, FontSynthesis.None).value as Typeface }
+    private val serif = lazy { fonts.resolve(Fonts.serif, FontWeight.Normal, FontStyle.Normal, FontSynthesis.None).value as Typeface }
     private val faces = Weight.entries.map {
         Face(lazyOf(fonts.resolve(Fonts.selawik, Fonts.weight(it), FontStyle.Normal, FontSynthesis.None).value as Typeface), 1f, 0f)
     } + listOf(
@@ -158,6 +160,7 @@ class SaverText(fonts: FontFamily.Resolver, private val hanMinPx: Float) : Saver
         Face(cjk, Tok.fontHanEm, Tok.fontHanRise),
         Face(cjk, 1f, 0f),
         Face(hangul, 1f, 0f),
+        Face(serif, 1f, 0f),
     )
     private val paints = HashMap<Long, Paint>()
     private val widths = HashMap<Long, Float>()
@@ -183,7 +186,7 @@ class SaverText(fonts: FontFamily.Resolver, private val hanMinPx: Float) : Saver
         }
     }
 
-    private fun faceOf(st: SaverStyle, c: Int): Int = when (FontCover.face(c)) {
+    private fun faceOf(st: SaverStyle, c: Int): Int = if (st.serif && FontCover.serif(c)) SERIF else when (FontCover.face(c)) {
         FontCover.NOTO -> when {
             st.px < hanMinPx -> OTHER_PLAIN
             st.saver -> when {

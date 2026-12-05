@@ -6,6 +6,7 @@ import java.util.BitSet
 object FontCover {
     val files = listOf(
         "selawkl.ttf", "selawk.ttf", "selawkb.ttf", "selawksl.ttf", "notosanshans_demilight.otf", "nanumgothic_bold.ttf",
+        "notoserifjp.otf",
     )
     private const val NONE = 0
     private const val SELAWIK = 1
@@ -14,7 +15,8 @@ object FontCover {
     private const val WEIGHTS = 4
     private const val LAST = 0x10FFFF
     private const val BMP = 0xFFFF
-    private const val PER_LINE = 12
+    private const val RADIX = 16
+    private const val PART = 30000
     private val readable = setOf(0, 4, 6, 12, 13)
     private val android = listOf(3 to 10, 0 to 6, 0 to 4, 3 to 1, 0 to 3, 0 to 2, 0 to 1, 0 to 0)
 
@@ -137,9 +139,10 @@ object FontCover {
 
     private fun hex(v: Int) = "0x" + Integer.toHexString(v).uppercase()
 
-    private fun rows(o: StringBuilder, name: String, type: String, values: List<String>) {
-        o.append("    private val $name = ${type}ArrayOf(\n")
-        for (line in values.chunked(PER_LINE)) o.append("        ").append(line.joinToString(", ")).append(",\n")
+    private fun packed(o: StringBuilder, name: String, read: String, values: List<Int>) {
+        val text = values.joinToString(",") { Integer.toString(it, RADIX) }
+        o.append("    private val $name = $read(\n")
+        for (part in text.chunked(PART)) o.append("        \"").append(part).append("\",\n")
         o.append("    )\n")
     }
 
@@ -163,6 +166,17 @@ object FontCover {
                 owners += f
             }
         }
+        val serif = faces[WEIGHTS + 2].covered
+        val serifStarts = ArrayList<Int>()
+        val serifEnds = ArrayList<Int>()
+        for (cp in 0..LAST) {
+            if (!serif[cp]) continue
+            if (serifEnds.isNotEmpty() && serifEnds.last() == cp - 1) serifEnds[serifEnds.lastIndex] = cp
+            else {
+                serifStarts += cp
+                serifEnds += cp
+            }
+        }
         val controls = ArrayList<Int>()
         val advances = ArrayList<Int>()
         val units = ArrayList<Int>()
@@ -178,12 +192,14 @@ object FontCover {
         }
         val o = StringBuilder("package ${Gen.pkg}\n\nobject FontCover {\n")
         o.append("    const val NONE = $NONE\n    const val SELAWIK = $SELAWIK\n    const val NOTO = $NOTO\n    const val NANUM = $NANUM\n")
-        rows(o, "starts", "int", starts.map(::hex))
-        rows(o, "ends", "int", ends.map(::hex))
-        rows(o, "faces", "byte", owners.map { it.toString() })
-        rows(o, "controls", "int", controls.map(::hex))
-        rows(o, "advances", "int", advances.map { it.toString() })
-        rows(o, "units", "int", units.map { it.toString() })
+        packed(o, "starts", "ints", starts)
+        packed(o, "ends", "ints", ends)
+        packed(o, "faces", "bytes", owners)
+        packed(o, "serifStarts", "ints", serifStarts)
+        packed(o, "serifEnds", "ints", serifEnds)
+        packed(o, "controls", "ints", controls)
+        packed(o, "advances", "ints", advances)
+        packed(o, "units", "ints", units)
         o.append(
             """
             |
@@ -201,9 +217,35 @@ object FontCover {
             |        return NONE
             |    }
             |
+            |    fun serif(cp: Int): Boolean {
+            |        var lo = 0
+            |        var hi = serifStarts.size - 1
+            |        while (lo <= hi) {
+            |            val mid = (lo + hi) ushr 1
+            |            when {
+            |                cp < serifStarts[mid] -> hi = mid - 1
+            |                cp > serifEnds[mid] -> lo = mid + 1
+            |                else -> return true
+            |            }
+            |        }
+            |        return false
+            |    }
+            |
             |    fun controlEm(cp: Int): Float {
             |        val i = controls.binarySearch(cp)
             |        return if (i < 0) 0f else advances[i].toFloat() / units[i]
+            |    }
+            |
+            |    private fun ints(vararg parts: String): IntArray {
+            |        val text = parts.joinToString("")
+            |        if (text.isEmpty()) return IntArray(0)
+            |        val v = text.split(',')
+            |        return IntArray(v.size) { v[it].toInt($RADIX) }
+            |    }
+            |
+            |    private fun bytes(vararg parts: String): ByteArray {
+            |        val v = ints(*parts)
+            |        return ByteArray(v.size) { v[it].toByte() }
             |    }
             |}
             |
