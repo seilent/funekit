@@ -197,7 +197,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         val b = p.bandValue
         if (p.kind == EqKind.Band && b != null) return eqBandText(b)
         if (p.value.isEmpty()) return p.value
-        val l = m.rows.valueLines(p.title, p.value, false)
+        val l = m.rows.valueLines(p.title, p.value, true)
         return if (l.size == HALF) l[0] + "\n" + l[1] else p.value
     }
 
@@ -217,7 +217,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
             val left = penFloor(r.right64 - r.value64(value, bold))
             fun collides(t: String) = penFloor(r.left64 + r.title64(t)) + gap > left
             if (!collides(l.title)) return listOf(l.title)
-            val tl = r.titleLines(l.title, listOf(value), false)
+            val tl = r.titleLines(l.title, listOf(value), true)
             return if (collides(r.wideLine(tl))) listOf(l.title) else tl
         }
         val h = r.pitch
