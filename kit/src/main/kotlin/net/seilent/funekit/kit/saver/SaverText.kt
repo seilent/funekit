@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import net.seilent.funekit.Case
 import net.seilent.funekit.Fonts
 import net.seilent.funekit.Weight
+import net.seilent.funekit.gen.FontCover
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.cased
 import java.text.Bidi
@@ -180,18 +181,20 @@ class SaverText(fonts: FontFamily.Resolver, private val hanMinPx: Float) : Saver
         }
     }
 
-    private fun faceOf(st: SaverStyle, c: Int): Int = when {
-        !cjkCp(c) -> st.weight.ordinal
-        st.px < hanMinPx -> if (hangulCp(c)) HANGUL_PLAIN else OTHER_PLAIN
-        st.saver -> when {
-            hanCp(c) -> HAN
-            halfKanaCp(c) -> HALF_KANA
-            hangulCp(c) -> HANGUL
-            else -> OTHER
+    private fun faceOf(st: SaverStyle, c: Int): Int = when (FontCover.face(c)) {
+        FontCover.NOTO -> when {
+            st.px < hanMinPx -> OTHER_PLAIN
+            st.saver -> when {
+                hanCp(c) -> HAN
+                halfKanaCp(c) -> HALF_KANA
+                cjkCp(c) -> OTHER
+                else -> OTHER_PLAIN
+            }
+            hanCp(c) -> HAN_PLAIN
+            else -> OTHER_PLAIN
         }
-        hanCp(c) -> HAN_PLAIN
-        hangulCp(c) -> HANGUL_PLAIN
-        else -> OTHER_PLAIN
+        FontCover.NANUM -> if (st.px >= hanMinPx && st.saver && hangulCp(c)) HANGUL else HANGUL_PLAIN
+        else -> st.weight.ordinal
     }
 
     private fun shape(st: SaverStyle, s: String): Shaped {

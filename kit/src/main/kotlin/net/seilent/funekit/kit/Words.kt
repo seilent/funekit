@@ -22,10 +22,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.isSpecified
 import net.seilent.funekit.Fonts
 import net.seilent.funekit.Role
+import net.seilent.funekit.gen.FontCover
 import net.seilent.funekit.gen.Tok
-import net.seilent.funekit.kit.saver.cjkCp
 import net.seilent.funekit.kit.saver.hanCp
-import net.seilent.funekit.kit.saver.hangulCp
 import java.text.Bidi
 import kotlin.math.abs
 import kotlin.math.floor
@@ -234,34 +233,65 @@ private fun width64Of(p: Paint, flat: Paint, track: Float, t: String, start: Int
 
 private fun flatOf(p: Paint): Paint = Paint(p).also { it.letterSpacing = 0f }
 
-private enum class Cjk { None, Han, Other, Hangul }
+private enum class Cjk { None, Han, Noto, Korean, Blank }
 
 private class Piece(val start: Int, val end: Int, val covered: Boolean, val rtl: Boolean, val cjk: Cjk = Cjk.None) {
     val han: Boolean get() = cjk == Cjk.Han
+    val blank: Boolean get() = cjk == Cjk.Blank
 }
 
 private fun hanOn(p: Paint, minPx: Float): Boolean = p.textSize >= minPx
 
-private fun cjkOf(cp: Int, hanOn: Boolean): Cjk = when {
-    hanCp(cp) -> if (hanOn) Cjk.Han else Cjk.Other
-    hangulCp(cp) -> Cjk.Hangul
-    cjkCp(cp) -> Cjk.Other
-    else -> Cjk.None
+private fun blankCp(cp: Int): Boolean = when (Character.getType(cp)) {
+    Character.CONTROL.toInt(), Character.LINE_SEPARATOR.toInt(), Character.PARAGRAPH_SEPARATOR.toInt() -> true
+    else -> false
 }
 
-private fun cjkIn(t: String): Boolean = t.codePoints().anyMatch(::cjkCp)
+private fun cjkOf(cp: Int, hanOn: Boolean): Cjk = when {
+    blankCp(cp) || bidiIgnorable(cp) -> Cjk.Blank
+    else -> when (FontCover.face(cp)) {
+        FontCover.NOTO -> if (hanOn && hanCp(cp)) Cjk.Han else Cjk.Noto
+        FontCover.NANUM -> Cjk.Korean
+        else -> Cjk.None
+    }
+}
+
+private fun cjkIn(t: String): Boolean {
+    var i = 0
+    while (i < t.length) {
+        val cp = t.codePointAt(i)
+        val f = FontCover.face(cp)
+        if (f == FontCover.NOTO || f == FontCover.NANUM || blankCp(cp)) return true
+        i += Character.charCount(cp)
+    }
+    return false
+}
 
 private fun cjkSplit(t: String, pieces: List<Piece>, hanOn: Boolean): List<Piece> = pieces.flatMap { r ->
     val out = ArrayList<Piece>()
-    var i = r.start
-    while (i < r.end) {
-        val k = cjkOf(t.codePointAt(i), hanOn)
-        var j = i + Character.charCount(t.codePointAt(i))
-        while (k != Cjk.Han && j < r.end && cjkOf(t.codePointAt(j), hanOn) == k) j += Character.charCount(t.codePointAt(j))
-        out += Piece(i, j, r.covered, r.rtl, k)
-        i = j
+    val b = clusterBreaks.get().also { it.setText(t.substring(r.start, r.end)) }
+    var at = b.first()
+    var next = b.next()
+    while (next != BreakIterator.DONE) {
+        val k = cjkOf(t.codePointAt(r.start + at), hanOn)
+        val last = out.lastOrNull()
+        if (last != null && last.cjk == k && k != Cjk.Han) out[out.lastIndex] = Piece(last.start, r.start + next, r.covered, r.rtl, k)
+        else out += Piece(r.start + at, r.start + next, r.covered, r.rtl, k)
+        at = next
+        next = b.next()
     }
     out
+}
+
+private fun blankAdvance(t: String, r: Piece, size: Float, track: Float): Float {
+    var w = 0f
+    var i = r.start
+    while (i < r.end) {
+        val cp = t.codePointAt(i)
+        if (!bidiIgnorable(cp) && FontCover.face(cp) != FontCover.NONE) w += FontCover.controlEm(cp) * size + track
+        i += Character.charCount(cp)
+    }
+    return w
 }
 
 private fun hanPaint(p: Paint): Paint = Paint(p).also {
@@ -306,20 +336,21 @@ private class Paints(val paint: Paint, val regular: Paint, style: TextStyle, fon
 
     fun paintFor(r: Piece): Paint = when (r.cjk) {
         Cjk.Han -> han
-        Cjk.Other -> cjk
-        Cjk.Hangul -> hangul
-        Cjk.None -> if (r.covered) paint else regular
+        Cjk.Noto -> cjk
+        Cjk.Korean -> hangul
+        Cjk.None, Cjk.Blank -> if (r.covered) paint else regular
     }
 
     fun flatFor(r: Piece): Paint = when (r.cjk) {
         Cjk.Han -> flatHan
-        Cjk.Other -> flatCjk
-        Cjk.Hangul -> flatHangul
-        Cjk.None -> if (r.covered) flat else flatRegular
+        Cjk.Noto -> flatCjk
+        Cjk.Korean -> flatHangul
+        Cjk.None, Cjk.Blank -> if (r.covered) flat else flatRegular
     }
 }
 
 private fun widthOf(pieces: List<Piece>, t: String, ps: Paints, track: Float): Float = pieces.fold(0f) { w, r ->
+    if (r.blank) return@fold w + blankAdvance(t, r, ps.paint.textSize, track)
     val full = width64Of(ps.paintFor(r), ps.flatFor(r), track, t, r.start, r.end, r.rtl)
     if (!r.han) return@fold w + full
     val adv = advance(ps.flatFor(r), t, r.start, r.end, r.rtl)
@@ -374,14 +405,18 @@ fun TextMeasurer.word(
     var pen = 0f
     var ink: RectF? = null
     for ((i, r) in pieces.withIndex()) {
+        if (r.blank) {
+            pen += blankAdvance(t, r, paint.textSize, track)
+            continue
+        }
         if (r.han) pen = pen.roundToInt().toFloat()
         val p = ps.paintFor(r)
         val part = t.substring(r.start, r.end)
         val face = when (r.cjk) {
             Cjk.Han -> style.copy(fontFamily = Fonts.cjk, fontSize = style.fontSize * Tok.fontHanEm)
-            Cjk.Other -> style.copy(fontFamily = Fonts.cjk)
-            Cjk.Hangul -> style.copy(fontFamily = Fonts.hangul)
-            Cjk.None -> if (r.covered) style else regularStyle
+            Cjk.Noto -> style.copy(fontFamily = Fonts.cjk)
+            Cjk.Korean -> style.copy(fontFamily = Fonts.hangul)
+            Cjk.None, Cjk.Blank -> if (r.covered) style else regularStyle
         }
         val dy = if (r.han) -rise else 0f
         val own = one && !fixed
@@ -416,6 +451,10 @@ internal fun glyphInks(text: String, role: Role, style: TextStyle, fonts: FontFa
     val out = ArrayList<RectF>()
     var pen = 0f
     for ((i, r) in pieces.withIndex()) {
+        if (r.blank) {
+            pen += blankAdvance(t, r, paint.textSize, track)
+            continue
+        }
         if (r.han) pen = pen.roundToInt().toFloat()
         val p = ps.paintFor(r)
         val part = t.substring(r.start, r.end)
