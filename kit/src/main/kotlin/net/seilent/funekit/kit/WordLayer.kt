@@ -100,5 +100,5 @@ fun DrawScope.sprite(w: Word, scale: Float, x: Float, y: Float, alpha: Float, bo
 
 fun wordBottom(s: Scale, y: Float, scale: Float, done: Float, toHeader: Boolean): Int {
     val ext = (px(s.board.pivotTop, s.stdPpu) - px(Tok.page_headerBaseline, s.stdPpu)).toFloat()
-    return lerp(s.heightPx.toFloat(), y + ext * scale, if (toHeader) done else 1 - done).roundToInt()
+    return lerp((s.heightPx + s.headerDrop).toFloat(), y + ext * scale, if (toHeader) done else 1 - done).roundToInt()
 }

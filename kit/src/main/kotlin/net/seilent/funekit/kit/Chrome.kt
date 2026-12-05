@@ -302,8 +302,8 @@ fun PageChrome(
                 loop[0] = scope.launch { while (c.pressed != null && c.lifted) withFrameMillis { c.tick(now(), leavesLit()) } }
             }
         })
-        if (onHeader != null && !headerWins) Box(Modifier.pxAt(c.headerBox()).tapTarget(a, tap(Chrome.HEADER, onHeader), layer))
+        if (onHeader != null && !headerWins) Box(Modifier.pxAt(c.headerBox()).tapTarget(a, tap(Chrome.HEADER, onHeader), layer, s.headerDrop))
         for (i in 0 until c.count) Box(Modifier.pxAt(c.pivotBox(i)).tapTarget(a, tap(i) { onPivot(i) }, layer))
-        if (onHeader != null && headerWins) Box(Modifier.pxAt(c.headerBox()).tapTarget(a, tap(Chrome.HEADER, onHeader), layer))
+        if (onHeader != null && headerWins) Box(Modifier.pxAt(c.headerBox()).tapTarget(a, tap(Chrome.HEADER, onHeader), layer, s.headerDrop))
     }
 }

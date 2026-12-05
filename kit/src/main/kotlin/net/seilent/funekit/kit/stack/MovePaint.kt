@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import net.seilent.funekit.Roles
@@ -442,8 +443,10 @@ private fun formOf(kind: PageKind, f: MoveForms): ContentForm = when (kind) {
     PageKind.Plain -> f.pageRows
 }
 
-private fun headerBase(s: Scale): Float = px(Tok.page_headerBaseline, s.stdPpu).toFloat()
+private fun headerBase(s: Scale): Float = px(Tok.page_headerBaseline, s.stdPpu).toFloat() + s.headerDrop
 
+
+private fun WordSide.at(drop: Int): WordSide = WordSide(text, s, look, x, y + drop, pivot, header, word)
 
 private fun stdPx(u: Float, s: Scale): Float = u * s.stdPpu
 
@@ -488,7 +491,7 @@ private fun underBands(to: PageSide, p: Float): List<Pair<Edges, Part>> {
     fun band(y0: Int, y1: Int, part: Part) {
         if (y1 > y0) out += Edges(0, y0, s.widthPx, y1) to part
     }
-    band(0, hy, Part.NpUHeader)
+    band(-s.headerDrop, hy, Part.NpUHeader)
     var head = hy
     if (pp.npArtTop >= 0) {
         val art = pp.npArtTop.coerceIn(hy, top)
@@ -618,7 +621,7 @@ private fun albumWord(e: MoveEnds, hub: PageSide, album: PageSide, grow: Boolean
     val ss = album.scale
     val ch = hub.paint.chrome
     val px0 = ch?.pivotX(pivot) ?: 0f
-    val py0 = px(hs.board.page_pivotBaseline, hs.ppu).toFloat()
+    val py0 = px(hs.board.page_pivotBaseline, hs.ppu).toFloat() + hs.headerDrop
     val sp = rolePx(Roles.pivotActive, hs, hs.ppu).toFloat() / max(1, rolePx(Roles.albumHeader, ss, ss.stdPpu))
     val ax = album.paint.chrome?.headerRestX() ?: Tok.page_albumHeaderX * ss.stdPpu
     val ay = headerBase(ss)
@@ -686,7 +689,7 @@ fun moveCtx(t: Turn<*>, home: HomeSide?, from: PageSide?, to: PageSide?, forms: 
         sw = s.widthPx.toFloat(),
         sh = s.heightPx.toFloat(),
         zoomX = Tok.motion_headerZoomX * s.ppu,
-        zoomY = Tok.motion_headerZoomY * s.ppu,
+        zoomY = Tok.motion_headerZoomY * s.ppu + s.headerDrop,
         zoomBase = to?.let { headerBase(it.scale) } ?: 0f,
     )
     val lit = from?.paint?.chrome?.lit(Chrome.HEADER, t.at) == true
@@ -787,12 +790,12 @@ fun moveCtx(t: Turn<*>, home: HomeSide?, from: PageSide?, to: PageSide?, forms: 
         val push = k == MoveKind.T3
         val rp = if (push) from else to
         val hp = if (push) to else from
-        val rs = if (t.row >= 0) rp.paint.rowSide(t.row)?.takeIf { push || it.text == t.rowWord } else null
+        val rs = if (t.row >= 0) rp.paint.rowSide(t.row)?.takeIf { push || it.text == t.rowWord }?.at(rp.scale.headerDrop) else null
         if (push) e = e.copy(rowWord = rs?.text)
-        val hs = if (rs != null) hp.paint.wordSide(false) else null
+        val hs = if (rs != null) hp.paint.wordSide(false)?.at(hp.scale.headerDrop) else null
         val byRow = rs != null && hs != null && hs.header && foldWord(rs.text) == foldWord(hs.text)
-        val a = if (byRow) (if (push) rs else hs) else from.paint.wordSide(push)
-        val b = if (byRow) (if (push) hs else rs) else to.paint.wordSide(!push)
+        val a = if (byRow) (if (push) rs else hs) else from.paint.wordSide(push)?.at(from.scale.headerDrop)
+        val b = if (byRow) (if (push) hs else rs) else to.paint.wordSide(!push)?.at(to.scale.headerDrop)
         if (a != null && b != null && (byRow || !(a.text == b.text && a.header == b.header)) && (a.header || b.header)) {
             val m = Morph(a, b, push)
             morph = m
@@ -1009,16 +1012,32 @@ class MovePaint(private val move: PageMove) {
         return npCam(v.at(p, Prop.R, at), Math.round(v.at(p, Prop.X, at)).toFloat(), Math.round(v.at(p, Prop.PX, at)).toFloat(), d, eye, cx)
     }
 
-    private fun DrawScope.quadAt(rec: DrawRecord?, name: String, a: Float, t: M3?, src: Edges? = null, block: DrawScope.() -> Unit) {
+    private fun DrawScope.quadAt(rec: DrawRecord?, name: String, a: Float, t: M3?, src: Edges? = null, drop: Int = 0, block: DrawScope.() -> Unit) {
         if (a <= 0f || t == null) return
+        val d = drop.toFloat()
         val draw = {
             layer(null, a, layerPaint) {
-                withTransform({ transform(t.compose()) }) {
+                withTransform({
+                    transform(t.compose())
+                    inset(0f, d, 0f, 0f)
+                }) {
                     if (src == null) block() else clipRect(src.x0.toFloat(), src.y0.toFloat(), src.x1.toFloat(), src.y1.toFloat()) { block() }
                 }
             }
         }
-        if (rec == null) draw() else rec.quad(name, a, t, src, draw)
+        if (rec == null) draw() else rec.quad(name, a, t * M3.translate(0f, d), src, draw)
+    }
+
+    private inline fun DrawScope.dropped(rec: DrawRecord?, side: PageSide, crossinline block: DrawScope.() -> Unit) {
+        val y = side.scale.headerDrop.toFloat()
+        if (y == 0f) {
+            block()
+            return
+        }
+        inset(0f, y, 0f, 0f) {
+            val d = this
+            if (rec == null) d.block() else rec.move(0f, y) { d.block() }
+        }
     }
 
     private fun underXf(m: MoveCtx, now: Long): M3? {
@@ -1051,9 +1070,10 @@ class MovePaint(private val move: PageMove) {
         if (m === MoveCtx.None) return null
         val to = m.to
         val s = (to ?: m.from ?: return null).scale
+        val d = s.headerDrop.toFloat()
         val bar = if (s.navOn) px(s.stdContentBottom, s.stdPpu).toFloat() else Float.MAX_VALUE
         val c = if (k == MoveKind.T8) {
-            CarryAt(k, true, false, bar, under = if (v.at(Part.NpUnder, Prop.A, now) > 0f) underXf(m, now) else null)
+            CarryAt(k, true, false, bar + d, under = if (v.at(Part.NpUnder, Prop.A, now) > 0f) underXf(m, now) else null)
         } else if (to == null) {
             CarryAt(k, true, false, bar)
         } else {
@@ -1067,7 +1087,7 @@ class MovePaint(private val move: PageMove) {
                 v.at(Part.Pivots, Prop.A, now), v.at(Part.Pivots, Prop.X, now), v.at(Part.Pivots, Prop.Y, now),
             )
         }
-        val t = carryOf(x, y, c) ?: return null
+        val t = (if (k == MoveKind.T8) carryOf(x, y, c) else carryOf(x, y - d, c)?.let { if (d == 0f) it else M3.translate(0f, d) * it * M3.translate(0f, -d) }) ?: return null
         return android.graphics.Matrix().also { it.setValues(floatArrayOf(t.a, t.b, t.c, t.d, t.e, t.f, t.g, t.h, t.i)) }
     }
 
@@ -1147,12 +1167,12 @@ class MovePaint(private val move: PageMove) {
                     val t = underXf(m, now)
                     val flat = M3.translate(0f, 0f)
                     m.npBands.forEachIndexed { i, (b, part) ->
-                        quadAt(rec, NP_UNDER + part.name + i, v.at(part, Prop.A, now), if (part == Part.NpURows) flat else t, b) { restOf(to, now, null, "arrive") }
+                        quadAt(rec, NP_UNDER + part.name + i, v.at(part, Prop.A, now), if (part == Part.NpURows) flat else t, b, to.scale.headerDrop) { restOf(to, now, null, "arrive") }
                     }
                 }
                 to != null -> {
                     val t = underXf(m, now)
-                    for ((b, part) in underBands(to, p)) quadAt(rec, NP_UNDER + part.name, v.at(part, Prop.A, now), t, b) { restOf(to, now, null, "arrive") }
+                    for ((b, part) in underBands(to, p)) quadAt(rec, NP_UNDER + part.name, v.at(part, Prop.A, now), t, b, to.scale.headerDrop) { restOf(to, now, null, "arrive") }
                 }
                 h != null -> {
                     peek()
@@ -1171,7 +1191,7 @@ class MovePaint(private val move: PageMove) {
             if (lf != null && m.npBands.isNotEmpty()) {
                 for ((b, part) in m.npBands) {
                     val t = M3.translate(Math.round(v.at(part, Prop.X, now)).toFloat(), Math.round(v.at(part, Prop.Y, now)).toFloat())
-                    quadAt(rec, NP_LBAND + part.name, v.at(part, Prop.A, now), t, b) { restOf(lf, now, null, "leave") }
+                    quadAt(rec, NP_LBAND + part.name, v.at(part, Prop.A, now), t, b, lf.scale.headerDrop) { restOf(lf, now, null, "leave") }
                 }
                 return@leave
             }
@@ -1183,7 +1203,7 @@ class MovePaint(private val move: PageMove) {
                     quadAt(rec, NP_LEAVE, la, t, paneSrc) { with(h.paint) { front(now) } }
                     if (reachR != null) quadAt(rec, NP_LEAVE_REACH, la, t, reachR) { with(h.paint) { front(now) } }
                 }
-                from != null -> quadAt(rec, NP_LEAVE, la, t) { restOf(from, now, null, "leave") }
+                from != null -> quadAt(rec, NP_LEAVE, la, t, drop = from.scale.headerDrop) { restOf(from, now, null, "leave") }
                 h != null -> quadAt(rec, NP_LEAVE, la, t) { npHomeAt(h, v.t0, now) }
                 else -> Unit
             }
@@ -1204,8 +1224,8 @@ class MovePaint(private val move: PageMove) {
         val h = m.home
         if (from != null) {
             val fp = from.paint
-            if (fp.grounded) with(fp) { ground(v.at(Part.LeaveGround, Prop.A, now), 0f) }
-            quadAt(rec, TURN_LEAVE, v.at(Part.Leave, Prop.A, now), quad(v.at(Part.Leave, Prop.R, now), te.out, 0f, 0f)) {
+            if (fp.grounded) dropped(rec, from) { with(fp) { ground(v.at(Part.LeaveGround, Prop.A, now), 0f) } }
+            quadAt(rec, TURN_LEAVE, v.at(Part.Leave, Prop.A, now), quad(v.at(Part.Leave, Prop.R, now), te.out, 0f, 0f), drop = from.scale.headerDrop) {
                 with(fp) { content(Content.Rest, now, null, "leave", m.leaveThumb) }
                 val c = fp.chrome
                 if (c != null) {
@@ -1253,7 +1273,7 @@ class MovePaint(private val move: PageMove) {
         val ca = v.at(Part.Content, Prop.A, now)
         if (to != null && ca > 0f) {
             layer(rec, ca, layerPaint) {
-                shifted(rec, Math.round(v.at(Part.Content, Prop.X, now)).toFloat(), 0f) { restOf(to, now, rec, "arrive", m.arriveThumb) }
+                shifted(rec, Math.round(v.at(Part.Content, Prop.X, now)).toFloat(), 0f) { dropped(rec, to) { restOf(to, now, rec, "arrive", m.arriveThumb) } }
             }
         }
     }
@@ -1288,9 +1308,7 @@ class MovePaint(private val move: PageMove) {
         val ag = if (!arriveG || (leaveG && !v.has(Part.Ground, Prop.A))) 0f else v.at(Part.Ground, Prop.A, now)
         if (leaveG && arriveG && !v.has(Part.Ground, Prop.A)) lg = 1f
         val grounder = if (arriveG) to else if (leaveG) from else null
-        if (grounder != null) leaving(rec, if (grounder === from) m.leaveDx else 0f) { with(grounder.paint) { ground(lg, ag) } }
-        val ox = Tok.motion_contentX * size.width
-        val oy = Tok.motion_contentY * size.height
+        if (grounder != null) leaving(rec, if (grounder === from) m.leaveDx else 0f) { dropped(rec, grounder) { with(grounder.paint) { ground(lg, ag) } } }
         val la = v.at(Part.Leave, Prop.A, now)
         val line = from?.paint?.lineBand()
         val lineOn = line != null && m.leaveAt == null && v.at(Part.Leave, Prop.S, now) == 1f
@@ -1298,24 +1316,30 @@ class MovePaint(private val move: PageMove) {
             val lb = m.leaveBands
             val held = m.leaveAt
             val ls = v.at(Part.Leave, Prop.S, now)
-            val c = if (held != null) {
-                Content.Lift(lb, leaveAt(held, m.leaveAnchor, now), m.leaveCut, m.leaveTail, m.leaveBarX)
-            } else {
-                var px = v.at(Part.Leave, Prop.PX, now)
-                var py = v.at(Part.Leave, Prop.PY, now)
-                if (px == 0f && py == 0f) {
-                    px = ox
-                    py = oy
+            layer(rec, la, layerPaint) {
+                dropped(rec, from) {
+                    val c = if (held != null) {
+                        Content.Lift(lb, leaveAt(held, m.leaveAnchor, now), m.leaveCut, m.leaveTail, m.leaveBarX)
+                    } else {
+                        var px = v.at(Part.Leave, Prop.PX, now)
+                        var py = v.at(Part.Leave, Prop.PY, now)
+                        if (px == 0f && py == 0f) {
+                            px = Tok.motion_contentX * size.width
+                            py = Tok.motion_contentY * size.height
+                        }
+                        Content.Lift(null, Place(ls, px - px * ls, py - py * ls + v.at(Part.Leave, Prop.Y, now), 0f, 0f), null, lineTop = if (lineOn && line != null) line.y1 else -1)
+                    }
+                    with(from.paint) { content(c, now, rec, "leave", m.leaveThumb) }
                 }
-                Content.Lift(null, Place(ls, px - px * ls, py - py * ls + v.at(Part.Leave, Prop.Y, now), 0f, 0f), null, lineTop = if (lineOn && line != null) line.y1 else -1)
             }
-            layer(rec, la, layerPaint) { with(from.paint) { content(c, now, rec, "leave", m.leaveThumb) } }
         }
         val lpa = if (lineOn) v.at(Part.LeavePivots, Prop.A, now) else 0f
         if (from != null && line != null && lpa > 0f) {
             layer(rec, lpa, layerPaint) {
-                shifted(rec, Math.round(v.at(Part.LeavePivots, Prop.X, now)).toFloat(), Math.round(v.at(Part.LeavePivots, Prop.Y, now)).toFloat()) {
-                    clipped(rec, line.x0.toFloat(), line.y0.toFloat(), line.x1.toFloat(), line.y1.toFloat()) { with(from.paint) { rest(now, rec, "leave.line") } }
+                dropped(rec, from) {
+                    shifted(rec, Math.round(v.at(Part.LeavePivots, Prop.X, now)).toFloat(), Math.round(v.at(Part.LeavePivots, Prop.Y, now)).toFloat()) {
+                        clipped(rec, line.x0.toFloat(), line.y0.toFloat(), line.x1.toFloat(), line.y1.toFloat()) { with(from.paint) { rest(now, rec, "leave.line") } }
+                    }
                 }
             }
         }
@@ -1323,7 +1347,7 @@ class MovePaint(private val move: PageMove) {
         val morphing = mo != null && now < v.t0 + v.wordEnd
         val wa = if (mo != null) m.morphLook * v.at(Part.Word, Prop.A, now) else 0f
         val drawn = morphing && wa > 0f
-        if (from != null) leaving(rec, m.leaveDx) { chromeOf(from, true, m, now, morphing, drawn, rec) }
+        if (from != null) leaving(rec, m.leaveDx) { dropped(rec, from) { chromeOf(from, true, m, now, morphing, drawn, rec) } }
         val hs = m.home
         if (hs != null && (from == null || to == null)) {
             val look = HomeMove(v.at(Part.Home, Prop.A, now), if (m.word != null) m.item else -1, if (to == null) v.at(Part.Look, Prop.A, now) else 0f, v.at(Part.Sub, Prop.A, now), hs.off)
@@ -1341,23 +1365,26 @@ class MovePaint(private val move: PageMove) {
             val cs = v.at(Part.Content, Prop.S, now)
             val cx = Math.round(v.at(Part.Content, Prop.X, now)).toFloat()
             val image = k == MoveKind.T3z
-            val c = if (m.rows) {
-                Content.Lift(to.paint.bandsOrRest(), Place(cs, cx + (1 - cs) * m.xa, (1 - cs) * m.ya, 0f, 0f), m.cut, m.tail, m.barX)
-            } else {
-                val px = if (image) v.at(Part.Content, Prop.PX, now) else ox
-                val py = if (image) v.at(Part.Content, Prop.PY, now) else oy
-                val aline = to.paint.lineBand()
-                val acut = pva > 0f && aline != null && !image && cs == 1f && v.at(Part.Content, Prop.Y, now) == 0f
-                Content.Lift(null, Place(cs, px - px * cs, py - py * cs + v.at(Part.Content, Prop.Y, now), 0f, 0f), null, lineTop = if (acut && aline != null) aline.y1 else -1)
-            }
             layer(rec, ca, layerPaint) {
-                if (image) {
-                    placed(rec, c.at) {
-                        drawRect(Ink.bg)
-                        if (to.paint.grounded) with(to.paint) { ground(1f, 0f) }
+                dropped(rec, to) {
+                    val c = if (m.rows) {
+                        Content.Lift(to.paint.bandsOrRest(), Place(cs, cx + (1 - cs) * m.xa, (1 - cs) * m.ya, 0f, 0f), m.cut, m.tail, m.barX)
+                    } else {
+                        val px = if (image) v.at(Part.Content, Prop.PX, now) else Tok.motion_contentX * size.width
+                        val py = if (image) v.at(Part.Content, Prop.PY, now) else Tok.motion_contentY * size.height
+                        val aline = to.paint.lineBand()
+                        val acut = pva > 0f && aline != null && !image && cs == 1f && v.at(Part.Content, Prop.Y, now) == 0f
+                        Content.Lift(null, Place(cs, px - px * cs, py - py * cs + v.at(Part.Content, Prop.Y, now), 0f, 0f), null, lineTop = if (acut && aline != null) aline.y1 else -1)
                     }
+                    if (image) {
+                        placed(rec, c.at) {
+                            val d = to.scale.headerDrop.toFloat()
+                            drawRect(Ink.bg, Offset(0f, -d), Size(size.width, size.height + d))
+                            if (to.paint.grounded) with(to.paint) { ground(1f, 0f) }
+                        }
+                    }
+                    with(to.paint) { content(c, now, rec, "arrive", m.arriveThumb) }
                 }
-                with(to.paint) { content(c, now, rec, "arrive", m.arriveThumb) }
             }
         }
         if (!m.ends.thumb) tileOf(m, now, rec)
@@ -1369,18 +1396,20 @@ class MovePaint(private val move: PageMove) {
             val px = v.at(Part.Pivots, Prop.PX, now)
             val py = v.at(Part.Pivots, Prop.PY, now)
             layer(rec, pva, layerPaint) {
-                placed(rec, Place(sc, px - px * sc + v.at(Part.Pivots, Prop.X, now), py - py * sc, 0f, 0f)) {
-                    clipped(rec, pr.x0.toFloat(), pr.y0.toFloat(), rx, pr.y1.toFloat()) {
-                        tc.headerPart = ChromePart(hidden = true)
-                        chrome(tc, now, rx)
-                        rec?.chrome("pivrow.chrome", tc, now, size.width.toInt())
-                        tc.clearParts()
-                        with(to.paint) { pivotRowInk(rec) }
+                dropped(rec, to) {
+                    placed(rec, Place(sc, px - px * sc + v.at(Part.Pivots, Prop.X, now), py - py * sc, 0f, 0f)) {
+                        clipped(rec, pr.x0.toFloat(), pr.y0.toFloat(), rx, pr.y1.toFloat()) {
+                            tc.headerPart = ChromePart(hidden = true)
+                            chrome(tc, now, rx)
+                            rec?.chrome("pivrow.chrome", tc, now, size.width.toInt())
+                            tc.clearParts()
+                            with(to.paint) { pivotRowInk(rec) }
+                        }
                     }
                 }
             }
         }
-        if (to != null) chromeOf(to, false, m, now, morphing, drawn, rec, pivrow)
+        if (to != null) dropped(rec, to) { chromeOf(to, false, m, now, morphing, drawn, rec, pivrow) }
         val hext = (px(s.board.pivotTop, s.stdPpu) - px(Tok.page_headerBaseline, s.stdPpu)).toFloat()
         if (mo != null && morphing && drawn) {
             val sc = v.at(Part.Word, Prop.S, now)
@@ -1433,7 +1462,7 @@ class MovePaint(private val move: PageMove) {
         val ts = m.tileSide ?: return
         val v = move
         val a = v.at(Part.Tile, Prop.A, now)
-        if (a > 0f) with(ts.paint) { tile(m.album, v.at(Part.Tile, Prop.S, now), v.at(Part.Tile, Prop.X, now), v.at(Part.Tile, Prop.Y, now), a, rec) }
+        if (a > 0f) dropped(rec, ts) { with(ts.paint) { tile(m.album, v.at(Part.Tile, Prop.S, now), v.at(Part.Tile, Prop.X, now), v.at(Part.Tile, Prop.Y, now), a, rec) } }
     }
 
     private fun DrawScope.wordOf(m: MoveCtx, wd: Word, s: Scale, now: Long, rec: DrawRecord?) {

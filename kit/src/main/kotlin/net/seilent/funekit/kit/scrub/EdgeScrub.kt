@@ -26,7 +26,7 @@ private const val HALF = 2f
 
 @Composable
 fun <T : Any> Modifier.edgeScrub(scale: Scale, buckets: List<T>, arbiter: Arbiter? = null, layer: Int = 0, onBucket: (T) -> Unit): Modifier =
-    edgeScrub(px(Tok.gesture_edgeRight, scale.touchPpu).toFloat(), px(Tok.touchSlop, scale.touchPpu).toFloat(), scale.heightPx / HALF, buckets, arbiter, layer, onBucket)
+    edgeScrub(px(Tok.gesture_edgeRight, scale.touchPpu).toFloat(), px(Tok.touchSlop, scale.touchPpu).toFloat(), (scale.heightPx + scale.headerDrop) / HALF, buckets, arbiter, layer, onBucket)
 
 @Composable
 fun <T : Any> Modifier.edgeScrub(
