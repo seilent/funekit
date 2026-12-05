@@ -789,6 +789,7 @@ fun <S : Any> HomeLayer(
         val side = np.artSide
         if (state.asked !== k || side <= 0 || !qp.press.framed(state.qpLayout.tiles.indexOf(k.tile), now())) return
         val ref = quiet { m.viewed { it.artRef(r.track) } } ?: return
+        if (np.shown.track == r.track && np.artFor == r.track && np.artRef == ref && np.art != null) return
         var pic = 0L
         val b = quiet { withContext(Dispatchers.IO) { largeArt(side, configFor(Build.VERSION.SDK_INT, true), { pic = it }) { m.viewed { it.art(ref, side) } } } } ?: return
         if (state.asked === k) np.warm = NpWarm(r.track, ref, side, b.asImageBitmap(), pic)
