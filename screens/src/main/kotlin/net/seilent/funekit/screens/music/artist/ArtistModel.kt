@@ -141,8 +141,18 @@ class ArtistPane(val pivot: Int, val listing: Listing) {
     val press = PressSlots()
     val glow = GlowPair()
     var ringRow = -1
+    internal var aim by mutableIntStateOf(-1)
+        private set
+    internal var aims by mutableIntStateOf(0)
+        private set
+    internal var aimed = 0
 
     val count: Int get() = max(0, total)
+
+    internal fun aimTo(q: Int) {
+        aim = q
+        aims++
+    }
 
     fun row(i: Int): Row? = paging.window?.row(i)
 }

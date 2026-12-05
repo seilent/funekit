@@ -41,6 +41,7 @@ import net.seilent.funekit.kit.listThumbOf
 import net.seilent.funekit.kit.pxAt
 import net.seilent.funekit.kit.pxSize
 import net.seilent.funekit.kit.rememberLook
+import net.seilent.funekit.kit.scrollInto
 import net.seilent.funekit.kit.stack.PageLayer
 import net.seilent.funekit.kit.thumbProps
 import net.seilent.funekit.kit.touch.Arbiter
@@ -56,6 +57,7 @@ import net.seilent.funekit.px
 import net.seilent.funekit.api.Row
 import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.hub.tileLights
+import net.seilent.funekit.screens.music.lists.AimRunner
 import net.seilent.funekit.screens.music.lists.quiet
 import net.seilent.funekit.screens.music.overlay.SheetTarget
 import net.seilent.funekit.screens.music.pivotChromeAt
@@ -119,6 +121,7 @@ fun ArtistLayer(
     val p = m.pivot
     val pn = m.pane
     val t = touches[p]
+    AimRunner(pn, pn.aims, pn.aimed, pn.aim, t, pn.track) { if (it > pn.aimed) pn.aimed = it }
     val switching by remember(m) { derivedStateOf { m.switching(frame) } }
     val side by remember(m) { derivedStateOf { artistSide(m, frame) } }
     SideEffect {
@@ -284,6 +287,7 @@ fun ArtistLayer(
                 onTap = {
                     if (valid) {
                         pn.press.tap(now())
+                        pn.aimTo(scrollInto(pn.track.topOf(r), pn.track.topOf(r + 1) - pn.track.topOf(r), pn.track))
                         val row = pn.row(r)
                         if (p == ARTIST_ALBUMS) {
                             if (row != null && r == pn.ringRow) {

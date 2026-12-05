@@ -72,6 +72,7 @@ class ListPane(val wake: Channel<Unit> = Channel(Channel.CONFLATED)) {
         private set
     var aims by mutableIntStateOf(0)
         private set
+    internal var aimed = 0
     var lists: List<ListTouch> = emptyList()
 
     fun poke() {

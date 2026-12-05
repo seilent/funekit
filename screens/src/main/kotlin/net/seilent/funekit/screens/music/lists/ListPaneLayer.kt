@@ -41,6 +41,7 @@ import net.seilent.funekit.kit.touch.FuneList
 import net.seilent.funekit.kit.touch.Kind
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowSpec
+import net.seilent.funekit.kit.touch.RowTrack
 import net.seilent.funekit.kit.touch.Tap
 import net.seilent.funekit.kit.touch.rememberCoast
 import net.seilent.funekit.screens.music.pivotChromeAt
@@ -75,21 +76,30 @@ fun listTouch(p: ListPane, s: Scale, spec: RowSpec): ListTouch {
 
 @Composable
 fun ListAim(p: ListPane, t: ListTouch) {
-    LaunchedEffect(p, p.aims) {
-        if (p.aims == 0) return@LaunchedEffect
+    AimRunner(p, p.aims, p.aimed, p.aim, t, p.track) { if (it > p.aimed) p.aimed = it }
+}
+
+@Composable
+internal fun AimRunner(key: Any, aims: Int, aimed: Int, aim: Int, t: ListTouch, track: RowTrack, done: (Int) -> Unit) {
+    LaunchedEffect(key, aims) {
+        if (aims <= aimed) return@LaunchedEffect
         val cuts = t.cuts
-        val from = p.track.q.toFloat()
-        val to = p.aim.toFloat()
+        val from = track.q.toFloat()
+        val to = aim.toFloat()
         val d = Tok.motion_scroll
         var t0 = -1L
         var e = 0f
-        while (e < d) {
-            if (t.scroll.dragging || t.moving || t.cuts != cuts) break
-            withFrameMillis { at ->
-                if (t0 < 0) t0 = at
-                e = (at - t0).toFloat()
-                if (t.cuts == cuts) t.toPx(Math.round(lerp(from, to, Curves.easeIn.at((e / d).coerceIn(0f, 1f)))))
+        try {
+            while (e < d) {
+                if (t.scroll.dragging || t.moving || t.pressed || t.cuts != cuts) break
+                withFrameMillis { at ->
+                    if (t0 < 0) t0 = at
+                    e = (at - t0).toFloat()
+                    if (t.cuts == cuts && !t.pressed) t.toPx(Math.round(lerp(from, to, Curves.easeIn.at((e / d).coerceIn(0f, 1f)))))
+                }
             }
+        } finally {
+            done(aims)
         }
     }
 }
