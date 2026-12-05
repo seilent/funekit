@@ -1,6 +1,5 @@
 package net.seilent.funekit.kit.saver
 
-import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,6 +13,7 @@ import net.seilent.funekit.gen.TokBoard
 import net.seilent.funekit.kit.motion.Curves
 import net.seilent.funekit.kit.motion.TableCurve
 import net.seilent.funekit.kit.np.NpParts
+import net.seilent.funekit.kit.saver.mv.MvGround
 import net.seilent.funekit.kit.saver.mv.SaverMv
 import kotlin.math.abs
 import kotlin.math.max
@@ -202,8 +202,7 @@ class SaverScenes(
     private var mvWantKey = 0L
     private var mvHeldSet = false
     private var mvHeldKey = 0L
-    private var mvHeld: Bitmap? = null
-    private var mvHeldMap = IntArray(0)
+    private var mvHeld: MvGround? = null
 
     internal fun toPx(u: Long): Long = fxToPx(u, ppu64)
 
@@ -272,13 +271,12 @@ class SaverScenes(
         gen++
     }
 
-    fun mvGround(due: Boolean, want: Long, set: Boolean, key: Long, g: Bitmap?, map: IntArray) {
+    fun mvGround(due: Boolean, want: Long, set: Boolean, key: Long, g: MvGround?) {
         mvAskDue = due
         mvWantKey = want
         mvHeldSet = set
         mvHeldKey = key
         mvHeld = g
-        mvHeldMap = map
     }
 
     private fun mvPush(now: Long) {
@@ -286,7 +284,7 @@ class SaverScenes(
         if (!m.on || !visible(now) || !mvAskDue) return
         val up = now != shownAt
         if (m.ground != null && m.groundKey != mvWantKey) m.dip(now, up)
-        if (mvHeldSet && (m.ground == null || m.groundKey == mvHeldKey)) m.ground(mvHeld, mvHeldKey, mvHeldMap, now, up)
+        if (mvHeldSet && (m.ground == null || m.groundKey == mvHeldKey)) m.ground(mvHeld, mvHeldKey, now, up)
     }
 
     fun mvRest(now: Long) {
@@ -1005,9 +1003,12 @@ class SaverScenes(
         posAt = now
         if (!visible(now) || hiding()) return
         if (keyUntil >= 0 && now >= keyUntil) keyUntil = -1
-        if (mvOn) {
+        val m = mv
+        if (m != null && m.on) {
             mvPush(now)
-            mv?.step(now, alpha256(fade.at(now)))
+            m.title = title
+            m.artist = artist
+            m.step(now, alpha256(fade.at(now)))
             return
         }
         if (mvOnly) return

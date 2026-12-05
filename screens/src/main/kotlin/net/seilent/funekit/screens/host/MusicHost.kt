@@ -135,6 +135,7 @@ import net.seilent.funekit.kit.saver.SaverScenes
 import net.seilent.funekit.kit.saver.mv.MvFrame
 import net.seilent.funekit.kit.saver.mv.SaverMv
 import net.seilent.funekit.kit.saver.mv.saverMv
+import net.seilent.funekit.kit.saver.mv.saverMvGround
 import net.seilent.funekit.kit.saver.mv.saverMvRest
 import net.seilent.funekit.kit.saver.t16Parts
 import net.seilent.funekit.kit.saver.t16Scale
@@ -3515,7 +3516,7 @@ class MusicHost<S : Any> internal constructor(
         val work = np.workContext
         val worker = remember(work) { Executor { run -> scope.launch(work) { run.run() } } }
         val m = remember(f, p.text, worker) { SaverMv(f, p.text, worker) }
-        SaverMvGroundFeed(e, f.h, src, { !mvDropped && mvAhead() }, { !mvDropped && r.mvDue }, { r.up }, { np.shown.track }, { np.shown.art }, { np.lyrics.pending && np.lyrics.track == np.shown.track }, app::log)
+        SaverMvGroundFeed(e, f.w, f.h, src, { !mvDropped && mvAhead() }, { !mvDropped && r.mvDue }, { r.up }, { np.shown.track }, { np.shown.art }, { np.lyrics.pending && np.lyrics.track == np.shown.track }, app::log)
         DisposableEffect(e, m) {
             if (r.session || e.mvOn) r.land(now())
             m.pos = SaverPositionAt { t -> saverPositionAt(np, t, ::npNanosAt) }
@@ -3566,7 +3567,13 @@ class MusicHost<S : Any> internal constructor(
             }
             if (!e.mvOn) return@Canvas
             drawRect(Ink.bg)
-            saverMv(m, t, shown = e.progress(t))
+            saverMvGround(m, t, e.progress(t))
+        }
+        Canvas(Modifier.offset { IntOffset(-env.page.left, 0) }.pxSize(win.width, win.height)) {
+            val t = r.tick
+            val m = e.mv ?: return@Canvas
+            if (!e.mvOn || (r.zoom != null && m.resting)) return@Canvas
+            saverMv(m, t, e.progress(t))
         }
     }
 

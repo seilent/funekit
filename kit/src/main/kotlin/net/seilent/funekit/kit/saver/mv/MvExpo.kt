@@ -205,3 +205,19 @@ internal fun mvShotMix(p: MvPlan, pos: Long, m: MvMixAt): Int {
     }
     return -1
 }
+
+internal fun mvExpoPeaks(p: MvPlan, from: Long, to: Long, out: MvScratch) {
+    events(p, from, to) { kind, at ->
+        val d = kinds[kind]
+        var hi = 0
+        var lo = 0
+        for (i in 1 until d.size) {
+            if (d[i].lift > d[hi].lift) hi = i
+            if (d[i].lift < d[lo].lift) lo = i
+        }
+        val xh = at + d[hi].at
+        if (xh > from && xh < to) out.time(xh)
+        val xl = at + d[lo].at
+        if (xl > from && xl < to && (lo == hi || d[lo].lift < 0)) out.time(xl)
+    }
+}

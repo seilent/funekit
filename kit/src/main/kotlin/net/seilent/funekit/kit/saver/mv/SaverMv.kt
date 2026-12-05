@@ -4,11 +4,15 @@ import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import net.seilent.funekit.fx
+import net.seilent.funekit.fxProgress
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.saver.A256
 import net.seilent.funekit.kit.saver.SaverGlyphs
 import net.seilent.funekit.kit.saver.SaverPositionAt
+import net.seilent.funekit.kit.saver.SaverRect
 import net.seilent.funekit.kit.saver.SaverWords
 import net.seilent.funekit.kit.saver.alpha256
 import net.seilent.funekit.kit.saver.ms
@@ -30,6 +34,11 @@ private val flashDown = max(1L, ms(fx(Tok.motion_mvFlashDown)).toLong())
 private val cutMs = ms(fx(Tok.motion_mvCut)).toLong()
 private val openMs = ms(fx(Tok.motion_mvOpen)).toLong()
 private val flashPeak = alpha256(fx(Tok.mvFlash)).toLong()
+private val cardFadeMs = ms(fx(Tok.motion_mvCardFade)).toLong()
+
+private val noMap = IntArray(0)
+
+class MvGround(val bitmap: Bitmap, val map: IntArray, val lab: MvLab)
 
 private class MvPlanJob(val w: SaverWords?) {
     var plan = MvPlan()
@@ -56,7 +65,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
     private var lastPos = -1L
     internal val paints by lazy { MvPaints() }
     internal val camera = MvCamera(frame.w, frame.h)
-    var ground: Bitmap? = null
+    var ground: MvGround? = null
         private set
     var groundKey = 0L
         private set
@@ -99,6 +108,29 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
     private var seeks = 0
     private var planGen = 0
     private val mixAt = MvMixAt()
+    internal var effects: MvFx? = null
+        private set
+    private val lab: MvLab? get() = ground?.lab
+    private val scratch = MvScratch()
+    private val onePose = arrayListOf(MvPose())
+    private val shown = ArrayList<SaverRect>(MV_SLOTS)
+    private val viewPose = MvPose()
+    private val viewMap = IntArray(mvBands * mvBands)
+    internal var title = ""
+    internal var artist = ""
+    internal var card = MvCard()
+        private set
+    internal var cardOld = MvCard()
+        private set
+    private var cardTitle: String? = null
+    private var cardArtist: String? = null
+    internal var cardAt = -1L
+        private set
+    private var cardReadyAt = -1L
+    internal var cardWas = 0
+        private set
+    private var cardLab: MvLab? = null
+    private val cardPose = MvPose()
     internal var restAt = -1L
         private set
     val resting: Boolean get() = restAt >= 0
@@ -126,7 +158,13 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         openAt = -1
         landAt = if (laid) 0L else -1L
         restAt = -1
+        dropCards()
         clock.reset()
+        if (effects == null) {
+            val j = MvFx(frame)
+            effects = j
+            worker.execute { j.build() }
+        }
     }
 
     fun drop() {
@@ -137,6 +175,9 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         for (s in slots) s.clear()
         turnAt = -1
         inAt = -1
+        dropCards()
+        effects?.drop()
+        effects = null
         if (restAt >= 0) return
         dipAt = -1
         upAt = -1
@@ -157,6 +198,8 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         walk.landed = if (laid && dipAt < 0) 0L else -1L
         landAt = if (walk.landed < 0) -1L else now
         leave(now)
+        cardSwap(now, max(0L, lastPos))
+        cardTitle = null
         lastPos = -1
         haltAt = -1
         clock.reset()
@@ -168,19 +211,22 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
 
     fun position(now: Long): Long = clock.pos(pos, now)
 
-    internal fun ground(g: Bitmap?, key: Long, map: IntArray, now: Long, up: Boolean) {
+    internal fun fits(g: MvGround): Boolean = g.bitmap.width == frame.h && g.lab.cell == mvLabCell(frame.w)
+
+    internal fun ground(g: MvGround?, key: Long, now: Long, up: Boolean) {
+        if (g != null && !fits(g)) return
         if (laid && key == groundKey && g === ground) return
         if (laid && key == groundKey && ground != null && g != null) {
             ground = g
             val landed = walk.landed
-            walk = mvWalk(map, frame.h)
+            walk = mvWalk(g.map, frame.h)
             walk.landed = landed
             return
         }
         upAt = if (!up) -1L else if (dipAt >= 0) max(now, dipAt + halfMs) else now
         dipAt = -1
         ground = g
-        walk = mvWalk(map, frame.h)
+        walk = mvWalk(g?.map ?: noMap, frame.h)
         walk.landed = max(0L, position(now))
         landAt = now
         turnAt = -1
@@ -408,8 +454,85 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
 
     private fun find(k: Int): MvSlot? = slots.firstOrNull { it.phrase == k && it.plan != null && it.plan === plan && it.leave < 0 }
 
+    private fun dropCards() {
+        card.clear()
+        cardOld.clear()
+        cardTitle = null
+        cardArtist = null
+        cardAt = -1
+        cardReadyAt = -1
+    }
+
+    internal fun cardA(pos: Long): Int {
+        val p = plan
+        if (p == null || p.first < 0) return if (job != null || pos <= 0) full else 0
+        val first = p.lines[p.first].ms
+        val tail = mvOffIn(p, p.last) + mvOutMs
+        return if (pos < tail) full - alpha256(fxProgress(pos - first, cardFadeMs)) else alpha256(fxProgress(pos - tail, cardFadeMs))
+    }
+
+    internal fun cardFade(now: Long): Int = when {
+        cardAt < 0 -> full
+        cardReadyAt < 0 -> 0
+        else -> alpha256(fxProgress(now - max(cardAt, cardReadyAt), max(1L, cardFadeMs)))
+    }
+
+    private fun cardSwap(now: Long, pos: Long) {
+        cardWas = if (card.ready) min(cardA(pos), cardFade(now)) else 0
+        val o = cardOld
+        o.clear()
+        cardOld = card
+        card = o
+        cardAt = now
+        cardReadyAt = -1
+    }
+
+    private fun boxes(s: MvSlot, run: Int): List<SaverRect> {
+        val v = ArrayList<SaverRect>(s.g.size)
+        for (g in s.g) if (run < 0 || g.run == run) v += SaverRect(g.box.x0 + s.x, g.box.y0 + s.y, g.box.x1 + s.x, g.box.y1 + s.y)
+        if (v.isEmpty()) v += s.ink
+        return v
+    }
+
+    private fun cardPick(run: Int, ps: MvPose): MvPick {
+        onePose[0].set(ps)
+        return mvPick(frame, lab, boxes(card.s, run), onePose, emptyList(), 1, Ink.bg.toArgb(), scratch)
+    }
+
+    private fun wantCard(now: Long, q: Long) {
+        val same = cardTitle == title && cardArtist == artist
+        var flip = false
+        val j = lab
+        val up = card.s.pick
+        val low = card.lower
+        if (up != null && low != null && j != null && j !== cardLab) {
+            cardLab = j
+            cardPose.set(if (mixing && lastMix < full / TWO) oldPose else if (froze) nextPose else lastPose)
+            flip = cardPick(0, cardPose).dark != up.dark || cardPick(1, cardPose).dark != low.dark
+        }
+        if (!same || (card.laid && flip)) {
+            if (card.laid) cardSwap(now, q)
+            cardTitle = title
+            cardArtist = artist
+            card.clear()
+            if (mvLayCard(frame, glyphs, title, artist, card)) {
+                card.s.pick = cardPick(0, lastPose)
+                card.lower = cardPick(1, lastPose)
+                cardLab = lab
+            }
+        }
+        if (card.laid && !card.ready && cardAt < 0 && cardA(q) > 0) cardAt = now
+        if (card.laid && !card.ready) mvCardBuild(card, glyphs)
+        if (card.ready && cardReadyAt < 0) cardReadyAt = now
+        if (cardAt >= 0 && cardReadyAt >= 0 && now >= max(cardAt, cardReadyAt) + cardFadeMs) {
+            cardOld.clear()
+            cardAt = -1
+        }
+    }
+
     private fun want(now: Long) {
         val q = max(0L, clock.pos(pos, now))
+        wantCard(now, q)
         val pl = plan ?: return
         val ws = words ?: return
         val i = mvLineAt(pl, q)
@@ -422,9 +545,31 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
                 o.phrase < 0 || (o.plan === pl && o.leave < 0 && o.phrase < k && q >= mvOffIn(pl, o.phrase) + o.lag + mvOutMs)
             val s = (if (free(slots[k % MV_SLOTS])) slots[k % MV_SLOTS] else null) ?: slots.firstOrNull { free(it) } ?: continue
             s.clear()
-            if (!mvLay(frame, glyphs, pl, ws, s, k)) continue
+            shown.clear()
+            for (o in slots) {
+                if (o === s || o.phrase < 0 || o.leave >= 0 || o.ink.empty) continue
+                val op = o.plan ?: continue
+                if (op === pl && o.phrase >= k - TWO.toInt() && o.phrase < k && mvOffIn(pl, o.phrase) > l.ms) shown += o.ink
+                if (op !== pl && mvOffIn(op, o.phrase) + o.lag > l.ms) shown += o.ink
+            }
+            camera.pose(pl, walk, l.ms, viewPose)
+            val v = mvView(frame, ground?.map ?: noMap, viewPose, viewMap, scratch.uv)
+            if (!mvLay(frame, glyphs, pl, ws, s, k, v, shown)) continue
             s.lag = if (seek >= 0 && l.ms <= seek) seek - l.ms else 0L
+            takePick(pl, s)
         }
+    }
+
+    private fun takePick(pl: MvPlan, s: MvSlot) {
+        val n = mvPath(pl, s, walk, camera, lastPose, scratch)
+        s.pick = mvPick(frame, lab, boxes(s, -1), scratch.poses, scratch.ex, n, Ink.bg.toArgb(), scratch)
+        halo(s)
+    }
+
+    private fun halo(s: MvSlot) {
+        val p = s.pick ?: return
+        if (s.halo != null || p.dark || p.haloA <= 0) return
+        s.halo = mvSlotHalo(glyphs, s.g, p.ring0, p.ring1)
     }
 
     private fun leave(now: Long) {

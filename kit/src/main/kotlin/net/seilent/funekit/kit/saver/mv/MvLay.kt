@@ -11,6 +11,8 @@ import net.seilent.funekit.kit.saver.BITS
 import net.seilent.funekit.kit.saver.GlyphRun
 import net.seilent.funekit.kit.saver.ONE
 import net.seilent.funekit.kit.saver.PARA_MAX
+import net.seilent.funekit.kit.saver.PX64_BITS
+import net.seilent.funekit.kit.saver.PX64_HALF
 import net.seilent.funekit.kit.saver.SUB
 import net.seilent.funekit.kit.saver.SUB_HALF
 import net.seilent.funekit.kit.saver.SUB_BITS
@@ -32,9 +34,20 @@ import net.seilent.funekit.kit.saver.rtl
 import net.seilent.funekit.kit.saver.stopCp
 import net.seilent.funekit.kit.saver.utf8
 import net.seilent.funekit.kit.saver.utf8Next
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
 
 private const val SMALL_ROWS = 2
+private const val BUSY = 1.5
+private const val PER_BAND = 4
+private const val CELL_SPLIT = 16
+private const val VIEW_MID = 0.5
+private const val VIEW_TINY = 1e-6
+private const val HALF_TURN = 180.0
 private const val TWO = 2
 private const val DOTS = "…"
 
@@ -55,6 +68,12 @@ class MvFrame(val x: Int, val y: Int, val w: Int, val h: Int, val ppu: Float, va
     private val minText = fx(board.minTextPx)
 
     internal fun px(u: Long): Int = rnd(fxToPx(u, ppu64))
+
+    internal fun pxf(u: Long): Double = fxToPx(u, ppu64) / ONE.toDouble()
+
+    internal fun to64(u: Long): Int = ((fxToPx(u, ppu64) + PX64_HALF) shr PX64_BITS).toInt()
+
+    internal val minPx: Int get() = rnd(minText)
 
     internal fun textPx(u: Long): Int = fxTextPx(u, ppu64, minText)
 
@@ -94,6 +113,8 @@ internal class MvSlot {
     var lag = 0L
     var leave = -1L
     var cutE = 0L
+    var pick: MvPick? = null
+    var halo: MvHalo? = null
 
     fun clear() {
         phrase = -1
@@ -112,6 +133,8 @@ internal class MvSlot {
         lag = 0
         leave = -1
         cutE = 0
+        pick = null
+        halo = null
     }
 }
 
@@ -266,11 +289,11 @@ internal fun mvDots(glyphs: SaverGlyphs, st: SaverStyle, t: String, width: Int):
     return glyphs.run(st, dots(if (inAt == 0) 0 else at[inAt - 1]))
 }
 
-private fun fit(x: Int, lo: Int, hi: Int): Int = if (lo > hi) (lo + hi) / TWO else x.coerceIn(lo, hi)
+internal fun mvFit(x: Int, lo: Int, hi: Int): Int = if (lo > hi) (lo + hi) / TWO else x.coerceIn(lo, hi)
 
 private fun ofLine(w: SaverWords, k: Int): String = if (k >= 0 && k < w.lines.size) w.lines[k] else ""
 
-internal fun mvLay(f: MvFrame, glyphs: SaverGlyphs, p: MvPlan, w: SaverWords, s: MvSlot, phrase: Int): Boolean {
+internal fun mvLay(f: MvFrame, glyphs: SaverGlyphs, p: MvPlan, w: SaverWords, s: MvSlot, phrase: Int, view: IntArray?, shown: List<SaverRect>): Boolean {
     s.phrase = phrase
     s.plan = p
     val l = p.lines[phrase]
@@ -378,9 +401,79 @@ internal fun mvLay(f: MvFrame, glyphs: SaverGlyphs, p: MvPlan, w: SaverWords, s:
     s.widen = kind == MvKind.Small && !still
     val cx = (f.w - ink.x0 - ink.x1) / TWO
     val y0 = rnd(fxMul(if (kind == MvKind.Big) bigY else smallY, f.h.toLong() shl BITS)) - (ink.y0 + ink.y1) / TWO
-    s.x = fit(cx, m - ink.x0, f.w - m - ink.x1)
-    s.y = fit(y0, m - ink.y0, f.h - m - ink.y1)
+    val busy = if (view != null) mvBusy(view) else -1
+    val lo = m - ink.y0
+    val hi = f.h - m - ink.y1
+    fun clear(y: Int): Boolean {
+        val yy = mvFit(y, lo, hi)
+        return busy < 0 || ink.y1 + yy <= busy * f.h / mvBands || ink.y0 + yy >= (busy + 1) * f.h / mvBands
+    }
+    val rowsAt = (0 until mvBands).map { (TWO * it + 1) * f.h / (TWO * mvBands) - (ink.y0 + ink.y1) / TWO }
+        .sortedBy { abs(mvFit(it, lo, hi) - y0) }
+    val spots = ArrayList<Int>(mvBands + 1)
+    if (clear(y0)) spots += y0
+    for (y in rowsAt) if (clear(y)) spots += y
+    if (spots.isEmpty()) spots += y0
+    var least = -1L
+    val x = mvFit(cx, m - ink.x0, f.w - m - ink.x1)
+    for (spot in spots) {
+        val y = mvFit(spot, m - ink.y0, f.h - m - ink.y1)
+        var over = 0L
+        for (o in shown) {
+            val ix = min(ink.x1 + x, o.x1) - max(ink.x0 + x, o.x0)
+            val iy = min(ink.y1 + y, o.y1) - max(ink.y0 + y, o.y0)
+            if (ix > 0 && iy > 0) over += ix.toLong() * iy
+        }
+        if (least < 0 || over < least) {
+            least = over
+            s.x = x
+            s.y = y
+        }
+        if (least == 0L) break
+    }
     s.ink = SaverRect(ink.x0 + s.x, ink.y0 + s.y, ink.x1 + s.x, ink.y1 + s.y)
     s.glyphs = s.ink
     return true
+}
+
+internal val mvBands = (fx(Tok.mvBands) shr BITS).toInt()
+
+internal fun mvBusy(map: IntArray): Int {
+    val n = mvBands
+    if (map.size != n * n || map.min() == map.max()) return -1
+    val sum = LongArray(n)
+    for (k in 0 until n) for (o in 0 until n) sum[k] += map[k * n + o].toLong()
+    var subject = 0
+    for (k in 1 until n) if (sum[k] > sum[subject]) subject = k
+    val sorted = sum.copyOf().also { it.sort() }
+    return if (sum[subject] < BUSY * sorted[n / TWO]) -1 else subject
+}
+
+internal fun mvUnview(ps: MvPose, qx: Double, qy: Double, out: DoubleArray) {
+    val one = ONE.toDouble()
+    val s = max(VIEW_TINY, ps.scale / one)
+    val r = ps.roll / one * PI / HALF_TURN
+    val c = cos(r)
+    val n = sin(r)
+    val vx = (qx - ps.ax / one) / s
+    val vy = (qy - ps.ay / one) / s
+    out[0] = ps.sx / one + c * vx - n * vy
+    out[1] = ps.sy / one + n * vx + c * vy
+}
+
+internal fun mvView(f: MvFrame, map: IntArray, ps: MvPose, out: IntArray, uv: DoubleArray): IntArray? {
+    val n = mvGrid
+    val b = mvBands
+    val g = f.h
+    if (map.size != n * n) return null
+    out.fill(0)
+    val q = b * PER_BAND
+    for (y in 0 until q) for (x in 0 until q) {
+        mvUnview(ps, (x + VIEW_MID) * f.w / q, (y + VIEW_MID) * f.h / q, uv)
+        val px = uv[0]
+        val py = uv[1]
+        if (px < 0 || py < 0 || px >= g || py >= g) continue
+        out[(y / PER_BAND) * b + x / PER_BAND] += map[(py * n / g).toInt() * n + (px * n / g).toInt()] / CELL_SPLIT
+    }
+    return out
 }

@@ -23,6 +23,8 @@ import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.art.configFor
 import net.seilent.funekit.kit.art.sampleOf
 import net.seilent.funekit.kit.saver.SaverScenes
+import net.seilent.funekit.kit.saver.mv.MvGround
+import net.seilent.funekit.kit.saver.mv.MvLabRows
 import net.seilent.funekit.screens.music.MusicSource
 import kotlin.math.abs
 import kotlin.math.min
@@ -40,9 +42,6 @@ private const val UNDECODABLE = "undecodable"
 private const val NO_COPY = "no hardware copy"
 
 private val grid = Tok.mvGrid.toInt()
-private val noMap = IntArray(0)
-
-private class MvGround(val bitmap: Bitmap, val map: IntArray)
 
 private data class GroundAsk(val ahead: Boolean, val due: Boolean, val shown: Boolean, val track: Long, val ref: ArtRef?, val pending: Boolean)
 
@@ -66,7 +65,7 @@ private class GroundHeld {
 
 private class GroundRead(val ground: MvGround?, val why: String?)
 
-private suspend fun groundOf(bytes: ByteArray, side: Int): GroundRead {
+private suspend fun groundOf(bytes: ByteArray, side: Int, frameW: Int): GroundRead {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     val iw = bounds.outWidth
@@ -93,44 +92,49 @@ private suspend fun groundOf(bytes: ByteArray, side: Int): GroundRead {
         val map = IntArray(grid * grid)
         val luma = IntArray(side)
         val row = IntArray(side)
+        val rows = MvLabRows(side, side, frameW)
         var cell = -1
         for (y in 0 until side) {
-            val r = y * grid / side
+            val r = y / rows.cell
             if (r != cell) {
                 cell = r
                 currentCoroutineContext().ensureActive()
             }
             s.getPixels(row, 0, side, 0, y, side, 1)
+            rows.row(row, y)
+            val mr = y * grid / side
             for (x in 0 until side) {
                 val p = row[x]
                 val l = ((p shr R_SHIFT and BYTE) * R_WEIGHT + (p shr G_SHIFT and BYTE) * G_WEIGHT + (p and BYTE)) shr L_BITS
-                map[r * grid + x * grid / side] += (if (x > 0) abs(l - luma[x - 1]) else 0) + (if (y > 0) abs(l - luma[x]) else 0)
+                map[mr * grid + x * grid / side] += (if (x > 0) abs(l - luma[x - 1]) else 0) + (if (y > 0) abs(l - luma[x]) else 0)
                 luma[x] = l
             }
         }
+        val lab = rows.lab()
         currentCoroutineContext().ensureActive()
         val cfg = configFor(Build.VERSION.SDK_INT, true)
         if (cfg == Bitmap.Config.ARGB_8888) {
             soft = null
-            return GroundRead(MvGround(s, map), null)
+            return GroundRead(MvGround(s, map, lab), null)
         }
         val hard = s.copy(cfg, false) ?: return GroundRead(null, NO_COPY)
-        return GroundRead(MvGround(hard, map), null)
+        return GroundRead(MvGround(hard, map, lab), null)
     } finally {
         if (!src.isRecycled) src.recycle()
         soft?.recycle()
     }
 }
 
-private suspend fun readGround(src: MusicSource, ref: ArtRef, side: Int): GroundRead {
+private suspend fun readGround(src: MusicSource, ref: ArtRef, side: Int, frameW: Int): GroundRead {
     val bytes = src.viewed { it.art(ref, side) }
     if (bytes == null || bytes.isEmpty()) return GroundRead(null, null)
-    return groundOf(bytes, side)
+    return groundOf(bytes, side, frameW)
 }
 
 @Composable
 internal fun SaverMvGroundFeed(
     e: SaverScenes,
+    frameW: Int,
     side: Int,
     src: MusicSource?,
     ahead: () -> Boolean,
@@ -141,12 +145,12 @@ internal fun SaverMvGroundFeed(
     pending: () -> Boolean,
     log: (String) -> Unit,
 ) {
-    val held = remember(e, side) { GroundHeld() }
-    LaunchedEffect(e, side, src) {
+    val held = remember(e, side, frameW) { GroundHeld() }
+    LaunchedEffect(e, side, frameW, src) {
+        e.mvGround(false, 0L, false, 0L, null)
         snapshotFlow { GroundAsk(ahead(), due(), shown(), track() ?: 0L, ref(), pending()) }.collectLatest { a ->
             fun push(on: Boolean) {
-                val g = held.ground
-                e.mvGround(on, a.track, held.set, held.key, g?.bitmap, g?.map ?: noMap)
+                e.mvGround(on, a.track, held.set, held.key, held.ground)
             }
             val asked = src != null && (a.ahead || (a.due && a.shown))
             if (!a.ahead && !a.shown) held.failed = 0L
@@ -168,7 +172,7 @@ internal fun SaverMvGroundFeed(
             }
             val at = SystemClock.elapsedRealtime()
             val read = try {
-                withContext(Dispatchers.IO) { readGround(s, r, side) }
+                withContext(Dispatchers.IO) { readGround(s, r, side, frameW) }
             } catch (x: CancellationException) {
                 throw x
             } catch (x: Exception) {
