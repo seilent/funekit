@@ -259,6 +259,7 @@ import net.seilent.funekit.screens.music.search.rememberIme
 import net.seilent.funekit.screens.music.search.searchBytes
 import net.seilent.funekit.screens.saver.GROUND_LEAD_MS
 import net.seilent.funekit.screens.saver.SaverFeeds
+import net.seilent.funekit.screens.saver.SaverMvGroundFeed
 import net.seilent.funekit.screens.saver.SaverParts
 import net.seilent.funekit.screens.saver.SaverTrackFeeds
 import net.seilent.funekit.screens.saver.SaverGate
@@ -503,6 +504,7 @@ class MusicHost<S : Any> internal constructor(
     private var shownArtist: Long? = null
     private val backdrop = NpBackdrop()
     private var fieldRun by mutableStateOf<FieldRun?>(null)
+    private var mvDropped by mutableStateOf(false)
     internal var entry by mutableStateOf<TypedRun?>(null)
         private set
     private val volSets = mutableListOf<Int>()
@@ -3395,6 +3397,7 @@ class MusicHost<S : Any> internal constructor(
     }
 
     fun mvDrop() {
+        mvDropped = true
         if (!saver.session) return
         saver.session = false
         saver.land(now())
@@ -3426,6 +3429,17 @@ class MusicHost<S : Any> internal constructor(
         return (f == LyricsForm.Mv || f == LyricsForm.Zune) && stack.phase == Phase.Rest && stack.top?.let(::isNp) == true &&
             !stack.taken && !np.variant && !l.fading(t) && !np.variantFading(t) && (over == null || over == OverKind.Volume) &&
             fieldRun == null && !saver.hiding && saver.zoom == null
+    }
+
+    private fun mvAhead(): Boolean {
+        val l = np.lyrics
+        return l.style == LyricsStyle.Mv && npSettledOrEntering() && !np.variant && l.timed(np.shown.track, false) && !l.mode &&
+            (!saver.up || saver.hiding || saver.session) && !saver.soon
+    }
+
+    private fun npSettledOrEntering(): Boolean {
+        val t = stack.turn ?: return stack.top?.let(::isNp) == true
+        return t.to?.let(::isNp) == true && t.from?.let(::isNp) != true
     }
 
     private fun mvDue(): Boolean {
@@ -3497,6 +3511,7 @@ class MusicHost<S : Any> internal constructor(
         val work = np.workContext
         val worker = remember(work) { Executor { run -> scope.launch(work) { run.run() } } }
         val m = remember(f, p.text, worker) { SaverMv(f, p.text, worker) }
+        SaverMvGroundFeed(e, f.h, src, { !mvDropped && mvAhead() }, { !mvDropped && r.mvDue }, { r.up }, { np.shown.track }, { np.shown.art }, { np.lyrics.pending && np.lyrics.track == np.shown.track }, app::log)
         DisposableEffect(e, m) {
             if (r.session || e.mvOn) r.land(now())
             m.pos = SaverPositionAt { t -> saverPositionAt(np, t, ::npNanosAt) }
@@ -3514,6 +3529,9 @@ class MusicHost<S : Any> internal constructor(
         val life = LocalLifecycleOwner.current.lifecycle
         val state by life.currentStateFlow.collectAsState()
         val on = rememberUpdatedState(state.isAtLeast(Lifecycle.State.RESUMED))
+        LaunchedEffect(life) {
+            life.currentStateFlow.collect { if (it.isAtLeast(Lifecycle.State.STARTED)) mvDropped = false }
+        }
         LaunchedEffect(e) {
             while (true) {
                 val shows = on.value && idle?.away != true

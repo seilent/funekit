@@ -117,3 +117,11 @@ screens/src/main/kotlin/net/seilent/funekit/screens/settings/ArtBrowsePage.kt TI
 screens/src/main/kotlin/net/seilent/funekit/screens/settings/ArtPickPage.kt PICK_X 75f FB FB-pick-x the pick label's x in u
 screens/src/main/kotlin/net/seilent/funekit/screens/settings/ArtPickPage.kt HALF 2 fx the pick photo and its side bands are centred on the frame, the bands each half its width
 screens/src/main/kotlin/net/seilent/funekit/screens/saver/SaverSlotRead.kt OPAQUE 0x1000000 fos player/lib/art.cpp:1032-1037 the art slot keeps a cover's red, green and blue only, so every slot pixel is opaque (funeOS lib/art.cpp SaverSink::put)
+screens/src/main/kotlin/net/seilent/funekit/screens/saver/SaverMvGround.kt R_SHIFT 16 fos player/lib/art.cpp:5040 the ground's map luma takes red from bits 16 to 23 (funeOS lib/art.cpp mv_job, L = (2 R + 5 G + B) >> 3)
+screens/src/main/kotlin/net/seilent/funekit/screens/saver/SaverMvGround.kt G_SHIFT 8 fos player/lib/art.cpp:5040 the ground's map luma takes green from bits 8 to 15 (funeOS lib/art.cpp mv_job)
+screens/src/main/kotlin/net/seilent/funekit/screens/saver/SaverMvGround.kt BYTE 0xFF fos player/lib/art.cpp:5040 one colour channel of a pixel (funeOS lib/art.cpp mv_job, & 255)
+screens/src/main/kotlin/net/seilent/funekit/screens/saver/SaverMvGround.kt R_WEIGHT 2 fos player/lib/art.cpp:5040 the map luma weighs red 2 of 8 (funeOS lib/art.cpp mv_job)
+screens/src/main/kotlin/net/seilent/funekit/screens/saver/SaverMvGround.kt G_WEIGHT 5 fos player/lib/art.cpp:5040 the map luma weighs green 5 of 8 (funeOS lib/art.cpp mv_job)
+screens/src/main/kotlin/net/seilent/funekit/screens/saver/SaverMvGround.kt L_BITS 3 fos player/lib/art.cpp:5040 the map luma's weights sum to 8, taken off by >> 3 (funeOS lib/art.cpp mv_job)
+screens/src/main/kotlin/net/seilent/funekit/screens/saver/SaverMvGround.kt THIRD 3.0 fos player/lib/render.cpp:547 the ground crop of a cover taller than wide centres a third of the way down (funeOS lib/render.cpp render_in, ih / 3)
+screens/src/main/kotlin/net/seilent/funekit/screens/saver/SaverMvGround.kt TWO 2.0 fos player/lib/render.cpp:546 the ground crop centres across at half the width and takes half the crop either side of its anchor (funeOS lib/render.cpp render_in :546, :548)
