@@ -50,6 +50,7 @@ import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Covers
 import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.Ink
+import net.seilent.funekit.kit.MenuForm
 import net.seilent.funekit.kit.Scheme
 import net.seilent.funekit.kit.Toast
 import net.seilent.funekit.kit.art.Art
@@ -125,6 +126,8 @@ import net.seilent.funekit.screens.music.overlay.SheetFrom
 import net.seilent.funekit.screens.music.overlay.SheetKind
 import net.seilent.funekit.screens.music.nowplaying.NpWarm
 import net.seilent.funekit.screens.music.overlay.SheetTarget
+import net.seilent.funekit.screens.music.overlay.UNPIN
+import net.seilent.funekit.screens.music.overlay.UNPIN_TOAST
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -662,30 +665,39 @@ fun rememberHomeState(
             }
             if (first < 0) IntRange.EMPTY else first..last
         }.collectLatest { drawn ->
-            qp.keepArt(drawn.mapNotNullTo(HashSet()) { i -> (qpLayout.tiles[i].item.art as? ArtRef)?.let { ArtKey.Cover(it, qpLayout.rect(i, 0L).w) } })
+            qp.keepArt(drawn.mapNotNullTo(HashSet()) { i -> qpLayout.tiles[i].item.art?.let { ArtKey.Cover(it, qpLayout.rect(i, 0L).w) } })
             artWalk(src.artRevision) {
                 val rev = src.artRevision.value
-                if (rev != seen) {
+                val moved = rev != seen
+                if (moved) {
                     refusals.clear()
                     seen = rev
                 }
                 var refused = false
                 for (i in drawn) {
-                    val ref = qpLayout.tiles[i].item.art as? ArtRef ?: continue
+                    val item = qpLayout.tiles[i].item
+                    val ref = item.art ?: continue
                     val side = qpLayout.rect(i, 0L).w
-                    if (qp.tried(ref, side)) continue
+                    if (qp.boxed(ref, side)) {
+                        refused = true
+                        if (!moved) continue
+                    } else if (qp.tried(ref, side)) {
+                        continue
+                    }
                     val key = ArtKey.Cover(ref, side)
                     if (key in refusals) {
                         refused = true
                         continue
                     }
-                    val got = quiet { withContext(Dispatchers.IO) { listOfNotNull(Art.get(context).cover(ref, side) { src.art(ref, side) }?.asImageBitmap()) } }
+                    val got = quiet { withContext(Dispatchers.IO) { listOfNotNull(Art.get(context).cover(ref, side) { if (item.kind == QpKind.App) src.appArt(item, side) else (ref as? ArtRef)?.let { src.art(it, side) } }?.asImageBitmap()) } }
                     if (got == null) {
                         refusals += key
                         refused = true
                         continue
                     }
-                    qp.putArt(ref, side, got.firstOrNull())
+                    val b = got.firstOrNull()
+                    qp.putArt(ref, side, b)
+                    if (b == null) refused = true
                     poke()
                 }
                 refused
@@ -764,9 +776,17 @@ fun <S : Any> HomeLayer(
     }
     fun qpHold(tile: QpTile): Boolean {
         if (tile.section == QP_PLAYING) return false
+        val q = tile.item
+        if (q.kind == QpKind.App) {
+            val src = source ?: return false
+            if (stack.phase != Phase.Rest || stack.overlay != null) return false
+            return host.openMenu(MenuForm.Sheet, q.title, listOf(UNPIN), false, -1, 0, false, {
+                scope.launch(FailFast) { if (src.unpin(q)) state.toast.show(now(), UNPIN_TOAST, "", typed = true) }
+                true
+            }, mixedTitle = true) != null
+        }
         val s = music ?: return false
         if (!s.quickplay.available.value) return false
-        val q = tile.item
         val g = s.library.generation.value
         val listing = when (q.kind) {
             QpKind.Album -> Listing.AlbumTracks(q.id)
@@ -799,7 +819,7 @@ fun <S : Any> HomeLayer(
         val prev = state.asked?.request
         veto()
         val q = source ?: return
-        if (qpResumes(t, music?.player?.state?.value?.track, models.np.variant)) return
+        if (t.item.kind == QpKind.App || qpResumes(t, music?.player?.state?.value?.track, models.np.variant)) return
         val k = QpAsk(t, q, scope.async(FailFast) {
             prev?.join()
             acted(log, "quickplay request", ENQUEUE) { q.request(t.item) }
@@ -834,7 +854,14 @@ fun <S : Any> HomeLayer(
                 if (k == null) veto()
                 state.asked = null
                 val q = source
-                if (!qpResumes(t, music?.player?.state?.value?.track, models.np.variant)) {
+                if (t.item.kind == QpKind.App) {
+                    scope.launch(FailFast) {
+                        if (q?.play(t.item) != true) {
+                            qp.press.untap(now())
+                            poke()
+                        }
+                    }
+                } else if (!qpResumes(t, music?.player?.state?.value?.track, models.np.variant)) {
                     val untap = {
                         qp.press.untap(now())
                         models.np.warm = null

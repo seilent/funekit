@@ -48,6 +48,10 @@ interface QpSource {
     suspend fun commit(request: Long): Boolean = false
 
     suspend fun veto(request: Long) {}
+
+    suspend fun appArt(item: QpItem, maxSide: Int): ByteArray? = null
+
+    suspend fun unpin(item: QpItem): Boolean = false
 }
 
 class ApiQuickplay(private val library: Library, private val player: Player, private val quickplay: Quickplay) : QpSource {
@@ -136,11 +140,12 @@ fun ApiKind.qp(): QpKind = when (this) {
     ApiKind.Service -> throw IllegalStateException("quickplay $this")
 }
 
-fun QpKind.api(): ApiKind = when (this) {
+fun QpKind.api(): ApiKind? = when (this) {
     QpKind.Artist -> ApiKind.Artist
     QpKind.Album -> ApiKind.Album
     QpKind.Song -> ApiKind.Song
     QpKind.Genre -> ApiKind.Genre
     QpKind.Folder -> ApiKind.Folder
     QpKind.Playlist -> ApiKind.Playlist
+    QpKind.App -> null
 }

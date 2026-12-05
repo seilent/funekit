@@ -426,7 +426,13 @@ class QuickplayState(private val cache: Art) {
 
     fun putArt(ref: Any, side: Int, b: ImageBitmap?) {
         revision++
-        if (b == null) failed += ArtKey.Cover(ref, side) else art[ArtKey.Cover(ref, side)] = b
+        val k = ArtKey.Cover(ref, side)
+        if (b == null) {
+            failed += k
+        } else {
+            failed -= k
+            art[k] = b
+        }
     }
 
     fun boxed(ref: Any?, side: Int): Boolean = ref == null || ArtKey.Cover(ref, side) in failed
