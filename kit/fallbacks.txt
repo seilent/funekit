@@ -1,4 +1,4 @@
-FB-scrub pending a down in the right edge band of a list taller than its box arms the edge scrub, which commits once a drag passes the touch slop and spreads the present letters evenly over a band from half the window height above the list bottom, or from where it takes over when that is higher, to the list bottom
+FB-scrub pending a down in the right edge band of a list taller than its box arms the edge scrub, which commits once a drag passes the touch slop and spreads the present letters evenly over a band from half the window height above the list bottom, or from where it takes over when that is higher, to the list bottom, with a segment tick at each letter
 FB-slide 2026-11-13 the committed swipe from home to the drawer slides home out over 300 ms and the page in over 500 ms, 200 of 480 px of the width each way, on expOut6
 FB-page 2026-11-11 a phone page takes the A105 physical size: the 407.94 ppi reference, a 0.9 deadband, a 0.5 floor and a 1.1 axis trust on the density report
 FB-lit-1 pending the pillarbox offset is half the spare width

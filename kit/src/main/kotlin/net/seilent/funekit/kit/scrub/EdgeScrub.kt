@@ -51,7 +51,7 @@ fun <T : Any> Modifier.edgeScrub(
         }
     }.pointerInput(bandPx, slopPx, reachPx, arbiter, layer) {
         fun hit(b: T) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
             current(b)
         }
         fun covered() = arbiter != null && arbiter.modal > layer
