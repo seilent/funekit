@@ -778,53 +778,59 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         return pn.map?.rowOfIndex(rows.indexOfFirst { it.id == id && it.kind == kind }) ?: -1
     }
 
-    private suspend fun base(v: LibraryView) {
-        if (!atRoot) return
+    private class FolderAt(val base: Long, val folder: Long)
+
+    private class HubRead(val sections: ByteArray, val divided: Int, val whole: List<Row>? = null, val favorites: Int = 0, val at: FolderAt? = null)
+
+    private suspend fun base(v: LibraryView): Long {
+        if (!atRoot) return st.base
         val roots = v.page(Listing.Folder(0L), 0, 1)
-        val b = roots.rows.firstOrNull()?.takeIf { roots.total == 1 && it.kind == Kind.Folder }?.id ?: 0L
-        if (b == st.base) return
-        st.base = b
-        st.folder = b
-        panes[HUB_FOLDERS].into(Listing.Folder(b), bump = false)
+        return roots.rows.firstOrNull()?.takeIf { roots.total == 1 && it.kind == Kind.Folder }?.id ?: 0L
     }
 
-    suspend fun load(v: LibraryView, p: Int) {
-        val pn = panes[p]
-        val k = role(p)
-        if (set == HubSet.Music && k == HUB_FOLDERS) base(v)
-        val l = pn.listing
-        when (if (set == HubSet.Music) k else -1) {
+    private suspend fun read(v: LibraryView, p: Int): HubRead {
+        val l = panes[p].listing
+        return when (if (set == HubSet.Music) role(p) else -1) {
             HUB_FOLDERS -> {
-                val total = v.page(l, 0, 0).total
-                val rows = v.page(l, 0, total).rows
-                val s = v.sections(l).copyOf(rows.size)
-                val n = rows.count { it.kind == Kind.Folder }
-                pn.whole = rows
-                pn.folders = n
-                pn.sections = s
-                pn.map = hubMap(s, 1, set.lead(p, atRoot), n)
+                val b = base(v)
+                val at = FolderAt(b, if (b == st.base) st.folder else b)
+                val f = Listing.Folder(at.folder)
+                val total = v.page(f, 0, 0).total
+                val rows = v.page(f, 0, total).rows
+                HubRead(v.sections(f).copyOf(rows.size), rows.count { it.kind == Kind.Folder }, rows, at = at)
             }
             HUB_PLAYLISTS -> {
-                pn.lists = revisions.first
-                pn.favs = revisions.second
                 val total = v.page(l, 0, 0).total
-                pn.favorites = v.page(Listing.Favorites, 0, 0).total
-                pn.sections = ByteArray(total)
-                pn.map = hubMap(ByteArray(total), 1, set.lead(p, atRoot), 0)
+                HubRead(ByteArray(total), 0, favorites = v.page(Listing.Favorites, 0, 0).total)
             }
-            HUB_GENRES -> {
-                val total = v.page(l, 0, 0).total
-                pn.sections = ByteArray(total)
-                pn.map = hubMap(ByteArray(total), 1, set.lead(p, atRoot), 0)
-            }
-            else -> {
-                val s = v.sections(l)
-                pn.sections = s
-                pn.map = hubMap(s, if (grid(p)) cols else 1, set.lead(p, atRoot))
-            }
+            HUB_GENRES -> HubRead(ByteArray(v.page(l, 0, 0).total), 0)
+            else -> v.sections(l).let { HubRead(it, it.size) }
         }
-        pn.gen = v.generation
     }
+
+    private fun write(p: Int, r: HubRead, generation: Long) {
+        val pn = panes[p]
+        r.at?.let {
+            st.base = it.base
+            if (it.folder != st.folder) {
+                st.folder = it.folder
+                pn.into(Listing.Folder(it.folder), bump = false)
+            }
+            pn.folders = r.divided
+        }
+        if (set == HubSet.Music && role(p) == HUB_PLAYLISTS) {
+            pn.lists = revisions.first
+            pn.favs = revisions.second
+            pn.favorites = r.favorites
+        }
+        pn.whole = r.whole
+        pn.sections = r.sections
+        pn.map = hubMap(r.sections, if (grid(p)) cols else 1, set.lead(p, atRoot), r.divided)
+        pn.firsts.clear()
+        pn.gen = generation
+    }
+
+    suspend fun load(v: LibraryView, p: Int) = write(p, read(v, p), v.generation)
 
     suspend fun migrate(v: LibraryView, p: Int, ppu: Float, caps: LibraryCaps = LibraryCaps()): HubPlace? {
         val pn = panes[p]
@@ -837,28 +843,35 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         val held = pn.row(i)
         val top = set is HubSet.Search
         fun d(): Int = if (top) 0 else pn.track.q - pn.track.topOf(fr)
-        pn.thumbs.clear()
-        pn.firsts.clear()
-        load(v, p)
+        val got = read(v, p)
+        val whole = got.whole
+        val f = noted?.takeIf { set == HubSet.Music && role(p) == HUB_PLAYLISTS && whole == null }
+        if (f != null) noted = null
+        val moved = when {
+            whole != null -> null
+            f != null -> pn.paging.migrate(v, Kind.Playlist, f.id, f.index, caps)
+            held != null -> pn.paging.migrate(v, held.kind, held.id, i, caps)
+            else -> {
+                pn.paging.reload(v, union = false)
+                null
+            }
+        }
+        write(p, got, v.generation)
         val m = pn.map ?: return null
-        val f = noted?.takeIf { set == HubSet.Music && role(p) == HUB_PLAYLISTS && pn.whole == null }
-        if (f != null) {
-            noted = null
-            val moved = pn.paging.migrate(v, Kind.Playlist, f.id, f.index, caps)
+        if (f != null && moved != null) {
             if (moved.busy) pn.pending = Anchor(Kind.Playlist, f.id, f.off, moved.at)
             val row = m.rowOfIndex(moved.at).takeIf { it >= 0 } ?: return null
             pn.setFocus(row, 0, 0L, false)
             return HubPlace(row, pn.track.topOf(row) + px(f.off, ppu))
         }
-        if (held == null && pn.whole == null) pn.paging.reload(v, union = false)
         val at = held?.let { r ->
-            val whole = pn.whole
             if (whole != null) {
                 whole.indexOfFirst { it.kind == r.kind && it.id == r.id }
             } else {
-                val moved = pn.paging.migrate(v, r.kind, r.id, i, caps)
-                if (moved.busy) pn.pending = Anchor(r.kind, r.id, d() / ppu, moved.at)
-                moved.at.takeIf { moved.found || moved.busy || !caps.indexOf(pn.listing) }
+                moved?.let { mv ->
+                    if (mv.busy) pn.pending = Anchor(r.kind, r.id, d() / ppu, mv.at)
+                    mv.at.takeIf { mv.found || mv.busy || !caps.indexOf(pn.listing) }
+                }
             }
         }?.takeIf { m.rowOfIndex(it) >= 0 } ?: -1
         if (pn.focus.row != fr || pn.col != fc) return HubPlace(pn.focus.row, pn.track.q)
@@ -974,7 +987,7 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         val m = pn.map ?: return
         for (row in max(0, firstRow)..min(m.count - 1, lastRow)) {
             val r = pn.row(m.indexAt(row)) ?: continue
-            if (r.id in pn.thumbs) continue
+            if (r.id in pn.firsts) continue
             val l = if (role(p) == HUB_ARTISTS) Listing.ArtistAlbums(r.id) else Listing.GenreAlbums(r.id)
             val rows = v.page(l, 0, most).rows
             pn.readThumbs(r.id, rows.map { it.art }, rows.firstOrNull()?.id ?: -1L)

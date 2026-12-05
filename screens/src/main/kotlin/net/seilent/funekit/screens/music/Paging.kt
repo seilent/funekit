@@ -99,8 +99,9 @@ class Paging(val listing: Listing, private val ahead: Int = WINDOW) {
         }
         val at = found ?: index.coerceIn(0, max(0, view.page(listing, 0, 0).total - 1))
         if (mine != asked) return Migration(at, busy, found != null)
-        window = null
-        show(view, at, at)
+        val lo = max(0, at - ahead)
+        val hi = at + 1 + ahead
+        take(ask(lo, hi), whole(view, lo, hi))
         return Migration(at, busy, found != null)
     }
 }
