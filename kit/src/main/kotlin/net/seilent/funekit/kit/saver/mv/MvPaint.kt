@@ -238,7 +238,7 @@ private fun lineOps(nc: Canvas, mv: SaverMv, s: MvSlot, at: Long, now: Long, a: 
     val going = q > 0
     val wj = s.wide
     val wide = small && s.widen && wj != null && wj.done && wj.pages.isNotEmpty() && (if (going) left else e) >= s.settle
-    val j = if (wide && wj != null) wj else job
+    val j = wj?.takeIf { wide } ?: job
     val cov = j.cov ?: return
     val ring = j.ring ?: return
     val still = wide || (small && !s.widen)
