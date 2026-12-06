@@ -215,7 +215,7 @@ class OwnRecord(private val dir: File, private val service: String, private val 
     }
 }
 
-class ReadBound(private val dir: File, service: String, private val dirSync: (File) -> Unit) {
+class ReadBound(private val dir: File, private val service: String, private val dirSync: (File) -> Unit, private val log: (String) -> Unit) {
     private val file = File(dir, "$CHECK.$service")
     private var mem: String? = null
 
@@ -229,7 +229,8 @@ class ReadBound(private val dir: File, service: String, private val dirSync: (Fi
         mem = text
         try {
             syncedWrite(file, text, dir, dirSync)
-        } catch (_: IOException) {
+        } catch (e: IOException) {
+            log("scrobble $service check: read bound not saved, $e")
         }
         return count >= TRIES && nowMs - first >= SPAN_MS
     }
@@ -238,7 +239,7 @@ class ReadBound(private val dir: File, service: String, private val dirSync: (Fi
         val head = line()?.get(0)?.toLongOrNull() ?: return
         if (head > id) return
         mem = null
-        file.delete()
+        if (!file.delete() && file.exists()) log("scrobble $service check: read bound not deleted")
     }
 
     companion object {

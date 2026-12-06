@@ -424,7 +424,7 @@ class Scrobbler(
 
     private fun own(service: String) = records[service] ?: OwnRecord(dir, service, dirSync, log).also { it.load(null, clock() / 1000) }
 
-    private fun bound(service: String) = bounds.getOrPut(service) { ReadBound(dir, service, dirSync) }
+    private fun bound(service: String) = bounds.getOrPut(service) { ReadBound(dir, service, dirSync, log) }
 
     private fun passed(service: String, a: Accounts, id: Long) {
         val unit = queue.after(service).filter { it.id <= id && unitSent(service, it) }
