@@ -66,9 +66,15 @@ enum class SignIn(val row: String) {
     NOT_APPROVED("not approved"),
     KEY("app key refused"),
     FAILED("sign in failed"),
+    BUSY("busy"),
+    CHECK_FAILED("check failed"),
     ;
 
-    val keeps: Boolean get() = this == OFFLINE || this == TRY_AGAIN || this == NOT_APPROVED
+    val keeps: Boolean get() = this == OFFLINE || this == TRY_AGAIN || this == BUSY || this == CHECK_FAILED || this == NOT_APPROVED
+
+    internal companion object {
+        fun of(e: IOException) = if (e !is HttpUnread) OFFLINE else if (e.code == 429 || e.code >= 500) BUSY else CHECK_FAILED
+    }
 }
 
 class LastFm(
@@ -81,12 +87,12 @@ class LastFm(
     class Failed(val code: Int?, message: String) : IOException(message)
 
     fun token(app: AppPair): String {
-        val r = failed(call(mapOf("method" to "auth.getToken", "api_key" to app.key), app.secret))
+        val r = ask(mapOf("method" to "auth.getToken", "api_key" to app.key), app.secret)
         return r["token"].str?.takeIf { it.isNotBlank() } ?: throw Failed(null, "no token")
     }
 
     fun session(app: AppPair, token: String): Pair<String, String> {
-        val r = failed(call(mapOf("method" to "auth.getSession", "token" to token, "api_key" to app.key), app.secret))
+        val r = ask(mapOf("method" to "auth.getSession", "token" to token, "api_key" to app.key), app.secret)
         val s = r["session"]
         val key = s["key"].str?.takeIf { it.isNotBlank() } ?: throw Failed(null, "no session key")
         val name = s["name"].str?.takeIf { it.isNotBlank() } ?: throw Failed(null, "no session name")
@@ -144,12 +150,6 @@ class LastFm(
 
     private fun auth(a: Accounts, p: AppPair) = mapOf("api_key" to p.key, "sk" to a.lastFmSession)
 
-    private fun failed(r: J): J {
-        val code = r["error"].long?.toInt()
-        if (code != null) throw Failed(code, "error $code")
-        return r
-    }
-
     private fun track(l: Listen, i: Int?): Map<String, String> {
         fun k(name: String) = if (i == null) name else "$name[$i]"
         return buildMap {
@@ -179,18 +179,29 @@ class LastFm(
         }
     }
 
-    private fun call(params: Map<String, String>, secret: String): J {
+    private fun ask(params: Map<String, String>, secret: String): J {
+        val r = post(params, secret)
+        val j = parse(r)
+        j["error"].long?.toInt()?.let { throw Failed(it, "error $it") }
+        if (r.code !in 200..299) throw HttpUnread(r.code, base)
+        return j
+    }
+
+    private fun call(params: Map<String, String>, secret: String): J = parse(post(params, secret))
+
+    private fun post(params: Map<String, String>, secret: String): Response {
         val wait = limiter.reserve()
         if (wait > 0) sleep(wait)
         HttpRun.current()?.call(base)
         val all = params.toSortedMap() + ("api_sig" to sign(params, secret.trim())) + ("format" to "json")
         val body = all.entries.joinToString("&") { (k, v) -> Api.enc(k) + "=" + Api.enc(v) }.toByteArray()
-        val r = http.post(base, mapOf("User-Agent" to userAgent, "Content-Type" to "application/x-www-form-urlencoded"), body)
-        return try {
-            J.parse(r.text)
-        } catch (e: IllegalArgumentException) {
-            throw IOException("http ${r.code}: $base")
-        }
+        return http.post(base, mapOf("User-Agent" to userAgent, "Content-Type" to "application/x-www-form-urlencoded"), body)
+    }
+
+    private fun parse(r: Response): J = try {
+        J.parse(r.text)
+    } catch (e: IllegalArgumentException) {
+        throw HttpUnread(r.code, base)
     }
 
     companion object {
@@ -206,8 +217,9 @@ class LastFm(
         fun md5(b: ByteArray): String = MessageDigest.getInstance("MD5").digest(b).joinToString("") { "%02x".format(it) }
 
         fun signIn(e: IOException, session: Boolean): SignIn {
-            if (e !is Failed) return SignIn.OFFLINE
+            if (e !is Failed) return SignIn.of(e)
             return when (e.code) {
+                null -> SignIn.CHECK_FAILED
                 8, 11, 16, 29 -> SignIn.TRY_AGAIN
                 14 -> if (session) SignIn.NOT_APPROVED else SignIn.FAILED
                 4 -> if (session) SignIn.FAILED else SignIn.KEY
@@ -230,11 +242,11 @@ class ListenBrainz(
         val wait = limiter.reserve()
         if (wait > 0) sleep(wait)
         val r = http.get("$base/1/validate-token", headers(token))
-        if (r.code != 200) throw IOException("http ${r.code}: validate-token")
+        if (r.code != 200) throw HttpUnread(r.code, "validate-token")
         val j = try {
             J.parse(r.text)
         } catch (e: IllegalArgumentException) {
-            throw IOException("bad json: validate-token")
+            throw HttpUnread(r.code, "validate-token")
         }
         return if (j["valid"].bool == true) j["user_name"].str ?: "" else null
     }
@@ -324,6 +336,8 @@ class ListenBrainz(
     companion object {
         const val BASE = "https://api.listenbrainz.org"
         val COUNTS = listOf(100, 400, 1000)
+
+        fun signIn(e: IOException) = SignIn.of(e)
 
         fun quote(s: String) = buildString {
             append('"')

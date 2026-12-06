@@ -11,6 +11,8 @@ import java.util.zip.GZIPInputStream
 
 class HttpDenied(val code: Int, url: String) : IOException("http $code: $url")
 
+class HttpUnread(val code: Int, url: String) : IOException("http $code: $url")
+
 class HttpTooBig(val maxBytes: Int, url: String) : IOException("body over $maxBytes bytes: $url")
 
 class HttpTimeout : SocketTimeoutException("read timed out")
