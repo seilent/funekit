@@ -69,6 +69,11 @@ fun wrapAt(s: String, width64: Int, width: (String) -> Int): Int {
     val k = line.length
     if (k > 0 && k < s.length && s.startsWith(line)) {
         val r = (k until s.length).firstOrNull { s[it] != ' ' }
+        if (r != null && s[r] == '>') {
+            val w = s.lastIndexOf(' ', s.substring(0, k).trimEnd(' ').length - 1)
+            val e = if (w < 0) -1 else s.substring(0, w).trimEnd(' ').length - 1
+            if (e >= 0 && width(s.substring(w + 1)) <= width64) return e + 1
+        }
         if (r == null || width(s.substring(r)) <= width64) return k
     }
     return fitPrefix(s, width64, width)
