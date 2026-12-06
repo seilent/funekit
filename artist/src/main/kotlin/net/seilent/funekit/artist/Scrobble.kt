@@ -100,14 +100,14 @@ class LastFm(
     }
 
     fun nowPlaying(a: Accounts, p: AppPair, l: Listen): Sent = outcome {
-        call(auth(a, p) + track(l, null) + ("method" to "track.updateNowPlaying"), p.secret)
+        post(auth(a, p) + track(l, null) + ("method" to "track.updateNowPlaying"), p.secret)
     }
 
     fun scrobble(a: Accounts, p: AppPair, batch: List<Listen>): Sent = outcome {
         val m = HashMap(auth(a, p))
         m["method"] = "track.scrobble"
         batch.forEachIndexed { i, l -> m += track(l, i) }
-        call(m, p.secret)
+        post(m, p.secret)
     }
 
     fun recent(user: String, key: String, from: Long, to: Long): Read {
@@ -163,14 +163,14 @@ class LastFm(
         }
     }
 
-    private fun outcome(block: () -> J): Sent {
-        val r = try {
-            block()
+    private fun outcome(block: () -> Response): Sent {
+        val (code, j) = try {
+            block().let { it.code to parse(it) }
         } catch (e: IOException) {
             return Sent.RETRY
         }
-        return when (r["error"].long?.toInt()) {
-            null -> Sent.OK
+        return when (j["error"].long?.toInt()) {
+            null -> if (code in 200..299) Sent.OK else if (code == 429 || code >= 500) Sent.RETRY else Sent.HOLD
             11, 16, 29, 8 -> Sent.RETRY
             9 -> Sent.REAUTH
             6, 7 -> Sent.SKIP
@@ -186,8 +186,6 @@ class LastFm(
         if (r.code !in 200..299) throw HttpUnread(r.code, base)
         return j
     }
-
-    private fun call(params: Map<String, String>, secret: String): J = parse(post(params, secret))
 
     private fun post(params: Map<String, String>, secret: String): Response {
         val wait = limiter.reserve()
