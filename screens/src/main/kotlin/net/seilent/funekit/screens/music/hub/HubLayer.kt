@@ -178,6 +178,7 @@ fun keepShown(m: HubModel, draw: HubDraw) {
             pn.firsts.remove(id)
         }
     }
+    if (m.search != null) models += listOf(SEARCH_OPEN_HINT, SEARCH_SHUT_HINT)
     m.keepArt(keys)
     draw.keep(models, cells, m.panes.indices.flatMap { listOf(m.line(it), m.found(it)) }.toSet())
 }
@@ -237,11 +238,12 @@ fun hubPickAtDrop(m: HubModel?, now: Long) {
     if (p >= 0) hubJumpScroll(h, p, now)
 }
 
-internal fun onQueryRow(m: HubModel, top: Int, y: Float): Boolean {
+internal fun onQueryRow(m: HubModel, geo: HubGeo, x: Float, y: Float): Boolean {
     val pn = m.pane
     val t = m.lists.getOrNull(m.pivot) ?: return false
-    val v = y - top + t.over + t.px
-    return y >= top && pn.cell(0, 0) == QUERY_CELL && v >= 0f && v < pn.track.topOf(1)
+    val v = y - geo.top + t.over + t.px
+    val b = geo.box
+    return y >= geo.top && pn.cell(0, 0) == QUERY_CELL && v >= 0f && v < b.y1 && x >= b.x0 && x < b.x1
 }
 
 fun hubSwitch(m: HubModel, chrome: Chrome, to: Int, now: Long) = pivotSwitch(m, chrome, to, now)
@@ -615,7 +617,8 @@ fun HubLayer(
                         val y = o.y - s.headerDrop - geo.top + t.over + t.px - t.topOf(r)
                         val gridRow = m.gridRow(p, r)
                         val c = if (gridRow) g.colAt(o.x) else 0
-                        val inside = map != null && c >= 0 && c < map.cells(r) && (!gridRow || y < g.cellH)
+                        val b = geo.box
+                        val inside = map != null && c >= 0 && c < map.cells(r) && (!gridRow || y < g.cellH) && (pn.cell(r, 0) != QUERY_CELL || (o.x >= b.x0 && o.x < b.x1 && y < b.y1))
                         if (inside && !m.onLabel(p, r)) {
                             valid = true
                             pn.focusDown(r, c, at)
@@ -646,7 +649,7 @@ fun HubLayer(
             Modifier.pointerInput(m, geo) {
                 awaitEachGesture {
                     val d = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    if (m.search?.open == true && !onQueryRow(m, geo.top, d.position.y - s.headerDrop)) m.blur()
+                    if (m.search?.open == true && !onQueryRow(m, geo, d.position.x, d.position.y - s.headerDrop)) m.blur()
                 }
             }
         } else {

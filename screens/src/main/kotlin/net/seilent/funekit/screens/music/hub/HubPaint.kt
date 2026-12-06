@@ -1,18 +1,24 @@
 package net.seilent.funekit.screens.music.hub
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
 import net.seilent.funekit.core.Section
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Band
 import net.seilent.funekit.kit.Chrome
 import net.seilent.funekit.kit.Edges
+import net.seilent.funekit.kit.GlowText
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.Layout
+import net.seilent.funekit.kit.Metrics
 import net.seilent.funekit.kit.PressSlots
 import net.seilent.funekit.kit.RowGlow
 import net.seilent.funekit.kit.RowInk
@@ -23,11 +29,17 @@ import net.seilent.funekit.kit.Rows
 import net.seilent.funekit.kit.TileGlowAt
 import net.seilent.funekit.kit.Word
 import net.seilent.funekit.kit.art.ArtKey
+import net.seilent.funekit.kit.fieldLine
 import net.seilent.funekit.kit.letterGlowOf
 import net.seilent.funekit.kit.listRow
 import net.seilent.funekit.kit.listRowWord
 import net.seilent.funekit.kit.pageGround
+import net.seilent.funekit.kit.pen64
+import net.seilent.funekit.kit.penPx
+import net.seilent.funekit.kit.pressGlow
+import net.seilent.funekit.kit.rolePx
 import net.seilent.funekit.kit.stack.DrawRecord
+import net.seilent.funekit.kit.stack.Mark
 import net.seilent.funekit.kit.stack.NO_ALBUM
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PagePaint
@@ -39,17 +51,23 @@ import net.seilent.funekit.kit.tileGlowOf
 import net.seilent.funekit.kit.tileGlowReach
 import net.seilent.funekit.kit.tileGlows
 import net.seilent.funekit.kit.touch.RowSpec
+import net.seilent.funekit.kit.word
 import net.seilent.funekit.px
 import net.seilent.funekit.api.ArtRef
 import net.seilent.funekit.api.Kind
 import net.seilent.funekit.screens.music.lists.favsRow
 import net.seilent.funekit.screens.music.lists.listRow
 import net.seilent.funekit.screens.music.lists.nowRow
+import net.seilent.funekit.screens.music.search.SEARCH_HINT
+import kotlin.math.ceil
 import kotlin.math.max
 import net.seilent.funekit.kit.thumb as drawThumb
 
 const val NOW_PLAYING = "now playing"
 const val FAVORITES = "favorites"
+
+internal val SEARCH_OPEN_HINT = RowModel(primary = SEARCH_HINT)
+internal val SEARCH_SHUT_HINT = RowModel(primary = SEARCH_HINT, bold = true)
 
 const val THUMB_SKIP = "the artist and genre thumbs show the fixture's album art, whose covers and counts differ from funeOS's fixtures"
 
@@ -64,6 +82,7 @@ class HubGeo(val s: Scale) {
     val thumb: Int = px(Tok.rowThumb, s.stdPpu)
     val thumbGap: Int = px(Tok.rowThumbGap, s.stdPpu)
     val thumbRight: Int = px(s.w - Tok.edge, s.ppu)
+    internal val box: Edges = Edges(px(Tok.hubEdge - Tok.searchBoxInset, s.ppu), 0, Rows.right(s), px(Tok.searchBoxH, s.ppu))
 
     fun pitch(role: Int): Int = if (hubGrid(role)) grid.pitch else Rows.pitch(s, hubCollection(role), role == HUB_SONGS)
 
@@ -243,7 +262,7 @@ class HubDraw(
 
     fun DrawScope.row(p: Int, r: Int, look: HubLook, rec: DrawRecord?, name: String, focusShown: Boolean) {
         val d = data(p, r)
-        val model = if (r == hidden) d.model?.copy(primary = "") else d.model
+        val model = if (r != hidden) d.model else if (d.query) null else d.model?.copy(primary = "")
         row(p, look, d, model?.let { ink(it) }, d.cells.mapIndexed { k, c -> c?.let { gridInk(it, k) } }, rec, name, focusShown)
     }
 
@@ -261,12 +280,42 @@ class HubDraw(
             folderLabel(s, label(), rec, "$name.label")
             return
         }
-        if (k == null) return
         val glow = look.glow?.let { RowGlow(if (look.back) pn.glow.back else pn.glow.glow, it) }
-        val shown = focusShown && !d.query
-        listRow(k, s, look.alpha, look.focused, 1f, accent, accentOff, glow, null, shown, look.ringLit)
-        rec?.row(name, k, s, size.width.toInt(), look.alpha, look.focused, 1f, glow != null, accent, accentOff, shown)
+        if (d.query) return searchBox(look.alpha, k, glow, rec, name)
+        if (k == null) return
+        listRow(k, s, look.alpha, look.focused, 1f, accent, accentOff, glow, null, focusShown, look.ringLit)
+        rec?.row(name, k, s, size.width.toInt(), look.alpha, look.focused, 1f, glow != null, accent, accentOff, focusShown)
         if (d.thumbs.isNotEmpty()) thumbs(d.thumbs, rec, "$name.thumb")
+    }
+
+    private fun DrawScope.searchBox(alpha: Float, k: RowInk?, glow: RowGlow?, rec: DrawRecord?, name: String) {
+        val b = geo.box
+        val w = px(Tok.searchBoxBorder, s.ppu)
+        fill(Edges(b.x0 + w, b.y0 + w, b.x1 - w, b.y1 - w), Tok.searchBoxFillAlpha)
+        Rows.letterBorder(b, w).forEach { fill(it, Tok.searchBoxBorderAlpha) }
+        rec?.box("$name.box", Mark.Ring, Rect(b.x0.toFloat(), b.y0.toFloat(), b.x1.toFloat(), b.y1.toFloat()), Tok.searchBoxBorderAlpha)
+        if (k == null) return
+        val textPx = rolePx(Roles.listPrimary, s)
+        val base = (b.y1 - w - px(Tok.searchBoxDescentGap, s.ppu) - Metrics.descent(textPx)).toFloat()
+        var right = px(s.w - Tok.hubEdge - Tok.searchBoxInset, s.ppu)
+        if (m.search?.open == true) {
+            if (k.trailing.text.isNotEmpty()) {
+                val x = right - k.trailing.width
+                word(k.trailing, x, base, Ink.white, Roles.listCount.alpha)
+                rec?.word("$name.count", k.trailing, x, base, Roles.listCount.alpha)
+                right -= ceil(k.trailing.width).toInt() + px(Tok.kb_fieldPad, s.ppu)
+            }
+            fieldLine(k.primary, ink(SEARCH_OPEN_HINT).primary, px(Tok.hubEdge, s.ppu), b.x0 + w, right, b.y0 + w, b.y1 - w, base, textPx, accent, s.ppu, rec, name)
+            return
+        }
+        val t = if (k.r.primary.isEmpty()) ink(SEARCH_SHUT_HINT) else k
+        val x64 = pen64(Tok.hubEdge, s.ppu)
+        val clip = Edges(b.x0 + w, b.y0 + w, right, b.y1 - w)
+        if (glow != null) pressGlow(glow.glow, listOf(GlowText(t.primary, x64, base.toInt(), rolePx(Rows.primaryRole(t.r), s))), clip, s.ppu, glow.level)
+        clipped(rec, clip.x0.toFloat(), clip.y0.toFloat(), clip.x1.toFloat(), clip.y1.toFloat()) {
+            word(t.primary, penPx(x64), base, Ink.white, alpha)
+            rec?.word("$name.text", t.primary, penPx(x64), base, alpha)
+        }
     }
 
     private fun DrawScope.thumbs(ts: List<HubThumb>, rec: DrawRecord?, name: String) {
@@ -438,6 +487,9 @@ internal class TileLights {
         tops += top
     }
 }
+
+private fun DrawScope.fill(e: Edges, alpha: Float) =
+    drawRect(Ink.white, Offset(e.x0.toFloat(), e.y0.toFloat()), Size(e.w.toFloat(), e.h.toFloat()), alpha)
 
 internal fun PressSlots.glowing(now: Long): Boolean = glowing(on.item, now) || glowing(back.item, now)
 

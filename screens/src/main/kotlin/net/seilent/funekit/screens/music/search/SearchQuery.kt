@@ -9,6 +9,7 @@ import net.seilent.funekit.gen.Tok
 
 const val MAX_BYTES = 64
 const val NO_RESULTS = "no results"
+internal const val SEARCH_HINT = "search"
 
 fun searchWord(n: Int): String = if (n == 0) NO_RESULTS else if (n == 1) "1 song" else "$n songs"
 
