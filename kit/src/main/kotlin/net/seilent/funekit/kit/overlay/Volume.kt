@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.gen.TokBoard
+import net.seilent.funekit.kit.motion.Curve
 import net.seilent.funekit.kit.motion.Curves
 import net.seilent.funekit.kit.motion.OverHud
 import net.seilent.funekit.kit.motion.Press
@@ -26,6 +27,7 @@ private const val MS_S = 1000
 private const val MIN_S = 60
 private const val HOUR_S = 3600
 private const val HOUR_MS = 3600000L
+private const val FX_ONE = 65536
 
 class VolumeLine(val a: Float, val dx: Float)
 
@@ -149,6 +151,7 @@ class VolumeHud(var board: TokBoard.Board = TokBoard.v1, var w: Float = Tok.canv
     private var seekEnd = -1L
     private var seekOut = -1L
     private var numCut = -1L
+    private var numSeek = false
     private var seekDur = 0L
     private var seekPos = -1L
 
@@ -159,6 +162,19 @@ class VolumeHud(var board: TokBoard.Board = TokBoard.v1, var w: Float = Tok.canv
     }
 
     private fun progress(e: Long, d: Long): Float = if (d <= 0) 1f else (e.toFloat() / d).coerceIn(0f, 1f)
+
+    private fun backK(c: Curve, from: Float, e: Long, d: Long): Float {
+        if (e >= d) return 1f
+        var lo = 0
+        var hi = FX_ONE
+        while (hi - lo > 1) {
+            val m = (lo + hi) / HALF
+            if (c.at(m.toFloat() / FX_ONE) < from) lo = m else hi = m
+        }
+        return c.at(min(1f, hi.toFloat() / FX_ONE + progress(e, d)))
+    }
+
+    private fun numberBack(seek: Boolean): Long = (if (seek) Tok.motion_seekNumberBack else Tok.motion_volumeNumberBack).toLong()
     private fun endAt(): Long = inAt + Tok.motion_volumeOpenEnd.toLong()
     private fun numberAt(): Long = max(endAt(), chgAt) + numShift + Tok.motion_volumeNumberHold.toLong()
     private fun tiltHold(): Long = if (tiltTap) Tok.motion_volumeTiltTapHold.toLong() else 0L
@@ -228,6 +244,7 @@ class VolumeHud(var board: TokBoard.Board = TokBoard.v1, var w: Float = Tok.canv
                 chgAt = now
                 numShift = 0
                 if (held && seekIn < 0) heldAt = now
+                numSeek = seekIn >= 0 || numCut >= 0
                 numCut = -1
                 if (seekIn >= 0 && seekOut < 0 && seekEnd >= 0) {
                     seekEnd = min(seekEnd, now - Tok.seekReadoutHold.toLong())
@@ -333,7 +350,7 @@ class VolumeHud(var board: TokBoard.Board = TokBoard.v1, var w: Float = Tok.canv
         if (!shown) return 0f
         if (closeAt >= 0) return closeFrom * (1f - progress(now - closeAt, Tok.motion_volumeTouchClose.toLong()))
         val backMs = Tok.motion_volumeNumberBack.toLong()
-        val back = if (backAt >= 0) min(1f, backFrom + progress(now - backAt, backMs)) else 1f
+        val back = if (backAt >= 0) backK(Curves.smoothStep, backFrom, now - backAt, backMs) else 1f
         if (fadeAt < 0 || now < fadeAt) return back
         val slow = Tok.motion_volumeRestSlow.toLong()
         if (now < fadeAt + slow) return lerp(back, Tok.motion_volumeRestLevel, progress(now - fadeAt, slow))
@@ -347,7 +364,7 @@ class VolumeHud(var board: TokBoard.Board = TokBoard.v1, var w: Float = Tok.canv
             return closeScrim * (1f - Curves.easeOut.at(progress(e, Tok.motion_volumeTouchScrim.toLong())))
         }
         val inK = if (backAt >= 0) {
-            min(1f, scrimFrom + progress(now - backAt, Tok.motion_volumeNumberBack.toLong()))
+            backK(Curves.smoothStep, scrimFrom, now - backAt, Tok.motion_volumeNumberBack.toLong())
         } else {
             progress(now - inAt + Tok.motion_volumeScrimLead.toLong(), Tok.motion_volumeOpen.toLong())
         }
@@ -363,7 +380,7 @@ class VolumeHud(var board: TokBoard.Board = TokBoard.v1, var w: Float = Tok.canv
         val fade = Tok.motion_volumeNumberFade.toLong()
         var own = if (t < hAt) 1f else 1f - Curves.easeIn.at(progress(t - hAt, fade))
         if (numCut >= 0) own = min(own, 1f - Curves.easeIn.at(progress(now - numCut, fade)))
-        if (chgAt >= 0 && numFrom < 1f) own = min(own, numFrom + progress(now - chgAt, Tok.motion_volumeNumberBack.toLong()))
+        if (chgAt >= 0 && numFrom < 1f) own = min(own, backK(if (numSeek) Curves.expOut6 else Curves.smoothStep, numFrom, now - chgAt, numberBack(numSeek)))
         return own
     }
 
@@ -713,7 +730,7 @@ class VolumeHud(var board: TokBoard.Board = TokBoard.v1, var w: Float = Tok.canv
                 numCut = now - fade
             } else if (k >= 1f) {
                 numCut = now - (Tok.seekNumberJoin * fade).toLong()
-            } else if (chgAt >= 0 && numFrom < 1f && now < chgAt + Tok.motion_volumeNumberBack.toLong()) {
+            } else if (chgAt >= 0 && numFrom < 1f && now < chgAt + numberBack(numSeek)) {
                 numCut = now - (fade * max(sqrt(1.0 - k), Tok.seekNumberJoin.toDouble())).roundToLong()
             }
             if (heldAt >= 0) {
@@ -889,7 +906,7 @@ class VolumeHud(var board: TokBoard.Board = TokBoard.v1, var w: Float = Tok.canv
         val legs = (closeAt >= 0 && now < closeAt + closeMs()) ||
             (fadeAt >= 0 && now >= fadeAt && now < fadeAt + out) ||
             (!held && now >= numberAt() && now < numberAt() + Tok.motion_volumeNumberFade.toLong()) ||
-            (chgAt >= 0 && numFrom < 1f && now < chgAt + back) ||
+            (chgAt >= 0 && numFrom < 1f && now < chgAt + numberBack(numSeek)) ||
             (backAt >= 0 && now < backAt + back) || (pressEnd == Up.Cancelled && now < pressEnd()) ||
             (numCut >= 0 && now < numCut + Tok.motion_volumeNumberFade.toLong()) || seekLegs
         return now < endAt() || legs || exitPress.moving(now.toFloat()) || (crossAt >= 0 && now < crossAt + crossMs()) ||
