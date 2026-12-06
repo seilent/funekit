@@ -24,6 +24,7 @@ import net.seilent.funekit.api.LibraryView
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.NoCard
 import net.seilent.funekit.api.Page
+import net.seilent.funekit.api.Refused
 import net.seilent.funekit.api.ScanProgress
 import net.seilent.funekit.api.TrackIds
 import net.seilent.funekit.api.TrackInfo
@@ -213,9 +214,21 @@ class FakeLibrary internal constructor(
     internal fun resolves(pin: Pin): Boolean = current.catalog.resolve(pin) != null
 
     internal fun ids(listing: Listing, generation: Long): List<Long> {
+        if (listing == Listing.Playlists) throw Refused()
         val snap = if (live(listing)) current else snaps[generation]?.takeUnless { expired(it) } ?: throw Expired(generation)
-        val rows = snap.catalog.rows(if (listing is Listing.Folder) Listing.FolderTracks(listing.folder) else listing, store)
-        return (0 until rows.size).filter { rows.kind(it) == Kind.Song }.map(rows::id)
+        if (listing == Listing.Genres || listing == Listing.NewAlbums) throw Refused()
+        if (live(listing)) {
+            val rows = snap.catalog.rows(listing, store)
+            return (0 until rows.size).filter { rows.kind(it) == Kind.Song }.map(rows::id)
+        }
+        val fixed = when (listing) {
+            is Listing.Folder -> Listing.FolderTracks(listing.folder)
+            is Listing.ArtistAlbums -> Listing.ArtistTracks(listing.artist)
+            is Listing.Search -> listing.copy(kind = listing.kind ?: Kind.Song)
+            else -> listing
+        }
+        val rows = snap.catalog.rows(fixed, store)
+        return (0 until rows.size).flatMap { snap.catalog.tracks(rows.kind(it), rows.id(it)) }
     }
 
     internal fun ids(tracks: TrackSet): List<Long> = when (tracks) {

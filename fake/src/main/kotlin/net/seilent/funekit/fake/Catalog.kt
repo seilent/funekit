@@ -228,6 +228,13 @@ internal class Catalog(set: FakeSet, private val roots: List<FakeRoot>, private 
 
     private fun artistTracks(artist: Long): List<Track> = byArtist[artist].orEmpty().flatMap { al -> al.tracks.filter { artist in it.artists } }
 
+    fun tracks(kind: Kind, id: Long): List<Long> = when (kind) {
+        Kind.Song -> listOf(id)
+        Kind.Artist -> artistTracks(id).map { it.id }
+        Kind.Album -> albumById[id]?.tracks.orEmpty().map { it.id }
+        else -> emptyList()
+    }
+
     private fun artistRow(a: Named) =
         Row(a.id, Kind.Artist, a.name, "", null, count = byArtist[a.id].orEmpty().size, count2 = artistTracks(a.id).size)
 
