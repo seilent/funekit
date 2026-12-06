@@ -53,6 +53,7 @@ class PageStack<P : Any>(
     private val swapped: (P, Long) -> Unit = { _, _ -> },
     private val closing: (Overlay, Long) -> Unit = { _, _ -> },
     private val dropped: (P, Long) -> Unit = { _, _ -> },
+    private val landed: () -> Unit = {},
     private val legs: (Turn<P>) -> Unit = {},
     private val ready: (P) -> Boolean = { true },
     private val isNp: (P) -> Boolean = { false },
@@ -738,6 +739,7 @@ class PageStack<P : Any>(
         move.stop()
         phase = Phase.Rest
         turn = null
+        landed()
         waiting = false
         landAt = -1L
         if (k != null) {
