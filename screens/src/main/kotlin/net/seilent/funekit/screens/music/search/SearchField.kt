@@ -15,24 +15,31 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import net.seilent.funekit.kit.pxSize
-import net.seilent.funekit.screens.music.hub.HubGeo
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 class ImeInsets(val now: () -> Int, val target: () -> Int)
 
@@ -45,7 +52,25 @@ fun rememberIme(): ImeInsets {
     return remember(d, ime, target) { ImeInsets({ ime.getBottom(d) }, { target.getBottom(d) }) }
 }
 
-fun searchView(geo: HubGeo, height: Int, imeBottom: Int): Int = max(0, min(geo.bottom, height - imeBottom) - geo.top)
+class ImeBand(val ime: ImeInsets) {
+    var below by mutableIntStateOf(0)
+        internal set
+
+    fun top(heightPx: Int): Int = heightPx - max(0, ime.target() - below)
+
+    fun view(listTop: Int, listBottom: Int, heightPx: Int): Int = Snapshot.withoutReadObservation { searchView(listTop, listBottom, top(heightPx)) }
+}
+
+@Composable
+fun rememberImeBand(ime: ImeInsets): ImeBand = remember(ime) { ImeBand(ime) }
+
+@Composable
+fun Modifier.imeBand(band: ImeBand): Modifier {
+    val root = LocalView.current.rootView
+    return onGloballyPositioned { band.below = root.height - (it.positionInWindow().y.roundToInt() + it.size.height) }
+}
+
+fun searchView(top: Int, bottom: Int, imeTop: Int): Int = max(0, min(bottom, imeTop) - top)
 
 object SearchCap : InputTransformation {
     override fun TextFieldBuffer.transformInput() {

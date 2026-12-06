@@ -303,7 +303,7 @@ class HubDraw(
         }
         glowsAt(p, off, now, name, look)?.let { tileLights(it, geo.bottom, s, rec) }
         val found = m.found(p)
-        if (found.isNotEmpty()) statusLine(s, line(found), rec, "$name.found", foundBase(m, p).toFloat())
+        if (found.isNotEmpty() && m.search?.open != true) statusLine(s, line(found), rec, "$name.found", foundBase(m, p).toFloat())
     }
 
     internal fun glowsAt(p: Int, off: Int, now: Long, name: String, look: (Int) -> HubLook): TileLights? {

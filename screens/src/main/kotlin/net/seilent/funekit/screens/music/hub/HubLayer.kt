@@ -105,7 +105,9 @@ import net.seilent.funekit.screens.music.pivotSwitch
 import net.seilent.funekit.screens.music.pivotWatch
 import net.seilent.funekit.screens.music.search.ImeInsets
 import net.seilent.funekit.screens.music.search.SearchField
+import net.seilent.funekit.screens.music.search.imeBand
 import net.seilent.funekit.screens.music.search.rememberIme
+import net.seilent.funekit.screens.music.search.rememberImeBand
 import net.seilent.funekit.screens.music.search.searchView
 import net.seilent.funekit.api.Kind as ApiKind
 import kotlin.math.abs
@@ -309,7 +311,8 @@ fun HubLayer(
     val g = geo.grid
     val q = m.search
     val insets = if (q == null) null else ime ?: rememberIme()
-    var view by remember(m, geo) { mutableIntStateOf(geo.view) }
+    val band = if (insets == null) null else rememberImeBand(insets)
+    var view by remember(m, geo) { mutableIntStateOf(band?.view(geo.top, geo.bottom, s.heightPx) ?: geo.view) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var frame by remember { mutableLongStateOf(0L) }
@@ -359,11 +362,11 @@ fun HubLayer(
         }
     }
     LaunchedEffect(m, t) { snapshotFlow { t.px to t.moving }.collect { m.poke() } }
-    if (q != null && insets != null) {
-        LaunchedEffect(m, insets, geo) {
-            snapshotFlow { insets.target() }.collect { b ->
+    if (q != null && band != null) {
+        LaunchedEffect(m, band, geo) {
+            snapshotFlow { band.top(s.heightPx) }.collect { top ->
                 snapshotFlow { m.lists.any { it.pressed } }.first { !it }
-                view = searchView(geo, s.heightPx, b)
+                view = searchView(geo.top, geo.bottom, top)
             }
         }
         LaunchedEffect(m, source, q.commits) {
@@ -652,6 +655,7 @@ fun HubLayer(
     )
     PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx), drop = s.headerDrop, watch = watch) { covered ->
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { pageGround(bands, draw.accent) }
+        if (band != null) Box(Modifier.pxSize(s.widthPx, s.heightPx).imeBand(band))
         PageChrome(chrome, a, { chromeAt }, onPivot = { hubSwitch(m, chrome, it, now()) }, onHeader = if (live) onBack else null, leavesLit = leavesLit)
         Column(
             Modifier.graphicsLayer {
@@ -711,7 +715,7 @@ fun HubLayer(
         }
         if (text.isNotEmpty() && !switching) Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { statusLine(s, draw.line(text), null, "") }
         val found = m.found(p)
-        if (found.isNotEmpty() && !switching && !m.carded && !scanShown(m.scanning, scanSongs(m.generation, m.songs))) {
+        if (found.isNotEmpty() && q?.open != true && !switching && !m.carded && !scanShown(m.scanning, scanSongs(m.generation, m.songs))) {
             Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { statusLine(s, draw.line(found), null, "", draw.foundBase(m, p).toFloat()) }
         }
         if (q != null && insets != null) {
