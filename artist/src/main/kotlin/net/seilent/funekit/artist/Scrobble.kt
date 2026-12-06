@@ -61,7 +61,7 @@ data class Accounts(
 enum class Sent { OK, RETRY, REAUTH, SKIP, HOLD, KEY, YIELD }
 
 enum class SignIn(val row: String) {
-    OFFLINE("offline"),
+    OFFLINE("no network"),
     TRY_AGAIN("try again"),
     NOT_APPROVED("not approved"),
     KEY("app key refused"),
