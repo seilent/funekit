@@ -460,7 +460,7 @@ fun ArtBrowseLayer(
             }
         }
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { browseField(draw, m.shownQuery()) }
-        Box(Modifier.pxAt(draw.field).tapTarget(a, fieldTap, layer))
+        Box(Modifier.pxAt(draw.field).tapTarget(a, fieldTap, layer, rank = Chrome.WINS))
         PageChrome(draw.chrome, a, now, onPivot = {}, onHeader = if (live) onBack else null, leavesLit = leavesLit)
         SearchField(m.query, ime, done = { m.done()?.also(onSearch) != null }, close = { m.blur() }, typed = { m.typed(it) })
     }

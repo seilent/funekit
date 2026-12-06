@@ -96,6 +96,7 @@ fun <R : Any, L> RowsLayer(
     onTap: (R) -> Unit,
     onHold: ((R) -> Boolean)?,
     leavesLit: () -> Boolean = { false },
+    headerWins: Boolean = false,
 ) {
     val s = draw.s
     val scope = rememberCoroutineScope()
@@ -253,6 +254,6 @@ fun <R : Any, L> RowsLayer(
         if (bar != null) {
             key(side, m.content(side)) { ThumbLayer(bar, covered && m.aimKind != AimKind.Lift, snap, follow = m.aimKind == AimKind.Drop || m.aimKind == AimKind.Into) { thumbProps(draw.thumbAt(side, m.pane(side).px), switchThumb(m, frame)) } }
         }
-        PageChrome(chrome, a, { chromeAt }, onPivot = { if (live) settingsSwitch(m, chrome, it, now()) }, onHeader = if (live) onBack else null, leavesLit = leavesLit)
+        PageChrome(chrome, a, { chromeAt }, onPivot = { if (live) settingsSwitch(m, chrome, it, now()) }, onHeader = if (live) onBack else null, headerWins = headerWins, leavesLit = leavesLit)
     }
 }

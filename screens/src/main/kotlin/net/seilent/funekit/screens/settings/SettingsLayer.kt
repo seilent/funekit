@@ -57,4 +57,5 @@ fun SettingsLayer(
     onTap: (SettingRow) -> Unit,
     onHold: ((SettingRow) -> Boolean)? = null,
     leavesLit: () -> Boolean = { false },
-) = RowsLayer(m, draw, chrome, a, bands, now, live, visible, frozen, snap, onBack, onTap, onHold, leavesLit)
+    headerWins: Boolean = false,
+) = RowsLayer(m, draw, chrome, a, bands, now, live, visible, frozen, snap, onBack, onTap, onHold, leavesLit, headerWins)

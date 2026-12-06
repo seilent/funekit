@@ -291,7 +291,7 @@ class Arbiter(val scale: Scale) {
     val slop = Slop(px(Tok.touchSlop, scale.touchPpu).toFloat(), px(Tok.gesture_swipe, scale.touchPpu).toFloat())
     val gesture = Gesture(slop)
     private var root: LayoutCoordinates? = null
-    private class Spot(val c: LayoutCoordinates, val layer: Int, val up: Int = 0, val cut: ListTouch? = null, val view: Int = 0)
+    private class Spot(val c: LayoutCoordinates, val layer: Int, val up: Int = 0, val cut: ListTouch? = null, val view: Int = 0, val rank: Int = 0)
 
     private val lists = LinkedHashMap<ListTouch, Spot>()
     private val taps = LinkedHashMap<TapSlot, Spot>()
@@ -367,8 +367,8 @@ class Arbiter(val scale: Scale) {
         lists[t] = Spot(c, layer)
     }
 
-    internal fun place(s: TapSlot, c: LayoutCoordinates, layer: Int, up: Int = 0, cut: ListTouch? = null, view: Int = 0) {
-        taps[s] = Spot(c, layer, up, cut, view)
+    internal fun place(s: TapSlot, c: LayoutCoordinates, layer: Int, up: Int = 0, cut: ListTouch? = null, view: Int = 0, rank: Int = 0) {
+        taps[s] = Spot(c, layer, up, cut, view, rank)
     }
 
     internal fun block(key: Any, layer: Int) {
@@ -409,10 +409,12 @@ class Arbiter(val scale: Scale) {
     }
 
     internal fun tapAt(o: Offset): Tap? {
-        val hit: List<Pair<Int, Tap?>> = taps.entries.filter { hits(it.value, o, it.value.up) && inView(it.value, o) }.map { it.value.layer to it.key.tap } +
-            lists.entries.filter { hits(it.key, it.value, o) }.mapNotNull { e -> rowTapAt(e.key, e.value, o)?.let { e.value.layer to it } }
-        val top = hit.maxOfOrNull { it.first } ?: return null
-        return hit.last { it.first == top }.second
+        val hit: List<Pair<Spot, Tap?>> = taps.entries.filter { hits(it.value, o, it.value.up) && inView(it.value, o) }.map { it.value to it.key.tap } +
+            lists.entries.filter { hits(it.key, it.value, o) }.mapNotNull { e -> rowTapAt(e.key, e.value, o)?.let { e.value to it } }
+        val top = hit.maxOfOrNull { it.first.layer } ?: return null
+        val on = hit.filter { it.first.layer == top }
+        val rank = on.maxOf { it.first.rank }
+        return on.last { it.first.rank == rank }.second
     }
 
     private fun inView(spot: Spot, o: Offset): Boolean {
@@ -458,14 +460,14 @@ fun BlockBelow(a: Arbiter, layer: Int) {
 }
 
 @Composable
-fun Modifier.tapTarget(a: Arbiter, tap: Tap, layer: Int = 0, up: Int = 0): Modifier = tapTarget(a, tap, layer, up, null, 0)
+fun Modifier.tapTarget(a: Arbiter, tap: Tap, layer: Int = 0, up: Int = 0, rank: Int = 0): Modifier = tapTarget(a, tap, layer, up, null, 0, rank)
 
 @Composable
-internal fun Modifier.tapTarget(a: Arbiter, tap: Tap, layer: Int, up: Int, cut: ListTouch?, view: Int): Modifier {
+internal fun Modifier.tapTarget(a: Arbiter, tap: Tap, layer: Int, up: Int, cut: ListTouch?, view: Int, rank: Int = 0): Modifier {
     val slot = remember(a) { TapSlot() }
     SideEffect { slot.tap = tap }
     DisposableEffect(a, slot) { onDispose { a.drop(slot) } }
-    return onGloballyPositioned { a.place(slot, it, layer, up, cut, view) }
+    return onGloballyPositioned { a.place(slot, it, layer, up, cut, view, rank) }
 }
 
 interface Pan {

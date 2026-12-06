@@ -25,6 +25,6 @@ interface SettingsRows {
     fun hold(row: SettingRow): Boolean = false
 }
 
-class SettingsPage(val id: SettingsId, val rows: SettingsRows, val look: HeaderLook)
+class SettingsPage(val id: SettingsId, val rows: SettingsRows, val look: HeaderLook, val headerWins: Boolean = false)
 
 class SettingsScreen(val entry: Long, val id: SettingsId, val pivot: String? = null)

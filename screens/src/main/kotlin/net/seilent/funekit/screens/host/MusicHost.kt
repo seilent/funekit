@@ -2366,6 +2366,7 @@ class MusicHost<S : Any> internal constructor(
                     onTap = { r -> if (settingsTap(m, r)) m.glow.clear() },
                     onHold = { r -> settingsHold(m, r).also { if (it) m.glow.clear() } },
                     leavesLit = { stack.moving },
+                    headerWins = settingsPage(m.id).headerWins,
                 )
             }
         }

@@ -196,6 +196,7 @@ class Chrome(val scale: Scale, val header: Word, val pivots: List<PivotInk>) {
 
     companion object {
         const val HEADER = -1
+        const val WINS = 1
     }
 }
 
@@ -302,8 +303,7 @@ fun PageChrome(
                 loop[0] = scope.launch { while (c.pressed != null && c.lifted) withFrameMillis { c.tick(now(), leavesLit()) } }
             }
         })
-        if (onHeader != null && !headerWins) Box(Modifier.pxAt(c.headerBox()).tapTarget(a, tap(Chrome.HEADER, onHeader), layer, s.headerDrop))
-        for (i in 0 until c.count) Box(Modifier.pxAt(c.pivotBox(i)).tapTarget(a, tap(i) { onPivot(i) }, layer))
-        if (onHeader != null && headerWins) Box(Modifier.pxAt(c.headerBox()).tapTarget(a, tap(Chrome.HEADER, onHeader), layer, s.headerDrop))
+        if (onHeader != null) Box(Modifier.pxAt(c.headerBox()).tapTarget(a, tap(Chrome.HEADER, onHeader), layer, s.headerDrop, if (headerWins) Chrome.WINS else 0))
+        for (i in 0 until c.count) Box(Modifier.pxAt(c.pivotBox(i)).tapTarget(a, tap(i) { onPivot(i) }, layer, rank = if (headerWins) 0 else Chrome.WINS))
     }
 }
