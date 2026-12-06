@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
@@ -76,7 +78,10 @@ import net.seilent.funekit.screens.music.hub.statusLine
 import net.seilent.funekit.screens.music.hub.tileLights
 import net.seilent.funekit.screens.music.search.SearchField
 import net.seilent.funekit.screens.music.search.SearchQuery
+import net.seilent.funekit.screens.music.search.imeBand
 import net.seilent.funekit.screens.music.search.rememberIme
+import net.seilent.funekit.screens.music.search.rememberImeBand
+import net.seilent.funekit.screens.music.search.searchView
 import kotlin.math.max
 import kotlin.math.min
 
@@ -422,15 +427,24 @@ fun ArtBrowseLayer(
     )
     val fieldTap = Tap(onPress = {}, onCancel = {}, onTap = { if (live) m.openField() })
     val ime = rememberIme()
+    val band = rememberImeBand(ime)
+    var listH by remember(m, draw) { mutableIntStateOf(band.view(draw.top, draw.bottom, s.heightPx)) }
+    LaunchedEffect(t, band, draw) {
+        snapshotFlow { band.top(s.heightPx) }.collect { top ->
+            snapshotFlow { t.pressed }.first { !it }
+            listH = searchView(draw.top, draw.bottom, top)
+        }
+    }
     PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx), drop = s.headerDrop) { covered ->
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { pageGround(bands, draw.accent) }
+        Box(Modifier.pxSize(s.widthPx, s.heightPx).imeBand(band))
         if (line != null) {
             Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { statusLine(s, draw.line(line), null, "") }
         } else {
             Column {
                 Box(Modifier.pxSize(s.widthPx, draw.top))
-                Box(Modifier.pxSize(s.widthPx, draw.view).graphicsLayer { clip = true }) {
-                    FuneList(a, t, Modifier.pxSize(s.widthPx, draw.view), layer) {
+                Box(Modifier.pxSize(s.widthPx, listH).graphicsLayer { clip = true }) {
+                    FuneList(a, t, Modifier.pxSize(s.widthPx, listH), layer) {
                         items(rows.size, key = { rows[it].key }) { i ->
                             val item = rows[i]
                             val h = draw.height(item)
@@ -441,7 +455,7 @@ fun ArtBrowseLayer(
                         }
                     }
                     val lights = rememberLook(m, draw, snap, covered = covered) { draw.glowsAt(m, frame, 0, "") }
-                    Canvas(Modifier.pxSize(s.widthPx, draw.view).graphicsLayer { translationY = -t.over }) { lights.value?.let { tileLights(it, draw.view, s, null) } }
+                    Canvas(Modifier.pxSize(s.widthPx, listH).graphicsLayer { translationY = -t.over }) { lights.value?.let { tileLights(it, listH, s, null) } }
                 }
             }
         }
