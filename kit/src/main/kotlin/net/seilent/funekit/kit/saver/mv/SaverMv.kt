@@ -33,6 +33,8 @@ private const val GOLDEN64 = -0x61c8864680b583ebL
 private const val MIX_SHIFT = 33
 private const val MIX_A = -0xae502812aa7333L
 private const val MIX_B = -0x3b314601e57a13adL
+private const val FRAME_MS = 17L
+private const val REACH = 3L
 
 private val full = A256.toInt()
 private val fadeMs = ms(fx(Tok.motion_backdropFade)).toLong()
@@ -94,7 +96,12 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
     private var pushFrom = -1L
     private var seek = -1L
     private var lastPos = -1L
-    internal val paints by lazy { MvPaints() }
+    private val smooth = frame.board.mvSmooth
+    internal val paints by lazy { MvPaints(smooth) }
+    private var drewWalk: MvWalk? = null
+    private var drewPos = -1L
+    private var drewAt = -1L
+    private var drewGap = 0L
     internal val camera = MvCamera(frame.w, frame.h)
     var ground: MvGround? = null
         private set
@@ -385,7 +392,10 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         lastE.set(full, 0)
         shownLead = 0
         val p = position(now)
-        if (ground == null || cardUp(now, p)) return
+        if (ground == null || cardUp(now, p)) {
+            if (smooth) drewWalk = null
+            return
+        }
         expoAt(now, a, lastE)
         lastK = calm(now) * a shr A_BITS
         val lead = oldLead + if (haltAt >= 0 && was) max(0L, now - max(haltAt, oldOpen)) else 0L
@@ -405,6 +415,9 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
             pivot = oldPivot
         }
         if (mix >= 0 && turnAt < 0 && pl != null && (pivot != oldPivot || walk.landed != oldLanded || planGen != oldGen || seeks != oldSeeks)) {
+            val reach = max(drewGap, now - drewAt).coerceIn(FRAME_MS, REACH * FRAME_MS)
+            val drew = smooth && pivot != oldPivot && lead == 0L && walk.landed == oldLanded && planGen == oldGen &&
+                seeks == oldSeeks && drewWalk === walk && drewPos < pivot && pivot - drewPos <= reach
             if (planGen != oldGen || seeks != oldSeeks) oldClosed = -1
             oldPivot = pivot
             oldOpen = now
@@ -413,7 +426,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
             oldSeeks = seeks
             oldGen = planGen
             oldOk = groundA(now) >= full
-            camera.pose(pl, walk, pivot - 1, oldPose)
+            if (drew) oldPose.set(lastPose) else camera.pose(pl, walk, pivot - 1, oldPose)
             nextAt = -1
         }
         if (mix >= 0 && turnAt < 0 && (!oldOk || pivot == oldClosed)) mix = -1
@@ -428,6 +441,13 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         froze = fr
         lastMix = mix
         shownLead = if (mix >= 0 && turnAt < 0) lead else 0L
+        if (smooth) {
+            val w = if (turnAt < 0 && pl != null && p >= 0) walk else null
+            drewGap = if (w != null && w === drewWalk) now - drewAt else 0L
+            drewWalk = w
+            drewPos = p
+            drewAt = now
+        }
     }
 
     fun step(now: Long, a: Int = full) {
