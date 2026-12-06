@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
@@ -134,8 +135,10 @@ internal fun MenuOverlay(
         }
     }
     val draw: DrawScope.() -> Unit = {
-        menuLayer(menu, ink, plan, overlay, s, frame.value, accent, accentOff, paint, tick = false)
-        if (band != null) navBand(s, band)
+        clipRect {
+            menuLayer(menu, ink, plan, overlay, s, frame.value, accent, accentOff, paint, tick = false)
+            if (band != null) navBand(s, band)
+        }
     }
     SideEffect { seen(frame, draw) }
     Box(modifier.pxSize(s.widthPx, s.heightPx).pointerInput(menu, overlay) { sheetDrag(menu, overlay, { slop }, now, { pitch }, { close() }) }) {

@@ -2779,8 +2779,10 @@ class MusicHost<S : Any> internal constructor(
         val field = entryField(k, dx)
         Box(Modifier.pxSize(s.widthPx, s.heightPx)) {
             Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) {
-                val t = frame.value
-                entryPanel(ink, k, dx, o.panelLook(t), env.accent, r.asking || toast.visible(t), paint)
+                clipRect {
+                    val t = frame.value
+                    entryPanel(ink, k, dx, o.panelLook(t), env.accent, r.asking || toast.visible(t), paint)
+                }
             }
             Box(Modifier.pxAt(field).tapTarget(env.a, Tap({}, {}, { if (r.live) r.shows++ }), ENTRY))
             InterceptPlatformTextInput(form) {

@@ -389,23 +389,25 @@ internal fun JumpGridOverlay(
     }
     val paint = remember { Paint() }
     val draw: DrawScope.() -> Unit = {
-        val t = frame.value
-        val look = overlay.jumpLook(t)
-        val v = look.alpha
-        val dy = (look.dyU * sp).roundToInt().toFloat()
-        val off = offset()
-        if (!overlay.closing && !overlay.moving(t)) drawRect(Ink.bg, Offset.Zero, size)
-        val cut = (px(g.clip(), sp) + 1).toFloat()
-        if (v < 1f) {
-            paint.alpha = v
-            drawContext.canvas.saveLayer(Rect(0f, 0f, size.width, size.height), paint)
+        clipRect {
+            val t = frame.value
+            val look = overlay.jumpLook(t)
+            val v = look.alpha
+            val dy = (look.dyU * sp).roundToInt().toFloat()
+            val off = offset()
+            if (!overlay.closing && !overlay.moving(t)) drawRect(Ink.bg, Offset.Zero, size)
+            val cut = (px(g.clip(), sp) + 1).toFloat()
+            if (v < 1f) {
+                paint.alpha = v
+                drawContext.canvas.saveLayer(Rect(0f, 0f, size.width, size.height), paint)
+            }
+            translate(0f, dy) {
+                clipRect(0f, 0f, size.width, cut) { jumpGrid(g, ink, cells, s, off, t) }
+                jumpSearch(g, search, s, t)
+            }
+            if (v < 1f) drawContext.canvas.restore()
+            if (band != null) navBand(s, band)
         }
-        translate(0f, dy) {
-            clipRect(0f, 0f, size.width, cut) { jumpGrid(g, ink, cells, s, off, t) }
-            jumpSearch(g, search, s, t)
-        }
-        if (v < 1f) drawContext.canvas.restore()
-        if (band != null) navBand(s, band)
     }
     SideEffect { seen(frame, draw) }
     val gate = remember(overlay) { OverlayGate() }
