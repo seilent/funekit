@@ -32,6 +32,7 @@ import net.seilent.funekit.kit.art.cover
 import net.seilent.funekit.kit.focusAfterScroll
 import net.seilent.funekit.kit.listThumbOf
 import net.seilent.funekit.kit.rolePx
+import net.seilent.funekit.kit.stack.NO_ALBUM
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.kit.touch.RowTrack
@@ -134,8 +135,8 @@ class AlbumColModel(entry: Long, val letter: Int) : PageModel(entry, MusicPage.A
     val fade = ThumbFade()
     val art = mutableStateMapOf<ArtKey, ImageBitmap?>()
     val tracks = mutableStateMapOf<Long, List<String>>()
-    var playing by mutableLongStateOf(-1L)
-    var hidden by mutableLongStateOf(-1L)
+    var playing by mutableLongStateOf(NO_ALBUM)
+    var hidden by mutableLongStateOf(NO_ALBUM)
     var opened = false
         private set
     var geo: AlbumColGeo? = null

@@ -372,7 +372,7 @@ class MoveCtx(
     val arriveThumb: Float = 0f,
     val leaveDx: Float = 0f,
     val face: Word? = null,
-    val album: Long = -1L,
+    val album: Long = NO_ALBUM,
     val tileSide: PageSide? = null,
     val barX: Float = Float.MAX_VALUE,
     val leaveBarX: Float = Float.MAX_VALUE,
@@ -741,7 +741,7 @@ fun moveCtx(t: Turn<*>, home: HomeSide?, from: PageSide?, to: PageSide?, forms: 
             Math.round(Tok.motion_t7EyeX * hs.widthPx).toFloat(),
         )
     }
-    var album = t.album
+    val album = t.album
     var tileSide: PageSide? = null
     var colHold = false
     if (from != null && to != null && (k == MoveKind.T3m || k == MoveKind.T3c || k == MoveKind.T4m)) {
@@ -851,7 +851,6 @@ fun moveCtx(t: Turn<*>, home: HomeSide?, from: PageSide?, to: PageSide?, forms: 
     val leaveAt = if (leaving != null) Place(1f, 0f, 0f, xa, anchor) else null
     val leaveCut = if (leaving != null && leaving.scale.navOn) px(leaving.scale.stdContentBottom, leaving.scale.stdPpu).toFloat() else null
     if (leaving != null) e = e.copy(leaveRows = true)
-    if (album < 0) album = -1L
     val hides = if (tileSide != null) listOfNotNull(from, to) else emptyList()
     return MoveCtx(
         e, k, home, from, to, rows, ya, word, look, item,

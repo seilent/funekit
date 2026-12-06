@@ -42,6 +42,7 @@ import net.seilent.funekit.kit.pxSize
 import net.seilent.funekit.kit.rememberLook
 import net.seilent.funekit.kit.scrollInto
 import net.seilent.funekit.kit.scrub.edgeScrub
+import net.seilent.funekit.kit.stack.NO_ALBUM
 import net.seilent.funekit.kit.stack.PageLayer
 import net.seilent.funekit.kit.thumbProps
 import net.seilent.funekit.kit.touch.Arbiter
@@ -193,7 +194,7 @@ fun AlbumColLayer(
         val src = source ?: return@LaunchedEffect
         src.player.state.collectLatest { st ->
             val tr = st.track
-            m.playing = if (tr == null) -1L else quiet { src.viewed { v -> v.trackIds(tr)?.album } } ?: -1L
+            m.playing = if (tr == null) NO_ALBUM else quiet { src.viewed { v -> v.trackIds(tr)?.album } } ?: NO_ALBUM
         }
     }
     LaunchedEffect(m, m.aims) {

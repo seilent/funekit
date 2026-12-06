@@ -28,6 +28,7 @@ import net.seilent.funekit.kit.art.cover
 import net.seilent.funekit.kit.focusAfterScroll
 import net.seilent.funekit.kit.listThumbOf
 import net.seilent.funekit.kit.motion.PivotMotion
+import net.seilent.funekit.kit.stack.NO_ALBUM
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.kit.touch.RowTrack
@@ -181,7 +182,7 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
     val art = mutableStateMapOf<ArtKey, ImageBitmap?>()
     var playing by mutableStateOf<TrackIds?>(null)
     var track by mutableStateOf<Long?>(null)
-    var hiddenAlbum by mutableLongStateOf(-1L)
+    var hiddenAlbum by mutableLongStateOf(NO_ALBUM)
     var hiddenRing by mutableStateOf(false)
     var switchAt: Long? by mutableStateOf(null)
         private set

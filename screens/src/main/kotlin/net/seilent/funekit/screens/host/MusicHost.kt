@@ -146,6 +146,7 @@ import net.seilent.funekit.kit.saver.t16Scale
 import net.seilent.funekit.kit.statusRow
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.stack.MovePaint
+import net.seilent.funekit.kit.stack.NO_ALBUM
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PagePaint
 import net.seilent.funekit.kit.stack.PageStack
@@ -811,7 +812,7 @@ class MusicHost<S : Any> internal constructor(
 
     fun retargets(s: S): Boolean = !isNp(s)
 
-    fun albumOf(s: S): Long = (entryOf(s)?.page as? MusicPage.Album)?.id ?: -1L
+    fun albumOf(s: S): Long = (entryOf(s)?.page as? MusicPage.Album)?.id ?: NO_ALBUM
 
     fun found(s: S): Boolean {
         val e = entryOf(s) ?: return true
@@ -1719,13 +1720,13 @@ class MusicHost<S : Any> internal constructor(
             val rows = act("artist", READ_AT) { artistRows(t, s, pageArtist()) }
             if (stack.overlay !== over || over?.closing == true) return@launch
             if (rows.isNullOrEmpty()) return@launch refuse(over)
-            if (rows.size == 1) return@launch sheetPush(MusicPage.Artist(rows[0].id), MoveKind.T3, -1, -1L, null, over)
+            if (rows.size == 1) return@launch sheetPush(MusicPage.Artist(rows[0].id), MoveKind.T3, -1, NO_ALBUM, null, over)
             val names = rows.map { it.title }
             stack.swapMenu(over) { at ->
                 menuHost.menu.open(MenuForm.Sheet, t.title, names, at, mixedTitle = true)
                 menuHost.act = { k ->
                     menuHost.act = { false }
-                    rows.getOrNull(k)?.let { r -> sheetPush(MusicPage.Artist(r.id), MoveKind.T3, -1, -1L, null, over) }
+                    rows.getOrNull(k)?.let { r -> sheetPush(MusicPage.Artist(r.id), MoveKind.T3, -1, NO_ALBUM, null, over) }
                     false
                 }
             }
@@ -1759,7 +1760,7 @@ class MusicHost<S : Any> internal constructor(
                 val gone = id != null && act("open playlist", READ) { s.viewed { v -> v.indexOf(Listing.Playlists, ApiKind.Playlist, id) } } == null
                 if (stack.overlay !== over || over?.closing == true) return@launch
                 if (gone) return@launch refuse(over)
-                sheetPush(MusicPage.ListView(l), MoveKind.T3, row, -1L, head, over)
+                sheetPush(MusicPage.ListView(l), MoveKind.T3, row, NO_ALBUM, head, over)
             }
             return false
         }
@@ -2042,7 +2043,7 @@ class MusicHost<S : Any> internal constructor(
         if (stack.phase != Phase.Rest || stack.overlay != null) return
         val l = t.listing ?: return
         env.poke()
-        stack.push(at(MusicPage.ListView(l), MoveKind.T3, at, listHead(t)), MoveKind.T3, at, -1L)
+        stack.push(at(MusicPage.ListView(l), MoveKind.T3, at, listHead(t)), MoveKind.T3, at, NO_ALBUM)
     }
 
     private fun pushArtist(row: Row, at: Int, thumb: Long) {

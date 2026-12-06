@@ -42,6 +42,7 @@ import net.seilent.funekit.kit.pxAt
 import net.seilent.funekit.kit.pxSize
 import net.seilent.funekit.kit.rememberLook
 import net.seilent.funekit.kit.scrollInto
+import net.seilent.funekit.kit.stack.NO_ALBUM
 import net.seilent.funekit.kit.stack.PageLayer
 import net.seilent.funekit.kit.thumbProps
 import net.seilent.funekit.kit.touch.Arbiter
@@ -355,7 +356,7 @@ fun ArtistLayer(
                         val look = rememberLook(p, r, m, hideFocus, pageCovered, snap, covered = covered) { m.look(p, r, frame, hideFocus) }
                         val data = rememberLook(p, r, m, covered = covered) {
                             val row = pn.row(r)
-                            Triple(row, if (p == ARTIST_ALBUMS) row?.art?.let { m.art[ArtKey.Cover(it, geo.side)] } else null, m.hiddenAlbum to m.litAlbum(row?.id ?: -1L))
+                            Triple(row, if (p == ARTIST_ALBUMS) row?.art?.let { m.art[ArtKey.Cover(it, geo.side)] } else null, m.hiddenAlbum to m.litAlbum(row?.id ?: NO_ALBUM))
                         }
                         Canvas(Modifier.pxSize(s.widthPx, t.rowHeight(r))) {
                             data.value

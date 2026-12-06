@@ -22,6 +22,7 @@ import net.seilent.funekit.kit.art.ArtKey
 import net.seilent.funekit.kit.art.cover
 import net.seilent.funekit.kit.focusAfterScroll
 import net.seilent.funekit.kit.motion.PivotMotion
+import net.seilent.funekit.kit.stack.NO_ALBUM
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowTrack
@@ -266,7 +267,7 @@ class HubPane(val pivot: Int, first: Listing = hubListing(pivot, 0L)) {
         loads++
     }
 
-    fun readThumbs(id: Long, refs: List<ArtRef?>, first: Long = -1L) {
+    fun readThumbs(id: Long, refs: List<ArtRef?>, first: Long = NO_ALBUM) {
         firsts[id] = first
         thumbs[id] = refs
         thumbsRead++
@@ -412,7 +413,7 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         private set
     var jumpPick = -1
     var colPick = -1
-    var hidden by mutableLongStateOf(-1L)
+    var hidden by mutableLongStateOf(NO_ALBUM)
     val art = mutableStateMapOf<ArtKey, ImageBitmap?>()
     override var lists: List<ListTouch> = emptyList()
     val wake = Channel<Unit>(Channel.CONFLATED)
@@ -1027,7 +1028,7 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
             if (r.id in pn.firsts) continue
             val l = if (role(p) == HUB_ARTISTS) Listing.ArtistAlbums(r.id) else Listing.GenreAlbums(r.id)
             val rows = v.page(l, 0, most).rows
-            pn.readThumbs(r.id, rows.map { it.art }, rows.firstOrNull()?.id ?: -1L)
+            pn.readThumbs(r.id, rows.map { it.art }, rows.firstOrNull()?.id ?: NO_ALBUM)
         }
     }
 

@@ -28,6 +28,7 @@ import net.seilent.funekit.kit.listRow
 import net.seilent.funekit.kit.listRowWord
 import net.seilent.funekit.kit.pageGround
 import net.seilent.funekit.kit.stack.DrawRecord
+import net.seilent.funekit.kit.stack.NO_ALBUM
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PagePaint
 import net.seilent.funekit.kit.stack.TileHide
@@ -225,7 +226,7 @@ class HubDraw(
             val tile = geo.grid.tile
             val pn = m.panes[p]
             val cells = List(n) { k -> m.cellAt(r, k) }
-            val hidden = List(n) { k -> m.hidden >= 0 && pn.row(pn.cell(r, k))?.id == m.hidden }
+            val hidden = List(n) { k -> m.hidden != NO_ALBUM && pn.row(pn.cell(r, k))?.id == m.hidden }
             return HubRow(cells = cells, art = cells.map { art(it?.ref, tile) }, boxed = cells.map { boxed(it?.ref, tile) }, hidden = hidden)
         }
         if (m.onLabel(p, r)) return HubRow(label = true)
@@ -236,7 +237,7 @@ class HubDraw(
         val id = pn.row(pn.cell(r, 0))?.id ?: return HubRow(model)
         val refs = pn.thumbs[id] ?: return HubRow(model)
         val walk = thumbWalk(refs, geo, thumbX) { ref -> art(ref, geo.thumb).let { HubThumb(it, it == null && boxed(ref, geo.thumb)) } }
-        val hide = m.hidden >= 0 && pn.firsts[id] == m.hidden && walk.firstOrNull()?.missed == false
+        val hide = m.hidden != NO_ALBUM && pn.firsts[id] == m.hidden && walk.firstOrNull()?.missed == false
         return HubRow(model, thumbs = if (hide) listOf(HubThumb(null, false)) + walk.drop(1) else walk)
     }
 
@@ -411,7 +412,7 @@ class HubPaint(
     }
 
     override fun hide(h: TileHide?) {
-        m.hidden = h?.album ?: -1L
+        m.hidden = h?.album ?: NO_ALBUM
     }
 
     override fun thumbFade(at: Long): Float = m.fade.at(at)

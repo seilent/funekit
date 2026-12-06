@@ -55,6 +55,7 @@ import net.seilent.funekit.kit.rolePx
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.rowInk
 import net.seilent.funekit.kit.stack.DrawRecord
+import net.seilent.funekit.kit.stack.NO_ALBUM
 import net.seilent.funekit.kit.stack.NpBands
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PagePaint
@@ -431,7 +432,7 @@ class ArtistPaint(
     }
 
     override fun hide(h: TileHide?) {
-        m.hiddenAlbum = h?.album ?: -1L
+        m.hiddenAlbum = h?.album ?: NO_ALBUM
         m.hiddenRing = h?.ring == true
     }
 

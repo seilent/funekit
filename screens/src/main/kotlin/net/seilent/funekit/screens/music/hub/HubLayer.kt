@@ -75,6 +75,7 @@ import net.seilent.funekit.kit.rememberLook
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.rowInk
 import net.seilent.funekit.kit.scrub.edgeScrub
+import net.seilent.funekit.kit.stack.NO_ALBUM
 import net.seilent.funekit.kit.stack.PageLayer
 import net.seilent.funekit.kit.textWidth
 import net.seilent.funekit.kit.thumbOf
@@ -581,7 +582,7 @@ fun HubLayer(
                             is HubAct.Enter -> m.enter(act.folder, act.name)
                             HubAct.Query -> m.openField()
                             is HubAct.Album -> pn.row(pn.cell(r, pn.downCol))?.let { onAlbum(it, r) }
-                            is HubAct.Artist -> pn.row(pn.cell(r, 0))?.let { onArtist(it, r, pn.firsts[it.id] ?: -1L) }
+                            is HubAct.Artist -> pn.row(pn.cell(r, 0))?.let { onArtist(it, r, pn.firsts[it.id] ?: NO_ALBUM) }
                             HubAct.NowPlaying -> if (!onNowPlaying()) pn.press.untap(now())
                             is HubAct.OpenList -> onList(act.target, r)
                             else -> Unit

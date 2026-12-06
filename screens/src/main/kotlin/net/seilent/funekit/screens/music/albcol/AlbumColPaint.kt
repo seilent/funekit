@@ -33,6 +33,7 @@ import net.seilent.funekit.kit.ring
 import net.seilent.funekit.kit.ringPress
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.stack.DrawRecord
+import net.seilent.funekit.kit.stack.NO_ALBUM
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PagePaint
 import net.seilent.funekit.kit.stack.TileHide
@@ -241,7 +242,7 @@ class AlbumColPaint(
     override fun DrawScope.tile(album: Long, side: Float, cx: Float, cy: Float, alpha: Float, rec: DrawRecord?) = albumTile(d.tileArt(album), side, cx, cy, alpha, rec)
 
     override fun hide(h: TileHide?) {
-        m.hidden = h?.album ?: -1L
+        m.hidden = h?.album ?: NO_ALBUM
     }
 
     override fun thumbFade(at: Long): Float = m.fade.at(at)

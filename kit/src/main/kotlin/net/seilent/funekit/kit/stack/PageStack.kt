@@ -32,7 +32,9 @@ enum class Phase { Rest, Exit, Enter }
 
 enum class PageKind { Grid, Hub, Plain }
 
-class Turn<P : Any>(val kind: MoveKind, val from: P?, val to: P?, val popping: Boolean, val retarget: Boolean = false, val at: Long = 0L, val row: Int = -1, val album: Long = -1L, val morph: Boolean = true, val keep: P? = null, val rowWord: String? = null)
+const val NO_ALBUM = Long.MIN_VALUE
+
+class Turn<P : Any>(val kind: MoveKind, val from: P?, val to: P?, val popping: Boolean, val retarget: Boolean = false, val at: Long = 0L, val row: Int = -1, val album: Long = NO_ALBUM, val morph: Boolean = true, val keep: P? = null, val rowWord: String? = null)
 
 private class Kept<P : Any>(val page: P, val row: Int, val word: String?)
 
@@ -55,7 +57,7 @@ class PageStack<P : Any>(
     private val ready: (P) -> Boolean = { true },
     private val isNp: (P) -> Boolean = { false },
     private val gate: InputGate? = null,
-    private val albumOf: (P) -> Long = { -1L },
+    private val albumOf: (P) -> Long = { NO_ALBUM },
     private val found: (P) -> Boolean = { true },
     private val ends: (Turn<P>) -> MoveEnds,
 ) {
@@ -169,7 +171,7 @@ class PageStack<P : Any>(
         ask(a)
     }
 
-    fun push(page: P, kind: MoveKind, row: Int = -1, album: Long = -1L) {
+    fun push(page: P, kind: MoveKind, row: Int = -1, album: Long = NO_ALBUM) {
         val r = armed(kind, row)
         ask { now ->
             if (phase != Phase.Rest || overlay != null) return@ask
@@ -177,7 +179,7 @@ class PageStack<P : Any>(
         }
     }
 
-    fun cutPush(page: P, kind: MoveKind, row: Int = -1, album: Long = -1L) {
+    fun cutPush(page: P, kind: MoveKind, row: Int = -1, album: Long = NO_ALBUM) {
         val o = overlay ?: opening
         val r = armed(kind, row)
         ask { now ->
@@ -216,7 +218,7 @@ class PageStack<P : Any>(
         return pending == 0
     }
 
-    fun pop(kind: MoveKind, album: Long = -1L) = ask { now ->
+    fun pop(kind: MoveKind, album: Long = NO_ALBUM) = ask { now ->
         armedLand(now)
         if (phase != Phase.Rest) land(now)
         if (pages.isEmpty()) return@ask
@@ -592,7 +594,7 @@ class PageStack<P : Any>(
         val popped = from.popping && from.row < 0
         val kept = if (popped) from.from?.let { pushed(it) } else null
         val row = if (popped) kept?.row ?: -1 else from.row
-        val album = if (from.album >= 0) from.album else (if (from.popping) from.from else from.to)?.let(albumOf) ?: -1L
+        val album = if (from.album != NO_ALBUM) from.album else (if (from.popping) from.from else from.to)?.let(albumOf) ?: NO_ALBUM
         val t = Turn(from.kind, from.from, from.to, from.popping, retarget, now, row, album, from.morph, from.keep, if (popped) kept?.word else from.rowWord)
         turn = t
         started(t)
