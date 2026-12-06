@@ -33,6 +33,7 @@ private const val SUBJECTS = 4
 private const val APART = 3
 private const val SIXTHS = 6
 private const val FIVE = 5
+private const val EPS = 1e-9
 
 private val one = ONE.toDouble()
 internal val mvRest = fx(Tok.mvZoom) / one
@@ -47,11 +48,21 @@ internal val mvSwapMs = max(1L, cutMs / THIRDS) + (cutMs - cutMs / TWO)
 private val openMs = ms(fx(Tok.motion_mvOpen)).toLong()
 private val landMs = max(1L, ms(fx(Tok.motion_mvReframeEnd)).toLong())
 private val tiltTau = max(1.0, ms(fx(Tok.motion_mvTilt)).toDouble())
-private val pullTau = max(1.0, ms(fx(Tok.motion_mvGapPull)).toDouble())
+private val pull = fx(Tok.mvGapPull) / one
+private val shotMin = ms(fx(Tok.motion_mvShotMin)).toLong()
+private val piece = max(1L, ms(fx(Tok.motion_mvGapShot)).toLong())
+private val shotApart = fx(Tok.mvShotApart) / one
+private val ramp = fx(Tok.mvPanRamp) / one
+private val rampTau = max(1.0, ms(fx(Tok.motion_mvPanRamp)).toDouble())
 private val rollTau = max(1.0, ms(fx(Tok.motion_mvRoll)).toDouble())
 private val settleTau = max(1L, fx(Tok.motion_mvReframe) shr BITS).toDouble()
 private val settleEnd = max(1L, fx(Tok.motion_mvReframeEnd) shr BITS).toDouble()
 internal val mvGrid = (fx(Tok.mvGrid) shr BITS).toInt()
+private val bottomMargin = fx(Tok.saverBottomMargin)
+private val cardU = fx(Tok.mvCard)
+private val padY = fx(Tok.mvPillPadY) / one
+private val gapK = fx(Tok.mvCardGap) / one
+private val cardY = fx(Tok.mvCardY) / one
 
 class MvPose {
     var scale = ONE
@@ -80,7 +91,7 @@ class MvPose {
     }
 }
 
-internal class MvWalk(val subjects: IntArray, val corners: IntArray) {
+internal class MvWalk(val subjects: IntArray, val corners: IntArray, val ends: LongArray = LongArray(TWO)) {
     var landed = -1L
 }
 
@@ -90,9 +101,9 @@ internal fun mvSettle(t: Long): Long {
     return ((exp(-t.toDouble() / settleTau) - floor) / (1 - floor) * one).roundToLong()
 }
 
-private enum class ShotKind { Intro, White, Entry, Half, Gap, Outro }
+private enum class ShotKind { Intro, White, Entry, Half, Gap, Outro, Floor }
 
-private enum class MvShot { Intro, Pan, EdgePan, Tilt, EdgeTilt, Hold, Entry, Half, Gap, Outro }
+private enum class MvShot { Intro, Pan, EdgePan, Tilt, EdgeTilt, Hold, Entry, Half, Gap, Outro, Floor }
 
 internal class MvCamera(private val w: Int, private val h: Int) {
     private val g = h.toDouble()
@@ -100,6 +111,10 @@ internal class MvCamera(private val w: Int, private val h: Int) {
     private val sh = h.toDouble()
     private val rate = sw * holdPan / MS_PER_S
     private val travel = sh * tiltRatio
+    private val least = max(sw, sh) / g
+    private val lo = sw / (TWO * least)
+    private val drift = rate / least * (piece + ramp * rampTau * TWO * (1 - exp(-piece / rampTau)))
+    private val roomy = (g - TWO * lo - drift) * least / sw >= shotApart - EPS
     private var plan: MvPlan? = null
     private var walk: MvWalk? = null
     private var landed = -1L
@@ -114,32 +129,52 @@ internal class MvCamera(private val w: Int, private val h: Int) {
     private var dir = IntArray(0)
     private var shotX = DoubleArray(0)
     private var shotY = DoubleArray(0)
+    private var shotZ = DoubleArray(0)
     private val probes = doubleArrayOf(0.0, PROBE_1, PROBE_2, PROBE_3, PROBE_4, PROBE_5, landMs.toDouble(), 0.0)
 
     private fun grow(k: Int) {
         if (at.size >= k) return
-        at = LongArray(k)
-        end = LongArray(k)
-        kind = Array(k) { ShotKind.White }
-        chorus = BooleanArray(k)
-        move = IntArray(k)
-        sign = IntArray(k)
-        dir = IntArray(k)
-        shotX = DoubleArray(k)
-        shotY = DoubleArray(k)
+        at = at.copyOf(k)
+        end = end.copyOf(k)
+        kind = Array(k) { if (it < kind.size) kind[it] else ShotKind.White }
+        chorus = chorus.copyOf(k)
+        move = move.copyOf(k)
+        sign = sign.copyOf(k)
+        dir = dir.copyOf(k)
+        shotX = shotX.copyOf(k)
+        shotY = shotY.copyOf(k)
+        shotZ = shotZ.copyOf(k)
     }
 
-    private fun add(a: Long, e: Long, k: ShotKind, c: Boolean) {
-        at[n] = a
-        end[n] = e
-        kind[n] = k
-        chorus[n] = c
-        move[n] = 0
-        sign[n] = 0
-        dir[n] = 0
-        shotX[n] = g / TWO
-        shotY[n] = g / TWO
+    private fun put(j: Int, a: Long, e: Long, k: ShotKind, c: Boolean) {
+        at[j] = a
+        end[j] = e
+        kind[j] = k
+        chorus[j] = c
+        move[j] = 0
+        sign[j] = 0
+        dir[j] = 0
+        shotX[j] = g / TWO
+        shotY[j] = g / TWO
+        shotZ[j] = 0.0
+    }
+
+    private fun add(a: Long, e: Long, k: ShotKind, c: Boolean) = put(n++, a, e, k, c)
+
+    private fun insert(j: Int, a: Long, e: Long, k: ShotKind) {
+        grow(n + 1)
+        at.copyInto(at, j + 1, j, n)
+        end.copyInto(end, j + 1, j, n)
+        kind.copyInto(kind, j + 1, j, n)
+        chorus.copyInto(chorus, j + 1, j, n)
+        move.copyInto(move, j + 1, j, n)
+        sign.copyInto(sign, j + 1, j, n)
+        dir.copyInto(dir, j + 1, j, n)
+        shotX.copyInto(shotX, j + 1, j, n)
+        shotY.copyInto(shotY, j + 1, j, n)
+        shotZ.copyInto(shotZ, j + 1, j, n)
         n++
+        put(j, a, e, k, false)
     }
 
     private fun lineOf(p: MvPlan, a: Long): MvLine? {
@@ -186,6 +221,22 @@ internal class MvCamera(private val w: Int, private val h: Int) {
             if (gapAt >= 0) add(gapAt, b, if (outro) ShotKind.Outro else ShotKind.Gap, false)
         }
         for (i in 0 until n - 1) end[i] = min(end[i], at[i + 1])
+        var i = 0
+        while (i < n) {
+            if (kind[i] != ShotKind.Gap && kind[i] != ShotKind.Outro) {
+                i++
+                continue
+            }
+            val a = at[i]
+            val len = end[i] - a
+            val m = if (roomy) (len + piece - 1) / piece else 1L
+            for (k in m - 1 downTo 1) insert(i + 1, a + len * k / m, a + len * (k + 1) / m, ShotKind.Floor)
+            if (m > 1) {
+                end[i] = a + len / m
+                dir[i] = if (kind[i] == ShotKind.Outro && wk.ends[0] < wk.ends[1]) 1 else -1
+            }
+            i += max(1L, m).toInt()
+        }
         assign(wk, card && go > fall)
     }
 
@@ -209,6 +260,12 @@ internal class MvCamera(private val w: Int, private val h: Int) {
                     sign[i] = if (last != 0) -last else 1
                     last = sign[i]
                 }
+                continue
+            }
+            if (k == ShotKind.Floor) {
+                val x = if (kind[i - 1] == ShotKind.Floor) shotX[i - 1] else if (dir[i - 1] < 0) lo else if (dir[i - 1] > 0) g - lo else g / TWO
+                shotX[i] = if (x * TWO <= g) g - lo else lo
+                shotZ[i] = least
                 continue
             }
             val walk = wk.landed >= 0 && at[i] >= wk.landed && (subs > 0 || corners > 0)
@@ -263,6 +320,11 @@ internal class MvCamera(private val w: Int, private val h: Int) {
         }
     }
 
+    private fun ends(u: Double, d: Double): Double {
+        val v = min(u, d)
+        return rampTau * (1 - exp(-v / rampTau) + exp((v - d) / rampTau) - exp(-d / rampTau))
+    }
+
     private fun lean(u: Double): Double {
         val e = exp(-u / rollTau)
         val f = exp(-landMs.toDouble() / rollTau)
@@ -295,6 +357,7 @@ internal class MvCamera(private val w: Int, private val h: Int) {
         val k = kind[i]
         val shot = when {
             k == ShotKind.Gap -> MvShot.Gap
+            k == ShotKind.Floor -> MvShot.Floor
             k == ShotKind.Outro -> MvShot.Outro
             k == ShotKind.Entry -> MvShot.Entry
             k == ShotKind.Half -> MvShot.Half
@@ -309,9 +372,24 @@ internal class MvCamera(private val w: Int, private val h: Int) {
                 val c = abs(cos(Math.toRadians(r)))
                 val s = abs(sin(Math.toRadians(r)))
                 val fill = max(sw * c + sh * s, sw * s + sh * c) / g
-                val q = 1 - exp(-t / pullTau)
+                val e = max(1.0, d * pull)
+                val q = if (d < shotMin) 0.0 else min(1.0, (1 - exp(-t / e)) / (1 - exp(-d / e)))
                 val sc = exp(ln(mvRest) + (ln(fill) - ln(mvRest)) * q)
-                o.put(g / TWO, g / TWO, sw / TWO, sh / TWO, max(fill, sc), r)
+                val z = max(fill, sc)
+                val hb = (sw * c + sh * s) / (TWO * z)
+                val x = g / TWO + dir[i] * (g / TWO - sw / (TWO * least)) * q
+                o.put(if (hb * TWO >= g) g / TWO else clamp(x, hb, g - hb), g / TWO, sw / TWO, sh / TWO, z, r)
+            }
+            MvShot.Floor -> {
+                val z = shotZ[i]
+                val hw = sw / (TWO * z)
+                val hh = sh / (TWO * z)
+                val x = if (hw * TWO >= g) g / TWO else clamp(sx, hw, g - hw)
+                val y = if (hh * TWO >= g) g / TWO else clamp(sy, hh, g - hh)
+                val v = rate / z
+                val dr = if (x <= hw + SNUG) 1 else if (x >= g - hw - SNUG) -1 else dir[i]
+                val room = max(0.0, if (dr > 0) g - hw - x else x - hw)
+                o.put(x + dr * min(room, v * t + ramp * v * ends(t, d)), y, sw / TWO, sh / TWO, z, 0.0)
             }
             MvShot.Entry, MvShot.Half -> {
                 var ax = sw / TWO + mvRest * (sx - (if (hx * TWO >= g) g / TWO else clamp(sx, hx, g - hx)))
@@ -427,7 +505,8 @@ private fun score(map: IntArray): LongArray? {
     return out
 }
 
-internal fun mvWalk(map: IntArray, g: Int): MvWalk {
+internal fun mvWalk(map: IntArray, f: MvFrame): MvWalk {
+    val g = f.h
     val m = mvGrid / TWO
     val subs = ArrayList<Int>()
     val sc = score(map)
@@ -464,5 +543,28 @@ internal fun mvWalk(map: IntArray, g: Int): MvWalk {
         }
     }
     val subjects = if (subs.size / TWO < TWO) intArrayOf(g / SIXTHS, g / TWO, g * FIVE / SIXTHS, g / TWO) else subs.toIntArray()
-    return MvWalk(subjects, intArrayOf(0, 0, g, g, g, 0, 0, g, g / TWO, 0, g / TWO, g))
+    val gd = g.toDouble()
+    val sw = f.w.toDouble()
+    val sh = f.h.toDouble()
+    val least = max(sw, sh) / gd
+    val lo = sw / (TWO * least)
+    val tall = f.textPx(cardU) * (1 + TWO * padY)
+    val high = tall * (1 + gapK) + f.minPx
+    val top = min(cardY * sh - tall / TWO, sh - f.px(bottomMargin) - high)
+    val r0 = (top * mvBands / sh).toInt().coerceIn(0, mvBands - 1)
+    val r1 = ((top + high - 1) * mvBands / sh).toInt().coerceIn(r0, mvBands - 1)
+    val view = IntArray(mvBands * mvBands)
+    val uv = DoubleArray(TWO)
+    val ps = MvPose()
+    fun under(x: Double, y: Double, z: Double): Long {
+        val hx = sw / (TWO * z)
+        val hy = sh / (TWO * z)
+        ps.put(if (hx * TWO >= gd) gd / TWO else clamp(x, hx, gd - hx), if (hy * TWO >= gd) gd / TWO else clamp(y, hy, gd - hy), sw / TWO, sh / TWO, z, 0.0)
+        val v = mvView(f, map, ps, view, uv) ?: return 0L
+        var sum = 0L
+        for (r in r0..r1) for (c in 0 until mvBands) sum += v[r * mvBands + c]
+        return sum
+    }
+    val ends = longArrayOf(under(lo, gd / TWO, least), under(gd - lo, gd / TWO, least))
+    return MvWalk(subjects, intArrayOf(0, 0, g, g, g, 0, 0, g, g / TWO, 0, g / TWO, g), ends)
 }

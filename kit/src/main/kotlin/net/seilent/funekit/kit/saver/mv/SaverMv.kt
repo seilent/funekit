@@ -260,14 +260,14 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         if (laid && key == groundKey && ground != null && g != null) {
             ground = g
             val landed = walk.landed
-            walk = mvWalk(g.map, frame.h)
+            walk = mvWalk(g.map, frame)
             walk.landed = landed
             return
         }
         upAt = if (!up) -1L else if (dipAt >= 0) max(now, dipAt + halfMs) else now
         dipAt = -1
         ground = g
-        walk = mvWalk(g?.map ?: noMap, frame.h)
+        walk = mvWalk(g?.map ?: noMap, frame)
         walk.landed = max(0L, position(now))
         landAt = now
         turnAt = -1

@@ -30,7 +30,6 @@ import net.seilent.funekit.core.Section
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
-import net.seilent.funekit.gen.Glyphs
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.motion.Curves
 import net.seilent.funekit.kit.motion.Overlay
@@ -54,26 +53,25 @@ private const val HALF = 2
 object Jump {
     const val EXIT = -1
     const val NONE = EXIT - 1
+    private const val EXIT_CELLS = 1
     val SEARCH: Int get() = Section.count
     val cols: Int get() = Tok.jumpCols.toInt()
-    private val exitCells: Int get() = Tok.jumpExitCells.toInt()
-    val slotCount: Int get() = Section.count + exitCells
+    val slotCount: Int get() = Section.count + EXIT_CELLS
     val rows: Int get() = (slotCount + cols - 1) / cols
     private val searchSlot: Int get() = LATIN + 1
     val tile: Float get() = Tok.jumpPitch - Tok.jumpGap
 
     fun slotOf(i: Int): Int = when {
         i == EXIT -> 0
-        i == SEARCH -> searchSlot
+        i == SEARCH -> -1
         i < LATIN -> i + 1
-        else -> i + exitCells
+        else -> i + EXIT_CELLS
     }
 
     fun itemOf(slot: Int): Int = when {
         slot == 0 -> EXIT
-        slot == searchSlot -> SEARCH
         slot < searchSlot -> slot - 1
-        else -> slot - exitCells
+        else -> slot - EXIT_CELLS
     }
 
     fun rowTop(slot: Int): Float = Tok.jumpTop + (slot / cols) * Tok.jumpPitch
@@ -257,23 +255,6 @@ fun DrawScope.jumpGrid(g: JumpGrid, ink: JumpInk, cells: JumpCells, s: Scale, of
         val base = e.y0 + px(Tok.jumpExitTop - Tok.jumpTop, sp) + Math.round(exitPx * Tok.capHeight)
         word(ink.exit, penPx(ex64), base.toFloat(), Ink.white, if (g.focus == Jump.EXIT) Tok.alpha_full else Roles.jumpExit.alpha)
     }
-    val st = cells.at(Jump.slotOf(Jump.SEARCH), off)
-    if (st.y1 > 0) {
-        val focused = g.focus == Jump.SEARCH
-        val bw = px(if (focused) Tok.letterTileBorderFocused else Tok.letterTileBorder, sp)
-        val ba = if (focused) Tok.alpha_full else Tok.alpha_low
-        val lit = g.press.look(Jump.SEARCH, now)
-        border(st, bw, ba)
-        val cx = (st.x0 + st.x1) / HALF
-        val cy = (st.y0 + st.y1) / HALF
-        val c = Offset(cx.toFloat(), cy.toFloat())
-        val gi = px(Tok.jumpSearchGlyph, sp)
-        val gs = gi.toFloat()
-        glyphPress(Glyphs.searchRing, gi, cx, cy, lit, sp)
-        glyphPress(Glyphs.searchHandle, gi, cx, cy, lit, sp)
-        glyph(Glyphs.searchRing, c, gs, Ink.white, Roles.letterGlyph.alpha)
-        glyph(Glyphs.searchHandle, c, gs, Ink.white, Roles.letterGlyph.alpha)
-    }
     for (i in 0 until Section.count) {
         val t = cells.at(Jump.slotOf(i), off)
         if (t.y1 <= 0 || t.y0 >= size.height) continue
@@ -436,7 +417,7 @@ internal fun JumpGridOverlay(
                     for (c in 0 until Jump.cols) {
                         val slot = r * Jump.cols + c
                         val i = if (slot < Jump.slotCount) Jump.itemOf(slot) else Jump.NONE
-                        if (i == Jump.EXIT || i == Jump.SEARCH || g.has(i)) {
+                        if (i == Jump.EXIT || g.has(i)) {
                             val x0 = px(Tok.jumpLeft - Tok.jumpGap / HALF + c * Tok.jumpPitch, sp)
                             val y0 = px(Tok.jumpTop - Tok.jumpGap / HALF + r * Tok.jumpPitch, sp) - tops[r]
                             val tap = Tap(
@@ -446,11 +427,7 @@ internal fun JumpGridOverlay(
                                 onTap = {
                                     if (gate.passes(overlay, false)) {
                                         g.press.tap(now())
-                                        when (i) {
-                                            Jump.EXIT -> onExit()
-                                            Jump.SEARCH -> onSearch()
-                                            else -> onPick(i)
-                                        }
+                                        if (i == Jump.EXIT) onExit() else onPick(i)
                                     }
                                 },
                             )
