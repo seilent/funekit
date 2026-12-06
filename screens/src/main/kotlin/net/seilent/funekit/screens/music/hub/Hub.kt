@@ -435,6 +435,20 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
 
     fun committed(): String = (set as? HubSet.Search)?.query.orEmpty()
 
+    private var carry = -1
+
+    internal fun searchPivot(): Int = if (set != HubSet.Music) -1 else when (pivot) {
+        HUB_ARTISTS -> SEARCH_ARTISTS
+        HUB_ALBUMS -> SEARCH_ALBUMS
+        else -> SEARCH_SONGS
+    }
+
+    internal fun openOn(p: Int) {
+        if (search == null || p !in panes.indices) return
+        carry = p
+        select(p)
+    }
+
     fun queryText(): String = search?.let { if (it.open) it.text else committed() }.orEmpty()
 
     fun openField() {
@@ -490,7 +504,7 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
     fun land(now: Long): Boolean {
         val q = search ?: return false
         if (!q.landing || panes.any { it.map == null }) return false
-        val to = panes.indices.firstOrNull { hits(it) > 0 } ?: 0
+        val to = carry.takeIf { it >= 0 && hits(it) > 0 } ?: panes.indices.firstOrNull { hits(it) > 0 } ?: 0
         select(to)
         pane.setFocus(0, 0, now, false)
         pane.col = 0
@@ -499,10 +513,11 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         return true
     }
 
-    override fun state(): List<Any>? = search?.let { listOf(committed()) }
+    override fun state(): List<Any>? = search?.let { listOf(committed(), carry) }
 
     override fun restoreState(v: List<*>) {
         val q = search ?: return
+        carry = (v.getOrNull(1) as? Int)?.takeIf { it in panes.indices } ?: -1
         val t = v.firstOrNull() as? String ?: return
         if (t == committed()) return
         swap(t)
@@ -557,6 +572,7 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
     override fun switchTo(p: Int, now: Long): Boolean {
         val to = p.coerceIn(0, panes.size - 1)
         if (to == pivot) return false
+        carry = -1
         dropNote()
         val from = if (motion.dragging) motion.offset else 0f
         pane.press.reset()

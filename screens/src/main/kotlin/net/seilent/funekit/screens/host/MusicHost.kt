@@ -185,6 +185,7 @@ import net.seilent.funekit.screens.music.artist.artistPlay
 import net.seilent.funekit.screens.music.hub.HubModel
 import net.seilent.funekit.screens.music.hub.LibraryMark
 import net.seilent.funekit.screens.music.hub.NOW_PLAYING
+import net.seilent.funekit.screens.music.hub.SEARCH_ALBUMS
 import net.seilent.funekit.screens.music.hub.cardLine
 import net.seilent.funekit.screens.music.hub.hubPickAtDrop
 import net.seilent.funekit.screens.music.hub.hubPicked
@@ -740,6 +741,10 @@ class MusicHost<S : Any> internal constructor(
             albumSong?.takeIf { it.first == e.entry }?.let {
                 albumSong = null
                 (m as? AlbumModel)?.song = it.second
+            }
+            searchCarry?.takeIf { it.first == e.entry }?.let {
+                searchCarry = null
+                (m as? HubModel)?.openOn(it.second)
             }
             src?.let { m.card = it.library.state.value.card }
             types.enter(m, e)
@@ -1699,6 +1704,8 @@ class MusicHost<S : Any> internal constructor(
 
     private var albumSong: Pair<Long, Long>? = null
 
+    private var searchCarry: Pair<Long, Int>? = null
+
     private fun goAlbum(generation: Long, s: MusicSource, song: Long?, album: suspend (LibraryView) -> Long?) {
         val over = stack.overlay
         scope.launch(FailFast) {
@@ -2070,7 +2077,9 @@ class MusicHost<S : Any> internal constructor(
             searchAt = owner
             return
         }
+        val carry = if (p is MusicPage.AlbumCol) SEARCH_ALBUMS else hubOf(owner)?.searchPivot() ?: -1
         val e = at(MusicPage.Search(music.searchQuery), MoveKind.T3)
+        searchCarry = entryOf(e)?.entry?.let { it to carry }
         stack.cutPush(e, MoveKind.T3)
         searchAt = e
     }
