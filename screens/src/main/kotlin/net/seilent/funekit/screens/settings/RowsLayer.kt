@@ -217,7 +217,6 @@ fun <R : Any, L> RowsLayer(
         Column(
             Modifier.graphicsLayer {
                 alpha = if (switching) 0f else 1f
-                translationX = m.dragX(frame, s.ppu).toFloat()
             },
         ) {
             Box(Modifier.pxSize(s.widthPx, draw.top))

@@ -346,7 +346,6 @@ fun ArtistLayer(
         Column(
             Modifier.graphicsLayer {
                 alpha = if (switching) 0f else 1f
-                translationX = m.dragX(frame, s.ppu).toFloat()
             },
         ) {
             Box(Modifier.pxSize(s.widthPx, geo.boxTop))
@@ -371,7 +370,6 @@ fun ArtistLayer(
             Canvas(
                 Modifier.pxSize(s.widthPx, s.heightPx).graphicsLayer {
                     alpha = if (switching) 0f else 1f
-                    translationX = m.dragX(frame, s.ppu).toFloat()
                     translationY = -t.over
                 },
             ) { lights.value?.let { tileLights(it, geo.bottom, s, null) } }

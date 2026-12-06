@@ -191,8 +191,6 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
     override var switchDir by mutableIntStateOf(1)
         private set
     val motion = PivotMotion()
-    var drags by mutableIntStateOf(0)
-        private set
     var geo: ArtistGeo? = null
     override var lists: List<ListTouch> = emptyList()
     val wake = Channel<Unit>(Channel.CONFLATED)
@@ -406,7 +404,6 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
     override fun switchTo(p: Int, now: Long): Boolean {
         val to = p.coerceIn(0, MusicPage.Artist(id).pivots.size - 1)
         if (to == pivot) return false
-        val from = if (motion.dragging) motion.offset else 0f
         pane.press.reset()
         pane.glow.off()
         switchFrom = pivot
@@ -415,7 +412,7 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
         switchFade = fade.at(now)
         fade.show(now)
         switchAt = now
-        motion.begin(now, switchDir, from)
+        motion.begin(now, switchDir)
         if (pane.count == 0) onRings = true
         return true
     }
@@ -434,18 +431,6 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
         motion.end()
     }
 
-    override fun drag(dxU: Float, now: Long) {
-        if (!motion.dragging && motion.active(now)) land()
-        motion.drag(dxU)
-        drags++
-    }
-
-    override fun release(now: Long) {
-        if (!motion.dragging) return
-        motion.release(now)
-        drags++
-    }
-
     override fun unpress(now: Long) {
         if (wasRing >= 0) {
             onRings = wasOnRings
@@ -459,8 +444,6 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
         wasRing = -1
         panes.forEach { it.focus.dropUnpress() }
     }
-
-    override fun dragX(now: Long, ppu: Float): Int = if (switching(now)) 0 else motion.dx(now, ppu)
 
     fun afterScroll(now: Long) {
         val pn = pane

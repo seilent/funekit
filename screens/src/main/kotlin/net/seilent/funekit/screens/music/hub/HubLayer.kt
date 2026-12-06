@@ -663,7 +663,6 @@ fun HubLayer(
         Column(
             Modifier.graphicsLayer {
                 alpha = if (switching) 0f else 1f
-                translationX = m.dragX(frame, s.ppu).toFloat()
             },
         ) {
             Box(Modifier.pxSize(s.widthPx, geo.top))
@@ -711,7 +710,6 @@ fun HubLayer(
             Canvas(
                 Modifier.pxSize(s.widthPx, s.heightPx).graphicsLayer {
                     alpha = if (switching) 0f else 1f
-                    translationX = m.dragX(frame, s.ppu).toFloat()
                     translationY = -t.over
                 },
             ) { lights.value?.let { tileLights(it, geo.bottom, s, null) } }

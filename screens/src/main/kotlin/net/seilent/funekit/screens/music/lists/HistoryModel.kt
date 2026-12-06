@@ -167,7 +167,6 @@ class HistoryModel(entry: Long) : PivotPage(entry, MusicPage.History) {
     override fun switchTo(p: Int, now: Long): Boolean {
         val to = p.coerceIn(0, MusicPage.History.pivots.size - 1)
         if (to == pivot) return false
-        val from = if (motion.dragging) motion.offset else 0f
         pane.reset()
         switchFrom = pivot
         val dir = if (to > pivot) 1 else -1
@@ -176,7 +175,7 @@ class HistoryModel(entry: Long) : PivotPage(entry, MusicPage.History) {
         pivot = to
         pane.fade.show(now)
         switchAt = now
-        motion.begin(now, dir, from)
+        motion.begin(now, dir)
         return true
     }
 
@@ -194,23 +193,11 @@ class HistoryModel(entry: Long) : PivotPage(entry, MusicPage.History) {
         motion.end()
     }
 
-    override fun drag(dxU: Float, now: Long) {
-        if (!motion.dragging && motion.active(now)) land()
-        motion.drag(dxU)
-    }
-
-    override fun release(now: Long) {
-        if (!motion.dragging) return
-        motion.release(now)
-    }
-
     override fun unpress(now: Long) {
         pane.focus.unpress(count(pivot), now)
     }
 
     override fun dropUnpress() = panes.forEach { it.focus.dropUnpress() }
-
-    override fun dragX(now: Long, ppu: Float): Int = if (switching(now)) 0 else motion.dx(now, ppu)
 
     override fun state(): List<Any>? {
         return panes.withIndex().flatMap { (p, pn) -> listOf(pn.focus.row, rows(p)?.getOrNull(pn.focus.row)?.id ?: -1L, if (pn.ppu > 0f) pn.track.q / pn.ppu else 0f) }

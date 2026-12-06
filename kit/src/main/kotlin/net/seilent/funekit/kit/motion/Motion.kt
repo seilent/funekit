@@ -283,70 +283,25 @@ fun pivotAt(e: Float, dir: Int): Pivot {
 
 class PivotMotion {
     private var at = -1L
-    private var back = -1L
     private var dir = 1
-    private var from = 0f
-    private var stamp = 0L
-    private var ready = false
-    var offset = 0f
-        private set
-    var dragging = false
-        private set
 
-    fun begin(now: Long, dir: Int, from: Float = 0f) {
+    fun begin(now: Long, dir: Int) {
         at = now
-        back = -1L
         this.dir = dir
-        this.from = from
-        offset = 0f
-        dragging = false
-        ready = false
-    }
-
-    fun drag(dx: Float) {
-        dragging = true
-        at = -1L
-        back = -1L
-        offset = dx
-    }
-
-    fun release(now: Long) {
-        if (!dragging) return
-        dragging = false
-        ready = false
-        from = offset
-        offset = 0f
-        back = now
     }
 
     fun end() {
         at = -1L
-        back = -1L
-        offset = 0f
-        from = 0f
-        dragging = false
-        ready = false
     }
 
-    fun prepare(stamp: Long) {
-        ready = true
-        this.stamp = stamp
-    }
-
-    fun prepared(stamp: Long): Boolean = ready && this.stamp == stamp
-
-    fun active(now: Long): Boolean {
-        if (dragging) return true
-        if (back >= 0) return now - back < Tok.motion_pivotStrip
-        return at >= 0 && now - at < Tok.motion_pivotOut + max(Tok.motion_pivotRows, Tok.motion_pivotRowFade)
-    }
+    fun active(now: Long): Boolean = at >= 0 && now - at < Tok.motion_pivotOut + max(Tok.motion_pivotRows, Tok.motion_pivotRowFade)
 
     fun switching(now: Long): Boolean = at >= 0 && active(now)
 
     fun entering(now: Long): Boolean = at >= 0 && active(now) && now - at >= Tok.motion_pivotOut
 
     fun alpha(now: Long): Float {
-        if (dragging || at < 0) return 1f
+        if (at < 0) return 1f
         val e = now - at
         val out = Tok.motion_pivotOut
         if (e < out) return 1 - e / out
@@ -355,15 +310,9 @@ class PivotMotion {
     }
 
     fun dx(now: Long, ppu: Float): Int {
-        if (dragging) return (offset * ppu).roundToInt()
-        if (back >= 0) {
-            val d = Tok.motion_pivotStrip
-            val e = (now - back).coerceIn(0L, d.toLong())
-            return (from * (1 - Curves.expOut6.at(e / d)) * ppu).roundToInt()
-        }
         if (at < 0) return 0
         val e = max(0L, now - at)
-        if (e < Tok.motion_pivotOut) return ((from - dir * Tok.motion_pivotPaneSpeed * e / MS_PER_S) * ppu).roundToInt()
+        if (e < Tok.motion_pivotOut) return (-dir * Tok.motion_pivotPaneSpeed * e / MS_PER_S * ppu).roundToInt()
         val k = (e - Tok.motion_pivotOut).coerceIn(0f, Tok.motion_pivotRows)
         return dir * (Tok.motion_pivotRowInShift * (1 - Curves.easeOut.at(k / Tok.motion_pivotRows)) * ppu).roundToInt()
     }

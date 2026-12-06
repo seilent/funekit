@@ -399,8 +399,6 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
     var switchFade = 1f
         private set
     val motion = PivotMotion()
-    var drags by mutableIntStateOf(0)
-        private set
     var aimAt by mutableIntStateOf(0)
         private set
     var aim = 0
@@ -574,7 +572,6 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         if (to == pivot) return false
         carry = -1
         dropNote()
-        val from = if (motion.dragging) motion.offset else 0f
         pane.press.reset()
         pane.glow.off()
         switchFrom = pivot
@@ -583,7 +580,7 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         pivot = to
         fade.show(now)
         switchAt = now
-        motion.begin(now, switchDir, from)
+        motion.begin(now, switchDir)
         return true
     }
 
@@ -619,23 +616,9 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         if (pn.gen >= 0 && pn.lists > r0) pn.stale()
     }
 
-    override fun drag(dxU: Float, now: Long) {
-        if (!motion.dragging && motion.active(now)) land()
-        motion.drag(dxU)
-        drags++
-    }
-
-    override fun release(now: Long) {
-        if (!motion.dragging) return
-        motion.release(now)
-        drags++
-    }
-
     override fun unpress(now: Long) = pane.unpress(now)
 
     override fun dropUnpress() = panes.forEach { it.focus.dropUnpress() }
-
-    override fun dragX(now: Long, ppu: Float): Int = if (switching(now)) 0 else motion.dx(now, ppu)
 
     override fun toTop(now: Long): Boolean {
         val pn = pane

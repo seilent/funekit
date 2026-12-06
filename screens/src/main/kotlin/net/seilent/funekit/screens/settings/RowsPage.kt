@@ -115,8 +115,6 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
     final override var switchDir by mutableIntStateOf(1)
         private set
     val motion = PivotMotion()
-    var drags by mutableIntStateOf(0)
-        private set
     var switchFade = 1f
         private set
     var aimAt by mutableIntStateOf(0)
@@ -396,7 +394,6 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
     override fun switchTo(p: Int, now: Long): Boolean {
         val to = p.coerceIn(0, max(0, groups.size - 1))
         if (to == pivot) return false
-        val from = if (motion.dragging) motion.offset else 0f
         val left = groups.getOrNull(pivot)?.name
         lit.drop()
         glow.clear()
@@ -409,20 +406,8 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
         left?.let { moved(it, false) }
         fade.show(now)
         switchAt = now
-        motion.begin(now, switchDir, from)
+        motion.begin(now, switchDir)
         return true
-    }
-
-    override fun drag(dxU: Float, now: Long) {
-        if (!motion.dragging && motion.active(now)) land()
-        motion.drag(dxU)
-        drags++
-    }
-
-    override fun release(now: Long) {
-        if (!motion.dragging) return
-        motion.release(now)
-        drags++
     }
 
     override fun unpress(now: Long) {
@@ -434,8 +419,6 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
     }
 
     override fun dropUnpress() = panes.values.forEach { it.focus.dropUnpress() }
-
-    override fun dragX(now: Long, ppu: Float): Int = if (switching(now)) 0 else motion.dx(now, ppu)
 
     private fun show(p: Int, now: Long) {
         pivot = p

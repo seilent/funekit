@@ -170,7 +170,6 @@ fun HistoryLayer(
         Box(
             Modifier.pxSize(s.widthPx, s.heightPx).graphicsLayer {
                 alpha = if (switching) 0f else 1f
-                translationX = m.dragX(frame, s.ppu).toFloat()
             },
         ) {
             val empty = rememberLook(m, p, covered = covered) { m.loads to m.empty(p) }

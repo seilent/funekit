@@ -19,13 +19,7 @@ abstract class PivotPage(entry: Long, page: PageId) : PageModel(entry, page) {
 
     abstract fun switchTo(p: Int, now: Long): Boolean
 
-    abstract fun drag(dxU: Float, now: Long)
-
-    abstract fun release(now: Long)
-
     abstract fun land()
-
-    abstract fun dragX(now: Long, ppu: Float): Int
 
     abstract fun motionActive(now: Long): Boolean
 
@@ -71,27 +65,21 @@ fun pivotBy(s: Swipe): Int = when (s) {
     else -> 0
 }
 
-fun pivotPan(m: PivotPage, chrome: Chrome, ppu: () -> Float, now: () -> Long, ok: () -> Boolean): Pan = object : Pan {
-    private var from = 0f
-
+fun pivotPan(m: PivotPage, chrome: Chrome, now: () -> Long, ok: () -> Boolean): Pan = object : Pan {
     override fun begin(x: Float, origin: Float, down: Offset): Boolean {
         if (!ok()) return false
-        from = origin
-        m.unpress(now())
-        drag(x)
+        val t = now()
+        m.unpress(t)
+        pivotLand(m, chrome, t)
+        m.poke()
         return true
     }
 
-    override fun drag(x: Float) {
-        m.drag((x - from) / ppu(), now())
-        m.poke()
-    }
+    override fun drag(x: Float) {}
 
     override fun end(s: Swipe) {
         val d = pivotBy(s)
-        val t = now()
-        if (d != 0 && m.canSwitch(d)) pivotSwitch(m, chrome, m.pivot + d, t) else m.release(t)
-        m.poke()
+        if (d != 0 && m.canSwitch(d)) pivotSwitch(m, chrome, m.pivot + d, now())
     }
 }
 
