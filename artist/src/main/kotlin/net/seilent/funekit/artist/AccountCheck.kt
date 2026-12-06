@@ -1,7 +1,6 @@
 package net.seilent.funekit.artist
 
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -119,23 +118,22 @@ class OwnRecord(private val dir: File, private val service: String, private val 
             if (text == null || !file.isFile || due(nowS)) {
                 rewrite(nowS)
             } else {
-                FileOutputStream(file, true).use { o ->
-                    o.write(text.toByteArray())
-                    o.fd.sync()
-                }
+                syncedAppend(file, text.toByteArray())
             }
             broken = false
         } catch (e: IOException) {
-            from = f
-            cursor = c
             if (!broken) log("scrobble $service record: write failed, shift off until a write")
             broken = true
-            lines.clear()
-            keys.clear()
-            done.clear()
-            doneKeys.clear()
-            l.forEach { keep(it) }
-            d.forEach { keepDone(it) }
+            if (e !is UnsyncedException) {
+                from = f
+                cursor = c
+                lines.clear()
+                keys.clear()
+                done.clear()
+                doneKeys.clear()
+                l.forEach { keep(it) }
+                d.forEach { keepDone(it) }
+            }
             throw e
         }
     }
@@ -175,10 +173,7 @@ class OwnRecord(private val dir: File, private val service: String, private val 
                 if (broken) from = maxOf(from, nowS)
                 rewrite(nowS)
             } else {
-                FileOutputStream(file, true).use { o ->
-                    o.write(text.toByteArray())
-                    o.fd.sync()
-                }
+                syncedAppend(file, text.toByteArray())
             }
             broken = false
         } catch (e: IOException) {

@@ -6,6 +6,8 @@ import java.io.IOException
 
 open class StoreException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
+internal class UnsyncedException(message: String, cause: Throwable) : StoreException(message, cause)
+
 internal fun syncedWrite(f: File, text: String, dir: File, dirSync: (File) -> Unit) = syncedWrite(f, text.toByteArray(), dir, dirSync)
 
 internal fun syncedWrite(f: File, bytes: ByteArray, dir: File, dirSync: (File) -> Unit) {
@@ -23,7 +25,26 @@ internal fun syncedWrite(f: File, bytes: ByteArray, dir: File, dirSync: (File) -
         tmp.delete()
         throw e
     }
-    step("dir sync", dir) { dirSync(dir) }
+    try {
+        dirSync(dir)
+    } catch (e: IOException) {
+        throw UnsyncedException("dir sync ${dir.name}", e)
+    }
+}
+
+internal fun syncedAppend(f: File, bytes: ByteArray) {
+    val out = step("write", f) { FileOutputStream(f, true) }
+    try {
+        step("write", f) { out.write(bytes) }
+    } catch (e: StoreException) {
+        runCatching { out.close() }
+        throw e
+    }
+    try {
+        out.use { it.fd.sync() }
+    } catch (e: IOException) {
+        throw UnsyncedException("sync ${f.name}", e)
+    }
 }
 
 private inline fun <T> step(name: String, f: File, block: () -> T): T = try {

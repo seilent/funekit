@@ -251,11 +251,13 @@ class ScrobbleQueue(private val dir: File, private val dirSync: (File) -> Unit =
         try {
             write()
         } catch (e: IOException) {
-            next = n
-            lines.clear()
-            lines += l
-            dap.clear()
-            dap.putAll(d)
+            if (e !is UnsyncedException) {
+                next = n
+                lines.clear()
+                lines += l
+                dap.clear()
+                dap.putAll(d)
+            }
             throw e
         }
     }
