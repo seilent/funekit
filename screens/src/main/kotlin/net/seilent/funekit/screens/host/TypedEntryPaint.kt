@@ -20,18 +20,17 @@ import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.Metrics
 import net.seilent.funekit.kit.Rows
 import net.seilent.funekit.kit.Word
+import net.seilent.funekit.kit.fieldLine
 import net.seilent.funekit.kit.motion.PanelLook
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.rolePx
 import net.seilent.funekit.kit.stack.DrawRecord
 import net.seilent.funekit.kit.stack.Mark
-import net.seilent.funekit.kit.stack.clipped
 import net.seilent.funekit.kit.stack.layer
 import net.seilent.funekit.kit.stack.shifted
 import net.seilent.funekit.kit.word
 import net.seilent.funekit.px
 import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.min
 
 internal class EntryInk(val text: Word, val hint: Word, val unit: Word, val textPx: Int)
@@ -87,23 +86,6 @@ private fun DrawScope.entryText(ink: EntryInk, k: Scale, dx: Int, f: Edges, acce
         rec?.word("entry.unit", ink.unit, ux, base, Roles.listCount.alpha)
         right = min(dx + px(k.w - Tok.edge - Tok.kb_keyW, k.ppu), right - ceil(ink.unit.width).toInt()) - pad
     }
-    val cw = px(Tok.kb_cursorW, k.ppu)
     val left = f.x0 + pad
-    val w = ink.text.width
-    val x = min(left.toFloat(), right - cw - w)
-    val hx = (left + cw + px(Tok.qpGutter, k.ppu)).toFloat()
-    val (near, nx) = if (ink.text.text.isEmpty()) ink.hint to hx else ink.text to x
-    clipped(rec, left.toFloat(), f.y0.toFloat(), right.toFloat(), f.y1.toFloat()) {
-        if (ink.text.text.isEmpty()) {
-            word(ink.hint, hx, base, Ink.white, Tok.alpha_low)
-            rec?.word("entry.hint", ink.hint, hx, base, Tok.alpha_low)
-        } else {
-            word(ink.text, x, base, Ink.white, Tok.alpha_full)
-            rec?.word("entry.text", ink.text, x, base, Tok.alpha_full)
-        }
-    }
-    val cx = floor(x + w).toInt()
-    val c = Edges(cx, top, cx + cw, top + Metrics.ascent(ink.textPx) + Metrics.descent(ink.textPx))
-    fill(c, accent)
-    rec?.box("entry.cursor", Mark.Bar, rect(c), 1f, accent, listOf(Rect(nx + near.inkLeft, base + near.inkTop, nx + near.inkRight, base + near.inkBottom)))
+    fieldLine(ink.text, ink.hint, left, left, right, f.y0, f.y1, base, ink.textPx, accent, k.ppu, rec, "entry")
 }

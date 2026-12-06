@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -26,9 +27,14 @@ import net.seilent.funekit.Scale
 import net.seilent.funekit.gen.Glyph
 import net.seilent.funekit.gen.Glyphs
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.stack.DrawRecord
+import net.seilent.funekit.kit.stack.Mark
+import net.seilent.funekit.kit.stack.clipped
 import net.seilent.funekit.kit.touch.RowTrack
 import net.seilent.funekit.px
+import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 private const val HALF = 2
@@ -161,6 +167,27 @@ object Rows {
 
 private fun DrawScope.fill(e: Edges, color: Color, alpha: Float) =
     drawRect(color, Offset(e.x0.toFloat(), e.y0.toFloat()), Size(e.w.toFloat(), e.h.toFloat()), alpha)
+
+fun DrawScope.fieldLine(text: Word, hint: Word, left: Int, clipL: Int, clipR: Int, clipT: Int, clipB: Int, base: Float, textPx: Int, accent: Color, ppu: Float, rec: DrawRecord?, name: String) {
+    val cw = px(Tok.kb_cursorW, ppu)
+    val w = text.width
+    val x = min(left.toFloat(), clipR - cw - w)
+    val hx = (left + cw + px(Tok.qpGutter, ppu)).toFloat()
+    clipped(rec, clipL.toFloat(), clipT.toFloat(), clipR.toFloat(), clipB.toFloat()) {
+        if (text.text.isEmpty()) {
+            word(hint, hx, base, Ink.white, Tok.alpha_low)
+            rec?.word("$name.hint", hint, hx, base, Tok.alpha_low)
+        } else {
+            word(text, x, base, Ink.white, Tok.alpha_full)
+            rec?.word("$name.text", text, x, base, Tok.alpha_full)
+        }
+    }
+    val (near, nx) = if (text.text.isEmpty()) hint to hx else text to x
+    val cx = floor(x + w).toInt()
+    val c = Edges(cx, (base - Metrics.ascent(textPx)).toInt(), cx + cw, (base + Metrics.descent(textPx)).toInt())
+    fill(c, accent, 1f)
+    rec?.box("$name.cursor", Mark.Bar, Rect(c.x0.toFloat(), c.y0.toFloat(), c.x1.toFloat(), c.y1.toFloat()), 1f, accent, listOf(Rect(nx + near.inkLeft, base + near.inkTop, nx + near.inkRight, base + near.inkBottom)))
+}
 
 fun DrawScope.letterTile(t: Edges, bw: Int, borderAlpha: Float) {
     fill(t, Ink.bg, 1f)
