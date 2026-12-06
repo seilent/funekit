@@ -458,6 +458,7 @@ class QuickplayState(private val cache: Art) {
             val b = cache[e.key]
             if (b == null) {
                 i.remove()
+                revision++
             } else if (b !== e.value.asAndroidBitmap()) {
                 e.setValue(b.asImageBitmap())
                 revision++

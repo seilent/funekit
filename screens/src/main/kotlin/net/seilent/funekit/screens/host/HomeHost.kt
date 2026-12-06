@@ -34,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.seilent.funekit.Scale
@@ -390,6 +391,7 @@ class HomeState internal constructor(
     internal var source by mutableStateOf(source)
     internal var gate by mutableStateOf(gate)
     internal var frame by mutableLongStateOf(0L)
+    internal var qpDrawn by mutableStateOf(false)
     private var peekDown = false
     private var held: List<HomeEntry>? = null
     internal var asked: QpAsk? = null
@@ -665,42 +667,38 @@ fun rememberHomeState(
             }
             if (first < 0) IntRange.EMPTY else first..last
         }.collectLatest { drawn ->
-            qp.keepArt(drawn.mapNotNullTo(HashSet()) { i -> qpLayout.tiles[i].item.art?.let { ArtKey.Cover(it, qpLayout.rect(i, 0L).w) } })
+            val keys = drawn.mapNotNullTo(HashSet()) { i -> qpLayout.tiles[i].item.art?.let { ArtKey.Cover(it, qpLayout.rect(i, 0L).w) } }
             artWalk(src.artRevision) {
+                snapshotFlow { state.qpDrawn }.first { it }
                 val rev = src.artRevision.value
                 val moved = rev != seen
                 if (moved) {
                     refusals.clear()
                     seen = rev
                 }
-                var refused = false
+                val was = qp.revision
+                qp.keepArt(keys)
+                if (qp.revision != was) poke()
                 for (i in drawn) {
                     val item = qpLayout.tiles[i].item
                     val ref = item.art ?: continue
                     val side = qpLayout.rect(i, 0L).w
                     if (qp.boxed(ref, side)) {
-                        refused = true
                         if (!moved) continue
                     } else if (qp.tried(ref, side)) {
                         continue
                     }
                     val key = ArtKey.Cover(ref, side)
-                    if (key in refusals) {
-                        refused = true
-                        continue
-                    }
+                    if (key in refusals) continue
                     val got = quiet { withContext(Dispatchers.IO) { listOfNotNull(Art.get(context).cover(ref, side) { if (item.kind == QpKind.App) src.appArt(item, side) else (ref as? ArtRef)?.let { src.art(it, side) } }?.asImageBitmap()) } }
                     if (got == null) {
                         refusals += key
-                        refused = true
                         continue
                     }
-                    val b = got.firstOrNull()
-                    qp.putArt(ref, side, b)
-                    if (b == null) refused = true
+                    qp.putArt(ref, side, got.firstOrNull())
                     poke()
                 }
-                refused
+                true
             }
         }
     }
@@ -765,6 +763,8 @@ fun <S : Any> HomeLayer(
     val pan = qp.pan
     val homeLive = atHome && rest && !pan.front
     val frontLive = atHome && rest && pan.front
+    SideEffect { state.qpDrawn = atHome && (shown.peek || shown.pan || pan.front) }
+    DisposableEffect(state) { onDispose { state.qpDrawn = false } }
     LaunchedEffect(stack.turn) { if (stack.turn == null) state.landed() }
     LaunchedEffect(music, qp) {
         val lib = music?.library
