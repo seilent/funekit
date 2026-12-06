@@ -58,7 +58,7 @@ object Jump {
     val cols: Int get() = Tok.jumpCols.toInt()
     val slotCount: Int get() = Section.count + EXIT_CELLS
     val rows: Int get() = (slotCount + cols - 1) / cols
-    private val searchSlot: Int get() = LATIN + 1
+    internal val searchSlot: Int get() = LATIN + 1
     val tile: Float get() = Tok.jumpPitch - Tok.jumpGap
 
     fun slotOf(i: Int): Int = when {
@@ -125,24 +125,27 @@ class JumpGrid {
 
     private fun takes(i: Int): Boolean = i == Jump.EXIT || i == Jump.SEARCH || avail[i]
 
-    fun limit(): Float = max(0f, Jump.content() - bottom)
+    fun limit(): Float = max(0f, Jump.content() - Tok.edge - clip())
+
+    internal fun clip(): Float = bottom - Tok.edge - Tok.jumpSearchH - Tok.jumpGap
 
     fun offsetFor(i: Int, off: Float): Float {
+        if (i == Jump.SEARCH) return off
         val slot = Jump.slotOf(i)
         val top = Jump.rowTop(slot)
         val end = top + Jump.tile
         var o = off
         if (top - o < Tok.edge) {
             o = if (slot < Jump.cols) 0f else top - Tok.edge
-        } else if (end - o > bottom - Tok.edge) {
-            o = end - (bottom - Tok.edge)
+        } else if (end - o > clip()) {
+            o = end - clip()
         }
         return o.coerceIn(0f, limit())
     }
 
     fun inBand(slot: Int, off: Float): Boolean {
         val top = Jump.rowTop(slot) - off
-        return top >= Tok.edge && top + Jump.tile <= bottom - Tok.edge
+        return top >= Tok.edge && top + Jump.tile <= clip()
     }
 
     private fun setFocus(i: Int, now: Long) {
@@ -151,8 +154,14 @@ class JumpGrid {
     }
 
     private fun stepFocus(delta: Int, now: Long): Boolean {
-        var s = Jump.slotOf(focus) + delta
+        val onRow = focus == Jump.SEARCH
+        val from = if (!onRow) Jump.slotOf(focus) else if (delta > 0) Jump.searchSlot - delta else Jump.searchSlot
+        var s = from + delta
         while (s >= 0 && s < Jump.slotCount) {
+            if (!onRow && (s < Jump.searchSlot) != (s - delta < Jump.searchSlot)) {
+                setFocus(Jump.SEARCH, now)
+                return true
+            }
             val i = Jump.itemOf(s)
             if (takes(i)) {
                 setFocus(i, now)
@@ -164,6 +173,7 @@ class JumpGrid {
     }
 
     fun focusAfterScroll(off: Float, now: Long) {
+        if (focus == Jump.SEARCH) return
         val fs = Jump.slotOf(focus)
         if (inBand(fs, off)) return
         val d = if (Jump.rowTop(fs) - off < Tok.edge) 1 else -1
@@ -178,17 +188,6 @@ class JumpGrid {
             }
             s += d
         }
-    }
-
-    fun hit(x: Float, y: Float, off: Float): Int {
-        val cx = x - (Tok.jumpLeft - Tok.jumpGap / HALF)
-        val cy = y + off - (Tok.jumpTop - Tok.jumpGap / HALF)
-        if (cx < 0 || cy < 0) return Jump.NONE
-        val col = (cx / Tok.jumpPitch).toInt()
-        val slot = (cy / Tok.jumpPitch).toInt() * Jump.cols + col
-        if (col >= Jump.cols || slot >= Jump.slotCount) return Jump.NONE
-        val i = Jump.itemOf(slot)
-        return if (takes(i)) i else Jump.NONE
     }
 
     fun down(i: Int, now: Long) {
@@ -231,9 +230,9 @@ class JumpCells(s: Scale) {
 
 fun jumpThumb(g: JumpGrid, s: Scale, off: Float): ThumbRect? {
     val sp = s.stdPpu
-    val bottomPx = px(g.bottom, sp)
+    val clipPx = px(g.clip(), sp)
     val limitPx = px(g.limit(), sp)
-    return thumbOf(s, px(Tok.edge, sp), px(g.bottom - Tok.edge, sp), bottomPx.toLong(), (limitPx + bottomPx).toLong(), px(off, sp).coerceAtMost(limitPx).toLong(), sp)
+    return thumbOf(s, px(Tok.edge, sp), clipPx, clipPx.toLong(), (limitPx + clipPx).toLong(), px(off, sp).coerceAtMost(limitPx).toLong(), sp)
 }
 
 private fun DrawScope.border(t: Edges, bw: Int, alpha: Float) = Rows.letterBorder(t, bw).forEach {
@@ -261,18 +260,30 @@ fun DrawScope.jumpGrid(g: JumpGrid, ink: JumpInk, cells: JumpCells, s: Scale, of
         val focused = g.focus == i
         val bw = px(if (focused) Tok.letterTileBorderFocused else Tok.letterTileBorder, sp)
         val ba = if (focused) Tok.alpha_full else Tok.alpha_low
-        val lit = g.press.look(i, now)
         if (g.avail[i]) border(t, bw, ba)
-        clipRect(t.x0.toFloat(), t.y0.toFloat(), t.x1.toFloat(), t.y1.toFloat()) {
-            val l = ink.letters[i]
-            val x = (t.x1 - px(Tok.jumpLetterInsetX, sp)) - l.width
-            val base = t.y1 - px(Tok.jumpLetterInsetBaseline, sp)
-            g.glowOf(i, lit, now)?.let { gl -> pressGlow(gl, listOf(GlowText(l, pen64(x), base, rolePx(Roles.jumpCell, s, sp))), t, sp, gl.level(now)) }
-            word(l, x, base.toFloat(), Ink.white, if (g.avail[i]) Roles.jumpCell.alpha else Tok.jump_emptyAlpha)
-        }
+        letter(g, ink.letters[i], t, i, if (g.avail[i]) Roles.jumpCell.alpha else Tok.jump_emptyAlpha, s, now)
     }
     jumpThumb(g, s, off)?.let { thumb(it, g.fade.at(now)) }
 }
+
+private fun DrawScope.letter(g: JumpGrid, l: Word, t: Edges, i: Int, alpha: Float, s: Scale, now: Long) {
+    val sp = s.stdPpu
+    val lit = g.press.look(i, now)
+    clipRect(t.x0.toFloat(), t.y0.toFloat(), t.x1.toFloat(), t.y1.toFloat()) {
+        val x = (t.x1 - px(Tok.jumpLetterInsetX, sp)) - l.width
+        val base = t.y1 - px(Tok.jumpLetterInsetBaseline, sp)
+        g.glowOf(i, lit, now)?.let { gl -> pressGlow(gl, listOf(GlowText(l, pen64(x), base, rolePx(Roles.jumpCell, s, sp))), t, sp, gl.level(now)) }
+        word(l, x, base.toFloat(), Ink.white, alpha)
+    }
+}
+
+private fun searchRect(g: JumpGrid, sp: Float): Edges {
+    val y1 = g.bottom - Tok.edge
+    return Edges(px(Tok.jumpLeft, sp), px(y1 - Tok.jumpSearchH, sp), px(Jump.cellX(Jump.cols - 1), sp) + px(Jump.tile, sp), px(y1, sp))
+}
+
+private fun DrawScope.jumpSearch(g: JumpGrid, w: Word, s: Scale, now: Long) =
+    letter(g, w, searchRect(g, s.stdPpu), Jump.SEARCH, if (g.focus == Jump.SEARCH) Tok.alpha_full else Roles.jumpExit.alpha, s, now)
 
 @Composable
 fun JumpGridOverlay(
@@ -322,6 +333,9 @@ internal fun JumpGridOverlay(
             },
         )
     }
+    val search = remember(s, density, fonts) {
+        m.word("search", Roles.jumpCell, roleStyle(Roles.jumpCell, s, density, Ink.white, ppu = sp), fonts, density, null, s.board.fontHanMinPx)
+    }
     val cells = remember(s) { JumpCells(s) }
     val moves = remember(overlay) { intArrayOf(0) }
     val touch = rememberListTouch(Kind.Grid, s)
@@ -330,7 +344,7 @@ internal fun JumpGridOverlay(
         onDispose { overlay.stop = null }
     }
     val tops = remember(sp) { (0..Jump.rows).map { px(Tok.jumpTop + it * Tok.jumpPitch, sp) } }
-    val end = px(Jump.content(), sp)
+    val end = px(Jump.content() - Tok.edge, sp)
     fun offset(): Float {
         val i = touch.state.firstVisibleItemIndex
         return ((if (i == 0) 0 else tops[i - 1]) + touch.state.firstVisibleItemScrollOffset) / sp
@@ -367,7 +381,7 @@ internal fun JumpGridOverlay(
             g.offset = offset()
         }
         g.moved = touch.moving || touch.dragging
-        g.fade.track(g.thumbOn(s), touch.moving || touch.dragging, t)
+        g.fade.track(g.thumbOn(s), touch.moving || touch.dragging || (overlay.moving(t) && !overlay.closing), t)
         if (overlay.movedSeq != moves[0]) {
             moves[0] = overlay.movedSeq
             a.cancel(layer, moves[0])
@@ -381,14 +395,16 @@ internal fun JumpGridOverlay(
         val dy = (look.dyU * sp).roundToInt().toFloat()
         val off = offset()
         if (!overlay.closing && !overlay.moving(t)) drawRect(Ink.bg, Offset.Zero, size)
-        if (v >= 1f) {
-            translate(0f, dy) { jumpGrid(g, ink, cells, s, off, t) }
-        } else {
+        val cut = (px(g.clip(), sp) + 1).toFloat()
+        if (v < 1f) {
             paint.alpha = v
             drawContext.canvas.saveLayer(Rect(0f, 0f, size.width, size.height), paint)
-            translate(0f, dy) { jumpGrid(g, ink, cells, s, off, t) }
-            drawContext.canvas.restore()
         }
+        translate(0f, dy) {
+            clipRect(0f, 0f, size.width, cut) { jumpGrid(g, ink, cells, s, off, t) }
+            jumpSearch(g, search, s, t)
+        }
+        if (v < 1f) drawContext.canvas.restore()
         if (band != null) navBand(s, band)
     }
     SideEffect { seen(frame, draw) }
@@ -413,7 +429,7 @@ internal fun JumpGridOverlay(
         FuneList(a, touch, Modifier.pxSize(s.widthPx, px(g.bottom, sp)), layer) {
             item { Box(Modifier.pxSize(s.widthPx, tops[0])) }
             items(Jump.rows) { r ->
-                Box(Modifier.pxSize(s.widthPx, tops[r + 1] - tops[r])) {
+                Box(Modifier.pxSize(s.widthPx, (if (r == Jump.rows - 1) end else tops[r + 1]) - tops[r])) {
                     for (c in 0 until Jump.cols) {
                         val slot = r * Jump.cols + c
                         val i = if (slot < Jump.slotCount) Jump.itemOf(slot) else Jump.NONE
@@ -431,13 +447,26 @@ internal fun JumpGridOverlay(
                                     }
                                 },
                             )
-                            Box(Modifier.pxAt(Edges(x0, y0, x0 + px(Tok.jumpPitch, sp), y0 + px(Tok.jumpPitch, sp))).tapTarget(a, tap, layer))
+                            Box(Modifier.pxAt(Edges(x0, y0, x0 + px(Tok.jumpPitch, sp), y0 + px(Tok.jumpPitch, sp))).tapTarget(a, tap, layer, 0, touch, px(g.clip(), sp)))
                         }
                     }
                 }
             }
-            item { Box(Modifier.pxSize(s.widthPx, max(0, end - tops[Jump.rows]))) }
+            item { Box(Modifier.pxSize(s.widthPx, px(g.bottom, sp) + px(g.limit(), sp) - end)) }
         }
+        val rx = px(Tok.jumpLeft - Tok.jumpGap / HALF, sp)
+        val searchTap = Tap(
+            onPress = { if (gate.down(overlay, now())) g.down(Jump.SEARCH, now()) },
+            onCancel = { g.press.cancel(now()) },
+            onCut = { g.press.drop() },
+            onTap = {
+                if (gate.passes(overlay, false)) {
+                    g.press.tap(now())
+                    onSearch()
+                }
+            },
+        )
+        Box(Modifier.pxAt(Edges(rx, px(g.clip(), sp), rx + px(Jump.cols * Tok.jumpPitch, sp), px(g.bottom, sp))).tapTarget(a, searchTap, layer))
     }
 }
 
