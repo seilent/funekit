@@ -28,7 +28,7 @@ fun FuneList(a: Arbiter, touch: ListTouch, modifier: Modifier = Modifier, layer:
     Box(modifier.listTarget(a, touch, layer)) {
         Box(
             Modifier.layout { m, c ->
-                val up = touch.above
+                val up = if (touch.rows?.collapse == true) 0 else touch.above
                 val p = m.measure(Constraints.fixed(c.maxWidth, c.maxHeight + up))
                 layout(c.maxWidth, c.maxHeight) { p.place(0, -up) }
             }.graphicsLayer {

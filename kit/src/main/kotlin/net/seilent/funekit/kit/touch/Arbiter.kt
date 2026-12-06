@@ -395,12 +395,11 @@ class Arbiter(val scale: Scale) {
     }
 
     private fun hits(t: ListTouch, spot: Spot, o: Offset): Boolean {
+        if (!hits(spot, o)) return false
         val rows = t.rows
-        val up = if (rows != null && rows.collapse) rows.above else 0
-        if (!hits(spot, o, up)) return false
-        if (up == 0 || rows == null) return true
+        if (rows == null || !rows.collapse) return true
         val y = o.y - (root ?: return false).localPositionOf(spot.c, Offset.Zero).y
-        return y >= -rows.lift - t.band()
+        return y >= rows.above - rows.lift - t.band()
     }
 
     internal fun listAt(o: Offset): ListTouch? {
@@ -426,7 +425,8 @@ class Arbiter(val scale: Scale) {
 
     private fun rowTapAt(t: ListTouch, spot: Spot, o: Offset): Tap? {
         val r = t.rows ?: return null
-        val y = o.y - (root ?: return null).localPositionOf(spot.c, Offset.Zero).y + t.over
+        val lead = if (r.collapse) r.above else 0
+        val y = o.y - (root ?: return null).localPositionOf(spot.c, Offset.Zero).y + t.over - lead
         if (y < -r.lift || y >= r.view) return null
         val i = r.tapRow(y)
         return if (i in 0 until r.count) t.rowTap(i) else null

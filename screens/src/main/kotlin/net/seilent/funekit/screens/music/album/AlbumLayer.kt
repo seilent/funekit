@@ -393,8 +393,8 @@ fun AlbumLayer(
             }
         }
         Column {
-            Box(Modifier.pxSize(s.widthPx, geo.top))
-            FuneList(a, t, Modifier.pxSize(s.widthPx, geo.view), if (live) 0 else HIDDEN, rowTap) {
+            Box(Modifier.pxSize(s.widthPx, geo.top - geo.above))
+            FuneList(a, t, Modifier.pxSize(s.widthPx, geo.view + geo.above), if (live) 0 else HIDDEN, rowTap) {
                 items(m.count) { r ->
                     val look = rememberLook(r, m, hideFocus, pageCovered, snap, covered = covered) { m.look(r, frame, focusShown) }
                     val data = rememberLook(r, m, covered = covered) { m.rowModel(r) }
@@ -410,7 +410,7 @@ fun AlbumLayer(
         }
         if (live) Box(Modifier.pxAt(geo.headBand).tapTarget(a, headTap()))
         val count = m.count
-        val bar = listThumbOf(geo.s, geo.top, geo.bottom, count, geo.pitch, 0L)
+        val bar = listThumbOf(geo.s, geo.top - geo.above, geo.bottom, count, geo.pitch, 0L)
         val len by remember(geo, m, count) { derivedStateOf { geo.thumb(m.track)?.let { it.y1 - it.y0 } } }
         val n = len
         if (bar != null && n != null) key(count, n) { ThumbLayer(ThumbRect(bar.x0, 0, bar.x1, n), covered, snap) { thumbProps(geo.thumb(m.track), m.fade.at(frame)) } }
