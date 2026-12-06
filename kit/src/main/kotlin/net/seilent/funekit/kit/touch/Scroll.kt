@@ -16,6 +16,7 @@ import kotlin.math.sign
 private const val MS_PER_S = 1000f
 private const val SAMPLES = 32
 private const val NO_TIME = Long.MIN_VALUE
+private const val TWO = 2
 
 enum class Kind { List, Quickplay, Grid }
 
@@ -40,7 +41,7 @@ class Velocity(private val windowMs: Long) {
     private val y = ArrayDeque<Float>()
 
     fun add(t: Long, v: Float) {
-        while (ms.size > 1 && ms[1] <= t - windowMs) {
+        while (ms.size > 1 && ms[1] < t - TWO * windowMs) {
             ms.removeFirst()
             y.removeFirst()
         }
@@ -52,22 +53,37 @@ class Velocity(private val windowMs: Long) {
         y.addLast(v)
     }
 
+    private fun moved(): Int {
+        var e = ms.size - 1
+        while (e > 0 && y[e] == y[e - 1]) e--
+        return e
+    }
+
+    fun movedAt(): Long = if (ms.isEmpty()) 0L else ms[moved()]
+
+    fun lastAt(): Long = if (ms.isEmpty()) 0L else ms.last()
+
+    fun stilled(): Boolean = moved() < ms.size - TWO
+
     fun perS(): Float {
-        if (ms.size <= 1) return 0f
-        val lt = ms.last()
+        val e = moved()
+        if (e < 1 || ms.last() - ms[e] > TWO * windowMs) return 0f
+        val lt = ms[e]
         val at = lt - windowMs
         var tAt = ms.first()
         var yAt = y.first()
         if (tAt < at) {
-            var i = 0
-            while (ms[i + 1] < at) i++
-            val f = (at - ms[i]).toFloat() / (ms[i + 1] - ms[i])
-            yAt = y[i] + (y[i + 1] - y[i]) * f
-            tAt = at
+            for (i in 0 until e) {
+                if (ms[i] <= at && ms[i + 1] >= at) {
+                    yAt = if (ms[i + 1] > ms[i]) y[i] + (y[i + 1] - y[i]) * (at - ms[i]) / (ms[i + 1] - ms[i]) else y[i]
+                    tAt = at
+                    break
+                }
+            }
         }
         val dt = lt - tAt
         if (dt <= 0) return 0f
-        return (y.last() - yAt) * MS_PER_S / dt
+        return (y[e] - yAt) * MS_PER_S / dt
     }
 }
 
@@ -94,12 +110,20 @@ class Scroll(
         Kind.Grid -> 0f
     }
     private val k = MS_PER_S / Tok.motion_flingTick * -ln(retention)
-    private val stop = px(if (kind == Kind.Quickplay) Tok.motion_qpFlingStop else Tok.flingStop, touchPpu).toFloat()
+    private val stop = px(
+        when (kind) {
+            Kind.List -> Tok.motion_listFlingStop
+            Kind.Quickplay -> Tok.motion_qpFlingStop
+            Kind.Grid -> Tok.flingStop
+        },
+        touchPpu,
+    ).toFloat()
     private val min = px(Tok.flingMin, touchPpu).toFloat()
     private val cap = form?.cap ?: px(Tok.flingCap, touchPpu).toFloat()
     private val room = px(Tok.motion_overscrollCap, stdPpu).toFloat()
     private val land = Tok.motion_overscrollLand * ppu
     private val maxStep = Tok.motion_flingMaxStep.toLong()
+    private val window = Tok.motion_flingWindow.toLong()
 
     var over = 0f
         private set
@@ -122,6 +146,7 @@ class Scroll(
     private var past = false
     private var easeFrom = 0f
     private var easeAt = NO_TIME
+    private var fromMove = false
 
     val moving: Boolean get() = flinging || returning
 
@@ -130,8 +155,6 @@ class Scroll(
     fun keep(dt: Float): Float = retention.pow(dt / Tok.motion_flingTick)
 
     fun travel(dt: Float): Float = (1 - keep(dt)) / k
-
-    fun travelOf(v0: Float): Float = curve?.getTargetValue(0f, v0) ?: (v0 / k)
 
     private fun nanos(ms: Long): Long = TimeUnit.MILLISECONDS.toNanos(ms)
 
@@ -161,6 +184,7 @@ class Scroll(
         easeAt = NO_TIME
         dragging = false
         flinging = false
+        fromMove = false
         v = 0f
     }
 
@@ -225,7 +249,7 @@ class Scroll(
             }
             return
         }
-        val pv = flingVelocity(fingerV)
+        val pv = flingVelocity(if (kind == Kind.Quickplay) fingerV * Tok.motion_qpFlingScale else fingerV)
         if (form == null && abs(pv) < stop) return
         if (form != null && pv == 0f) return
         v = pv
@@ -236,6 +260,14 @@ class Scroll(
         clock = 0L
         pos = 0f
         end = TimeUnit.NANOSECONDS.toMillis(c.getDurationNanos(0f, pv))
+    }
+
+    fun release(now: Long, vel: Velocity) {
+        val at = vel.movedAt()
+        release(now, vel.perS())
+        if (!flinging || curve != null || vel.stilled() || at > now || vel.lastAt() - at > window) return
+        last = at
+        fromMove = true
     }
 
     private fun hit(delta: Float): Boolean {
@@ -273,11 +305,11 @@ class Scroll(
             return true
         }
         if (!flinging) return false
-        val dt = if (form == null) (now - last).coerceIn(0L, maxStep) else max(0L, now - last)
-        last = now
-        if (dt == 0L) return true
         val c = curve
         if (c != null) {
+            val dt = if (form == null) (now - last).coerceIn(0L, maxStep) else max(0L, now - last)
+            last = now
+            if (dt == 0L) return true
             clock += dt
             val p = c.getValueFromNanos(nanos(clock), 0f, v0)
             val delta = p - pos
@@ -287,9 +319,19 @@ class Scroll(
             if (clock >= end) halt()
             return true
         }
-        if (hit(v * travel(dt.toFloat()))) return true
-        v *= keep(dt.toFloat())
-        if (abs(v) < stop) halt()
+        var span = (now - last).coerceIn(0L, if (fromMove) window + maxStep else maxStep)
+        last = now
+        fromMove = false
+        while (span > 0) {
+            val dt = min(span, maxStep).toFloat()
+            if (hit(v * travel(dt))) return true
+            v *= keep(dt)
+            if (abs(v) < stop) {
+                halt()
+                return true
+            }
+            span -= maxStep
+        }
         return true
     }
 }

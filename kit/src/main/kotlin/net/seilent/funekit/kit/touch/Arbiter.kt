@@ -100,7 +100,7 @@ class ListTouch(
         internal set
     var rowTap: (Int) -> Tap? = { null }
         internal set
-    private var lift: Float? = null
+    private var lift: ((Long) -> Unit)? = null
     private var clock: Job? = null
     private var stopped = false
     internal var aiming = false
@@ -155,7 +155,7 @@ class ListTouch(
     internal fun grab(at: Long): Boolean {
         val v = lift
         lift = null
-        if (v != null) scroll.release(at, v)
+        v?.invoke(at)
         val caught = kind == Kind.Grid && (scroll.moving || aiming)
         aiming = false
         val fast = scroll.grab(at)
@@ -201,7 +201,12 @@ class ListTouch(
     }
 
     internal fun release(fingerV: Float) {
-        lift = fingerV
+        lift = { scroll.release(it, fingerV) }
+        sync()
+    }
+
+    internal fun release(vel: Velocity) {
+        lift = { scroll.release(it, vel) }
         sync()
     }
 
@@ -209,7 +214,7 @@ class ListTouch(
         val v = lift
         if (v != null) {
             lift = null
-            scroll.release(now, v)
+            v(now)
         } else {
             val fl = scroll.flinging
             scroll.step(now)
@@ -694,7 +699,7 @@ fun Modifier.arbiter(a: Arbiter, swipes: Swipes): Modifier {
                         if (list != null) vel.add(t, y)
                         g.tap = null
                         if (dragging) {
-                            list?.release(tracker?.calculateVelocity()?.y ?: vel.perS())
+                            if (tracker != null) list?.release(tracker.calculateVelocity().y) else list?.release(vel)
                             dragging = false
                         } else if (tap != null && !held && a.slop.tap(x0, y0, x, y)) {
                             tap?.onTap?.invoke()
