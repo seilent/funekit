@@ -44,16 +44,22 @@ import net.seilent.funekit.kit.np.NpRect
 import net.seilent.funekit.kit.np.NpWakeBand
 import net.seilent.funekit.kit.penPx
 import net.seilent.funekit.kit.ring
+import net.seilent.funekit.kit.ringHalo
 import net.seilent.funekit.kit.ringPress
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.stack.DrawRecord
+import net.seilent.funekit.kit.stack.NpRole
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PagePaint
 import net.seilent.funekit.kit.stack.zoomed
 import net.seilent.funekit.kit.statusRow
 import net.seilent.funekit.kit.word
 import net.seilent.funekit.px
+import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -208,15 +214,16 @@ internal fun DrawScope.npBackRings(halves: List<NpHalf>, l: NpBackLook, alpha: F
     halves.forEach { h -> if (NpPart.Back in h.parts) translate(h.x.toFloat(), (h.y - h.dy).toFloat()) { npBackRing(h.g, l, alpha, null, originClip = h.flat) } }
 }
 
-fun DrawScope.npTop(g: NpLayout, ink: NpInk, variant: Boolean, alpha: Float, rec: DrawRecord?) {
+fun DrawScope.npTop(g: NpLayout, ink: NpInk, variant: Boolean, alpha: Float, rec: DrawRecord?, role: NpRole? = null) {
     val c = g.textClip
     val x = penPx(g.textX64)
     clipRect(c.x0.toFloat(), 0f, c.x1.toFloat(), size.height) {
-        if (variant) {
+        if (variant && (role == null || role == NpRole.Sub)) {
             val fr = npFromRole(g)
             word(ink.from, x, g.fromY.toFloat(), Ink.white, fr.alpha * alpha)
             rec?.word("np.from", ink.from, x, g.fromY.toFloat(), fr.alpha * alpha)
         }
+        if (role != null && role != NpRole.Plane) return@clipRect
         val aa = Roles.npViewArtist.alpha * alpha
         val ba = Roles.npViewAlbum.alpha * alpha
         word(ink.artist, x, g.artistY.toFloat(), Ink.white, aa)
@@ -286,15 +293,18 @@ fun DrawScope.npTimeBand(g: NpLayout, t: NpTimeInk, durationMs: Long, accent: Co
 
 fun npTitleGlow(m: NowPlayingModel, now: Long): Float? = m.titleGlow.level(now).takeIf { it > 0f }
 
-fun DrawScope.npTitle(g: NpLayout, ink: NpInk, variant: Boolean, alpha: Float, rec: DrawRecord?, glow: RowGlow? = null, mark: Boolean = false) {
+fun DrawScope.npTitle(g: NpLayout, ink: NpInk, variant: Boolean, alpha: Float, rec: DrawRecord?, glow: RowGlow? = null, mark: Boolean = false, role: NpRole? = null) {
     val a = Roles.npViewTitle.alpha * alpha
     val c = g.textClip
     val x1 = if (mark) g.markClip else c.x1
-    if (glow != null) pressGlow(glow.glow, listOf(GlowText(ink.title, g.textX64, g.titleY, rolePx(Roles.npViewTitle, g.s))), Edges(c.x0, c.y0, x1, c.y1), g.s.ppu, glow.level * alpha)
+    if (glow != null && (role == null || role == NpRole.Plane)) pressGlow(glow.glow, listOf(GlowText(ink.title, g.textX64, g.titleY, rolePx(Roles.npViewTitle, g.s))), Edges(c.x0, c.y0, x1, c.y1), g.s.ppu, glow.level * alpha)
     clipRect(c.x0.toFloat(), 0f, x1.toFloat(), size.height) {
         val x = penPx(g.textX64)
-        word(ink.title, x, g.titleY.toFloat(), Ink.white, a)
-        rec?.word("np.title", ink.title, x, g.titleY.toFloat(), a)
+        if (role == null || role == NpRole.Plane) {
+            word(ink.title, x, g.titleY.toFloat(), Ink.white, a)
+            rec?.word("np.title", ink.title, x, g.titleY.toFloat(), a)
+        }
+        if (role != null && role != NpRole.Sub) return@clipRect
         val nr = npNextRole(g, variant)
         val na = nr.alpha * alpha
         val nx = penPx(g.nextX64)
@@ -338,10 +348,11 @@ class NpFrame(
     val rings: NpRingsLook,
     val status: Float,
     val art: Float = 1f,
+    val glow: RowGlow? = null,
 )
 
 fun npFrame(m: NowPlayingModel, g: NpLayout, now: Long, hideFocus: Boolean): NpFrame =
-    NpFrame(npTextLook(m, g, now), npBackLook(m, now, hideFocus), npMarkLook(m, now), npRingsLook(m, now, hideFocus), npStatusAlpha(m, now), m.artIn(now))
+    NpFrame(npTextLook(m, g, now), npBackLook(m, now, hideFocus), npMarkLook(m, now), npRingsLook(m, now, hideFocus), npStatusAlpha(m, now), m.artIn(now), npTitleGlow(m, now)?.let { RowGlow(m.titleGlow, it) })
 
 fun DrawScope.npPage(
     g: NpLayout,
@@ -368,15 +379,83 @@ fun DrawScope.npParts(
     variant: Boolean,
     rec: DrawRecord?,
     parts: Set<NpPart>,
+    role: NpRole? = null,
 ) {
-    if (NpPart.Back in parts) npBackRing(g, f.back, 1f, rec)
-    if (NpPart.Top in parts) npTop(g, ink, variant, 1f, rec)
-    if (NpPart.Art in parts) npArt(g, art, variant, 1f, f.art, f.text.covers)
-    if (NpPart.Mark in parts) npMark(g, f.mark, 1f, rec)
-    if (NpPart.Times in parts) npTimeBand(g, time, f.text.shown.durationMs, accent, 1f, rec)
-    if (NpPart.Title in parts) npTitle(g, ink, variant, 1f, rec, mark = f.mark.shown)
-    if (NpPart.Rings in parts) npRings(g, f.rings, 1f, rec)
-    if (status != null && NpPart.Status in parts) statusRow(status, accent, accentOff, f.status)
+    fun on(r: NpRole) = role == null || role == r
+    if (NpPart.Back in parts && role == null) npBackRing(g, f.back, 1f, rec)
+    if (NpPart.Top in parts) npTop(g, ink, variant, 1f, rec, role)
+    if (NpPart.Art in parts && on(NpRole.Tile)) npArt(g, art, variant, 1f, f.art, f.text.covers)
+    if (NpPart.Mark in parts && on(NpRole.Plane)) npMark(g, f.mark, 1f, rec)
+    if (NpPart.Times in parts && on(NpRole.Sub)) npTimeBand(g, time, f.text.shown.durationMs, accent, 1f, rec)
+    if (NpPart.Title in parts) npTitle(g, ink, variant, 1f, rec, f.glow, f.mark.shown, role)
+    if (NpPart.Rings in parts && on(NpRole.Row)) npRings(g, f.rings, 1f, rec)
+    if (status != null && NpPart.Status in parts && on(NpRole.Plane)) statusRow(status, accent, accentOff, f.status)
+}
+
+private class RoleBox(val role: NpRole, val x0: Int, val y0: Int, val x1: Int, val y1: Int) {
+    fun meets(r: NpRect): Boolean = x0 < r.x1 && r.x0 < x1 && y0 < r.y1 && r.y0 < y1
+}
+
+private fun roleBoxes(g: NpLayout, f: NpFrame, ink: NpInk, time: NpTimeInk, art: ImageBitmap?, variant: Boolean, parts: Set<NpPart>): List<RoleBox> {
+    val out = ArrayList<RoleBox>()
+    fun box(r: NpRole, x0: Int, y0: Int, x1: Int, y1: Int) {
+        if (x1 > x0 && y1 > y0) out += RoleBox(r, x0, y0, x1, y1)
+    }
+    fun text(r: NpRole, w: Word, x: Float, base: Int, c0: Int = Int.MIN_VALUE, c1: Int = Int.MAX_VALUE) {
+        if (w.inked) box(r, max(c0, floor(x + w.inkLeft).toInt()), floor(base + w.inkTop).toInt(), min(c1, ceil(x + w.inkRight).toInt()), ceil(base + w.inkBottom).toInt())
+    }
+    fun disc(r: NpRole, cx: Int, cy: Int, d: Int) {
+        val h = d - d / HALF
+        box(r, cx - h, cy - h, cx + h, cy + h)
+    }
+    fun slot(r: NpRole, cx: Int, cy: Int, d: Int) = box(r, cx - (d shr 1), cy - (d shr 1), cx - (d shr 1) + d, cy - (d shr 1) + d)
+    val c = g.textClip
+    val tx = penPx(g.textX64)
+    if (NpPart.Top in parts) {
+        if (variant) text(NpRole.Sub, ink.from, tx, g.fromY, c.x0, c.x1)
+        text(NpRole.Plane, ink.artist, tx, g.artistY, c.x0, c.x1)
+        text(NpRole.Plane, ink.album, tx, g.albumY, c.x0, c.x1)
+    }
+    if (NpPart.Art in parts) {
+        val side = g.artSide
+        val covers = f.text.covers
+        if (covers.isEmpty() || (variant && art == null)) box(NpRole.Tile, g.artX, g.artY, g.artX + side, g.artY + side)
+        else for (k in covers) box(NpRole.Tile, g.artX + k.dx, g.artY, g.artX + k.dx + side, g.artY + side)
+    }
+    if (NpPart.Mark in parts && f.mark.shown) disc(NpRole.Plane, g.markX, g.markY, g.ringD)
+    if (NpPart.Times in parts && time.t.shown) {
+        val b = g.bar
+        box(NpRole.Sub, b.x0, b.y0, b.x1, b.y1)
+        text(NpRole.Sub, time.left, penPx(g.timeX64), g.timeBase)
+        val right = time.right
+        if (right != null) text(NpRole.Sub, right, penPx(timeRight64(g, time.left.width, right.width, f.text.shown.durationMs)), g.timeBase)
+    }
+    if (NpPart.Title in parts) {
+        val x1 = if (f.mark.shown) g.markClip else c.x1
+        text(NpRole.Plane, ink.title, tx, g.titleY, c.x0, x1)
+        val gl = f.glow
+        val w = ink.title
+        if (gl != null && w.inked) {
+            val r = px(gl.glow.dilate, g.s.ppu) + px(gl.glow.blur, g.s.ppu)
+            box(NpRole.Plane, max(c.x0 - r, floor(tx + w.inkLeft).toInt() - r), floor(g.titleY + w.inkTop).toInt() - r, min(x1, ceil(tx + w.inkRight).toInt() + r), ceil(g.titleY + w.inkBottom).toInt() + r)
+        }
+        val nx = penPx(g.nextX64)
+        ink.next.forEachIndexed { i, w -> text(NpRole.Sub, w, nx, g.nextBase(i), c.x0, x1) }
+    }
+    if (NpPart.Rings in parts) {
+        val halo = ringHalo(g.ringD)
+        f.rings.rings.forEachIndexed { i, r ->
+            val cx = g.ringCx(i)
+            disc(NpRole.Row, cx, g.ringCy, g.ringD)
+            if (r.press > 0f) slot(NpRole.Row, cx, g.ringCy, g.ringD + HALF * halo)
+            if (r.glyph == NowPlayingModel.REPEAT_ONE) {
+                val ang = Tok.npRepeatOneAt * Math.PI / HALF_TURN
+                val rr = Tok.npRepeatOneR * g.p
+                slot(NpRole.Row, cx + Math.round(rr * sin(ang)).toInt(), g.ringCy - Math.round(rr * cos(ang)).toInt(), g.repeatOne)
+            }
+        }
+    }
+    return out
 }
 
 class NpZoom(val k: Float, val x: Float, val y: Float)
@@ -465,7 +544,39 @@ class NpPaint(
     private var bandsKey: Any? = null
     private var bandsSize = IntSize.Zero
 
-    override fun DrawScope.npPart(part: Part, now: Long, rec: DrawRecord?) = partAt(part, 1f, null, now, rec)
+    private var rolesAt = Long.MIN_VALUE
+    private var rolesRev = -1
+    private var rolesVariant = false
+    private var roles: Map<Part, Set<NpRole>> = emptyMap()
+
+    override fun npRoles(part: Part, now: Long): Set<NpRole> {
+        if (rolesAt != now || rolesRev != m.revision || rolesVariant != m.variant) {
+            roles = rolesOf(now)
+            rolesAt = now
+            rolesRev = m.revision
+            rolesVariant = m.variant
+        }
+        return roles[part] ?: emptySet()
+    }
+
+    private fun rolesOf(now: Long): Map<Part, Set<NpRole>> {
+        val out = HashMap<Part, MutableSet<NpRole>>()
+        val a = art()
+        for ((h, k) in halves) {
+            val shown = h.parts - NpPart.Back
+            val boxes = roleBoxes(h.g, npFrame(m, h.g, now, hideFocus()), k.shownInk(now), k.shownTime(now), a, m.variant, shown)
+            boxes.forEach { out.getOrPut(Part.NpOut) { mutableSetOf() } += it.role }
+            for ((part, r) in h.g.partRects(m.variant, false)) {
+                if (r.w <= 0 || r.h <= 0) continue
+                val set = out.getOrPut(part) { mutableSetOf() }
+                for (b in boxes) if (b.meets(r)) set += b.role
+                if (part == Part.NpStatus && NpPart.Status in shown && status() != null) set += NpRole.Plane
+            }
+        }
+        return out
+    }
+
+    override fun DrawScope.npPart(part: Part, now: Long, rec: DrawRecord?, role: NpRole?) = partAt(part, 1f, null, now, rec, role)
 
     override fun DrawScope.npStillRing(now: Long, rec: DrawRecord?) {
         val h = halves.map { it.first }.holding(NpPart.Back)
@@ -531,12 +642,12 @@ class NpPaint(
         }
     }
 
-    private fun DrawScope.partAt(part: Part, a: Float, zoom: ((NpLayout) -> NpZoom)?, now: Long, rec: DrawRecord?) {
+    private fun DrawScope.partAt(part: Part, a: Float, zoom: ((NpLayout) -> NpZoom)?, now: Long, rec: DrawRecord?, role: NpRole? = null) {
         if (part == Part.NpOut) {
-            page(now, rec, null, zoom, a) { it - NpPart.Back - NpPart.Status }
+            page(now, rec, null, zoom, a, role) { it - NpPart.Back - NpPart.Status }
             return
         }
-        page(now, rec, { h -> if (part == Part.NpRing) h.g.ringRect else h.g.partRects(m.variant, false)[part] }, zoom, a) {
+        page(now, rec, { h -> if (part == Part.NpRing) h.g.ringRect else h.g.partRects(m.variant, false)[part] }, zoom, a, role) {
             if (part == Part.NpRing) it intersect setOf(NpPart.Back) else it - NpPart.Back
         }
     }
@@ -561,6 +672,7 @@ class NpPaint(
         clip: ((NpHalf) -> NpRect?)? = null,
         zoom: ((NpLayout) -> NpZoom)? = null,
         a: Float = 1f,
+        role: NpRole? = null,
         parts: (Set<NpPart>) -> Set<NpPart>,
     ) {
         for ((h, k) in halves) {
@@ -574,7 +686,7 @@ class NpPaint(
                 val draw: DrawScope.() -> Unit = {
                     val a = art()
                     val f = npFrame(m, h.g, now, hideFocus())
-                    if (ring) npBackRing(h.g, f.back, 1f, rec, originClip = false) else npParts(h.g, f, k.shownInk(now), k.shownTime(now), a, status(), accent, accentOff, m.variant, rec, inHalf)
+                    if (ring) npBackRing(h.g, f.back, 1f, rec, originClip = false) else npParts(h.g, f, k.shownInk(now), k.shownTime(now), a, status(), accent, accentOff, m.variant, rec, inHalf, role)
                 }
                 val c = if (ring && r != null) NpRect(if (r.x0 > 0) r.x0 else minOf(r.x0, h.g.ringRect.x0), if (r.y0 > 0) r.y0 else minOf(r.y0, h.g.ringRect.y0), r.x1, r.y1) else r
                 val cut: DrawScope.() -> Unit = {

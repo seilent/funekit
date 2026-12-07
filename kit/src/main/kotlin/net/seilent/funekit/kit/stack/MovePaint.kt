@@ -1,6 +1,7 @@
 package net.seilent.funekit.kit.stack
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -77,6 +78,8 @@ sealed interface Content {
 class WordSide(val text: String, val s: Float, val look: Float, val x: Float, val y: Float, val pivot: Int, val header: Boolean, val word: Word)
 
 class TileHide(val album: Long, val ring: Boolean)
+
+enum class NpRole { Plane, Sub, Tile, Row }
 
 class NpBands(val form: NpLeave, val bands: List<Pair<Edges, Part>>)
 
@@ -165,7 +168,9 @@ interface PagePaint {
 
     fun DrawScope.bands(b: Bands, now: Long, rec: DrawRecord?, name: String) = bandRows(this@PagePaint, b, now, rec, name)
 
-    fun DrawScope.npPart(part: Part, now: Long, rec: DrawRecord?) {
+    fun npRoles(part: Part, now: Long): Set<NpRole> = if (part == Part.NpIn || part == Part.NpOut) NP_PLANE else emptySet()
+
+    fun DrawScope.npPart(part: Part, now: Long, rec: DrawRecord?, role: NpRole? = null) {
         if (part == Part.NpIn) content(Content.Rest, now, rec, "arrive")
         if (part == Part.NpOut) content(Content.Rest, now, rec, "leave")
     }
@@ -459,6 +464,13 @@ private fun stdPx(u: Float, s: Scale): Float = u * s.stdPpu
 
 private fun whole(u: Float, ppu: Float): Float = px(u, ppu).toFloat()
 
+private fun npZ(r: NpRole, p: Float): Float = when (r) {
+    NpRole.Plane -> 0f
+    NpRole.Sub -> whole(Tok.motion_depthSub, p)
+    NpRole.Tile -> whole(Tok.motion_depthTile, p)
+    NpRole.Row -> whole(Tok.motion_npRowZ, p)
+}
+
 fun npEnds(k: MoveKind, np: PageSide?, home: HomeSide?, form: NpForm, toHome: Boolean = false): MoveEnds {
     val p = (np?.scale ?: home?.scale)?.stdPpu ?: return MoveEnds(npForm = form)
     return MoveEnds(npForm = form, npCut = Tok.motion_npIn != NP_TURN, npHome = k == MoveKind.T8 && toHome, pxU = p)
@@ -470,6 +482,10 @@ private val NP_PARTS = listOf(
     Part.NpStatus, Part.NpArtist, Part.NpAlbum, Part.NpIn, Part.NpBar, Part.NpTimeL, Part.NpTimeR, Part.NpTitle, Part.NpNext,
     Part.NpShuffle, Part.NpRings,
 )
+
+private val NP_PLANE = setOf(NpRole.Plane)
+
+private fun pageOf(s: Scale, drop: Int = 0): Edges = Edges(0, -drop, s.widthPx, s.heightPx)
 
 private fun homeBands(s: Scale, pk: Edges?): List<Edges> {
     val h = s.heightPx
@@ -1037,8 +1053,12 @@ class MovePaint(private val move: PageMove) {
     private fun DrawScope.quadAt(rec: DrawRecord?, name: String, a: Float, t: M3?, src: Edges? = null, drop: Int = 0, block: DrawScope.() -> Unit) {
         if (a <= 0f || t == null) return
         val d = drop.toFloat()
+        val bounded = a < 1f && src != null
+        val m = if (rec != null || bounded) t * M3.translate(0f, d) else null
+        val box = if (bounded && m != null) screenBox(m, src) else null
+        if (box != null && box.isEmpty && rec == null) return
         val draw = {
-            layer(null, a, layerPaint) {
+            layer(null, a, layerPaint, box) {
                 withTransform({
                     transform(t.compose())
                     inset(0f, d, 0f, 0f)
@@ -1047,7 +1067,25 @@ class MovePaint(private val move: PageMove) {
                 }
             }
         }
-        if (rec == null) draw() else rec.quad(name, a, t * M3.translate(0f, d), src, draw)
+        if (rec == null || m == null) draw() else rec.quad(name, a, m, src, draw)
+    }
+
+    private fun DrawScope.screenBox(m: M3, src: Edges): Rect? {
+        val x0 = src.x0.toFloat()
+        val y0 = src.y0.toFloat()
+        val x1 = src.x1.toFloat()
+        val y1 = src.y1.toFloat()
+        if (m.g * x0 + m.h * y0 + m.i <= 0f || m.g * x1 + m.h * y0 + m.i <= 0f || m.g * x1 + m.h * y1 + m.i <= 0f || m.g * x0 + m.h * y1 + m.i <= 0f) return null
+        val p0 = m.map(x0, y0)
+        val p1 = m.map(x1, y0)
+        val p2 = m.map(x1, y1)
+        val p3 = m.map(x0, y1)
+        val l = floor(min(min(p0.x, p1.x), min(p2.x, p3.x)))
+        val t = floor(min(min(p0.y, p1.y), min(p2.y, p3.y)))
+        val r = ceil(max(max(p0.x, p1.x), max(p2.x, p3.x)))
+        val b = ceil(max(max(p0.y, p1.y), max(p2.y, p3.y)))
+        val box = Rect(max(0f, l), max(0f, t), min(size.width, r), min(size.height, b))
+        return if (box.isEmpty) Rect.Zero else box
     }
 
     private inline fun DrawScope.dropped(rec: DrawRecord?, side: PageSide, crossinline block: DrawScope.() -> Unit) {
@@ -1139,6 +1177,7 @@ class MovePaint(private val move: PageMove) {
         val e = m.ends
         val np = (if (v.kind == MoveKind.T8) m.from else m.to) ?: return
         val s = np.scale
+        val npPage = pageOf(s)
         val p = s.stdPpu
         val h = m.home
         val nx = npX(m)
@@ -1193,11 +1232,17 @@ class MovePaint(private val move: PageMove) {
             val rcy = ((ring.y0 + ring.y1) / MID).toFloat()
             val t = M3.translate((1 - rs) * rcx + v.at(Part.NpRing, Prop.X, now), (1 - rs) * rcy + v.at(Part.NpRing, Prop.Y, now)) *
                 M3.scale(rs) * turn(v.at(Part.NpRing, Prop.R, now), rcx, rcy, d)
-            quadAt(rec, NP_RING, v.at(Part.NpRing, Prop.A, now), onNp(t, nx)) { with(np.paint) { npStillRing(now, null) } }
+            quadAt(rec, NP_RING, v.at(Part.NpRing, Prop.A, now), onNp(t, nx), ring) { with(np.paint) { npStillRing(now, null) } }
         }
+        val roles = NpRole.entries.sortedBy { npZ(it, p) }
         if (v.kind == MoveKind.T8) {
             val out = npEye(s, Tok.motion_t8OutHinge, Tok.motion_t8OutEye)
-            quadAt(rec, NP_OUT, v.at(Part.NpOut, Prop.A, now), onNp(quad(v.at(Part.NpOut, Prop.R, now), out, 0f, 0f), nx)) { with(np.paint) { npPart(Part.NpOut, now, null) } }
+            val oa = v.at(Part.NpOut, Prop.A, now)
+            val rot = v.at(Part.NpOut, Prop.R, now)
+            val drawn = np.paint.npRoles(Part.NpOut, now)
+            for (r in roles) {
+                if (r in drawn) quadAt(rec, NP_OUT + "." + r.name, oa, onNp(quad(rot, out, 0f, 0f, npZ(r, p)), nx), npPage) { with(np.paint) { npPart(Part.NpOut, now, null, r) } }
+            }
             backRing()
             val to = m.to
             val ua = v.at(Part.NpUnder, Prop.A, now)
@@ -1225,7 +1270,7 @@ class MovePaint(private val move: PageMove) {
                     homeBands(h.scale, pk).forEachIndexed { i, b ->
                         quadAt(rec, NP_HOME + i, ua, t, b) { with(h.paint) { home(HomeMove(1f, -1, 0f, 0f, h.off), now, null) } }
                     }
-                    quadAt(rec, NP_SUB, v.at(Part.Sub, Prop.A, now), t) { with(h.paint) { home(HomeMove(0f, -1, 0f, Roles.homeSubtitle.alpha, h.off, watermark = false), now, null) } }
+                    quadAt(rec, NP_SUB, v.at(Part.Sub, Prop.A, now), t, pageOf(h.scale)) { with(h.paint) { home(HomeMove(0f, -1, 0f, Roles.homeSubtitle.alpha, h.off, watermark = false), now, null) } }
                 }
                 else -> Unit
             }
@@ -1248,16 +1293,22 @@ class MovePaint(private val move: PageMove) {
                     quadAt(rec, NP_LEAVE, la, t, paneSrc) { with(h.paint) { front(now) } }
                     if (reachR != null) quadAt(rec, NP_LEAVE_REACH, la, t, reachR) { with(h.paint) { front(now) } }
                 }
-                from != null -> quadAt(rec, NP_LEAVE, la, t, drop = from.scale.headerDrop) { restOf(from, now, null, "leave") }
-                h != null -> quadAt(rec, NP_LEAVE, la, t) { npHomeAt(h, v.t0, now) }
+                from != null -> quadAt(rec, NP_LEAVE, la, t, pageOf(from.scale, from.scale.headerDrop), from.scale.headerDrop) { restOf(from, now, null, "leave") }
+                h != null -> quadAt(rec, NP_LEAVE, la, t, pageOf(h.scale)) { npHomeAt(h, v.t0, now) }
                 else -> Unit
             }
             peek()
         }
         val opaque = e.npForm == NpForm.Page
         if (opaque) leave()
-        val camIn = onNp(cam(Part.NpIn, max(1f, whole(Tok.motion_t7Persp, p)), peye, cx, now), nx)
-        for (part in NP_PARTS) quadAt(rec, NP_PART + part.name, v.at(part, Prop.A, now), camIn) { with(np.paint) { npPart(part, now, null) } }
+        val pd = max(1f, whole(Tok.motion_t7Persp, p))
+        val held = NP_PARTS.map { np.paint.npRoles(it, now) }
+        for (r in roles) {
+            val camIn = onNp(cam(Part.NpIn, pd, peye, cx, now, npZ(r, p)), nx)
+            NP_PARTS.forEachIndexed { i, part ->
+                if (r in held[i]) quadAt(rec, NP_PART + part.name + "." + r.name, v.at(part, Prop.A, now), camIn, npPage) { with(np.paint) { npPart(part, now, null, r) } }
+            }
+        }
         backRing()
         if (!opaque) leave()
     }

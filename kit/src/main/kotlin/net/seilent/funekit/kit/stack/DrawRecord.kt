@@ -78,7 +78,7 @@ fun DrawScope.zoomed(rec: DrawRecord?, k: Float, x: Float, y: Float, block: Draw
     if (rec == null) d.block() else rec.zoom(k, x, y) { d.block() }
 }
 
-fun DrawScope.layer(rec: DrawRecord?, a: Float, paint: Paint, block: DrawScope.() -> Unit) {
+fun DrawScope.layer(rec: DrawRecord?, a: Float, paint: Paint, bounds: Rect? = null, block: DrawScope.() -> Unit) {
     val d = this
     val body = { if (rec == null) d.block() else rec.fade(a) { d.block() } }
     if (a >= 1f) {
@@ -86,7 +86,7 @@ fun DrawScope.layer(rec: DrawRecord?, a: Float, paint: Paint, block: DrawScope.(
         return
     }
     paint.alpha = a
-    drawContext.canvas.saveLayer(Rect(0f, 0f, size.width, size.height), paint)
+    drawContext.canvas.saveLayer(bounds ?: Rect(0f, 0f, size.width, size.height), paint)
     body()
     drawContext.canvas.restore()
 }
