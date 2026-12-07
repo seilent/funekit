@@ -126,6 +126,7 @@ class NowPlayingModel {
         private set
     internal val keySeeking: Boolean get() = keySeekPos >= 0
     private var inputAt = 0L
+    internal var knobAt = -1L
     private var idle = false
     private var idleAt = -1L
     private var idleFrom = 1f
@@ -275,9 +276,12 @@ class NowPlayingModel {
 
     fun idleWake(): Long = inputAt + IDLE
 
+    internal fun knobShown(now: Long): Boolean = knobAt >= 0 && now - knobAt < IDLE
+
     fun resetFocus(now: Long) {
         ring = 0
         titleFocus = false
+        knobAt = -1L
         idle = false
         idleAt = -1L
         idleFrom = 1f
@@ -353,6 +357,7 @@ class NowPlayingModel {
         val at = mutableListOf<Long>()
         if (ticking()) at += now - Math.floorMod(now, TICK) + TICK
         if (!idle) at += idleWake()
+        if (knobShown(now)) at += knobAt + IDLE
         for (p in press) p.due(now.toFloat())?.let { at += Math.ceil(it.toDouble()).toLong() }
         return at.filter { it > now }.minOrNull()
     }
@@ -417,6 +422,7 @@ class NowPlayingModel {
 
     fun down(g: NpLayout, x: Float, y: Float, now: Long) {
         touched(now)
+        knobAt = -1L
         seeking = false
         val holding = slide.target != null
         if (holding) {

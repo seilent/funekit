@@ -128,7 +128,7 @@ private fun pen(w: Float): Int = (w * PEN).roundToInt()
 
 private const val PEN = 64f
 
-data class NpRingLook(val glyph: String, val lit: Boolean, val focused: Boolean, val press: Float, val idle: Float)
+data class NpRingLook(val glyph: String, val lit: Boolean, val focused: Boolean, val press: Float)
 
 data class NpRingsLook(val rings: List<NpRingLook>)
 
@@ -142,13 +142,12 @@ data class NpCover(val dx: Int, val shown: Boolean)
 
 fun npRingsLook(m: NowPlayingModel, now: Long, hideFocus: Boolean): NpRingsLook {
     m.revision
-    val idle = m.idleAlpha(now)
     return NpRingsLook(
         (0 until m.rings()).map { i ->
             val dead = m.variant && ((i == 1 && !m.phoneShuffle) || (i > 1 && !m.phoneRepeat))
-            val focused = !dead && !hideFocus && !m.titleFocus && m.ring == i
+            val focused = !dead && !hideFocus && m.knobShown(now) && !m.titleFocus && m.ring == i
             val lit = if (dead) false else if (m.variant && i == 0) focused else m.on(i)
-            NpRingLook(m.glyph(i), lit, focused, m.press[i].at(now.toFloat()).lit, if (focused) 1f else idle)
+            NpRingLook(m.glyph(i), lit, focused, m.press[i].at(now.toFloat()).lit)
         },
     )
 }
@@ -321,8 +320,8 @@ fun DrawScope.npRings(g: NpLayout, l: NpRingsLook, alpha: Float, rec: DrawRecord
     l.rings.forEachIndexed { i, r ->
         val c = Offset(g.ringCx(i).toFloat(), cy)
         val stroke = (if (r.focused) g.ringStrokeFocused else g.ringStroke).toFloat()
-        val ringA = r.idle * alpha
-        val ga = (if (r.lit) Tok.alpha_full else Tok.alpha_mid) * ringA
+        val ringA = Tok.motion_idleAlpha * alpha
+        val ga = (if (r.lit) Tok.alpha_full else Tok.alpha_mid) * alpha
         ringPress(g.ringD, stroke.toInt(), g.ringCx(i), g.ringCy, r.press, alpha)
         val one = r.glyph == NowPlayingModel.REPEAT_ONE
         if (one) {
