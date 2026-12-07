@@ -79,6 +79,8 @@ fun HistoryLayer(
     val size = m.loads.let { m.count(p) }
     val sizeNow = rememberUpdatedState(size)
     val t = listTouch(pn, s, RowSpec(geo.pitch, geo.view))
+    val switching by remember(m) { derivedStateOf { m.switchAt != null && m.switching(frame) } }
+    val side by remember(m) { derivedStateOf { m.side(frame) } }
     SideEffect {
         for ((i, q) in m.panes.withIndex()) {
             q.lists = if (i == p) listOf(t) else emptyList()
@@ -92,6 +94,7 @@ fun HistoryLayer(
             t.count(size, t.first)
             pn.counted = size
         }
+        if (!switching && chrome.active != m.pivot) chrome.select(m.pivot)
     }
     DisposableEffect(m) { onDispose { m.drop() } }
 
@@ -163,8 +166,6 @@ fun HistoryLayer(
         },
         onLong = { r -> m.target(r)?.let(onSheet) == true },
     )
-    val switching by remember(m) { derivedStateOf { m.switchAt != null && m.switching(frame) } }
-    val side by remember(m) { derivedStateOf { m.side(frame) } }
     PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx), drop = s.headerDrop, watch = Modifier.pivotWatch(m, chrome, live, now)) { covered ->
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { pageGround(bands, draw.accent) }
         Box(
