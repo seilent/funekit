@@ -181,8 +181,6 @@ internal fun SaverMvGroundFeed(
                 throw x
             } catch (x: Exception) {
                 GroundRead(null, x.toString())
-            } catch (x: OutOfMemoryError) {
-                GroundRead(null, x.toString())
             }
             val why = read.why
             if (why != null) {

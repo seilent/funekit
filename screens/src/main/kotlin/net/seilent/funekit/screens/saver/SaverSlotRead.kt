@@ -105,7 +105,11 @@ internal fun SaverSlotFeed(
         val read = try {
             withContext(Dispatchers.IO) {
                 when {
-                    key is Bitmap -> phoneSlot(key, side).let { SlotRead(it, null, it.same(old)) }
+                    key is Bitmap -> try {
+                        phoneSlot(key, side).let { SlotRead(it, null, it.same(old)) }
+                    } catch (x: OutOfMemoryError) {
+                        SlotRead(null, x.toString())
+                    }
                     key is SlotKey && key.ref != null && s != null -> readSlot(s, key.ref, side, old)
                     else -> SlotRead(null, null)
                 }
@@ -113,8 +117,6 @@ internal fun SaverSlotFeed(
         } catch (x: CancellationException) {
             throw x
         } catch (x: Exception) {
-            SlotRead(null, x.toString())
-        } catch (x: OutOfMemoryError) {
             SlotRead(null, x.toString())
         }
         val got = read.pixels
