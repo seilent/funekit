@@ -478,6 +478,7 @@ fun HubLayer(
     LaunchedEffect(m, source, p, pn.map) {
         val src = source ?: return@LaunchedEffect
         val cache = Art.get(context)
+        m.cache = cache
         snapshotFlow { Triple(pn.track.drawFirst to pn.track.rowAt(pn.track.q + geo.view - 1), pn.paging.window, pn.thumbsRead) }
             .distinctUntilChanged()
             .collectLatest { (rows, _, _) ->

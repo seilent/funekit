@@ -122,6 +122,8 @@ class ArtistGeo(val s: Scale) {
 
     fun openRect(): Edges = Edges(artX, boxTop, artX + side, boxTop + side)
 
+    internal fun shows(e: Edges): Boolean = e.y0 >= clipTop && e.y1 <= bottom
+
     companion object {
         const val RING_HALF = 2
     }
@@ -355,7 +357,7 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
         val g = geo ?: return false
         if (pivot != ARTIST_ALBUMS || panes[ARTIST_ALBUMS].paging.window == null) return false
         val e = rectOf(album) ?: return false
-        return e.y0 >= g.clipTop && e.y1 <= g.bottom
+        return g.shows(e)
     }
 
     fun boxed(ref: ArtRef?, side: Int): Boolean? {

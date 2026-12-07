@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -55,6 +56,7 @@ import net.seilent.funekit.kit.word
 import net.seilent.funekit.px
 import net.seilent.funekit.api.ArtRef
 import net.seilent.funekit.api.Kind
+import net.seilent.funekit.screens.music.album.albumTile
 import net.seilent.funekit.screens.music.lists.favsRow
 import net.seilent.funekit.screens.music.lists.listRow
 import net.seilent.funekit.screens.music.lists.nowRow
@@ -449,19 +451,30 @@ class HubPaint(
         return if (e.y0 < geo.clipTop) null else e
     }
 
+    private var flight: ImageBitmap? = null
+
+    private fun thumbArt(ref: ArtRef): ImageBitmap? =
+        m.cache?.get(ArtKey.Cover(ref, px(Tok.tileL, geo.s.stdPpu)))?.asImageBitmap() ?: d.art(ref, geo.thumb)
+
     override fun thumbRect(row: Int): Edges? {
         if (m.role(p) != HUB_ARTISTS) return null
         val pn = m.panes[p]
         val id = pn.row(pn.cell(row, 0))?.id ?: return null
         val ref = pn.thumbs[id]?.firstOrNull() ?: return null
-        if (d.art(ref, geo.thumb) == null && d.art(ref, px(Tok.tileL, geo.s.stdPpu)) == null) return null
+        val img = thumbArt(ref) ?: return null
         val y = geo.top + pn.track.topOf(row) - pn.track.q + Layout.thumbsTop(geo.s, 0)
         val e = Edges(d.thumbX, y, d.thumbX + geo.thumb, y + geo.thumb)
-        return if (e.y0 < geo.clipTop || e.y1 > geo.bottom) null else e
+        if (e.y0 < geo.clipTop || e.y1 > geo.bottom) return null
+        flight = img
+        return e
     }
+
+    override fun DrawScope.tile(album: Long, side: Float, cx: Float, cy: Float, alpha: Float, rec: DrawRecord?) =
+        albumTile(flight, side, cx, cy, alpha, rec)
 
     override fun hide(h: TileHide?) {
         m.hidden = h?.album ?: NO_ALBUM
+        if (h == null) flight = null
     }
 
     override fun thumbFade(at: Long): Float = m.fade.at(at)

@@ -413,6 +413,7 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
     var colPick = -1
     var hidden by mutableLongStateOf(NO_ALBUM)
     val art = mutableStateMapOf<ArtKey, ImageBitmap?>()
+    internal var cache: Art? = null
     override var lists: List<ListTouch> = emptyList()
     val wake = Channel<Unit>(Channel.CONFLATED)
     internal var noted: HubFollow? = null

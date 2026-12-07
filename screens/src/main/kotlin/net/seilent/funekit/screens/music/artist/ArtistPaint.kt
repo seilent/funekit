@@ -424,7 +424,7 @@ class ArtistPaint(
         with(d) { name(rec, "pivrow") }
     }
 
-    override fun tileRect(album: Long): Edges? = m.rectOf(album, geo)
+    override fun tileRect(album: Long): Edges? = m.rectOf(album, geo)?.takeIf(geo::shows)
 
     override fun DrawScope.tile(album: Long, side: Float, cx: Float, cy: Float, alpha: Float, rec: DrawRecord?) {
         val r = m.panes[ARTIST_ALBUMS].paging.window?.rows?.firstOrNull { it.id == album }

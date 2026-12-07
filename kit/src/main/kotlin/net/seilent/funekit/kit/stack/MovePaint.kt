@@ -830,7 +830,7 @@ fun moveCtx(t: Turn<*>, home: HomeSide?, from: PageSide?, to: PageSide?, forms: 
                     val tr = if (th != null) to.paint.tileRect(album) else null
                     if (th != null && tr != null) {
                         e = tileEnds(e, th, tr).copy(thumb = true)
-                        tileSide = to
+                        tileSide = from
                     }
                 }
             }
