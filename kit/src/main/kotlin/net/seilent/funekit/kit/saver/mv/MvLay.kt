@@ -42,6 +42,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
@@ -76,6 +77,7 @@ private const val HASH_S3 = 7
 private const val SIDES = 3
 private const val TAIL = 4
 private const val FIFTHS = 5
+private const val NO_RANK = 2
 
 private val bottomMargin = fx(Tok.saverBottomMargin)
 private val chorusU = fx(Tok.mvChorus)
@@ -143,7 +145,6 @@ internal class MvSlot {
     var plan: MvPlan? = null
     val g = ArrayList<MvGlyph>()
     val mate = ArrayList<MvGlyph>()
-    var section = -1
     var held = false
     var x = 0
     var y = 0
@@ -180,7 +181,6 @@ internal class MvSlot {
         plan = null
         g.clear()
         mate.clear()
-        section = -1
         held = false
         x = 0
         y = 0
@@ -458,7 +458,7 @@ internal fun mvTall(f: MvFrame, l: MvLine, w: SaverWords, wide64: Int, shaped: I
     return tall + sub
 }
 
-internal class MvRules(val plan: MvPlan, val section: Int, val phrase: Int, val top: Int, val until0: Long, val at: Long) {
+internal class MvRules(val plan: MvPlan, val phrase: Int, val top: Int, val until0: Long, val at: Long) {
     val rule = arrayOf(SaverRect.NONE, SaverRect.NONE)
     var from = -1L
     var until = until0
@@ -468,6 +468,16 @@ internal class MvRules(val plan: MvPlan, val section: Int, val phrase: Int, val 
     var x = 0
     var y = 0
     var job: MvAtlas? = null
+}
+
+internal class MvMarks {
+    var plan: MvPlan? = null
+    var phrase = -1
+    var walk: MvWalk? = null
+    var landed = -1L
+    var lag = 0L
+    val cells = ArrayList<SaverRect>()
+    val faces = ArrayList<SaverRect>()
 }
 
 internal class MvColBox {
@@ -529,12 +539,13 @@ internal fun mvLay(
     view: IntArray?,
     shown: List<SaverRect>,
     shownAt: IntArray,
-    vs: MvVertState,
-    find: (Int) -> MvSlot?,
+    mv: SaverMv,
+    lag: Long,
     from0: Int = 0,
 ): Boolean {
     s.phrase = phrase
     s.plan = p
+    val vs = mv.vert
     val l = p.lines[phrase]
     val m = f.px(bottomMargin)
     val span = f.h - TWO * m
@@ -549,7 +560,7 @@ internal fun mvLay(
     val sizes = ladder.sizes
     val big = ladder.big
     val cols = ladder.cols
-    val prior = if (l.pair in 0 until phrase) find(l.pair) else null
+    val prior = if (l.pair in 0 until phrase) mv.find(l.pair) else null
     var from = from0
     if (from == 0 && (l.kind == MvKind.Vert || l.kind == MvKind.Lead) && prior != null && prior.vert) {
         while (from + 1 < cols && f.textPx(sizes[from]) > prior.px) from++
@@ -619,15 +630,89 @@ internal fun mvLay(
     var cut = false
     val band = rnd(fxMul(bigBand, f.h.toLong() shl BITS)) - (span - room)
     val across = if (kind == MvKind.Small) (width.toLong() * ONE / (ONE + widen)).toInt() else width
+    val bandW = f.w / mvBands
+    val bandH = f.h / mvBands
+    val mk = mv.marks
+    val walk = mv.walk
+    if (mk.plan !== p || mk.phrase != phrase || mk.walk !== walk || mk.landed != walk.landed || mk.lag != lag) {
+        mk.plan = p
+        mk.phrase = phrase
+        mk.walk = walk
+        mk.landed = walk.landed
+        mk.lag = lag
+        mk.cells.clear()
+        mk.faces.clear()
+        val take = mv.takeOf(p, l.ms)
+        if (take >= 0) {
+            val takes = mv.takes(p)
+            val at0 = l.ms + lag
+            val end = max(at0 + 1, mv.offIn(p, phrase, lag) + mv.outIn(p, phrase, lag))
+            val grid = takes[take].at
+            val ps = MvPose()
+            val was = MvPose()
+            val uv = DoubleArray(TWO)
+            val screen = SaverRect(0, 0, f.w, f.h)
+            var at = at0
+            while (true) {
+                mv.camera.pose(p, takes, at, ps)
+                if (at == at0 || !ps.same(was)) {
+                    for (q in 0 until walk.subjects.size / TWO) {
+                        mvToView(ps, walk.subjects[TWO * q].toDouble(), walk.subjects[TWO * q + 1].toDouble(), uv)
+                        val qx = uv[0]
+                        val qy = uv[1]
+                        val box = SaverRect(qx.toInt() - bandW / TWO, qy.toInt() - bandH, qx.toInt() + bandW / TWO, qy.toInt() + bandH / TWO)
+                        if (box.intersect(screen).empty) continue
+                        val col = floor(qx / bandW).toInt().coerceIn(0, mvBands - 1)
+                        val row = floor(qy / bandH).toInt().coerceIn(0, mvBands - 1)
+                        val cell = SaverRect(col * bandW, max(0, row - 1) * bandH, (col + 1) * bandW, (row + 1) * bandH)
+                        if (cell !in mk.cells) mk.cells += cell
+                        if (box !in mk.faces) mk.faces += box
+                    }
+                }
+                was.set(ps)
+                if (at >= end - 1) break
+                at = min(end - 1, grid + ((at - grid) / PATH_MS + 1) * PATH_MS)
+            }
+        }
+    }
+    val cells = ArrayList(mk.cells)
+    val faces = mk.faces
+    val busy = BooleanArray(mvBands)
+    for (o in cells) {
+        var r = o.y0 / bandH
+        while (r < o.y1 / bandH && r < mvBands) {
+            busy[r] = true
+            r++
+        }
+    }
+    val kindY = rnd(fxMul(if (kind == MvKind.Big) bigY else smallY, f.h.toLong() shl BITS))
+    val below = if (sub.isEmpty()) 0 else sp
     fun layRows(wide: Int) {
         var held = vert
         cut = false
         var k = 0
+        var chose = 0
         while (!held && k < sizes.size) {
+            chose = k
             st = style(f.textPx(sizes[k]), ja)
             val tall = if (mvRows(glyphs, st, main, wide, rows)) rows.size * pitchOf(st.px) else Int.MAX_VALUE
             held = if (k < big) rows.size <= bigRows && tall <= band else tall <= room
             k++
+        }
+        if (held && !vert && cells.isNotEmpty() && !mvReach(busy, rows.size * pitchOf(st.px) + below, kindY, f)) {
+            var q = chose + 1
+            while (q <= big && q < sizes.size) {
+                val at = style(f.textPx(sizes[q]), ja)
+                val next = ArrayList<MvRow>()
+                val tall = if (mvRows(glyphs, at, main, wide, next)) next.size * pitchOf(at.px) else Int.MAX_VALUE
+                if ((if (q < big) next.size <= bigRows && tall <= band else tall <= room) && mvReach(busy, tall + below, kindY, f)) {
+                    st = at
+                    rows.clear()
+                    rows.addAll(next)
+                    break
+                }
+                q++
+            }
         }
         val keep = max(1, room / pitchOf(st.px))
         if (!held && rows.size > keep) {
@@ -708,10 +793,8 @@ internal fun mvLay(
                 }
             }
             if (x0 < x1) {
-                val sec = mvSectionOf(p, l.ms)
-                s.section = sec
                 for (r in vs.rules) {
-                    if (r.plan === p && r.section == sec && r.phrase != phrase && r.until > l.ms &&
+                    if (r.plan === p && r.phrase != phrase && mv.sameShot(p, r.phrase, phrase) && mv.ruleEnd(r) > l.ms &&
                         x1 - x0 + TWO * gap <= r.rule[1].x0 - r.rule[0].x1 && len + TWO * over <= r.rule[0].y1 - r.rule[0].y0
                     ) {
                         s.held = true
@@ -729,8 +812,10 @@ internal fun mvLay(
                     }
                     for (cc in t.cols) c.ol = max(c.ol, dl + (cc.len64 shr SUB_BITS))
                 }
-                val s0 = p.sections[sec]
-                val s1 = if (sec + 1 < p.sections.size) p.sections[sec + 1] else Long.MAX_VALUE
+                val takes = mv.takes(p)
+                val sk = mv.takeOf(p, l.ms)
+                val s0 = if (sk >= 0) takes[sk].at else l.ms
+                val s1 = if (sk >= 0) takes[sk].end else l.ms
                 var k = 0
                 while (!s.held && k < p.lines.size && p.lines[k].ms < s1) {
                     val o = p.lines[k]
@@ -861,7 +946,7 @@ internal fun mvLay(
     }
     val still = kind == MvKind.Small && (s.rows > SMALL_ROWS || !narrow)
     if (kind == MvKind.Small) peak = g.size
-    val grouped = still || mvOffIn(p, phrase) - l.ms < s.reveal + mvOutMs || peak > UNITS
+    val grouped = still || mv.offIn(p, phrase, 0L) - l.ms < s.reveal + mv.outIn(p, phrase, 0L) || peak > UNITS
     val mb = utf8(main)
     val sb = utf8(sub)
     val nx = Utf8Next(0, 0)
@@ -927,7 +1012,7 @@ internal fun mvLay(
     for (k in g.indices) g[k].mid = (ubox[unit[k]].x0 + ubox[unit[k]].x1) / TWO
     s.grouped = grouped
     s.widen = kind == MvKind.Small && !still
-    val mate = if (l.pair in 0 until phrase) find(l.pair)?.takeIf { !it.ink.empty } else null
+    val mate = if (l.pair in 0 until phrase) mv.find(l.pair)?.takeIf { !it.ink.empty } else null
     val map = view ?: IntArray(0)
     var bands = IntArray(0)
     val spotX = ArrayList<Int>()
@@ -949,47 +1034,46 @@ internal fun mvLay(
             spotX += (TWO * b + 1) * f.w / (TWO * mvBands) - col0
             spotY += if (low) f.h - m - ink.y1 else m - ink.y0
         }
+        for (b in 0 until mvBands) {
+            if (b in bands) continue
+            spotX += (TWO * b + 1) * f.w / (TWO * mvBands) - col0
+            spotY += if (low) f.h - m - ink.y1 else m - ink.y0
+        }
     } else {
-        val busy = if (view != null) mvBusy(view) else -1
+        val busiest = if (view != null) mvBusy(view) else -1
+        if (cells.isEmpty() && busiest >= 0) cells += SaverRect(0, busiest * bandH, f.w, (busiest + 1) * bandH)
         val cx = (f.w - ink.x0 - ink.x1) / TWO
-        val y0 = rnd(fxMul(if (kind == MvKind.Big) bigY else smallY, f.h.toLong() shl BITS)) - (ink.y0 + ink.y1) / TWO
+        val y0 = kindY - (ink.y0 + ink.y1) / TWO
         val lo0 = m - ink.y0
         val hi0 = f.h - m - ink.y1
-        fun clear(y: Int): Boolean {
-            val yy = mvFit(y, lo0, hi0)
-            return busy < 0 || ink.y1 + yy <= busy * f.h / mvBands || ink.y0 + yy >= (busy + 1) * f.h / mvBands
-        }
         val rowsAt = (0 until mvBands).map { (TWO * it + 1) * f.h / (TWO * mvBands) - (ink.y0 + ink.y1) / TWO }
             .sortedBy { abs(mvFit(it, lo0, hi0) - y0) }
-        if (clear(y0)) {
-            spotX += cx
-            spotY += y0
-        }
+        spotX += cx
+        spotY += mvFit(y0, lo0, hi0)
         for (y in rowsAt) {
-            if (!clear(y)) continue
             spotX += cx
             spotY += y
-        }
-        if (spotX.isEmpty()) {
-            spotX += cx
-            spotY += y0
         }
     }
     val over0 = ArrayList<SaverRect>()
     for (i in shown.indices) if (!(kind == MvKind.Vert && shownAt[i] == l.pair && shownAt[i] >= 0)) over0 += shown[i]
-    val subj = if (vert && !(kind == MvKind.Vert && mate != null)) mvBusyOf(map, true, null, null) else -1
+    val subj = ArrayList<Int>()
+    if (vert && !(kind == MvKind.Vert && mate != null)) {
+        for (o in cells) if (o.x0 / bandW !in subj) subj += o.x0 / bandW
+        val most = mvBusyOf(map, true, null, null)
+        if (subj.isEmpty() && most >= 0) subj += most
+    }
     fun off(x0: Int, x1: Int): Boolean {
         val c0 = (x0 * mvBands / f.w).coerceIn(0, mvBands - 1)
         val c1 = ((x1 - 1) * mvBands / f.w).coerceIn(0, mvBands - 1)
-        return subj < 0 || c1 <= subj - subjectFar || c0 >= subj + subjectFar
+        return subj.all { c1 <= it - subjectFar || c0 >= it + subjectFar }
     }
     var text = bare
     for (q in s.mate) text = text.unite(q.box)
     fun apart(x: Int): Boolean = off(text.x0 + x, text.x1 + x)
-    fun beside(x: Int): Boolean {
-        val c0 = ((text.x0 + x) * mvBands / f.w).coerceIn(0, mvBands - 1)
-        val c1 = ((text.x1 + x - 1) * mvBands / f.w).coerceIn(0, mvBands - 1)
-        return subj < 0 || c1 < subj || c0 > subj
+    fun clean(x: Int, y: Int): Boolean {
+        val self = SaverRect(ink.x0 + x, ink.y0 + y, ink.x1 + x, ink.y1 + y)
+        return cells.all { self.intersect(it).empty }
     }
     val couple = kind == MvKind.Lead && vert && l.pair >= 0
     fun corner(x: Int, y: Int): Boolean {
@@ -1027,34 +1111,63 @@ internal fun mvLay(
         }
         return least >= 0
     }
-    var placed = s.held || pick { k, x, y, over -> k < opposite && apart(x) && (!couple || (if (mate != null) over == 0L else corner(x, y))) }
+    var placed = s.held || pick { k, x, y, over -> k < opposite && apart(x) && clean(x, y) && (!couple || (if (mate != null) over == 0L else corner(x, y))) }
     if (!placed && couple) {
         placed = if (mate != null) {
-            pick { _, x, _, over -> apart(x) && over == 0L } || pick { k, _, _, over -> k < opposite && over == 0L } ||
-                pick { _, _, _, over -> over == 0L }
+            pick { _, x, y, over -> apart(x) && over == 0L && clean(x, y) } || pick { k, x, y, over -> k < opposite && over == 0L && clean(x, y) } ||
+                pick { _, x, y, over -> over == 0L && clean(x, y) }
         } else {
-            pick { _, x, _, _ -> apart(x) }
+            pick { _, x, y, _ -> apart(x) && clean(x, y) }
         }
     }
-    if (!placed && vert && !couple && used + 1 < cols) {
-        s.clear()
-        return mvLay(f, glyphs, p, w, s, phrase, view, shown, shownAt, vs, find, used + 1)
+    fun main1(): Boolean {
+        for (k in 0 until min(spotX.size, opposite)) if (apart(mvFit(spotX[k], m - ink.x0, f.w - m - ink.x1))) return true
+        return false
     }
-    if (!placed && !pick { _, x, _, _ -> apart(x) } && !pick { _, x, _, _ -> beside(x) }) pick { _, _, _, _ -> true }
+    if (!placed && vert && !couple && used + 1 < cols && !main1()) {
+        s.clear()
+        return mvLay(f, glyphs, p, w, s, phrase, view, shown, shownAt, mv, lag, used + 1)
+    }
+    placed = placed || pick { _, x, y, _ -> clean(x, y) }
+    if (!placed && spotX.isNotEmpty()) {
+        fun area(a: SaverRect, b: SaverRect): Long {
+            val hit = a.intersect(b)
+            return if (hit.empty) 0L else (hit.x1 - hit.x0).toLong() * (hit.y1 - hit.y0)
+        }
+        var bestRule = NO_RANK
+        var bestOn = 0L
+        var bestOver = 0L
+        for (k in spotX.indices) {
+            val x = mvFit(spotX[k], m - ink.x0, f.w - m - ink.x1)
+            val y = mvFit(spotY[k], m - ink.y0, f.h - m - ink.y1)
+            val self = SaverRect(ink.x0 + x, ink.y0 + y, ink.x1 + x, ink.y1 + y)
+            var on = 0L
+            var over = 0L
+            for (o in faces) on += area(self, o)
+            for (o in over0) over += area(self, o)
+            val rule = if (k < opposite && (!couple || (if (mate != null) over == 0L else corner(x, y)))) 0 else 1
+            if (rule < bestRule || (rule == bestRule && (on < bestOn || (on == bestOn && over < bestOver)))) {
+                bestRule = rule
+                bestOn = on
+                bestOver = over
+                s.x = x
+                s.y = y
+            }
+        }
+    }
     s.ink = SaverRect(ink.x0 + s.x, ink.y0 + s.y, ink.x1 + s.x, ink.y1 + s.y)
     s.glyphs = SaverRect(bare.x0 + s.x, bare.y0 + s.y, bare.x1 + s.x, bare.y1 + s.y)
     s.colx = s.x + col0
     s.top = s.y
     if (rules.isNotEmpty()) {
-        val r = MvRules(p, s.section, phrase, s.y + top, mvSectionEnd(p, s.section), g.firstOrNull { it.run == 0 }?.at ?: 0L)
+        val r = MvRules(p, phrase, s.y + top, mvSectionEnd(p, mvSectionOf(p, l.ms)), g.firstOrNull { it.run == 0 }?.at ?: 0L)
         for (k in 0 until TWO) r.rule[k] = SaverRect(rules[k].x0 + s.x, rules[k].y0 + s.y, rules[k].x1 + s.x, rules[k].y1 + s.y)
         r.from = l.ms + r.at
         vs.rules.removeAll { it.plan !== p || it.phrase == phrase }
-        if (vs.rules.size >= MV_SLOTS) vs.rules.removeAt(0)
+        if (vs.rules.size > MV_SLOTS) vs.rules.removeAt(0)
         vs.rules += r
     } else if (kind == MvKind.Small || kind == MvKind.Big) {
-        val sec = mvSectionOf(p, l.ms)
-        for (r in vs.rules) if (r.plan === p && r.section == sec) r.until = min(r.until, l.ms)
+        for (r in vs.rules) if (r.plan === p && mv.sameShot(p, r.phrase, phrase)) r.until = min(r.until, l.ms)
     }
     val j = MvAtlas(ArrayList(g), bare)
     j.unit = unit

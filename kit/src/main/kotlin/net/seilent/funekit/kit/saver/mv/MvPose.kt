@@ -99,6 +99,8 @@ class MvPose {
         scale = (s * one).roundToLong()
         roll = (r * one).roundToLong()
     }
+
+    internal fun same(o: MvPose): Boolean = scale == o.scale && sx == o.sx && sy == o.sy && ax == o.ax && ay == o.ay && roll == o.roll
 }
 
 internal class MvWalk(val subjects: IntArray, val thirds: IntArray, val card: LongArray = LongArray(0), val ends: LongArray = LongArray(TWO)) {
@@ -126,6 +128,7 @@ internal data class MvTake(
     var sx: Double = 0.0,
     var sy: Double = 0.0,
     var sec: Int = -1,
+    var block: Int = -1,
     var tall: Int = 0,
     var ax: Double = 0.0,
     var ay: Double = 0.0,
@@ -208,7 +211,7 @@ internal class MvCamera(private val f: MvFrame) {
                 val t = shots[k]
                 val lined = t.kind == MvScene.White || t.kind == MvScene.Entry || t.kind == MvScene.Half || t.kind == MvScene.Face
                 if (at <= t.at || at >= t.end || !lined) continue
-                val c = t.copy(at = at, kind = if (t.chorus) MvScene.Face else MvScene.White)
+                val c = t.copy(at = at, kind = if (t.chorus) MvScene.Face else MvScene.White, block = b)
                 t.end = at
                 shots.add(++k, c)
             }
@@ -271,7 +274,6 @@ internal class MvCamera(private val f: MvFrame) {
             alone[0] = t
             pose(p, alone, at, ps)
         }
-        fun same(a: MvPose, b: MvPose): Boolean = a.scale == b.scale && a.sx == b.sx && a.sy == b.sy && a.ax == b.ax && a.ay == b.ay && a.roll == b.roll
         fun box(at: MvPose, b: MvBox): MvBox {
             b.x0 = FAR
             b.y0 = FAR
@@ -348,7 +350,7 @@ internal class MvCamera(private val f: MvFrame) {
             for (j in p.lines.indices) {
                 val l = p.lines[j]
                 if (l.blank || l.ms < t.at || l.ms >= t.end) continue
-                val e = if (on) mvOffIn(p, j) + mvOutMs else min(mvOffIn(p, j) + mvOutMs, t.end)
+                val e = if (on) mvOffAt(p, j) + mvOutMs else min(mvOffAt(p, j) + mvOutMs, t.end)
                 stop = max(stop, e)
                 times += l.ms
                 times += max(l.ms + 1, e) - 1
@@ -361,7 +363,7 @@ internal class MvCamera(private val f: MvFrame) {
             times.sort()
             for (n in times.indices) {
                 if (times[n] < t.end) poseAt(t, times[n]) else poseAt(shots[i + 1], times[n])
-                if (n > 0 && same(ps, was)) continue
+                if (n > 0 && ps.same(was)) continue
                 was.set(ps)
                 for (q in 0 until ns) {
                     mvToView(ps, wk.subjects[TWO * q].toDouble(), wk.subjects[TWO * q + 1].toDouble(), uv)

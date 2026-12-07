@@ -451,9 +451,9 @@ internal fun mvLineAt(p: MvPlan, pos: Long): Int {
     return lo - 1
 }
 
-internal fun mvOffIn(p: MvPlan, i: Int): Long {
+internal fun mvOffAt(p: MvPlan, i: Int): Long {
     val l = p.lines[i]
-    if (l.pair > i) return mvOffIn(p, l.pair)
+    if (l.pair > i) return mvOffAt(p, l.pair)
     if (l.gap || i + 1 >= p.lines.size) return l.ms + l.sung
     val n = p.lines[i + 1]
     return if (n.blank) n.ms else max(l.ms, n.ms + mvOverlapMs - mvOutMs)

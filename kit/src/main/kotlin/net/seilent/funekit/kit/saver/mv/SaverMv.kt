@@ -148,6 +148,8 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
     private var wantWords: SaverWords? = null
     private var job: MvPlanJob? = null
     internal val slots = Array(MV_SLOTS) { MvSlot() }
+    private var ahead = MvSlot()
+    internal val marks = MvMarks()
     private val clock = MvClock()
     private var fresh = true
     private var pushFrom = -1L
@@ -246,6 +248,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         job?.gone = true
         job = null
         for (s in slots) s.clear()
+        ahead.clear()
         vert.rules.clear()
         vert.cols.clear()
         fresh = true
@@ -277,6 +280,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         job?.gone = true
         job = null
         for (s in slots) s.clear()
+        ahead.clear()
         vert.rules.clear()
         vert.cols.clear()
         turnAt = -1
@@ -327,6 +331,52 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         return e.shots
     }
 
+    internal fun takeOf(p: MvPlan, ms: Long): Int {
+        val t = takes(p)
+        var lo = 0
+        var hi = t.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (ms < t[mid].at) hi = mid else lo = mid + 1
+        }
+        return lo - 1
+    }
+
+    internal fun sameShot(p: MvPlan, a: Int, b: Int): Boolean = takeOf(p, p.lines[a].ms) == takeOf(p, p.lines[b].ms)
+
+    internal fun cutIn(p: MvPlan, i: Int): Long {
+        val last = max(i, p.lines[i].pair)
+        var lo = 0
+        var hi = p.blocks.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (last < p.blocks[mid].line) hi = mid else lo = mid + 1
+        }
+        if (lo >= p.blocks.size || !p.blocks[lo].hard) return -1L
+        val t = takes(p)
+        val k = takeOf(p, p.blocks[lo].ms)
+        return if (k >= 0 && t[k].block == lo) t[k].at else -1L
+    }
+
+    internal fun offIn(p: MvPlan, i: Int, lag: Long): Long {
+        val off = mvOffAt(p, i) + lag
+        val cut = cutIn(p, i)
+        return if (cut >= 0 && off + mvOutMs > cut) cut else off
+    }
+
+    internal fun outIn(p: MvPlan, i: Int, lag: Long): Long {
+        val cut = cutIn(p, i)
+        return if (cut >= 0 && mvOffAt(p, i) + lag + mvOutMs > cut) 0L else mvOutMs
+    }
+
+    internal fun ruleEnd(r: MvRules): Long {
+        if (r.phrase < 0) return r.until
+        val t = takes(r.plan)
+        val k = takeOf(r.plan, r.plan.lines[r.phrase].ms)
+        val hard = k >= 0 && k + 1 < t.size && t[k + 1].block >= 0
+        return if (hard) min(r.until, t[k].end) else r.until
+    }
+
     internal fun fits(g: MvGround): Boolean = g.bitmap.width == frame.h && g.lab.cell == mvLabCell(frame.w)
 
     internal fun ground(g: MvGround?, key: Long, now: Long, up: Boolean) {
@@ -351,6 +401,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         awaiting = false
         val p = position(now)
         val pl = plan
+        ahead.clear()
         for (s in slots) {
             if (pl == null || s.plan !== pl || s.leave >= 0 || s.phrase < 0) continue
             val l = pl.lines[s.phrase]
@@ -575,7 +626,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         for (o in slots) {
             if (o.phrase < 0 || (o.plan === plan && o.leave < 0)) continue
             val op = o.plan
-            if (op == null || (if (o.leave >= 0) now >= o.leave + mvOutMs else p < 0 || p >= mvOffIn(op, o.phrase) + o.lag + mvOutMs)) o.clear()
+            if (op == null || (if (o.leave >= 0) now >= o.leave + mvOutMs else p < 0 || p >= offIn(op, o.phrase, o.lag) + outIn(op, o.phrase, o.lag))) o.clear()
         }
         want(now)
         mixStep(now, a)
@@ -584,10 +635,11 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
 
     fun keep() {
         for (s in slots) for (g in s.g) glyphs.keep(g.face, g.px, g.gid)
+        for (g in ahead.g) glyphs.keep(g.face, g.px, g.gid)
         for (g in card.g) glyphs.keep(g.face, g.px, g.gid)
     }
 
-    private fun find(k: Int): MvSlot? = slots.firstOrNull { it.phrase == k && it.plan != null && it.plan === plan && it.leave < 0 }
+    internal fun find(k: Int): MvSlot? = slots.firstOrNull { it.phrase == k && it.plan != null && it.plan === plan && it.leave < 0 }
 
     private fun dropCards() {
         card.clear()
@@ -602,7 +654,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         val p = plan
         if (p == null || p.first < 0) return if (job != null || pos <= 0) full else 0
         val first = p.lines[p.first].ms
-        val tail = mvOffIn(p, p.last) + mvOutMs
+        val tail = offIn(p, p.last, 0L) + outIn(p, p.last, 0L)
         return if (pos < tail) full - alpha256(fxProgress(pos - first, cardFadeMs)) else alpha256(fxProgress(pos - tail, cardFadeMs))
     }
 
@@ -704,6 +756,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         }
         hold(card)
         for (s in slots) ready(s)
+        ready(ahead)
         ready(card)
         if (card.ready && cardReadyAt < 0) cardReadyAt = now
         if (card.job != null && !card.ready && cardAt < 0 && cardA(q) > 0) cardAt = now
@@ -721,26 +774,47 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         val i = mvLineAt(pl, q)
         val n = pl.lines.size
         for (s in slots) if (s.plan != null && s.phrase >= 0 && s.leave < 0 && (s.plan !== pl || s.phrase < i - 1)) hold(s)
+        if (ahead.phrase >= 0 && (ahead.plan !== pl || ahead.phrase < i - 1 || ahead.phrase > i + 1)) ahead.clear()
+        var laid = false
         for (k in max(0, i - 1)..min(i + 1, n - 1)) {
             val l = pl.lines[k]
             if (l.blank || (pushFrom >= 0 && l.ms <= pushFrom) || (seek >= 0 && l.ms < seek - mvOverlapMs)) continue
             var s = find(k)
             if (s == null) {
-                if (awaiting && l.ms - q >= mvOverlapMs) continue
+                val lag = if (seek >= 0 && l.ms <= seek) seek - l.ms else 0L
+                val gone = q >= offIn(pl, k, lag) + outIn(pl, k, lag)
+                if (gone && ahead.phrase == k) ahead.clear()
+                if ((awaiting && l.ms - q >= mvOverlapMs) || gone) continue
                 fun free(o: MvSlot): Boolean =
-                    o.phrase < 0 || (o.plan === pl && o.leave < 0 && o.phrase < k && q >= mvOffIn(pl, o.phrase) + o.lag + mvOutMs)
-                val o = (if (free(slots[k % MV_SLOTS])) slots[k % MV_SLOTS] else null) ?: slots.firstOrNull { free(it) } ?: continue
+                    o.phrase < 0 || (o.plan === pl && o.leave < 0 && o.phrase < k && q >= offIn(pl, o.phrase, o.lag) + outIn(pl, o.phrase, o.lag))
+                val at = if (free(slots[k % MV_SLOTS])) k % MV_SLOTS else slots.indexOfFirst { free(it) }
+                val early = ahead.phrase == k
+                if (at >= 0 && early) {
+                    val o = slots[at]
+                    slots[at] = ahead
+                    o.clear()
+                    ahead = o
+                    hold(slots[at])
+                    continue
+                }
+                if (early) {
+                    hold(ahead)
+                    continue
+                }
+                if (laid || (at < 0 && ahead.phrase >= 0)) continue
+                val o = if (at >= 0) slots[at] else ahead
+                laid = true
                 o.clear()
                 shown.clear()
                 var ns = 0
                 for (r in slots) {
                     if (r === o || r.phrase < 0 || r.leave >= 0 || r.ink.empty) continue
                     val rp = r.plan ?: continue
-                    if (rp === pl && r.phrase >= k - TWO.toInt() && r.phrase < k && mvOffIn(pl, r.phrase) > l.ms) {
+                    if (rp === pl && r.phrase >= k - TWO.toInt() && r.phrase < k && offIn(pl, r.phrase, 0L) > l.ms) {
                         shown += r.ink
                         shownAt[ns++] = r.phrase
                     }
-                    if (rp !== pl && mvOffIn(rp, r.phrase) + r.lag > l.ms) {
+                    if (rp !== pl && offIn(rp, r.phrase, r.lag) > l.ms) {
                         shown += r.ink
                         shownAt[ns++] = -1
                     }
@@ -748,8 +822,8 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
                 camera.pose(pl, takes(pl), l.ms, viewPose)
                 val v = mvView(frame, ground?.map ?: noMap, viewPose, viewMap, scratch.uv)
                 vert.seed = mvHash64(title, mvHash64(artist)).toInt()
-                if (!mvLay(frame, glyphs, pl, ws, o, k, v, shown, shownAt, vert, ::find)) continue
-                o.lag = if (seek >= 0 && l.ms <= seek) seek - l.ms else 0L
+                if (!mvLay(frame, glyphs, pl, ws, o, k, v, shown, shownAt, this, lag)) continue
+                o.lag = lag
                 s = o
             }
             hold(s)
@@ -775,7 +849,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
                     r.job = if (r.on) null else j
                     r.x = s.x
                     r.y = s.y
-                } else if (s.held && s.ready && !r.on && r.plan === sp && r.section == s.section && r.phrase < s.phrase && find(r.phrase) == null) {
+                } else if (s.held && s.ready && !r.on && r.plan === sp && r.phrase < s.phrase && sameShot(sp, r.phrase, s.phrase) && find(r.phrase) == null) {
                     r.on = true
                     r.job = null
                 }
@@ -816,7 +890,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         for (r in vert.rules) {
             if (r.plan !== s.plan) continue
             if (r.phrase == s.phrase) own = r
-            else if (s.held && r.section == s.section && r.phrase < s.phrase) from = r
+            else if (s.held && r.phrase < s.phrase && sameShot(pl, r.phrase, s.phrase)) from = r
             else if (l != null && s.kind == MvKind.Vert && l.pair >= 0 && l.pair < s.phrase && r.phrase == l.pair) from = r
         }
         val n = mvPath(pl, s, this, lastPose, scratch)
@@ -844,6 +918,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
 
     private fun leave(now: Long) {
         val q = lastPos
+        ahead.clear()
         for (s in slots) {
             if (s.leave >= 0) continue
             var shown = false
@@ -851,7 +926,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
             val j = s.job
             if (sp != null && s.phrase >= 0 && j != null && q >= 0) {
                 val l = sp.lines[s.phrase]
-                shown = j.done && q >= l.ms + s.lag && q < mvOffIn(sp, s.phrase) + s.lag + mvOutMs
+                shown = j.done && q >= l.ms + s.lag && q < offIn(sp, s.phrase, s.lag) + outIn(sp, s.phrase, s.lag)
                 s.cutE = q - l.ms - s.lag
                 s.leave = now
             }

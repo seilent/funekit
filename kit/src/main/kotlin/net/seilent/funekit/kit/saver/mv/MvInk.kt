@@ -418,7 +418,8 @@ internal fun mvPath(p: MvPlan, s: MvSlot, mv: SaverMv, last: MvPose, sc: MvScrat
         return 1
     }
     val t0 = p.lines[s.phrase].ms + s.lag
-    val t2 = max(t0, mvOffIn(p, s.phrase) + s.lag)
+    val off = mv.offIn(p, s.phrase, s.lag)
+    val t2 = max(t0, if (mv.outIn(p, s.phrase, s.lag) > 0) off else off - 1)
     val n = ((t2 - t0) / PATH_MS).coerceIn(1L, PATH_STEPS)
     sc.clearTimes()
     for (k in 0..n) sc.time(t0 + (t2 - t0) * k / n)

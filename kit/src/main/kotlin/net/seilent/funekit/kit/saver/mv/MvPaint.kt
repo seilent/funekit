@@ -216,7 +216,7 @@ private fun ruleOps(nc: Canvas, mv: SaverMv, pos: Long, a: Int) {
     val rules = mv.vert.rules
     for (i in rules.indices) {
         val r = rules[i]
-        if (r.plan === mv.plan && r.picked && r.on && r.from <= pos && pos < r.until && (on == null || r.from > on.from)) on = r
+        if (r.plan === mv.plan && r.picked && r.on && r.from <= pos && pos < mv.ruleEnd(r) && (on == null || r.from > on.from)) on = r
     }
     val r = on ?: return
     val pk = r.pick
@@ -241,7 +241,8 @@ private fun lineOps(nc: Canvas, mv: SaverMv, s: MvSlot, at: Long, now: Long, a: 
     val p = mv.paints
     val qd = p.quads
     val l = pl.lines[s.phrase]
-    var off = mvOffIn(pl, s.phrase) + s.lag
+    var off = mv.offIn(pl, s.phrase, s.lag)
+    val out = if (s.leave >= 0) mvOutMs else mv.outIn(pl, s.phrase, s.lag)
     var pos = at
     var e0 = pos - l.ms - s.lag - s.wait
     val from = (if (l.pair >= 0 && l.pair < s.phrase) pl.lines[l.pair].ms else l.ms) + s.lag
@@ -254,14 +255,14 @@ private fun lineOps(nc: Canvas, mv: SaverMv, s: MvSlot, at: Long, now: Long, a: 
     }
     if (s.inAt >= 0) e0 = if (s.inPos >= 0) max(e0, now - s.inAt) else e0 + s.lift
     val e = e0
-    if (pos < from || pos >= off + mvOutMs) return
+    if (pos < from || pos >= off + out) return
     val small = s.kind == MvKind.Small
     val scatter = s.kind == MvKind.Vert
     val lead = s.kind == MvKind.Lead
     val move = if (scatter) scatterMoveMs else if (lead) TWO * leadStep else mvWordFadeMs
     fun pop(q0: MvGlyph, t: Long): Long = if (t < 0) 0L else if (lead && s.lead > 0 && q0.run == 0 && !q0.sub && t < leadStep) HALF else ONE
     val left = max(off - l.ms - s.lag - s.wait, e - max(0L, pos - off))
-    val q = if (pos >= off) fxProgress(pos - off, mvOutMs) else 0L
+    val q = if (pos >= off) fxProgress(pos - off, out) else 0L
     var la = ((A256 - fxMul(A256, fxMul(q, q))) * a shr A_BITS).toInt()
     val sa = pk.haloA
     val ink = pk.ink
