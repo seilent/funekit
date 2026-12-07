@@ -551,9 +551,9 @@ internal const val NP_RING = "np.ring"
 internal const val TURN_LEAVE = "turn.leave"
 internal const val TURN_HOME = "turn.home"
 
-internal fun npCam(r: Float, slide: Float, hinge: Float, d: Float, eye: Float, cx: Float): M3? {
-    if (!facing(r, hinge, d, cx - slide)) return null
-    return M3.translate(slide, 0f) * camTurn(r, hinge, eye, d, cx - slide)
+internal fun npCam(r: Float, slide: Float, hinge: Float, d: Float, eye: Float, cx: Float, z: Float = 0f): M3? {
+    if (!facing(r, hinge, d, cx - slide, z)) return null
+    return M3.translate(slide, 0f) * camTurn(r, hinge, eye, d, cx - slide, z)
 }
 
 internal class CarryAt(
@@ -625,7 +625,7 @@ private fun meet(a: Edges, b: Edges): Edges? = a.and(b).takeIf { it.w > 0 && it.
 fun npEye(s: Scale, hinge: Float, eye: Float): NpEye =
     NpEye(max(1f, whole(s.perspective, s.stdPpu)), whole(hinge, s.stdPpu), Math.round(eye * s.heightPx).toFloat())
 
-private fun quad(deg: Float, e: NpEye, x: Float, y: Float): M3 = M3.translate(Math.round(x).toFloat(), Math.round(y).toFloat()) * turn(deg, e.hinge, e.eye, e.d)
+private fun quad(deg: Float, e: NpEye, x: Float, y: Float, z: Float = 0f): M3 = M3.translate(Math.round(x).toFloat(), Math.round(y).toFloat()) * turn(deg, e.hinge, e.eye, e.d, z)
 
 private fun barOf(s: Scale): Float = px(s.w - Tok.scrollbar_width, s.ppu).coerceIn(0, s.widthPx).toFloat()
 
@@ -1029,9 +1029,9 @@ class MovePaint(private val move: PageMove) {
         }
     }
 
-    private fun cam(p: Part, d: Float, eye: Float, cx: Float, at: Long): M3? {
+    private fun cam(p: Part, d: Float, eye: Float, cx: Float, at: Long, z: Float = 0f): M3? {
         val v = move
-        return npCam(v.at(p, Prop.R, at), Math.round(v.at(p, Prop.X, at)).toFloat(), Math.round(v.at(p, Prop.PX, at)).toFloat(), d, eye, cx)
+        return npCam(v.at(p, Prop.R, at), Math.round(v.at(p, Prop.X, at)).toFloat(), Math.round(v.at(p, Prop.PX, at)).toFloat(), d, eye, cx, z)
     }
 
     private fun DrawScope.quadAt(rec: DrawRecord?, name: String, a: Float, t: M3?, src: Edges? = null, drop: Int = 0, block: DrawScope.() -> Unit) {

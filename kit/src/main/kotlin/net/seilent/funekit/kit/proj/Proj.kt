@@ -56,13 +56,17 @@ class M3(
 
 fun rad(deg: Float): Float = (deg * PI / HALF_TURN).toFloat()
 
-fun turn(deg: Float, hinge: Float, eye: Float, d: Float): M3 {
-    val s = sin(rad(deg)) / d
-    val k = hinge * s + cos(rad(deg))
+fun turn(deg: Float, hinge: Float, eye: Float, d: Float, z: Float = 0f): M3 {
+    val c = cos(rad(deg))
+    val sn = sin(rad(deg))
+    val s = sn / d
+    val k = hinge * s + c
+    val cz = -z
+    val q = cz * (1 - c) / d
     return M3(
-        k, 0f, hinge * (1 - k),
-        eye * s, 1f, -eye * hinge * s,
-        s, 0f, 1 - hinge * s,
+        k, 0f, hinge * (1 - k) - hinge * q - cz * sn,
+        eye * s, 1f, -eye * hinge * s - eye * q,
+        s, 0f, 1 - hinge * s - q,
     )
 }
 
@@ -81,18 +85,23 @@ fun M3.inverse(): M3 {
     return M3(ca / det, cb / det, cc / det, cd / det, ce / det, cf / det, cg / det, ch / det, ci / det)
 }
 
-fun camTurn(deg: Float, hinge: Float, eye: Float, d: Float, cx: Float): M3 {
+fun camTurn(deg: Float, hinge: Float, eye: Float, d: Float, cx: Float, z: Float = 0f): M3 {
     val c = cos(rad(deg))
     val s = sin(rad(deg))
     val es = eye * s / d
+    val cz = -z
+    val q = cz * (1 - c) / d
     return M3(
-        1 - hinge * s / d, 0f, hinge * c - hinge + hinge * cx * s / d,
-        -es, c + (cx - hinge) * s / d, es * hinge,
+        1 - hinge * s / d - q, 0f, hinge * c - hinge + hinge * cx * s / d + cx * q + cz * s,
+        -es, c + (cx - hinge) * s / d + q, es * hinge - eye * q,
         -s / d, 0f, c + cx * s / d,
     ).inverse()
 }
 
-fun facing(deg: Float, hinge: Float, d: Float, cx: Float): Boolean = cos(rad(deg)) + (cx - hinge) * sin(rad(deg)) / d > 0f
+fun facing(deg: Float, hinge: Float, d: Float, cx: Float, z: Float = 0f): Boolean {
+    val c = cos(rad(deg))
+    return c + (cx - hinge) * sin(rad(deg)) / d - z * (1 - c) / d > 0f
+}
 
 fun Modifier.project(m: () -> M3): Modifier {
     val matrix = Matrix()
