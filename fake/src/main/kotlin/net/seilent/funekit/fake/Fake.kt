@@ -65,6 +65,8 @@ class Fake(
 
     fun card(card: Card) = library.card(card)
 
+    suspend fun artists(byAlbum: Boolean) = library.artists(byAlbum)
+
     fun lyricTrack(shape: String): Long? = shelf.lyricShapes[shape]
 
     private companion object {

@@ -172,6 +172,8 @@ internal object Fixture {
     const val BOOK = "Umber"
     const val SERVICE = 3_000_000L
     const val SERVICE_TITLE = "Harbor Radio"
+    const val VARIOUS = 2_000_000L
+    const val VARIOUS_TITLE = "various artists"
     const val HUGE = 50_000
     const val HUGE_BASE = 1_000_000L
     const val FOLDER_BASE = 1_000L
@@ -195,6 +197,10 @@ internal object Fixture {
     private const val SHACHAR = "שחר"
     private const val ENGINE = "ｴﾝｼﾞﾝﾙｰﾑ"
     private const val OSTEN = "Østen Vale"
+    private const val WREN = "Wren Hollis"
+    private const val VA = "Various Artists"
+    private const val SAMPLER = "夜明けのサンプラー"
+    private const val SAMPLER_YEAR = 2023
 
     private const val MS_BASE = 150_000L
     private const val MS_STEP = 37_000L
@@ -266,7 +272,13 @@ internal object Fixture {
                 TrackSpec(t, n + 1, "${(n + 1).toString().padStart(2, '0')} $t.flac", format = SURROUND.takeIf { t == REFUSED }, book = s.title == BOOK)
             },
         )
-    }
+    } + AlbumSpec(
+        SAMPLER, VA, "Folk", 1, Art.Embedded, CD, SAMPLER_YEAR, SAMPLER,
+        listOf(MIKA to "Lantern Coda", TIDES to "Harbor Swell", WREN to "Reed Hollow").mapIndexed { n, (a, t) ->
+            TrackSpec(t, n + 1, "${(n + 1).toString().padStart(2, '0')} $t.flac", artist = a)
+        },
+        VA,
+    )
 
     private val MAIN: Shelf = Shelf.build(ROOTS, MAIN_SPECS, { MTIME_BASE + (it * 7L % SPECS.size) * DAY }, { MS_BASE + it * MS_STEP % MS_SPAN }, BROKEN) { albums, artists ->
         val ids = albums.flatMap { it.tracks }.associate { it.title to it.id }

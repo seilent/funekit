@@ -65,6 +65,7 @@ class FakeLibrary internal constructor(
     private val unavailable = if (set == FakeSet.Unavailable) setOf(Fixture.UNAVAILABLE_ROOT) else emptySet()
     private val snaps = ConcurrentHashMap<Long, Snap>()
     private var cut: Set<Long> = emptySet()
+    private var byAlbum = true
 
     @Volatile
     private var current = Snap(1, catalog()).also { snaps[it.generation] = it }
@@ -200,6 +201,14 @@ class FakeLibrary internal constructor(
         if (busy.compareAndSet(b, null)) throw Busy(b.first)
     }
 
+    internal suspend fun artists(byAlbum: Boolean) {
+        lock.withLock {
+            if (this.byAlbum == byAlbum) return
+            this.byAlbum = byAlbum
+            publish(catalog())
+        }
+    }
+
     internal fun card(card: Card) {
         _state.update { it.copy(card = card) }
     }
@@ -253,7 +262,7 @@ class FakeLibrary internal constructor(
 
     internal fun listRevision(docRevision: Long): Long = current.generation shl GENERATION_SHIFT or docRevision
 
-    private fun catalog() = Catalog(set, rootList, trackRefs, cut)
+    private fun catalog() = Catalog(set, rootList, trackRefs, cut, byAlbum)
 
     private fun rootsOf(list: List<FakeRoot>) = list.map { Root(it.id, it.uri, it.fixture == null || it.fixture !in unavailable) }
 
@@ -271,7 +280,7 @@ class FakeLibrary internal constructor(
         snaps[snap.generation] = snap
         current = snap
         snaps.values.removeIf { expired(it) }
-        store.updatePins { pins -> pins.filter { catalog.resolve(it) != null } }
+        store.updatePins { pins -> pins.filter { catalog.resolve(it) != null || !byAlbum && it == Pin(Kind.Artist, Fixture.VARIOUS) } }
         _generation.value = snap.generation
     }
 
