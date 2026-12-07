@@ -73,7 +73,7 @@ object Vert {
             val t = m.groupValues[1]
             o.append(
                 when {
-                    t.startsWith("std::binary_search") -> "smallKanaK.binarySearch(c) >= 0"
+                    t.startsWith("std::binary_search") -> "find(smallKanaK, c) >= 0"
                     t.endsWith("(c)") -> calls[t] ?: fail("$where: calls $t")
                     t == "c" || t in setOf(">=", "<=", "==", "!=", "&&", "||", "(", ")") -> t
                     else -> value(t).toString()
@@ -145,7 +145,12 @@ object Vert {
         o.append("    fun sticks(c: Int): Boolean = $sticks\n\n")
         o.append("    fun script(c: Int): Int {\n")
         for ((e, sc) in steps) o.append("        if ($e) return $sc\n")
-        o.append("        return ${upper(last)}\n    }\n}\n")
+        o.append("        return ${upper(last)}\n    }\n\n")
+        o.append("    private fun find(a: IntArray, v: Int): Int {\n")
+        o.append("        var lo = 0\n        var hi = a.size - 1\n")
+        o.append("        while (lo <= hi) {\n            val mid = (lo + hi) ushr 1\n")
+        o.append("            when {\n                a[mid] < v -> lo = mid + 1\n                a[mid] > v -> hi = mid - 1\n                else -> return mid\n            }\n        }\n")
+        o.append("        return -(lo + 1)\n    }\n}\n")
         return o.toString()
     }
 }

@@ -387,7 +387,7 @@ object FontCover {
             |    }
             |
             |    fun controlEm(cp: Int): Float {
-            |        val i = controls.binarySearch(cp)
+            |        val i = find(controls, cp)
             |        return if (i < 0) 0f else advances[i].toFloat() / units[i]
             |    }
             |
@@ -401,7 +401,21 @@ object FontCover {
             |
             |    fun typoDescender(file: Int): Int = typoDescenders[file]
             |
-            |    fun alt(file: Int, cp: Int): Boolean = alts[file].binarySearch(cp) >= 0
+            |    fun alt(file: Int, cp: Int): Boolean = find(alts[file], cp) >= 0
+            |
+            |    private fun find(a: IntArray, v: Int): Int {
+            |        var lo = 0
+            |        var hi = a.size - 1
+            |        while (lo <= hi) {
+            |            val mid = (lo + hi) ushr 1
+            |            when {
+            |                a[mid] < v -> lo = mid + 1
+            |                a[mid] > v -> hi = mid - 1
+            |                else -> return mid
+            |            }
+            |        }
+            |        return -(lo + 1)
+            |    }
             |
             |    private fun ints(vararg parts: String): IntArray {
             |        val text = parts.joinToString("")
