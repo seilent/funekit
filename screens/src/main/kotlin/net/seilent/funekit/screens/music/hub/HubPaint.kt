@@ -474,7 +474,6 @@ class HubPaint(
 
     override fun hide(h: TileHide?) {
         m.hidden = h?.album ?: NO_ALBUM
-        if (h == null) flight = null
     }
 
     override fun thumbFade(at: Long): Float = m.fade.at(at)

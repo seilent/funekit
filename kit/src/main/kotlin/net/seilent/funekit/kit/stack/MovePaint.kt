@@ -421,11 +421,12 @@ class MoveCtx(
         } else {
             emptyList()
         }
+        val flown = tileSide == null && old.ends.thumb && old.tileSide != null && v.has(Part.Tile, Prop.S) && cur(Part.Tile, Prop.A) > 0f
         val c = MoveCtx(
             ends.copy(morphBack = back), kind, home, from, to, rows, ya, word, wordLook, item, zoom, zoomPen, zoomBase, zoomAlpha, morph, morphLook,
             bands, leave, fades, at, xa, cut, held, if (held != null) old.cut else leaveCut, anchor,
             old.thumbAt, old.arriveThumb, old.leaveThumb, if (slid) cx else 0f,
-            face, album, tileSide, barX, if (bands != null) old.barX else leaveBarX, pivotRow, hides,
+            face, if (flown) old.album else album, if (flown) old.tileSide else tileSide, barX, if (bands != null) old.barX else leaveBarX, pivotRow, hides,
             rowHide = rowHide, hideRow = hideRow, rowBottom = rowBottom,
         )
         if (bands != null) c.leaveTail = max(old.tail, 0)
@@ -885,6 +886,7 @@ class MovePaint(private val move: PageMove) {
     fun landed() {
         for (h in ctx.hides) h.paint.hide(null)
         ctx.rowHide?.paint?.hideRow(-1)
+        ctx = MoveCtx.None
     }
 
     private fun tailNeed(v: PageMove, hb: Int, anchor: Float, s0: Float, oy: Float): Int {
