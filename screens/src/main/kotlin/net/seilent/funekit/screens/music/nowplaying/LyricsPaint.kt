@@ -173,11 +173,10 @@ fun lyricColumnRows(g: NpLayout, t: LyricTable, c: LyricColumn, words: (LyricBlo
             val k = f.block
             val w = words(k)
             val n = if (k.big) min(w.size, k.rows) else w.size
-            var slot = d.top
+            val dy = px64(d.top - k.top, ppu)
             for (i in 0 until n) {
                 val x = if (rtl && k.line >= 0) right64 - pen64(w[i].width) else left64
-                out += rowDraw(w[i], x, t.baseline(k.pitch, t.role(k.big).size, slot, ppu), a8 / A256, x0, d.y0, x1, d.y1, cap)
-                slot += k.pitch
+                out += rowDraw(w[i], x, dy + t.baseline(k.pitch, t.role(k.big).size, k.top + i * k.pitch, ppu), a8 / A256, x0, d.y0, x1, d.y1, cap)
             }
         }
     }

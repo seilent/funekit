@@ -63,7 +63,7 @@ interface LyricInk {
     fun bottom(line: Int, big: Boolean, row: Int): Int
 }
 
-data class LyricBlock(val line: Int, val big: Boolean, val top: Long, val rows: Int, val pitch: Long, val alpha: Long) {
+data class LyricBlock(val line: Int, val big: Boolean, val top: Long, val rows: Int, val pitch: Long, val alpha: Long, val blank: Boolean = false) {
     val h: Long get() = rows * pitch
 }
 
@@ -75,13 +75,14 @@ data class LyricDraw(val line: Int, val top: Long, val h: Long, val y0: Int, val
 
 class LyricColumn(val draws: List<LyricDraw>, val bottom: Long)
 
-private class Span(val fa: LyricBlock?, val fb: LyricBlock?, var top: Long, var h: Long, var held: Boolean = false)
+private class Span(val fa: LyricBlock?, val fb: LyricBlock?, var top: Long, var h: Long, var held: Boolean = false, var cut: Boolean = false)
 
 object LyricRows {
     fun blocks(t: LyricTable, line: Int, lines: List<String>?, next: String, ink: LyricInk): LyricBlocks {
         val texts = if (line == LYRIC_NONE) null else lines
         val none = texts == null
-        var curN = if (none || line >= 0) max(ink.rows(if (none) LYRIC_TITLE else line, true), 1) else 0
+        val blank = !none && line < 0
+        var curN = if (blank) 1 else max(ink.rows(if (none) LYRIC_TITLE else line, true), 1)
         var i = 0
         fun nextIndex(): Int {
             if (texts == null) return if (i++ == 0 && next.isNotEmpty()) LYRIC_TITLE else LYRIC_NONE
@@ -105,7 +106,7 @@ object LyricRows {
             slot += prevN * t.np
         }
         if (curN > 0) {
-            out += LyricBlock(if (none) LYRIC_TITLE else line, true, slot, curN, t.cp, fx(t.big.alpha))
+            out += LyricBlock(if (none) LYRIC_TITLE else line, true, slot, curN, t.cp, if (blank) 0L else fx(t.big.alpha), blank)
             slot += curN * t.cp
         }
         i = after
@@ -128,13 +129,19 @@ object LyricRows {
         val out = ArrayList(a)
         fun off(line: Int) = LyricBlock(line, false, 0L, ink.rows(line, false), t.np, 0L)
         for (x in b.asReversed()) {
-            if (x.line < first && out.none { it.line == x.line }) {
+            if (!x.blank && x.line < first && out.none { it.line == x.line }) {
                 val v = off(x.line)
                 out.add(0, v.copy(top = out.first().top - v.h))
             }
         }
         for (x in b) {
             if (x.line > last && out.none { it.line == x.line }) out += off(x.line).copy(top = out.last().top + out.last().h)
+        }
+        for (x in b) {
+            if (x.line > first && x.line < last && out.none { it.line == x.line } && ink.rows(x.line, false) == 0) {
+                val at = out.indexOfFirst { it.line > x.line }
+                out.add(at, off(x.line).copy(top = out[at].top))
+            }
         }
         return out
     }
@@ -160,21 +167,21 @@ object LyricRows {
             val enter = ds.lastOrNull { it.fb!!.line == to }
             val nx = ds.firstOrNull { it.fb!!.line > to }
             if (enter != null) {
-                val held = nx != null && nx.fb!!.top > nx.fa!!.top
-                if (held) {
+                enter.cut = true
+                if (nx != null && nx.fb!!.top > nx.fa!!.top) {
+                    val ea = enter.fa!!
+                    val eb = enter.fb!!
+                    val rise = lerp(ea.top, eb.top, half) - eb.top
                     for (d in ds) {
                         if (d.fb!!.line <= to) continue
                         val k = if (p < half) d.fa!! else d.fb
                         d.held = true
-                        d.top = k.top
                         d.h = k.h
+                        d.top = k.top + enter.top - (if (p < half) ea.top else eb.top)
+                        d.cut = if (p < half) lyricEdge(k.top + d.h, ppu) > lyricEdge(visA, ppu) else lyricEdge(k.top + rise + d.h, ppu) > lyricEdge(bb.vis, ppu)
                     }
                 }
-                val lim = when {
-                    held -> if (p < half) nx.fa.top else nx.fb.top
-                    nx != null -> lerp(nx.fa!!.top, nx.fb!!.top, p)
-                    else -> t.bottom
-                }
+                val lim = nx?.top ?: t.bottom
                 enter.h = min(enter.top + (if (p < half) enter.fa!! else enter.fb!!).h, lim) - enter.top
             }
             for (i in a.indices.reversed()) {
@@ -200,7 +207,7 @@ object LyricRows {
         val colY0 = lyricEdge(t.top, ppu)
         val colY1 = lyricEdge(bottom, ppu)
         val roomY1 = lyricEdge(t.bottom, ppu)
-        fun base(k: LyricBlock, slot: Long) = t.baseline(k.pitch, t.role(k.big).size, slot, ppu)
+        fun pen(k: LyricBlock, top: Long, y: Long) = px64(top - k.top, ppu) + t.baseline(k.pitch, t.role(k.big).size, k.top + y, ppu)
         fun rows(k: LyricBlock) = if (k.big) min(ink.rows(k.line, true), k.rows) else ink.rows(k.line, false)
         val draws = ds.map { d ->
             val fa = d.fa
@@ -237,9 +244,9 @@ object LyricRows {
                 val n = rows(k)
                 if (n == 0) return
                 val e = lyricEdge(d.top, ppu)
-                if (e >= colY0 && e < colY1) y0 = max(colY0, min(y0, base(k, d.top) - ink.top(k.line, k.big)))
-                if (d.h == k.h && lyricEdge(d.top + d.h, ppu) <= colY1 && (fa == null || fa.alpha > 0)) {
-                    val tail = base(k, d.top + (n - 1) * k.pitch) + ink.bottom(k.line, k.big, n - 1)
+                if (e >= colY0 && e < colY1) y0 = max(colY0, min(y0, pen(k, d.top, 0L) - ink.top(k.line, k.big)))
+                if (!d.cut && d.h == k.h && lyricEdge(d.top + d.h, ppu) <= colY1 && (fa == null || fa.alpha > 0)) {
+                    val tail = pen(k, d.top, (n - 1) * k.pitch) + ink.bottom(k.line, k.big, n - 1)
                     y1 = max(y1, min(roomY1, tail))
                 }
             }
