@@ -1,17 +1,17 @@
 package net.seilent.funekit.fake
 
-import net.seilent.funekit.core.ArtKey
-import net.seilent.funekit.core.Section
 import net.seilent.funekit.api.ArtRef
 import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.Row
 import net.seilent.funekit.api.TrackIds
 import net.seilent.funekit.api.TrackInfo
-import java.net.URLDecoder
+import net.seilent.funekit.core.ArtKey
+import net.seilent.funekit.core.Host
+import net.seilent.funekit.core.Section
 
 internal class FakeRoot(val id: Long, val uri: String, val fixture: Int?) {
-    val name: String = URLDecoder.decode(uri.substringAfterLast('/'), "UTF-8").substringAfterLast(':')
+    val name: String = Host.sys.urlDecode(uri.substringAfterLast('/')).substringAfterLast(':')
 }
 
 internal class Rows(
@@ -293,8 +293,8 @@ internal class Catalog(set: FakeSet, private val roots: List<FakeRoot>, private 
     private fun fold(name: String): String = buildString { for (ch in name) append(if (ch in 'A'..'Z') ch + ('a' - 'A') else ch) }
 
     private fun utf8(a: String, b: String): Int {
-        val x = a.toByteArray(Charsets.UTF_8)
-        val y = b.toByteArray(Charsets.UTF_8)
+        val x = a.encodeToByteArray()
+        val y = b.encodeToByteArray()
         for (i in 0 until minOf(x.size, y.size)) {
             val c = (x[i].toInt() and BYTE) - (y[i].toInt() and BYTE)
             if (c != 0) return c

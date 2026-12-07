@@ -1,9 +1,7 @@
 package net.seilent.funekit.fake
 
-import java.io.ByteArrayOutputStream
-import java.io.DataOutputStream
-import java.util.zip.CRC32
-import java.util.zip.DeflaterOutputStream
+import net.seilent.funekit.core.ByteBuilder
+import net.seilent.funekit.core.Host
 
 internal object Placeholder {
     const val SIDE = 8
@@ -11,24 +9,22 @@ internal object Placeholder {
 
     fun png(seed: Long, side: Int = SIDE): ByteArray {
         val gray = (seed * 37 % 200 + 28).toInt()
-        val raw = ByteArrayOutputStream()
+        val raw = ByteBuilder()
         repeat(side) {
             raw.write(0)
             repeat(side) { raw.write(gray) }
         }
-        val pixels = ByteArrayOutputStream().also { DeflaterOutputStream(it).use { z -> z.write(raw.toByteArray()) } }.toByteArray()
-        val header = ByteArrayOutputStream().also {
-            DataOutputStream(it).apply {
-                writeInt(side)
-                writeInt(side)
-                writeByte(8)
-                writeByte(0)
-                writeByte(0)
-                writeByte(0)
-                writeByte(0)
-            }
+        val pixels = Host.sys.deflate(raw.toByteArray())
+        val header = ByteBuilder().apply {
+            writeInt(side)
+            writeInt(side)
+            write(8)
+            write(0)
+            write(0)
+            write(0)
+            write(0)
         }.toByteArray()
-        val out = ByteArrayOutputStream()
+        val out = ByteBuilder()
         out.write(SIGNATURE)
         chunk(out, "IHDR", header)
         chunk(out, "IDAT", pixels)
@@ -36,17 +32,12 @@ internal object Placeholder {
         return out.toByteArray()
     }
 
-    private fun chunk(out: ByteArrayOutputStream, type: String, data: ByteArray) {
-        val name = type.toByteArray(Charsets.US_ASCII)
-        val crc = CRC32().apply {
-            update(name)
-            update(data)
-        }
-        DataOutputStream(out).apply {
-            writeInt(data.size)
-            write(name)
-            write(data)
-            writeInt(crc.value.toInt())
-        }
+    private fun chunk(out: ByteBuilder, type: String, data: ByteArray) {
+        val name = type.encodeToByteArray()
+        val named = name + data
+        out.writeInt(data.size)
+        out.write(name)
+        out.write(data)
+        out.writeInt(Host.sys.crc32(named, 0, named.size).toInt())
     }
 }

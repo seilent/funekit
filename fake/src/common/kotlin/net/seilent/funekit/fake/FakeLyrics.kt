@@ -1,5 +1,7 @@
 package net.seilent.funekit.fake
 
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -11,6 +13,7 @@ import net.seilent.funekit.core.Lrc
 
 class FakeLyrics internal constructor(private val set: FakeSet, private val latencyMs: Long, private val carried: Boolean) : Lyrics {
     private val offsets = ArrayList<Pair<Long, Int>>()
+    private val offsetLock = SynchronizedObject()
     private val _fetch = MutableStateFlow(false)
     private val _revision = MutableStateFlow(0L)
 
@@ -35,7 +38,7 @@ class FakeLyrics internal constructor(private val set: FakeSet, private val late
 
     override suspend fun offsetMs(track: Long): Int {
         delay(latencyMs)
-        return synchronized(offsets) { offsetOf(track) }
+        return synchronized(offsetLock) { offsetOf(track) }
     }
 
     override suspend fun setOffset(track: Long, ms: Int) {
@@ -48,15 +51,15 @@ class FakeLyrics internal constructor(private val set: FakeSet, private val late
 
     private fun served(track: Long): LyricCopy? {
         val text = stored(track) ?: return null
-        val ms = synchronized(offsets) { offsetOf(track) }
-        val lines = Lrc.parse(text.toByteArray(Charsets.UTF_8)).lines
+        val ms = synchronized(offsetLock) { offsetOf(track) }
+        val lines = Lrc.parse(text.encodeToByteArray()).lines
         if (lines.isEmpty()) return LyricCopy(text, ms)
         return LyricCopy(Lrc.shift(lines, ms.toLong()).joinToString("\n") { stamp(it.ms) + it.text }, ms)
     }
 
     private fun offsetOf(track: Long): Int = offsets.firstOrNull { it.first == track }?.second ?: 0
 
-    private fun setNow(track: Long, ms: Int) = synchronized(offsets) {
+    private fun setNow(track: Long, ms: Int) = synchronized(offsetLock) {
         offsets.removeAll { it.first == track }
         if (ms != 0) offsets += track to ms
         if (offsets.size > CAP) offsets.removeAt(0)

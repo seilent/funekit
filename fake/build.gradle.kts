@@ -22,6 +22,7 @@ kotlin {
 tasks.named<KotlinCompile>("compileKotlin") { compilerOptions.moduleName.set("funekit-fake") }
 
 dependencies {
+    api("org.jetbrains.kotlinx:atomicfu:0.33.0")
     api(project(":api"))
     implementation(project(":core"))
 }

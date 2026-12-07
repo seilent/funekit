@@ -1,10 +1,13 @@
 package net.seilent.funekit.fake
 
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import net.seilent.funekit.api.Kind
+import kotlin.concurrent.Volatile
 
 internal data class Pin(val kind: Kind, val id: Long)
 
@@ -19,7 +22,7 @@ internal data class PlaylistDoc(
     val source: String? = null,
 )
 
-internal class Store(set: FakeSet, val services: Boolean = false) {
+internal class Store(set: FakeSet, val services: Boolean = false) : SynchronizedObject() {
     private val _revision = MutableStateFlow(0L)
     private val _favorites = MutableStateFlow(0L)
     private val _playlists = MutableStateFlow(0L)
@@ -55,47 +58,51 @@ internal class Store(set: FakeSet, val services: Boolean = false) {
         queue = Queued(ids, revision)
     }
 
-    @Synchronized
-    fun newPlaylist(): Long = nextPlaylist++
+    fun newPlaylist(): Long = synchronized(this) { nextPlaylist++ }
 
-    @Synchronized
     fun updatePins(f: (List<Pin>) -> List<Pin>) {
-        val next = f(pins)
-        if (next == pins) return
-        pins = next
-        _revision.update { it + 1 }
+        synchronized(this) {
+            val next = f(pins)
+            if (next == pins) return
+            pins = next
+            _revision.update { it + 1 }
+        }
     }
 
-    @Synchronized
     fun played(track: Long) {
-        history = listOf(track) + history.filter { it != track }
-        _revision.update { it + 1 }
+        synchronized(this) {
+            history = listOf(track) + history.filter { it != track }
+            _revision.update { it + 1 }
+        }
     }
 
-    @Synchronized
     fun toggleFavorite(track: Long): Boolean {
-        val on = track !in favorites
-        favorites = if (on) listOf(track) + favorites else favorites - track
-        _favorites.update { it + 1 }
-        return on
+        synchronized(this) {
+            val on = track !in favorites
+            favorites = if (on) listOf(track) + favorites else favorites - track
+            _favorites.update { it + 1 }
+            return on
+        }
     }
 
-    @Synchronized
     fun updateFavorites(f: (List<Long>) -> List<Long>): Int {
-        val next = f(favorites)
-        if (next == favorites) return 0
-        val added = next.size - favorites.size
-        favorites = next
-        _favorites.update { it + 1 }
-        return added.coerceAtLeast(0)
+        synchronized(this) {
+            val next = f(favorites)
+            if (next == favorites) return 0
+            val added = next.size - favorites.size
+            favorites = next
+            _favorites.update { it + 1 }
+            return added.coerceAtLeast(0)
+        }
     }
 
-    @Synchronized
     fun updatePlaylists(f: (List<PlaylistDoc>, Long) -> List<PlaylistDoc>) {
-        val next = _playlists.value + 1
-        val docs = f(playlists, next)
-        if (docs == playlists) return
-        playlists = docs
-        _playlists.value = next
+        synchronized(this) {
+            val next = _playlists.value + 1
+            val docs = f(playlists, next)
+            if (docs == playlists) return
+            playlists = docs
+            _playlists.value = next
+        }
     }
 }

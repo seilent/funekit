@@ -1,5 +1,7 @@
 package net.seilent.funekit.fake
 
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -11,7 +13,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import net.seilent.funekit.core.Section
 import net.seilent.funekit.api.ArtRef
 import net.seilent.funekit.api.Busy
 import net.seilent.funekit.api.Card
@@ -31,9 +32,8 @@ import net.seilent.funekit.api.TrackIds
 import net.seilent.funekit.api.TrackInfo
 import net.seilent.funekit.api.TrackSet
 import net.seilent.funekit.api.engine.Root
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.atomic.AtomicReference
+import net.seilent.funekit.core.Section
+import kotlin.concurrent.Volatile
 
 class FakeLibrary internal constructor(
     private val scope: CoroutineScope,
@@ -45,9 +45,13 @@ class FakeLibrary internal constructor(
     private val bus: MutableSharedFlow<EngineEvent>,
     private val trackRefs: Boolean,
 ) : Library {
-    private class Jumps {
-        val seq = AtomicLong()
+    private class Jumps : SynchronizedObject() {
+        private var seq = 0L
         val lock = Mutex()
+
+        fun next(): Long = synchronized(this) { ++seq }
+
+        fun last(): Long = synchronized(this) { seq }
     }
 
     private inner class Snap(val generation: Long, val catalog: Catalog) {
@@ -63,12 +67,13 @@ class FakeLibrary internal constructor(
     private val known = Fixture.shelf(set).roots
     private var rootList: List<FakeRoot> = if (set == FakeSet.Empty) emptyList() else known.mapIndexed { i, uri -> FakeRoot(nextRoot++, uri, i) }
     private val unavailable = if (set == FakeSet.Unavailable) setOf(Fixture.UNAVAILABLE_ROOT) else emptySet()
-    private val snaps = ConcurrentHashMap<Long, Snap>()
+    private val guard = SynchronizedObject()
+    private val snaps = HashMap<Long, Snap>()
     private var cut: Set<Long> = emptySet()
     private var byAlbum = true
 
     @Volatile
-    private var current = Snap(1, catalog()).also { snaps[it.generation] = it }
+    private var current = Snap(1, catalog()).also { synchronized(guard) { snaps[it.generation] = it } }
     private val _generation = MutableStateFlow(current.generation)
     private val _roots = MutableStateFlow(rootsOf(rootList))
     private val _scan = MutableStateFlow(ScanProgress(false, current.catalog.trackCount, false))
@@ -91,10 +96,10 @@ class FakeLibrary internal constructor(
     private var good = true
     private var fails = 0L
     private var notRead = 0
-    private val built = AtomicLong()
-    private val loads = AtomicLong()
-    private val busy = AtomicReference<Pair<String, Listing?>?>()
-    private val dropsOwed = AtomicReference<Set<Long>>(emptySet())
+    private var built = 0L
+    private var loads = 0L
+    private var busy: Pair<String, Listing?>? = null
+    private var dropsOwed: Set<Long> = emptySet()
 
     internal var dropped: suspend (Set<Long>) -> Unit = {}
 
@@ -103,13 +108,13 @@ class FakeLibrary internal constructor(
     override val scan: StateFlow<ScanProgress> = _scan.asStateFlow()
     override val state: StateFlow<LibraryState> = _state.asStateFlow()
 
-    val rowsBuilt: Long get() = built.get()
-    val pageLoads: Long get() = loads.get()
+    val rowsBuilt: Long get() = synchronized(guard) { built }
+    val pageLoads: Long get() = synchronized(guard) { loads }
 
     override fun view(): LibraryView = current.view
 
     override fun view(generation: Long): LibraryView =
-        snaps[generation]?.view ?: Snap(generation, current.catalog).also { it.supersededAt = clock() - leaseNanos }.view
+        synchronized(guard) { snaps[generation] }?.view ?: Snap(generation, current.catalog).also { it.supersededAt = clock() - leaseNanos }.view
 
     override suspend fun addRoot(treeUri: String) {
         lock.withLock {
@@ -160,7 +165,7 @@ class FakeLibrary internal constructor(
                 null
             } else {
                 val before = current.catalog.trackIds
-                cut = cut + dropsOwed.getAndSet(emptySet())
+                cut = cut + synchronized(guard) { dropsOwed.also { dropsOwed = emptySet() } }
                 publish(catalog())
                 gone = before - current.catalog.trackIds
                 notRead = notReadNext
@@ -188,17 +193,21 @@ class FakeLibrary internal constructor(
     }
 
     internal fun busyNext(text: String, listing: Listing?) {
-        busy.set(text to listing)
+        synchronized(guard) { busy = text to listing }
     }
 
     internal fun dropAtRescan(album: Long) {
-        dropsOwed.updateAndGet { it + album }
+        synchronized(guard) { dropsOwed = dropsOwed + album }
     }
 
     private fun takeBusy(listing: Listing?) {
-        val b = busy.get() ?: return
-        if (b.second != null && b.second != listing) return
-        if (busy.compareAndSet(b, null)) throw Busy(b.first)
+        val b = synchronized(guard) {
+            val held = busy ?: return
+            if (held.second != null && held.second != listing) return
+            busy = null
+            held
+        }
+        throw Busy(b.first)
     }
 
     internal suspend fun artists(byAlbum: Boolean) {
@@ -225,7 +234,7 @@ class FakeLibrary internal constructor(
 
     internal fun ids(listing: Listing, generation: Long): List<Long> {
         if (listing == Listing.Playlists) throw Refused()
-        val snap = if (live(listing)) current else snaps[generation]?.takeUnless { expired(it) } ?: throw Expired(generation)
+        val snap = if (live(listing)) current else synchronized(guard) { snaps[generation] }?.takeUnless { expired(it) } ?: throw Expired(generation)
         if (listing == Listing.Genres || listing == Listing.NewAlbums) throw Refused()
         if (live(listing)) {
             val rows = snap.catalog.rows(listing, store)
@@ -277,9 +286,10 @@ class FakeLibrary internal constructor(
         val snap = Snap(old.generation + 1, catalog)
         val now = clock()
         old.supersededAt = now
-        snaps[snap.generation] = snap
+        synchronized(guard) { snaps[snap.generation] = snap }
         current = snap
-        snaps.values.removeIf { expired(it) }
+        val stale = synchronized(guard) { snaps.values.toList() }.filter { expired(it) }
+        synchronized(guard) { stale.forEach { if (snaps[it.generation] === it) snaps.remove(it.generation) } }
         store.updatePins { pins -> pins.filter { catalog.resolve(it) != null || !byAlbum && it == Pin(Kind.Artist, Fixture.VARIOUS) } }
         _generation.value = snap.generation
     }
@@ -287,8 +297,9 @@ class FakeLibrary internal constructor(
     private fun expired(snap: Snap): Boolean = snap.supersededAt?.let { clock() - it >= leaseNanos } ?: false
 
     private inner class View(private val snap: Snap) : LibraryView {
-        private val bytes = ConcurrentHashMap<Listing, ByteArray>()
-        private val jumps = ConcurrentHashMap<Listing, Jumps>()
+        private val viewLock = SynchronizedObject()
+        private val bytes = HashMap<Listing, ByteArray>()
+        private val jumps = HashMap<Listing, Jumps>()
 
         override val generation: Long get() = snap.generation
 
@@ -312,8 +323,10 @@ class FakeLibrary internal constructor(
             val from = offset.coerceIn(0, rows.size)
             val to = (from.toLong() + count.coerceAtLeast(0)).coerceAtMost(rows.size.toLong()).toInt()
             val list = (from until to).map { rows.row(it) }
-            loads.incrementAndGet()
-            built.addAndGet(list.size.toLong())
+            synchronized(guard) {
+                loads++
+                built += list.size.toLong()
+            }
             return Page(at.generation, from, rows.size, list, revision)
         }
 
@@ -322,14 +335,14 @@ class FakeLibrary internal constructor(
         override suspend fun sections(listing: Listing): ByteArray = answer(listing).catalog.sections(listing, store)
 
         override suspend fun jump(listing: Listing, letter: Int, count: Int): Page? {
-            val j = jumps.getOrPut(listing) { Jumps() }
-            val mine = j.seq.incrementAndGet()
+            val j = synchronized(viewLock) { jumps.getOrPut(listing) { Jumps() } }
+            val mine = j.next()
             return j.lock.withLock {
-                if (mine != j.seq.get()) return@withLock null
+                if (mine != j.last()) return@withLock null
                 val at = answer(listing)
-                val s = if (live(listing)) at.catalog.sections(listing, store) else bytes.getOrPut(listing) { snap.catalog.sections(listing, store) }
+                val s = if (live(listing)) at.catalog.sections(listing, store) else synchronized(viewLock) { bytes[listing] } ?: snap.catalog.sections(listing, store).let { b -> synchronized(viewLock) { bytes.getOrPut(listing) { b } } }
                 val page = load(at, listing, Section.first(s, letter), count)
-                if (mine != j.seq.get()) null else page
+                if (mine != j.last()) null else page
             }
         }
 

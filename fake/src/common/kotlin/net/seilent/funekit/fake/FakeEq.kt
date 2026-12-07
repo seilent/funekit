@@ -16,12 +16,13 @@ import net.seilent.funekit.api.engine.EqFilterType
 import net.seilent.funekit.api.engine.EqPart
 import net.seilent.funekit.api.engine.EqView
 import net.seilent.funekit.core.AutoEq
+import net.seilent.funekit.core.SortedMap
 
 class FakeEq internal constructor(private val book: Book) : Eq {
     internal class Book(cap: Int?) {
         val cap = cap ?: PROFILES_MAX
         val lock = Mutex()
-        val presets = sortedMapOf<String, EqCurve>(ORDER)
+        val presets = SortedMap<String, EqCurve>(ORDER)
         val stages = mutableListOf<FakeEq>()
     }
 

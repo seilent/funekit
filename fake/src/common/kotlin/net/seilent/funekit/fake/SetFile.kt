@@ -1,14 +1,16 @@
 package net.seilent.funekit.fake
 
-import java.io.File
+import net.seilent.funekit.core.Host
+import net.seilent.funekit.core.Paths
 
 object SetFile {
-    private const val NAME = "fake-set"
+    internal const val NAME = "fake-set"
 
-    fun read(dir: File): FakeSet {
-        val name = File(dir, NAME).takeIf { it.isFile }?.readText()?.trim()
+    fun read(dir: String): FakeSet {
+        val f = Paths.join(dir, NAME)
+        val name = f.takeIf { Host.sys.files.isFile(it) }?.let { Host.sys.files.read(it).decodeToString() }?.trim()
         return FakeSet.entries.firstOrNull { it.name == name } ?: FakeSet.Main
     }
 
-    fun write(dir: File, set: FakeSet) = File(dir, NAME).writeText(set.name)
+    fun write(dir: String, set: FakeSet) = Host.sys.files.writeSynced(Paths.join(dir, NAME), set.name.encodeToByteArray())
 }
