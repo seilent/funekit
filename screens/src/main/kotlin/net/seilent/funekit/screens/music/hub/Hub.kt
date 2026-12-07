@@ -181,7 +181,7 @@ fun hubMap(sections: ByteArray, cols: Int = 1, lead: List<Int> = emptyList(), di
 }
 
 class HubPlaying(val track: Long? = null, val ids: TrackIds? = null, val origin: Listing? = null, val queue: Int = 0) {
-    fun artist(id: Long): Boolean = ids?.artists?.contains(id) == true
+    fun artist(id: Long): Boolean = ids?.lit?.contains(id) == true
 
     fun album(id: Long): Boolean = ids?.album == id
 

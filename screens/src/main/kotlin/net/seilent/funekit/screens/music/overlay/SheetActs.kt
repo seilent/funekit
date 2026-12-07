@@ -197,7 +197,7 @@ suspend fun artistRows(t: SheetTarget, src: MusicSource, leave: Long? = null): L
     val track = t.track ?: return emptyList()
     val v = src.library.view(t.generation)
     val ids = v.trackIds(track)?.artists?.filter { it != leave } ?: return emptyList()
-    return ids.mapNotNull { id -> v.indexOf(Listing.Artists, Kind.Artist, id)?.let { at -> v.page(Listing.Artists, at, 1).rows.firstOrNull() } }
+    return ids.mapNotNull { v.artist(it) }
 }
 
 suspend fun confirmDelete(word: String, playlist: Long, src: MusicSource): SheetDone? =

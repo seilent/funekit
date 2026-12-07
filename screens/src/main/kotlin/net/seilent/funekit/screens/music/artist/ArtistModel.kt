@@ -213,12 +213,12 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
     }
 
     suspend fun load(v: LibraryView) {
-        val at = v.indexOf(Listing.Artists, Kind.Artist, id)
-        if (at == null) {
+        val row = v.artist(id)
+        if (row == null) {
             empty()
         } else {
             gone = false
-            name = v.page(Listing.Artists, at, 1).rows.firstOrNull()?.title ?: name
+            name = row.title
             for (p in panes) p.total = v.page(p.listing, 0, 0).total
         }
         gen = v.generation

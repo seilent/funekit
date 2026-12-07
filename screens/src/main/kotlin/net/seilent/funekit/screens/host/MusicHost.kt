@@ -432,7 +432,7 @@ private suspend fun exitRead(e: OwedExit, s: MusicSource): List<Long>? = s.viewe
 
 private suspend fun pageListed(v: LibraryView, s: MusicSource, p: MusicPage): Boolean = when (p) {
     is MusicPage.Album -> albumListed(v, s, p.id)
-    is MusicPage.Artist -> v.indexOf(Listing.Artists, ApiKind.Artist, p.id) != null
+    is MusicPage.Artist -> v.artist(p.id) != null
     else -> true
 }
 
