@@ -47,6 +47,7 @@ class FakePlayer internal constructor(
     private var sleepEnd = false
     private var streamed: Long? = null
     private var fails = PlayFails.NONE
+    private var starts = 0
     private var failEdge = true
     private val picks = Random(SEED)
     private var held: FakeRequest? = null
@@ -407,6 +408,7 @@ class FakePlayer internal constructor(
             sleepAtNanos = sleepAt,
             sleepEnd = sleepEnd,
             service = service,
+            starts = starts,
         )
     }
 
@@ -470,6 +472,7 @@ class FakePlayer internal constructor(
         val resampled = out.rate != input.rate
         val at = posMs.coerceIn(0, t.ms)
         val anchor = Anchor(at * input.rate / 1000, input.rate, clock(), playing, t.ms, if (t.book) bookSpeed else PERCENT)
+        if (playing && t.id != streamed && at == 0L) starts++
         publish(s.copy(playing = playing, anchor = anchor, input = input, output = out, resampled = resampled, noOutput = s.noOutput && !playing))
         emit(EngineEvent.FormatChanged(input, out))
         emit(EngineEvent.RouteChanged(s.route, resampled))
