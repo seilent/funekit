@@ -148,7 +148,7 @@ object Lrc {
                 val words = place(s.syls, if (m.base >= 0 || s.first < 0) m.base else baseOf(m.stamps, s.first))
                 val g = made[r.main]
                 if (g == null) {
-                    made[r.main] = Made(s.size, StringBuilder(s.text), s.text.toByteArray(Charsets.UTF_8).size, words)
+                    made[r.main] = Made(s.size, StringBuilder(s.text), s.text.encodeToByteArray().size, words)
                     continue
                 }
                 if (k != RoleKind.Background) continue
@@ -159,7 +159,7 @@ object Lrc {
                 val at = g.utf8 + 1
                 g.text.append(' ').append(s.text)
                 g.size += 1 + s.size
-                g.utf8 += 1 + s.text.toByteArray(Charsets.UTF_8).size
+                g.utf8 += 1 + s.text.encodeToByteArray().size
                 for (w in words) g.words += w.copy(byte = w.byte + at)
                 g.words.sortBy { it.ms }
                 if (g.words.size > SYL_MAX) {
@@ -257,7 +257,7 @@ object Lrc {
             }
             g = 0
             if (pend && syls.size < SYL_MAX) {
-                to += decode(text, at, n).toByteArray(Charsets.UTF_8).size
+                to += decode(text, at, n).encodeToByteArray().size
                 at = n
                 syls += Syl(to, last)
             } else if (pend) {
@@ -332,11 +332,11 @@ object Lrc {
     }
 
     fun cut(text: String): String {
-        val b = text.toByteArray(Charsets.UTF_8)
+        val b = text.encodeToByteArray()
         if (b.size <= LINE_MAX) return text
         var n = LINE_MAX
         while (n > 0 && (b[n].toInt() and 0xC0) == 0x80) n--
-        return String(b, 0, if (n > 0) n else LINE_MAX, Charsets.UTF_8)
+        return b.decodeToString(0, if (n > 0) n else LINE_MAX)
     }
 
     internal fun decode(b: ByteArray, from: Int, to: Int): String {
@@ -383,7 +383,7 @@ object Lrc {
                 hi = 0xBF
                 need--
             }
-            if (need > 0) out.append(BAD.toChar()) else out.appendCodePoint(cp)
+            if (need > 0) out.append(BAD.toChar()) else out.appendCode(cp)
         }
         return out.toString()
     }
@@ -490,7 +490,7 @@ object Lrc {
     }
 
     private fun latin1ToUtf8(b: ByteArray): ByteArray {
-        val out = java.io.ByteArrayOutputStream(b.size)
+        val out = ByteBuilder(b.size)
         for (x in b) {
             val c = x.toInt() and 0xFF
             if (c == 0) break

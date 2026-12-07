@@ -74,7 +74,7 @@ object Section {
 
     private fun han(c: Int) = c in 0x4E00..0x9FFF || c in 0x3400..0x4DBF || c in 0xF900..0xFAFF || c in 0x20000..0x3FFFF || c == 0x3005 || c == 0x3007
 
-    private fun encode(v: IntArray, from: Int) = StringBuilder().apply { for (i in from until v.size) appendCodePoint(v[i]) }.toString()
+    private fun encode(v: IntArray, from: Int) = StringBuilder().apply { for (i in from until v.size) appendCode(v[i]) }.toString()
 
     private fun latinFold(c: Int, out: StringBuilder): Boolean {
         val t = when (c) {
@@ -115,9 +115,9 @@ object Section {
                 p = q
                 continue
             }
-            val c = key.codePointAt(p)
-            if (!latinFold(c, out)) out.appendCodePoint(c)
-            p += Character.charCount(c)
+            val c = key.codeAt(p)
+            if (!latinFold(c, out)) out.appendCode(c)
+            p += charCount(c)
         }
         return out.toString()
     }
@@ -130,7 +130,7 @@ object Section {
         val first = if (form.isEmpty()) 0 else form[0].code
         if (first in 'a'.code..'z'.code) return SectionKey(1 + (first - 'a'.code), (LATIN_RANK + (first - 'a'.code)).toChar() + form)
         if (first < 0x80) return SectionKey(0, HASH_RANK.toChar() + form)
-        val n = key.codePoints().map { ArtKey.lower(nfkc(it)) }.toArray()
+        val n = key.codes().map { ArtKey.lower(nfkc(it)) }.toIntArray()
         var i = 0
         while (i < n.size && kanaMark(n[i])) i++
         if (i < n.size) {
@@ -144,8 +144,8 @@ object Section {
                 for (k in i until n.size) {
                     val u = n[k]
                     val hu = toHiragana(u)
-                    if (!kanaMark(u)) folded.appendCodePoint(if (hiragana(hu)) baseHiragana(hu) else hu)
-                    hira.appendCodePoint(hu)
+                    if (!kanaMark(u)) folded.appendCode(if (hiragana(hu)) baseHiragana(hu) else hu)
+                    hira.appendCode(hu)
                 }
                 return SectionKey(27 + row, (KANA_RANK + row).toChar() + folded.toString() + '\u0001' + hira)
             }
@@ -158,11 +158,11 @@ object Section {
         var i = 0
         var j = 0
         while (i < a.length && j < b.length) {
-            val x = a.codePointAt(i)
-            val y = b.codePointAt(j)
+            val x = a.codeAt(i)
+            val y = b.codeAt(j)
             if (x != y) return x.compareTo(y)
-            i += Character.charCount(x)
-            j += Character.charCount(y)
+            i += charCount(x)
+            j += charCount(y)
         }
         return (a.length - i).compareTo(b.length - j)
     }

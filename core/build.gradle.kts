@@ -19,3 +19,7 @@ kotlin {
 }
 
 tasks.named<KotlinCompile>("compileKotlin") { compilerOptions.moduleName.set("funekit-core") }
+
+dependencies {
+    api("org.jetbrains.kotlinx:kotlinx-io-core:0.9.3")
+}

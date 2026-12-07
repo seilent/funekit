@@ -6,7 +6,7 @@ object PlaylistName {
     private val DEVICES = setOf("con", "prn", "aux", "nul")
 
     fun ok(name: String): Boolean {
-        val bytes = name.toByteArray(Charsets.UTF_8)
+        val bytes = name.encodeToByteArray()
         if (bytes.isEmpty() || bytes.size > MAX_BYTES || !wellFormed(name)) return false
         if (name.first() == ' ' || name.first() == '.' || name.last() == ' ' || name.last() == '.') return false
         if (name.any { it < ' ' || it == '\u007f' || it in BANNED }) return false

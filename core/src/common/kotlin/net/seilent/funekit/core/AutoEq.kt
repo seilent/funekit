@@ -13,7 +13,7 @@ object AutoEq {
     }
 
     fun validName(n: String): Boolean {
-        val bytes = n.toByteArray(Charsets.UTF_8)
+        val bytes = n.encodeToByteArray()
         if (bytes.isEmpty() || bytes.size > NAME_MAX_BYTES || !wellFormed(n)) return false
         if (bytes.any { (it.toInt() and 0xff) < 0x20 || it.toInt() == 0x7f }) return false
         if ('/' in n || n.startsWith('.') || n.startsWith(' ') || n.endsWith(' ')) return false

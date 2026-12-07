@@ -68,7 +68,7 @@ object ArtBound {
         while (true) {
             for (i in 0 until CHUNK_HEAD) head[i] = at(pos + i)
             if (head.any { it < 0 }) return true
-            when (String(CharArray(TAG) { Char(head[it]) })) {
+            when (CharArray(TAG) { Char(head[it]) }.concatToString()) {
                 LOSSY -> return false
                 LOSSLESS, ALPHA, FRAME -> return true
             }

@@ -18,7 +18,7 @@ object ArtKey {
         return s.substring(a, b)
     }
 
-    internal fun foldLower(s: String): String = StringBuilder(s.length).apply { s.codePoints().forEach { appendCodePoint(lower(it)) } }.toString()
+    internal fun foldLower(s: String): String = StringBuilder(s.length).apply { s.codes().forEach { appendCode(lower(it)) } }.toString()
 
     fun fold(name: String): String = foldLower(trim(name))
 }
