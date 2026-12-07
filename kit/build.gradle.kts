@@ -17,6 +17,12 @@ android {
         minSdk = 27
     }
 
+    sourceSets {
+        getByName("main") {
+            kotlin.directories += "src/common/kotlin"
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -34,6 +40,8 @@ tasks.withType<KotlinCompile>().configureEach {
 funekitSyntax {
     repo.set(layout.projectDirectory.dir(".."))
     roots.set(listOf("kit/src/main/kotlin"))
+    optional.set(listOf("kit/src/common/kotlin"))
+    rootKeys.set(true)
     literals.set(layout.projectDirectory.file("literals.txt"))
     fallbacks.set(layout.projectDirectory.file("fallbacks.txt"))
 }

@@ -281,17 +281,21 @@ class Syntax : AutoCloseable {
             root: File,
             files: List<File>,
             literals: Literals,
+            bases: List<File> = listOf(root),
         ): List<Finding> {
-            val known = files.map { it.relativeTo(root).invariantSeparatorsPath }.toSet()
+            val keys = files.associateWith { f -> f.relativeTo(bases.first { f.normalize().startsWith(it.normalize()) }).invariantSeparatorsPath }
+            val shared = keys.values.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+            if (shared.isNotEmpty()) throw GenException("checkSyntax: two scan roots hold ${shared.sorted()}")
+            val known = keys.values.toSet()
             val stale = literals.entries.map { it.path }.filter { it !in known }.distinct()
             if (stale.isNotEmpty()) throw GenException("checkSyntax: kit/literals.txt names files outside the scan: $stale")
             return Syntax().use { s ->
                 files.sortedBy { it.path }.flatMap { f ->
-                    val rel = f.relativeTo(root).invariantSeparatorsPath
+                    val key = keys.getValue(f)
                     val used = HashSet<Pair<String, String>>()
-                    val got = s.scan(rel, f.readText(), literals.allowed(rel), used)
-                    val unused = literals.allowed(rel) - used
-                    if (unused.isNotEmpty()) throw GenException("checkSyntax: kit/literals.txt entries for $rel match no site: $unused")
+                    val got = s.scan(f.relativeTo(root).invariantSeparatorsPath, f.readText(), literals.allowed(key), used)
+                    val unused = literals.allowed(key) - used
+                    if (unused.isNotEmpty()) throw GenException("checkSyntax: kit/literals.txt entries for $key match no site: $unused")
                     got
                 }
             }

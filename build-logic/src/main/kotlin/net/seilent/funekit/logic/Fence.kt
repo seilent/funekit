@@ -8,6 +8,16 @@ object Fence {
         "androidx.compose.runtime", "androidx.compose.ui", "androidx.compose.foundation", "androidx.compose.animation",
         "androidx.activity", "androidx.core", "androidx.lifecycle", "androidx.window",
     )
+    val commonAllowed = listOf(
+        "net.seilent.funekit", "kotlin", "kotlinx.coroutines", "kotlinx.atomicfu.locks", "kotlinx.io",
+        "androidx.compose.runtime", "androidx.compose.ui", "androidx.compose.foundation", "androidx.compose.animation",
+    )
+    val commonDenied = listOf(
+        "kotlin.jvm", "androidx.compose.ui.platform.LocalContext", "androidx.compose.ui.platform.LocalView",
+        "androidx.compose.ui.graphics.nativeCanvas", "androidx.compose.ui.graphics.asAndroidBitmap",
+        "androidx.compose.ui.graphics.asImageBitmap", "androidx.activity.compose.LocalActivity",
+        "androidx.compose.foundation.systemGestureExclusion", "androidx.compose.foundation.layout.imeAnimationTarget",
+    )
     val denied = listOf("androidx.compose.material", "net.seilent.funeplayer", "net.seilent.funecomp")
     val fixtureAllowed = listOf("org.junit", "org.robolectric")
     val fixtured = setOf(":api", ":screens")
@@ -21,14 +31,21 @@ object Fence {
 
     private fun under(fq: String, prefix: String) = fq == prefix || fq.startsWith("$prefix.")
 
-    fun scan(files: List<File>, allowed: List<String> = Fence.allowed, denied: List<String> = Fence.denied): List<String> {
+    fun scan(
+        files: List<File>,
+        allowed: List<String> = Fence.allowed,
+        denied: List<String> = Fence.denied,
+        refused: List<String> = emptyList(),
+        list: String = "allow",
+    ): List<String> {
         val named = denied.map { d -> Regex("(?<![A-Za-z0-9_.])" + Regex.escape(d) + "[A-Za-z0-9_]*\\.") }
         return files.sortedBy { it.path }.flatMap { f ->
             f.readLines().withIndex().flatMap { (i, line) ->
                 val at = "${f.name}:${i + 1}"
                 val fq = importLine.find(line.trim())?.groupValues?.get(1)
                 val bad = ArrayList<String>()
-                if (fq != null && allowed.none { under(fq, it) }) bad += "$at: import $fq is outside the kit allow list"
+                val star = fq != null && line.trim().endsWith("*") && refused.any { it.substringBeforeLast('.') == fq.removeSuffix(".") }
+                if (fq != null && (allowed.none { under(fq, it) } || refused.any { under(fq, it) } || star)) bad += "$at: import $fq is outside the kit $list list"
                 for ((d, r) in denied.zip(named)) if (r.containsMatchIn(line)) bad += "$at: names $d"
                 bad
             }

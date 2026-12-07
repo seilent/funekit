@@ -11,9 +11,6 @@ object Gen {
     const val pkg = "net.seilent.funekit.gen"
     val boards = listOf("v1" to "tokens-v1.txt", "r1" to "tokens-r1.txt", "a105" to "tokens-a105.txt")
     const val ap80 = "tokens.txt"
-    val scanRoots = listOf(
-        "kit/src/main/kotlin",
-    )
     val ppuTop = setOf("minTextPx")
     val classNames = setOf("ppu", "ppuTop", "h", "hr", "v1c", "v1h", "step", "x", "free")
     private val linear = setOf("h", "hr", "v1c", "v1h", "free")

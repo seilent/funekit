@@ -194,6 +194,7 @@ abstract class CheckTokFitTask : DefaultTask() {
 
 interface SyntaxParams : WorkParameters {
     val root: DirectoryProperty
+    val keyRoots: ListProperty<String>
     val files: ConfigurableFileCollection
     val literals: RegularFileProperty
     val fallbacks: RegularFileProperty
@@ -204,7 +205,7 @@ abstract class SyntaxWork : WorkAction<SyntaxParams> {
         val root = parameters.root.get().asFile
         val found = gen {
             val literals = Literals.read(parameters.literals.get().asFile, parameters.fallbacks.get().asFile)
-            Syntax.scanFiles(root, parameters.files.files.toList(), literals)
+            Syntax.scanFiles(root, parameters.files.files.toList(), literals, parameters.keyRoots.get().map { File(root, it) }.ifEmpty { listOf(root) })
         }
         if (found.isNotEmpty()) throw GradleException("checkSyntax:\n" + found.joinToString("\n"))
     }
@@ -217,6 +218,9 @@ abstract class CheckSyntaxTask : DefaultTask() {
 
     @get:Input
     abstract val required: ListProperty<String>
+
+    @get:Input
+    abstract val keyRoots: ListProperty<String>
 
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -247,6 +251,7 @@ abstract class CheckSyntaxTask : DefaultTask() {
         val queue = workers.classLoaderIsolation { classpath.from(psi) }
         queue.submit(SyntaxWork::class.java) {
             root.set(this@CheckSyntaxTask.root)
+            keyRoots.set(this@CheckSyntaxTask.keyRoots)
             files.from(sources.asFileTree.matching { include("**/*.kt") })
             literals.set(this@CheckSyntaxTask.literals)
             fallbacks.set(this@CheckSyntaxTask.fallbacks)
@@ -264,6 +269,10 @@ abstract class CheckKitImportsTask : DefaultTask() {
 
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val common: ConfigurableFileCollection
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val fixtures: ConfigurableFileCollection
 
     @get:Input
@@ -271,6 +280,12 @@ abstract class CheckKitImportsTask : DefaultTask() {
 
     @get:Input
     abstract val denied: ListProperty<String>
+
+    @get:Input
+    abstract val commonAllowed: ListProperty<String>
+
+    @get:Input
+    abstract val commonDenied: ListProperty<String>
 
     @get:Input
     abstract val fixtureDenied: ListProperty<String>
@@ -281,8 +296,11 @@ abstract class CheckKitImportsTask : DefaultTask() {
     @TaskAction
     fun run() {
         val files = sources.asFileTree.matching { include("**/*.kt") }.files.toList()
+        val shared = common.asFileTree.matching { include("**/*.kt") }.files.toList()
         val fixed = fixtures.asFileTree.matching { include("**/*.kt") }.files.toList()
-        val hits = Fence.scan(files, allowed.get(), denied.get()) + Fence.scan(fixed, allowed.get() + Fence.fixtureAllowed, fixtureDenied.get())
+        val hits = Fence.scan(files, allowed.get(), denied.get()) +
+            Fence.scan(shared, commonAllowed.get(), denied.get(), commonDenied.get(), "common") +
+            Fence.scan(fixed, allowed.get() + Fence.fixtureAllowed, fixtureDenied.get())
         if (hits.isNotEmpty()) throw GradleException("checkKitImports:\n" + hits.joinToString("\n"))
         stamp.get().asFile.writeText("ok\n")
     }
@@ -343,9 +361,15 @@ abstract class CheckKitPinTask : DefaultTask() {
     }
 }
 
+abstract class FunekitGen {
+    abstract val tokens: DirectoryProperty
+    abstract val fonts: DirectoryProperty
+}
+
 abstract class FunekitSyntax {
     abstract val roots: ListProperty<String>
     abstract val optional: ListProperty<String>
+    abstract val rootKeys: Property<Boolean>
     abstract val literals: RegularFileProperty
     abstract val fallbacks: RegularFileProperty
     abstract val repo: DirectoryProperty
@@ -360,16 +384,19 @@ abstract class FunekitPin {
 
 class GenPlugin : Plugin<Project> {
     override fun apply(project: Project) {
-        val root = project.layout.projectDirectory.dir("funeos")
-        val fit = project.layout.projectDirectory.file("fit.txt")
-        val boards = project.layout.projectDirectory.file("boards.txt")
+        val ext = project.extensions.create("funekitGen", FunekitGen::class.java)
+        ext.tokens.convention(project.layout.projectDirectory)
+        ext.fonts.convention(project.rootProject.layout.projectDirectory.dir("kit/src/main/res/font"))
+        val root = ext.tokens.dir("funeos")
+        val fit = ext.tokens.file("fit.txt")
+        val boards = ext.tokens.file("boards.txt")
         val checks = project.layout.buildDirectory.dir("checks")
         val gen = project.tasks.register("gen", GenTask::class.java) {
             group = "funekit"
             this.root.set(root)
             this.fit.set(fit)
             this.boards.set(boards)
-            fonts.from(FontCover.files.map { project.rootDir.resolve("kit/src/main/res/font/$it") })
+            fonts.from(ext.fonts.map { d -> FontCover.files.map { d.file(it) } })
             out.set(project.layout.buildDirectory.dir("generated/funeos/kotlin"))
         }
         val checkTokPin = project.tasks.register("checkTokPin", CheckSourceTask::class.java) {
@@ -405,6 +432,7 @@ class SyntaxPlugin : Plugin<Project> {
     override fun apply(project: Project) {
         val ext = project.extensions.create("funekitSyntax", FunekitSyntax::class.java)
         ext.optional.convention(emptyList())
+        ext.rootKeys.convention(false)
         val psi = project.configurations.create("funePsi") {
             isCanBeConsumed = false
             attributes {
@@ -418,10 +446,12 @@ class SyntaxPlugin : Plugin<Project> {
                 )
             }
         }
+        val scanned = ext.roots.zip(ext.optional) { a, b -> a + b }
         val checkSyntax = project.tasks.register("checkSyntax", CheckSyntaxTask::class.java) {
             group = "verification"
             required.set(ext.roots)
-            sources.from(ext.repo.zip(ext.roots.zip(ext.optional) { a, b -> a + b }) { r, paths -> paths.map { r.file(it).asFile } })
+            keyRoots.set(ext.rootKeys.zip(scanned) { on, paths -> if (on) paths else emptyList() })
+            sources.from(ext.repo.zip(scanned) { r, paths -> paths.map { r.file(it).asFile } })
             literals.set(ext.literals)
             fallbacks.set(ext.fallbacks)
             this.psi.from(psi)
@@ -462,10 +492,13 @@ class FencePlugin : Plugin<Project> {
     override fun apply(project: Project) {
         val checkKitImports = project.tasks.register("checkKitImports", CheckKitImportsTask::class.java) {
             group = "verification"
-            sources.from(project.fileTree("src") { exclude("test*/**", "androidTest*/**") })
+            sources.from(project.fileTree("src") { exclude("test*/**", "androidTest*/**", "common/kotlin/**") })
+            common.from(project.layout.projectDirectory.dir("src/common/kotlin"))
             if (project.path in Fence.fixtured) fixtures.from(project.layout.projectDirectory.dir("src/testFixtures"))
             allowed.set(Fence.allowed)
             denied.set(Fence.deniedIn(project.path))
+            commonAllowed.set(Fence.commonAllowed)
+            commonDenied.set(Fence.commonDenied)
             fixtureDenied.set(Fence.fixtureDeniedIn(project.path))
             stamp.set(project.layout.buildDirectory.file("checks/checkKitImports"))
         }

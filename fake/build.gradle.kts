@@ -16,6 +16,7 @@ java {
 
 kotlin {
     compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
+    sourceSets.named("main") { kotlin.srcDir("src/common/kotlin") }
 }
 
 tasks.named<KotlinCompile>("compileKotlin") { compilerOptions.moduleName.set("funekit-fake") }
