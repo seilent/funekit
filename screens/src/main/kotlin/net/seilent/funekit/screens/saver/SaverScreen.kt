@@ -101,6 +101,7 @@ internal fun rememberSaverParts(
             r.land(now())
             tiles.drop()
             if (r.scenes === e) {
+                r.words.drop(e)
                 r.scenes = null
                 r.lay = null
                 r.tiles = null

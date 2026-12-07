@@ -30,15 +30,21 @@ internal fun saverWordsOf(m: LyricsModel, track: Long?, variant: Boolean, on: Bo
 
 internal class SaverWordsFeed {
     private var key: SaverLyrKey? = null
+    private var fed: SaverScenes? = null
 
     fun feed(e: SaverScenes, np: NowPlayingModel, scene: Boolean, mv: Boolean, known: Boolean, now: Long): Boolean {
         val l = np.lyrics
         val k = saverLyrKey(l, np.shown.track, np.variant, scene || mv, np.shown.durationMs)
-        if (!k.same(key)) {
+        if (e !== fed || !k.same(key)) {
             key = k
+            fed = e
             e.setWords(saverWordsOf(l, np.shown.track, np.variant, scene || mv, np.shown.durationMs))
         }
         return e.setMv(mv, known, now)
+    }
+
+    fun drop(e: SaverScenes) {
+        if (fed === e) fed = null
     }
 }
 
