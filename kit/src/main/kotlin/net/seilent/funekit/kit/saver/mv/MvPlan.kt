@@ -6,6 +6,7 @@ import net.seilent.funekit.fxMul
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.saver.BITS
 import net.seilent.funekit.kit.saver.HALF
+import net.seilent.funekit.kit.saver.SUB
 import net.seilent.funekit.kit.saver.SaverWords
 import net.seilent.funekit.kit.saver.Utf8Next
 import net.seilent.funekit.kit.saver.blankCp
@@ -41,6 +42,8 @@ private val staggerMs = ms(fx(Tok.motion_mvStagger)).toLong()
 private val leadTypeMs = ms(fx(Tok.motion_mvLeadType)).toLong()
 private val scatterMoveMs = ms(fx(Tok.motion_mvScatterMove)).toLong()
 private val leadStepMs = ms(fx(Tok.motion_mvLeadStep)).toLong()
+private val shotMinMs = ms(fx(Tok.motion_mvShotMin)).toLong()
+private val shotMaxMs = ms(fx(Tok.motion_mvShotMax)).toLong()
 internal val mvSmallInMs = ms(fx(Tok.motion_mvSmallIn)).toLong()
 internal val mvWordFadeMs = ms(fx(Tok.motion_saverWordFadeIn)).toLong()
 private val spread = fx(Tok.mvSpread)
@@ -69,9 +72,15 @@ internal class MvLine(val ms: Long) {
     var blank = true
     var cut = false
     var half = false
+    var tall = 0
+    var low = 0
 }
 
 internal class MvSpan(val a: Long, var b: Long)
+
+internal class MvBlock(val ms: Long, val line: Int, val hard: Boolean)
+
+private class Run(val a: Int, var b: Int, val seg: Int)
 
 internal class MvPlan {
     val lines = ArrayList<MvLine>()
@@ -79,6 +88,7 @@ internal class MvPlan {
     var gaps = ArrayList<MvSpan>()
     val sections = ArrayList<Long>()
     val chorus = ArrayList<Boolean>()
+    val blocks = ArrayList<MvBlock>()
     var median = 0L
     var end = 0L
     var first = -1
@@ -200,10 +210,8 @@ internal fun mvReveal(kind: MvKind, last: Long): Long = last + when (kind) {
     MvKind.Big -> mvWordFadeMs
 }
 
-internal fun mvPlan(w: SaverWords, f: MvFrame): MvPlan {
-    val p = MvPlan()
+internal fun mvGroup(w: SaverWords, p: MvPlan) {
     val n = w.lines.size
-    if (n <= 0 || w.ms.size != n) return p
     p.of = IntArray(n) { -1 }
     var i = 0
     while (i < n) {
@@ -220,6 +228,18 @@ internal fun mvPlan(w: SaverWords, f: MvFrame): MvPlan {
         p.lines += l
         i = j
     }
+}
+
+internal fun mvKana(w: SaverWords, lines: List<MvLine>): Boolean {
+    for (l in lines) for (k in intArrayOf(l.main, l.sub)) if (!l.blank && k >= 0 && kana(w.lines[k])) return true
+    return false
+}
+
+internal fun mvPlan(w: SaverWords, f: MvFrame, wide64: IntArray): MvPlan {
+    val p = MvPlan()
+    val n = w.lines.size
+    if (n <= 0 || w.ms.size != n) return p
+    mvGroup(w, p)
     val gap = gapMs
     val m = p.lines.size
     p.end = max(w.dur, p.lines.last().ms + gap)
@@ -319,7 +339,7 @@ internal fun mvPlan(w: SaverWords, f: MvFrame): MvPlan {
     }
     if (deltas.isNotEmpty()) p.median = deltas.sorted()[deltas.size / TWO]
     p.dense = p.median > 0 && p.median < denseMs
-    for (l in p.lines) for (k in intArrayOf(l.main, l.sub)) p.kana = p.kana || (!l.blank && k >= 0 && kana(w.lines[k]))
+    p.kana = mvKana(w, p.lines)
     val em = f.textPx(lyricU)
     val step = max(1, em + rnd(fxMul(vertTrack, fxInt(em))))
     val cap = (f.h - TWO * f.px(marginU) - TWO * f.px(ruleOverU)) / step
@@ -338,14 +358,71 @@ internal fun mvPlan(w: SaverWords, f: MvFrame): MvPlan {
         val up = p.kana && mvVerticalText(w.lines[l.main])
         l.kind = if (l.chorus) (if (up) MvKind.Lead else MvKind.Big) else if (up) MvKind.Vert else MvKind.Small
     }
+    fun nextOf(i: Int): Int {
+        var k = i + 1
+        while (k < m && p.lines[k].blank) k++
+        return k
+    }
+    fun until(i: Int): Long {
+        val l = p.lines[i]
+        val k = nextOf(i)
+        return if (l.gap) l.ms + l.sung else if (k < m) p.lines[k].ms else p.end
+    }
     for (i in 0 until m - 1) {
         val x = p.lines[i]
         val y = p.lines[i + 1]
-        if (x.blank || y.blank || x.pair >= 0 || x.gap || y.entry || x.kind != y.kind || (x.kind != MvKind.Vert && x.kind != MvKind.Lead)) continue
+        if (x.blank || y.blank || x.pair >= 0 || x.gap || y.entry || x.kind != y.kind || (x.kind != MvKind.Vert && x.kind != MvKind.Lead) ||
+            until(i + 1) - x.ms > shotMaxMs
+        ) continue
         if (x.kind == MvKind.Vert && (x.sub >= 0 || y.sub >= 0 || glyphs(x.main) > cap || glyphs(y.main) > cap)) continue
         x.pair = i + 1
         y.pair = i
     }
+    val row64 = TWO.toLong() * (f.w - TWO * f.px(marginU)) * SUB
+    fun wide(i: Int): Boolean {
+        val l = p.lines[i]
+        if (l.kind == MvKind.Vert || l.kind == MvKind.Lead) return glyphs(l.main) > cap
+        return l.main >= 0 && l.main < wide64.size && wide64[l.main] > row64
+    }
+    fun opens(i: Int): Boolean = i == p.first || p.sections.binarySearch(p.lines[i].ms) >= 0
+    val runs = ArrayList<Run>()
+    var i = nextOf(-1)
+    var seg = -1
+    while (i < m) {
+        if (opens(i)) seg++
+        val j = nextOf(i)
+        var b = i
+        val two = !wide(i) && j < m && !opens(j) && p.lines[j].pair < j && !wide(j)
+        if (p.lines[i].pair > i) {
+            b = p.lines[i].pair
+        } else if (two && until(j) - p.lines[i].ms > shotMaxMs) {
+            runs += Run(i, i, seg)
+            i = j
+            b = j
+        } else if (two) {
+            b = j
+        }
+        runs += Run(i, b, seg)
+        i = nextOf(b)
+    }
+    fun span(a: Int, b: Int): Long = until(runs[b].b) - p.lines[runs[a].a].ms
+    val merged = ArrayList<Run>()
+    var q = 0
+    while (q < runs.size) {
+        var r = q
+        if (span(q, q) < shotMinMs) {
+            while (r + 1 < runs.size && runs[r + 1].seg == runs[q].seg && span(q, r + 1) <= shotMaxMs && span(q, r) < shotMinMs) r++
+            if (span(q, r) < shotMinMs) r = q
+            if (r == q && merged.isNotEmpty() && merged.last().seg == runs[q].seg && until(runs[q].b) - p.lines[merged.last().a].ms <= shotMaxMs) {
+                merged.last().b = runs[q].b
+                q++
+                continue
+            }
+        }
+        merged += Run(runs[q].a, runs[r].b, runs[q].seg)
+        q = r + 1
+    }
+    for (r in merged) p.blocks += MvBlock(p.lines[r.a].ms, r.a, !opens(r.a))
     for (l in p.lines) {
         if (l.blank) continue
         val at = mvStagger(w, l, l.kind, l.main, mvBytes(w.lines[l.main]), p.dense, p.median)

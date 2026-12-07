@@ -69,7 +69,7 @@ private const val BLUE = 2
 private const val FAR = 1e9
 private const val TURN = 360.0
 private const val STEP_MIN = 0.5
-private const val PATH_MS = 100L
+internal const val PATH_MS = 100L
 private const val PATH_STEPS = 16L
 private const val THREE = 3
 private const val MID = 0.5
@@ -412,7 +412,7 @@ internal fun mvPick(f: MvFrame, j: MvLab?, boxes: List<SaverRect>, poses: List<M
     return p
 }
 
-internal fun mvPath(p: MvPlan, s: MvSlot, walk: MvWalk, camera: MvCamera, last: MvPose, sc: MvScratch): Int {
+internal fun mvPath(p: MvPlan, s: MvSlot, mv: SaverMv, last: MvPose, sc: MvScratch): Int {
     if (s.phrase < 0 || s.phrase >= p.lines.size) {
         sc.pose(0).set(last)
         return 1
@@ -424,9 +424,10 @@ internal fun mvPath(p: MvPlan, s: MvSlot, walk: MvWalk, camera: MvCamera, last: 
     for (k in 0..n) sc.time(t0 + (t2 - t0) * k / n)
     mvExpoPeaks(p, t0, t2, sc)
     sc.at.sort(0, sc.times)
+    val takes = mv.takes(p)
     for (k in 0 until sc.times) {
         val x = sc.at[k]
-        camera.pose(p, walk, x, sc.pose(k))
+        mv.camera.pose(p, takes, x, sc.pose(k))
         mvExpo(p, x, full, sc.expo(k))
     }
     return sc.times

@@ -3551,6 +3551,9 @@ class MusicHost<S : Any> internal constructor(
         }
         val m = remember(f, p.text, worker) { SaverMv(f, p.text, worker) }
         SaverMvGroundFeed(e, f.w, f.h, src, { !mvDropped && mvAhead() }, { !mvDropped && r.mvDue }, { r.up }, { np.shown.track }, { np.shown.art }, { np.lyrics.pending && np.lyrics.track == np.shown.track }, app::log)
+        DisposableEffect(m) {
+            onDispose { m.drop() }
+        }
         DisposableEffect(e, m) {
             if (r.session || e.mvOn) r.land(now())
             m.pos = SaverPositionAt { t -> saverPositionAt(np, t, ::npNanosAt) }

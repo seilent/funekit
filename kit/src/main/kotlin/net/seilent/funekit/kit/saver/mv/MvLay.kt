@@ -74,6 +74,8 @@ private const val HASH_S1 = 15
 private const val HASH_S2 = 12
 private const val HASH_S3 = 7
 private const val SIDES = 3
+private const val TAIL = 4
+private const val FIFTHS = 5
 
 private val bottomMargin = fx(Tok.saverBottomMargin)
 private val chorusU = fx(Tok.mvChorus)
@@ -212,9 +214,9 @@ internal class MvSlot {
     }
 }
 
-private fun pitchOf(px: Int): Int = Metrics.ascent(px) + Metrics.descent(px)
+internal fun pitchOf(px: Int): Int = Metrics.ascent(px) + Metrics.descent(px)
 
-private fun style(px: Int, ja: Boolean): SaverStyle = SaverStyle(Weight.Light, px, 0, false, Case.Mixed, ja)
+internal fun style(px: Int, ja: Boolean): SaverStyle = SaverStyle(Weight.Light, px, 0, false, Case.Mixed, ja)
 
 private fun trimmed(b: ByteArray, b0: Int, b1: Int): IntArray {
     var a = b0
@@ -367,6 +369,95 @@ internal fun mvFit(x: Int, lo: Int, hi: Int): Int = if (lo > hi) (lo + hi) / TWO
 
 private fun ofLine(w: SaverWords, k: Int): String = if (k >= 0 && k < w.lines.size) w.lines[k] else ""
 
+internal class MvSizes(val sizes: List<Long>, val big: Int, val cols: Int)
+
+internal fun mvSizes(f: MvFrame, big: Boolean): MvSizes {
+    val sizes = ArrayList<Long>()
+    if (big) {
+        var z = bigMaxU
+        while (z >= chorusU) {
+            sizes += z
+            z -= stepU
+        }
+    }
+    val nbig = sizes.size
+    var z = lyricU
+    while (z > subU) {
+        sizes += z
+        z -= stepU
+    }
+    sizes += subU
+    val cols = sizes.size
+    z = subU
+    while (f.small(z)) {
+        z -= stepU
+        sizes += z
+    }
+    return MvSizes(sizes, nbig, cols)
+}
+
+internal fun mvTall(f: MvFrame, l: MvLine, w: SaverWords, wide64: Int, shaped: Int, pitch: IntArray, subPitch: Int): Int {
+    l.low = 0
+    if (l.blank || l.main < 0 || l.kind == MvKind.Vert) return 0
+    val m = f.px(bottomMargin)
+    val span = f.h - TWO * m
+    val width = f.w - TWO * m
+    if (l.kind == MvKind.Lead) {
+        val t = ofLine(w, l.main)
+        var rest = stripped(t)
+        var head = false
+        var i = 0
+        while (i < t.length) {
+            val c = t.codePointAt(i)
+            i += Character.charCount(c)
+            if (!letterCp(c) || c in ARROWS..ARROWS_END || c in PICTS..PICTS_END) continue
+            if (cjkCp(c) && c !in FULL_DIGIT..FULL_LATIN_END) {
+                head = true
+                rest = stripped(t.substring(i))
+            }
+            break
+        }
+        val units = rest.codePointCount(0, rest.length)
+        val es = f.textPx(subU)
+        val el = f.textPx(leadU)
+        val step = max(1, es + rnd(fxMul(vertTrack, fxInt(es))))
+        val top = if (head) el + rnd(fxMul(leadGap, fxInt(el))) else 0
+        if (units < TWO * max(0, (span - top) / step)) return 0
+    }
+    val big = l.kind == MvKind.Big
+    val ladder = mvSizes(f, true)
+    val sizes = ladder.sizes
+    val nbig = ladder.big
+    val sub = if (l.sub >= 0) subPitch else 0
+    val room = span - sub
+    val band = rnd(fxMul(bigBand, f.h.toLong() shl BITS)) - sub
+    val lyric = f.textPx(lyricU)
+    var rows = 0
+    fun lay(wide: Int): Int {
+        var tall = 0
+        var k = if (big) 0 else nbig
+        while (k < sizes.size && k < pitch.size) {
+            val w64 = wide64.toLong() * f.textPx(sizes[k]) / max(1, lyric)
+            val row = wide.toLong() * SUB
+            val n = max(1L, (w64 + row - 1) / row)
+            rows = (if (n > 1 && (w64 - (n - 1) * row) * FIFTHS > row * TAIL) n + 1 else n).toInt()
+            tall = rows * pitch[k]
+            if (if (big && k < nbig) rows <= bigRows && tall <= band else tall <= room) return tall
+            if (k + 1 == sizes.size || k + 1 == pitch.size) {
+                rows = min(rows, max(1, room / max(1, pitch[k])))
+                tall = rows * pitch[k]
+            }
+            k++
+        }
+        return tall
+    }
+    val across = if (l.kind == MvKind.Small) (width.toLong() * ONE / (ONE + widen)).toInt() else width
+    var tall = lay(across)
+    if (l.kind == MvKind.Small && rows > SMALL_ROWS && across < width) tall = lay(width)
+    if (nbig < pitch.size) l.low = if (shaped >= 0) shaped * pitch[nbig] + sub else span + 1
+    return tall + sub
+}
+
 internal class MvRules(val plan: MvPlan, val section: Int, val phrase: Int, val top: Int, val until0: Long, val at: Long) {
     val rule = arrayOf(SaverRect.NONE, SaverRect.NONE)
     var from = -1L
@@ -454,27 +545,10 @@ internal fun mvLay(
     val ss = style(f.textPx(subU), ja)
     val main = ofLine(w, l.main)
     val sub = if (l.sub >= 0) ofLine(w, l.sub) else ""
-    val sizes = ArrayList<Long>()
-    if (kind == MvKind.Big) {
-        var z = bigMaxU
-        while (z >= chorusU) {
-            sizes += z
-            z -= stepU
-        }
-    }
-    val big = sizes.size
-    var z = lyricU
-    while (z > subU) {
-        sizes += z
-        z -= stepU
-    }
-    sizes += subU
-    val cols = sizes.size
-    z = subU
-    while (f.small(z)) {
-        z -= stepU
-        sizes += z
-    }
+    val ladder = mvSizes(f, kind == MvKind.Big)
+    val sizes = ladder.sizes
+    val big = ladder.big
+    val cols = ladder.cols
     val prior = if (l.pair in 0 until phrase) find(l.pair) else null
     var from = from0
     if (from == 0 && (l.kind == MvKind.Vert || l.kind == MvKind.Lead) && prior != null && prior.vert) {
@@ -1046,6 +1120,36 @@ internal fun mvUnview(ps: MvPose, qx: Double, qy: Double, out: DoubleArray) {
     val vy = (qy - ps.ay / one) / s
     out[0] = ps.sx / one + c * vx - n * vy
     out[1] = ps.sy / one + n * vx + c * vy
+}
+
+internal fun mvToView(ps: MvPose, px: Double, py: Double, out: DoubleArray) {
+    val one = ONE.toDouble()
+    val z = ps.scale / one
+    val r = ps.roll / one * PI / HALF_TURN
+    val c = cos(r)
+    val n = sin(r)
+    val dx = px - ps.sx / one
+    val dy = py - ps.sy / one
+    out[0] = ps.ax / one + z * (c * dx + n * dy)
+    out[1] = ps.ay / one + z * (c * dy - n * dx)
+}
+
+internal fun mvReach(busy: BooleanArray, h: Int, mid: Int, f: MvFrame): Boolean {
+    val m = f.px(bottomMargin)
+    val bh = f.h / mvBands
+    if (h > f.h - TWO * m) return false
+    for (b in -1 until mvBands) {
+        val c = if (b < 0) mid else (TWO * b + 1) * f.h / (TWO * mvBands)
+        val top = (c - h / TWO).coerceIn(m, f.h - m - h)
+        var clear = true
+        var r = top / bh
+        while (clear && r < mvBands && r * bh < top + h) {
+            clear = !busy[r]
+            r++
+        }
+        if (clear) return true
+    }
+    return false
 }
 
 internal fun mvView(f: MvFrame, map: IntArray, ps: MvPose, out: IntArray, uv: DoubleArray): IntArray? {

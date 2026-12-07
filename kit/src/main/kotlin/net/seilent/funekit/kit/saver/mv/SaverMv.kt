@@ -10,6 +10,7 @@ import net.seilent.funekit.fxProgress
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.saver.A256
+import net.seilent.funekit.kit.saver.SUB
 import net.seilent.funekit.kit.saver.SaverGlyphs
 import net.seilent.funekit.kit.saver.SaverPositionAt
 import net.seilent.funekit.kit.saver.SaverRect
@@ -46,16 +47,72 @@ private val cutMs = ms(fx(Tok.motion_mvCut)).toLong()
 private val openMs = ms(fx(Tok.motion_mvOpen)).toLong()
 private val flashPeak = alpha256(fx(Tok.mvFlash)).toLong()
 private val cardFadeMs = ms(fx(Tok.motion_mvCardFade)).toLong()
+private val lyricU = fx(Tok.mvLyric)
+private val subU = fx(Tok.mvSub)
+private val marginU = fx(Tok.saverBottomMargin)
 
 private val noMap = IntArray(0)
 
 class MvGround(val bitmap: Bitmap, val map: IntArray, val lab: MvLab)
 
-private class MvPlanJob(val w: SaverWords?) {
+private class MvPlanJob(val w: SaverWords?, val walk: MvWalk, val landed: Long) {
     var plan = MvPlan()
+    var shots: List<MvTake> = emptyList()
+
+    @Volatile
+    var gone = false
 
     @Volatile
     var done = false
+
+    fun build(f: MvFrame, glyphs: SaverGlyphs, camera: MvCamera) {
+        val w = this.w
+        if (w != null) {
+            var kana = false
+            if (w.lines.isNotEmpty() && w.ms.size == w.lines.size) {
+                val q = MvPlan()
+                mvGroup(w, q)
+                kana = mvKana(w, q.lines)
+            }
+            val st = style(f.textPx(lyricU), kana)
+            val width = (f.w - TWO * f.px(marginU)).toInt()
+            val n = w.lines.size
+            val wide64 = IntArray(n)
+            val rows = IntArray(n)
+            val laid = ArrayList<MvRow>()
+            for (k in 0 until n) {
+                if (gone) return
+                val w64 = glyphs.run(st, w.lines[k]).width64
+                wide64[k] = w64
+                rows[k] = if (w64 <= width * SUB) 1 else if (mvRows(glyphs, st, w.lines[k], width, laid)) laid.size else -1
+            }
+            if (gone) return
+            val ladder = mvSizes(f, true)
+            val pitch = IntArray(ladder.sizes.size) { pitchOf(f.textPx(ladder.sizes[it])) }
+            val subPitch = pitchOf(f.textPx(subU))
+            val p = mvPlan(w, f, wide64)
+            for (l in p.lines) if (l.main >= 0 && l.main < n) l.tall = mvTall(f, l, w, wide64[l.main], rows[l.main], pitch, subPitch)
+            plan = p
+            if (gone) return
+            shots = camera.shots(p, walk, landed)
+            if (gone) return
+        }
+        done = true
+    }
+}
+
+private class MvTakes {
+    var plan: MvPlan? = null
+    var walk: MvWalk? = null
+    var landed = -1L
+    var shots: List<MvTake> = emptyList()
+
+    fun put(p: MvPlan, w: MvWalk, l: Long, s: List<MvTake>) {
+        plan = p
+        walk = w
+        landed = l
+        shots = s
+    }
 }
 
 private fun fnv(h0: Long, s: ByteArray): Long {
@@ -102,7 +159,8 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
     private var drewPos = -1L
     private var drewAt = -1L
     private var drewGap = 0L
-    internal val camera = MvCamera(frame.w, frame.h)
+    internal val camera = MvCamera(frame)
+    private val takes = arrayOf(MvTakes(), MvTakes())
     var ground: MvGround? = null
         private set
     var groundKey = 0L
@@ -185,6 +243,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         on = true
         plan = null
         words = null
+        job?.gone = true
         job = null
         for (s in slots) s.clear()
         vert.rules.clear()
@@ -215,6 +274,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         on = false
         plan = null
         words = null
+        job?.gone = true
         job = null
         for (s in slots) s.clear()
         vert.rules.clear()
@@ -253,11 +313,19 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         plan = null
         vert.cols.clear()
         words = null
+        job?.gone = true
         job = null
         fresh = true
     }
 
     fun position(now: Long): Long = clock.pos(pos, now)
+
+    internal fun takes(p: MvPlan): List<MvTake> {
+        for (e in takes) if (e.plan === p && e.walk === walk && e.landed == walk.landed) return e.shots
+        val e = takes[if (takes[0].plan === p) 0 else if (takes[1].plan === p || takes[0].plan === plan) 1 else 0]
+        e.put(p, walk, walk.landed, camera.shots(p, walk, walk.landed))
+        return e.shots
+    }
 
     internal fun fits(g: MvGround): Boolean = g.bitmap.width == frame.h && g.lab.cell == mvLabCell(frame.w)
 
@@ -364,7 +432,8 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
             return
         }
         val p = position(now)
-        camera.pose(if (p >= 0) plan else null, walk, max(0L, p), o)
+        val pl = if (p >= 0) plan else null
+        camera.pose(pl, if (pl != null) takes(pl) else emptyList(), max(0L, p), o)
     }
 
     internal fun expoAt(now: Long, a: Int, out: MvExpo) {
@@ -426,7 +495,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
             oldSeeks = seeks
             oldGen = planGen
             oldOk = groundA(now) >= full
-            if (drew) oldPose.set(lastPose) else camera.pose(pl, walk, pivot - 1, oldPose)
+            if (drew) oldPose.set(lastPose) else camera.pose(pl, takes(pl), pivot - 1, oldPose)
             nextAt = -1
         }
         if (mix >= 0 && turnAt < 0 && (!oldOk || pivot == oldClosed)) mix = -1
@@ -434,7 +503,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         val fr = mix > 0 && next >= 0 && turnAt < 0 && pl != null
         if (fr && next != nextAt && pl != null) {
             nextAt = next
-            camera.pose(pl, walk, next - 1, nextPose)
+            camera.pose(pl, takes(pl), next - 1, nextPose)
         }
         if (mix < 0) oldLead = 0
         mixing = mix >= 0
@@ -477,13 +546,13 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         haltAt = if (!stopped) -1L else if (haltAt < 0) now else haltAt
         val asked = job
         if (wantWords !== words && !(asked != null && asked.w === wantWords)) {
-            val j = MvPlanJob(wantWords)
+            asked?.gone = true
+            val j = MvPlanJob(wantWords, walk, walk.landed)
             job = j
-            worker.execute {
-                val w = j.w
-                if (w != null) j.plan = mvPlan(w, frame)
-                j.done = true
-            }
+            worker.execute { j.build(frame, glyphs, camera) }
+        } else if (asked != null && asked.w !== wantWords) {
+            asked.gone = true
+            job = null
         }
         val ready = job
         if (ready != null && ready.done) {
@@ -494,7 +563,9 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
                 if (!begun) s.clear()
             }
             pushFrom = if (push) p else -1L
+            val e = takes[if (takes[0].plan === plan) 1 else 0]
             plan = ready.plan
+            if (ready.walk === walk && ready.landed == walk.landed) e.put(ready.plan, walk, walk.landed, ready.shots)
             planGen++
             vert.cols.clear()
             words = ready.w
@@ -674,7 +745,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
                         shownAt[ns++] = -1
                     }
                 }
-                camera.pose(pl, walk, l.ms, viewPose)
+                camera.pose(pl, takes(pl), l.ms, viewPose)
                 val v = mvView(frame, ground?.map ?: noMap, viewPose, viewMap, scratch.uv)
                 vert.seed = mvHash64(title, mvHash64(artist)).toInt()
                 if (!mvLay(frame, glyphs, pl, ws, o, k, v, shown, shownAt, vert, ::find)) continue
@@ -748,7 +819,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
             else if (s.held && r.section == s.section && r.phrase < s.phrase) from = r
             else if (l != null && s.kind == MvKind.Vert && l.pair >= 0 && l.pair < s.phrase && r.phrase == l.pair) from = r
         }
-        val n = mvPath(pl, s, walk, camera, lastPose, scratch)
+        val n = mvPath(pl, s, this, lastPose, scratch)
         val pk = mvPick(frame, lab, boxes(s, -1), scratch.poses, scratch.ex, n, Ink.bg.toArgb(), scratch)
         val kept = if (from != null && own == null) mvOn(from.pick, pk) else 0.0
         if (from != null && kept >= mvContrastFloor) {
