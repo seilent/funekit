@@ -55,18 +55,20 @@ internal class Mt19937 private constructor(private val mt: IntArray, private var
         i = 0
     }
 
-    fun uniform(a: Long, b: Long): Long {
-        val range = (b - a + 1) and U32
-        var product = next().toULong() * range.toULong()
-        var low = (product and U32.toULong()).toLong()
-        if (low < range) {
-            val threshold = ((U32 + 1) - range) % range
-            while (low < threshold) {
-                product = next().toULong() * range.toULong()
-                low = (product and U32.toULong()).toLong()
+    fun uniform(lo: Long, hi: Long): Long {
+        val d = hi - lo
+        if (d == U32) return lo + next()
+        val s = d + 1
+        var m = next() * s
+        var l = m and U32
+        if (l < s) {
+            val t = (U32 + 1 - s) % s
+            while (l < t) {
+                m = next() * s
+                l = m and U32
             }
         }
-        return (product shr WORD).toLong() + a
+        return lo + (m ushr WORD)
     }
 
     fun triangular(lo: Long, mode: Long, hi: Long): Long {
