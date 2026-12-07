@@ -1,6 +1,7 @@
 package net.seilent.funekit.artist
 
-import java.net.URLDecoder
+import net.seilent.funekit.core.Host
+import net.seilent.funekit.core.codeString
 
 data class Credit(val author: String, val license: String, val page: String, val licenseUrl: String = "")
 
@@ -27,7 +28,7 @@ object ImageIds {
         val parts = path.split('/').drop(1).filter { ':' !in it }
         val b64 = parts.joinToString("").substringBeforeLast('.')
         return try {
-            String(java.util.Base64.getUrlDecoder().decode(b64.padEnd((b64.length + 3) / 4 * 4, '=')), Charsets.UTF_8)
+            Host.sys.base64UrlDecode(b64.padEnd((b64.length + 3) / 4 * 4, '=')).decodeToString()
         } catch (e: IllegalArgumentException) {
             path
         }
@@ -40,43 +41,43 @@ class Wikimedia(
     private val commons: String = "https://commons.wikimedia.org",
     private val wikipedia: (String) -> String = { "https://$it.wikipedia.org" },
 ) {
-    fun candidates(a: MbArtist, minW: Int, minH: Int, thumbW: Int = THUMB_W, targets: Targets = Targets.NONE): List<Candidate> {
+    fun candidates(a: MbArtist, minW: Int, minH: Int, thumbW: Int = THUMB_W, targets: Targets = Targets.NONE, run: HttpRun?): List<Candidate> {
         val files = LinkedHashSet<String>()
         val qid = a.rels("wikidata").firstNotNullOfOrNull { Regex("/(Q\\d+)$").find(it.url)?.groupValues?.get(1) }
         if (qid != null) {
-            files += p18(qid)
+            files += p18(qid, run)
             val langs = listOf(lang(a.country), "en").distinct()
-            val links = sitelinks(qid, langs)
-            for (l in langs) links[l]?.let { t -> lead(l, t)?.let { files += it } }
+            val links = sitelinks(qid, langs, run)
+            for (l in langs) links[l]?.let { t -> lead(l, t, run)?.let { files += it } }
         }
         a.rels("image").mapNotNullTo(files) { commonsFile(it.url) }
         if (files.isEmpty()) return emptyList()
-        return info(files.toList(), thumbW).filter { usable(it, minW, minH) }.map { i ->
+        return info(files.toList(), thumbW, run).filter { usable(it, minW, minH) }.map { i ->
             val url = sized(i, targets)
             Candidate(url, SOURCE, i.credit, i.title, i.w, i.h, i.url.takeIf { it != url })
         }
     }
 
-    fun file(name: String, targets: Targets = Targets.NONE): Candidate? = info(listOf(name), THUMB_W).firstOrNull()?.let { i ->
+    fun file(name: String, targets: Targets = Targets.NONE, run: HttpRun?): Candidate? = info(listOf(name), THUMB_W, run).firstOrNull()?.let { i ->
         val url = sized(i, targets)
         Candidate(url, SOURCE, i.credit, i.title, i.w, i.h, i.url.takeIf { it != url })
     }
 
-    private fun p18(qid: String): List<String> =
-        api.json("$wikidata/w/api.php?action=wbgetclaims&entity=$qid&property=P18&format=json")
+    private fun p18(qid: String, run: HttpRun?): List<String> =
+        api.json("$wikidata/w/api.php?action=wbgetclaims&entity=$qid&property=P18&format=json", run)
             ?.get("claims")?.get("P18")?.list?.mapNotNull { it["mainsnak"]["datavalue"]["value"].str }
             ?: emptyList()
 
-    private fun sitelinks(qid: String, langs: List<String>): Map<String, String> {
+    private fun sitelinks(qid: String, langs: List<String>, run: HttpRun?): Map<String, String> {
         val filter = Api.enc(langs.joinToString("|") { "${it}wiki" })
-        val r = api.json("$wikidata/w/api.php?action=wbgetentities&ids=$qid&props=sitelinks&sitefilter=$filter&format=json")
+        val r = api.json("$wikidata/w/api.php?action=wbgetentities&ids=$qid&props=sitelinks&sitefilter=$filter&format=json", run)
             ?: return emptyMap()
         val links = r["entities"][qid]["sitelinks"]
         return langs.mapNotNull { l -> links["${l}wiki"]["title"].str?.let { l to it } }.toMap()
     }
 
-    private fun lead(lang: String, title: String): String? {
-        val r = api.json("${wikipedia(lang)}/api/rest_v1/page/summary/${Api.enc(title.replace(' ', '_'))}") ?: return null
+    private fun lead(lang: String, title: String, run: HttpRun?): String? {
+        val r = api.json("${wikipedia(lang)}/api/rest_v1/page/summary/${Api.enc(title.replace(' ', '_'))}", run) ?: return null
         return uploadFile(r["originalimage"]["source"].str ?: return null)
     }
 
@@ -98,7 +99,7 @@ class Wikimedia(
         else -> false
     }
 
-    private fun info(files: List<String>, thumbW: Int): List<Info> {
+    private fun info(files: List<String>, thumbW: Int, run: HttpRun?): List<Info> {
         val titles = files.map { "File:" + it.replace('_', ' ') }
         val out = HashMap<String, Info>()
         for (batch in titles.chunked(50)) {
@@ -107,6 +108,7 @@ class Wikimedia(
                     "&iiprop=${Api.enc("url|size|mime|extmetadata")}&iiurlwidth=$thumbW" +
                     "&iiextmetadatafilter=${Api.enc("LicenseShortName|LicenseUrl|Artist|Attribution|AttributionRequired")}" +
                     "&titles=${Api.enc(batch.joinToString("|"))}",
+                run,
             ) ?: continue
             val q = r["query"]
             val names = q["normalized"].list.mapNotNull { n -> n["to"].str?.let { to -> n["from"].str?.let { it to to } } }.toMap()
@@ -177,7 +179,7 @@ class Wikimedia(
             return decode(if (path.contains("/wikipedia/commons/thumb/")) parts[parts.size - 2] else parts.last())
         }
 
-        private fun decode(s: String): String = URLDecoder.decode(s.replace("+", "%2B"), "UTF-8").replace('_', ' ')
+        private fun decode(s: String): String = Host.sys.urlDecode(s.replace("+", "%2B")).replace('_', ' ')
 
         private val ENTITY = Regex("&(#[0-9]+|#[xX][0-9a-fA-F]+|[a-z]+);")
         private val NAMED = mapOf("quot" to "\"", "apos" to "'", "lt" to "<", "gt" to ">", "amp" to "&", "nbsp" to " ")
@@ -192,7 +194,7 @@ class Wikimedia(
                     else -> null
                 }
                 when {
-                    code != null && Character.isValidCodePoint(code) -> String(Character.toChars(code))
+                    code != null && code in 0..0x10FFFF -> codeString(code)
                     code == null -> NAMED[e] ?: m.value
                     else -> m.value
                 }

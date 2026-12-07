@@ -1,9 +1,11 @@
 package net.seilent.funekit.artist
 
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
+import net.seilent.funekit.core.Paths
 import net.seilent.funekit.core.Tsv
-import java.io.File
 
-class ArtPicks(private val file: File? = null, private val crops: ArtCrops = ArtCrops(), private val log: (String) -> Unit = {}) {
+class ArtPicks(private val file: String? = null, private val crops: ArtCrops = ArtCrops(), private val log: (String) -> Unit = {}) : SynchronizedObject() {
     data class Pick(
         val key: String,
         val key2: String?,
@@ -33,94 +35,98 @@ class ArtPicks(private val file: File? = null, private val crops: ArtCrops = Art
         load()
     }
 
-    @Synchronized
     fun of(tag: String?, name: String): Pick? {
-        val k = Names.mbid(tag) ?: "name:${Names.fold(name)}"
-        return picks.firstOrNull { k in it.keys }
+        synchronized(this) {
+            val k = Names.mbid(tag) ?: "name:${Names.fold(name)}"
+            return picks.firstOrNull { k in it.keys }
+        }
     }
 
-    @Synchronized
-    fun byCache(key: String): Pick? = picks.firstOrNull { it.cacheKey == key }
+    fun byCache(key: String): Pick? = synchronized(this) { picks.firstOrNull { it.cacheKey == key } }
 
-    @Synchronized
     fun add(p: Pick) {
-        val gone = picks.filter { it.keys.any { k -> k in p.keys } }
-        picks.removeAll { it.keys.any { k -> k in p.keys } }
-        picks += p
-        for (o in gone) if (o.id != p.id || o.at != p.at) crops.drop(o)
+        synchronized(this) {
+            val gone = picks.filter { it.keys.any { k -> k in p.keys } }
+            picks.removeAll { it.keys.any { k -> k in p.keys } }
+            picks += p
+            for (o in gone) if (o.id != p.id || o.at != p.at) crops.drop(o)
+        }
     }
 
-    @Synchronized
     fun remove(p: Pick) {
-        picks.removeAll { it.key == p.key && it.at == p.at }
-        crops.drop(p)
+        synchronized(this) {
+            picks.removeAll { it.key == p.key && it.at == p.at }
+            crops.drop(p)
+        }
     }
 
     fun point(p: Pick): Pair<Int, Int>? = crops.get(p)
 
     fun setPoint(p: Pick, point: Pair<Int, Int>?) = crops.set(p, point)
 
-    @Synchronized
-    fun <T> ifCurrent(p: Pick, block: () -> T): T? = if (picks.any { it.key == p.key && it.at == p.at }) block() else null
+    fun <T> ifCurrent(p: Pick, block: () -> T): T? = synchronized(this) { if (picks.any { it.key == p.key && it.at == p.at }) block() else null }
 
-    @Synchronized
     fun failed(p: Pick, at: Long) {
-        log("art pick fetch failed ${p.name}")
-        picks.replaceAll { if (it.key == p.key && it.at == p.at) it.copy(failedAt = at) else it }
+        synchronized(this) {
+            log("art pick fetch failed ${p.name}")
+            for (i in picks.indices) picks[i] = picks[i].let { if (it.key == p.key && it.at == p.at) it.copy(failedAt = at) else it }
+        }
     }
 
-    @Synchronized
     fun retry(p: Pick) {
-        picks.replaceAll { if (it.key == p.key && it.at == p.at) it.copy(failedAt = null) else it }
-    }
-
-    @Synchronized
-    fun none(key: String): Pick? = picks.firstOrNull { it.kind == NONE && key in it.keys }
-
-    @Synchronized
-    fun list(): List<Pick> = picks.sortedByDescending { it.at }
-
-    @Synchronized
-    fun encode(): String = buildString {
-        for (p in picks) {
-            val c = p.credit
-            val f = listOf(
-                "pick", p.key, p.key2 ?: "", p.name, p.kind, p.source, p.url, p.id, p.sha,
-                c?.author ?: "", c?.license ?: "", c?.page ?: "", c?.licenseUrl ?: "", if (c == null) "" else "1",
-                p.mbid ?: "", p.at.toString(), p.failedAt?.toString() ?: "", p.was,
-            )
-            append(f.joinToString("\t") { Tsv.escape(it) })
-            append('\n')
+        synchronized(this) {
+            for (i in picks.indices) picks[i] = picks[i].let { if (it.key == p.key && it.at == p.at) it.copy(failedAt = null) else it }
         }
     }
 
-    @Synchronized
+    fun none(key: String): Pick? = synchronized(this) { picks.firstOrNull { it.kind == NONE && key in it.keys } }
+
+    fun list(): List<Pick> = synchronized(this) { picks.sortedByDescending { it.at } }
+
+    fun encode(): String = synchronized(this) {
+        buildString {
+            for (p in picks) {
+                val c = p.credit
+                val f = listOf(
+                    "pick", p.key, p.key2 ?: "", p.name, p.kind, p.source, p.url, p.id, p.sha,
+                    c?.author ?: "", c?.license ?: "", c?.page ?: "", c?.licenseUrl ?: "", if (c == null) "" else "1",
+                    p.mbid ?: "", p.at.toString(), p.failedAt?.toString() ?: "", p.was,
+                )
+                append(f.joinToString("\t") { Tsv.escape(it) })
+                append('\n')
+            }
+        }
+    }
+
     fun save() {
-        file?.let { f ->
-            f.parentFile?.mkdirs()
-            syncedWrite(f, encode(), f.absoluteFile.parentFile, {})
+        synchronized(this) {
+            file?.let { f ->
+                Paths.parent(f)?.let { fs.mkdirs(it) }
+                syncedWrite(f, encode(), Paths.parent(f) ?: ".", {})
+            }
+            crops.save()
         }
-        crops.save()
     }
 
-    @Synchronized
     private fun load() {
-        val f = file ?: return
-        if (!f.isFile) return
-        read = true
-        for (l in f.readLines(Charsets.UTF_8)) {
-            if (l.isBlank()) continue
-            val p = l.split('\t').map { Tsv.unescape(it) }
-            val ok = p[0] == "pick" && p.size == FIELDS && p[15].toLongOrNull() != null && p[4] in KINDS && picks.add(
-                Pick(
-                    p[1], p[2].ifEmpty { null }, p[3], p[4], p[5], p[6], p[7], p[8],
-                    if (p[13].isEmpty()) null else Credit(p[9], p[10], p[11], p[12]),
-                    p[14].ifEmpty { null }, p[15].toLong(), p[16].toLongOrNull(), p[17],
-                ),
-            )
-            if (!ok) {
-                skipped++
-                log("artpick skipped line ${l.take(80)}")
+        synchronized(this) {
+            val f = file ?: return
+            if (!fs.isFile(f)) return
+            read = true
+            for (l in readLines(f)) {
+                if (l.isBlank()) continue
+                val p = l.split('\t').map { Tsv.unescape(it) }
+                val ok = p[0] == "pick" && p.size == FIELDS && p[15].toLongOrNull() != null && p[4] in KINDS && picks.add(
+                    Pick(
+                        p[1], p[2].ifEmpty { null }, p[3], p[4], p[5], p[6], p[7], p[8],
+                        if (p[13].isEmpty()) null else Credit(p[9], p[10], p[11], p[12]),
+                        p[14].ifEmpty { null }, p[15].toLong(), p[16].toLongOrNull(), p[17],
+                    ),
+                )
+                if (!ok) {
+                    skipped++
+                    log("artpick skipped line ${l.take(80)}")
+                }
             }
         }
     }

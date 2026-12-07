@@ -1,5 +1,7 @@
 package net.seilent.funekit.artist
 
+import kotlin.math.roundToLong
+
 data class Size(val w: Int, val h: Int) {
     override fun toString() = "${w}x$h"
 
@@ -38,7 +40,7 @@ class Targets(val phone: Size? = null, val devices: List<Size> = emptyList()) {
         const val STRETCH = 1.5
 
         fun phone(w: Int, h: Int, stretch: Double = STRETCH): Size =
-            Size(Math.round(minOf(w, h) / stretch).toInt(), Math.round(maxOf(w, h) / stretch).toInt())
+            Size(rounded(minOf(w, h) / stretch).toInt(), rounded(maxOf(w, h) / stretch).toInt())
 
         fun grow(old: Size?, new: Size): Size {
             if (old == null) return new
@@ -52,8 +54,10 @@ class Targets(val phone: Size? = null, val devices: List<Size> = emptyList()) {
             Size.parse(e.substringAfter('='))?.let { board to it }
         }.toMap()
 
-        fun devices(m: Map<String, Size>): String = m.toSortedMap().entries.joinToString(",") { "${it.key}=${it.value}" }
+        fun devices(m: Map<String, Size>): String = m.entries.sortedBy { it.key }.joinToString(",") { "${it.key}=${it.value}" }
 
-        fun of(phone: String?, devices: String?): Targets = Targets(Size.parse(phone), devices(devices).toSortedMap().values.toList())
+        fun of(phone: String?, devices: String?): Targets = Targets(Size.parse(phone), devices(devices).entries.sortedBy { it.key }.map { it.value })
+
+        private fun rounded(d: Double): Long = if (d.isNaN()) 0L else d.roundToLong()
     }
 }

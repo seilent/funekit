@@ -1,27 +1,29 @@
 package net.seilent.funekit.artist
 
-class RateLimiter(private val intervalMs: Long, private val clock: () -> Long = { System.nanoTime() / 1_000_000 }) {
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
+import net.seilent.funekit.core.Host
+
+class RateLimiter(private val intervalMs: Long, private val clock: () -> Long = { Host.sys.monoMs() }) : SynchronizedObject() {
     private var next = Long.MIN_VALUE
 
-    @Synchronized
-    fun reserve(): Long {
+    fun reserve(): Long = synchronized(this) {
         val now = clock()
         val at = maxOf(now, next)
         next = at + intervalMs
-        return at - now
+        at - now
     }
 
-    @Synchronized
-    fun backoff(ms: Long) {
+    fun backoff(ms: Long) = synchronized(this) {
         next = maxOf(next, clock() + ms)
     }
 
     fun acquire() {
         val wait = reserve()
-        if (wait > 0) Thread.sleep(wait)
+        if (wait > 0) Host.sys.sleep(wait)
     }
 
     companion object {
-        fun perMinute(n: Int, clock: () -> Long = { System.nanoTime() / 1_000_000 }) = RateLimiter(60_000L / n, clock)
+        fun perMinute(n: Int, clock: () -> Long = { Host.sys.monoMs() }) = RateLimiter(60_000L / n, clock)
     }
 }

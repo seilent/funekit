@@ -1,8 +1,6 @@
 package net.seilent.funekit.artist
 
-import java.net.URI
-import java.net.URISyntaxException
-import java.util.Locale
+import net.seilent.funekit.core.Host
 
 class Offer(
     val kind: String,
@@ -43,20 +41,16 @@ object PickLink {
     private val ARTIST = Regex("^/artist/([0-9A-Fa-f-]{36})(/.*)?$")
 
     fun isLink(text: String): Boolean {
-        val lower = text.trim().lowercase(Locale.ROOT)
+        val lower = text.trim().lowercase()
         return lower.startsWith("https://") || lower.startsWith("http://")
     }
 
     fun parse(text: String, extensions: List<ArtExtension> = emptyList()): Link {
         if (!isLink(text)) return Unsupported
         val t = text.trim()
-        val url = if (t.lowercase(Locale.ROOT).startsWith("http://")) "https://" + t.substring("http://".length) else t
-        val u = try {
-            URI(url)
-        } catch (e: URISyntaxException) {
-            return Unsupported
-        }
-        val host = u.host?.lowercase(Locale.ROOT) ?: return Unsupported
+        val url = if (t.lowercase().startsWith("http://")) "https://" + t.substring("http://".length) else t
+        val u = Host.sys.uri(url) ?: return Unsupported
+        val host = u.host?.lowercase() ?: return Unsupported
         val path = u.rawPath ?: ""
         extensions.firstNotNullOfOrNull { it.link(u, host) }?.let { return it }
         return when {

@@ -1,11 +1,11 @@
 package net.seilent.funekit.artist
 
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
+import kotlinx.io.IOException
+import net.seilent.funekit.core.Paths
 import net.seilent.funekit.core.PlayEntry
-import java.io.File
-import java.io.IOException
-import java.time.LocalDateTime
-import java.time.ZoneId
-import java.time.ZoneOffset
+import net.seilent.funekit.core.Zone
 
 data class Listen(
     val startS: Long,
@@ -68,10 +68,10 @@ data class Listen(
 
         fun mbids(ids: List<String>): List<String> = if (ids.all { UUID.matches(it) }) ids else emptyList()
 
-        fun startS(localS: Long, zoneS: Int?, zone: ZoneId): Long =
-            if (zoneS != null) localS - zoneS else LocalDateTime.ofEpochSecond(localS, 0, ZoneOffset.UTC).atZone(zone).toEpochSecond()
+        fun startS(localS: Long, zoneS: Int?, zone: Zone): Long =
+            if (zoneS != null) localS - zoneS else zone.localToEpochS(localS)
 
-        fun of(e: PlayEntry, zone: ZoneId): Listen? {
+        fun of(e: PlayEntry, zone: Zone): Listen? {
             if (e.liveSeen == true) return null
             val local = e.startLocalS ?: return null
             val artist = (e.artist?.takeIf { it.isNotBlank() } ?: e.artists.joinToString(", ")).trim()
@@ -96,21 +96,21 @@ data class Listen(
     }
 }
 
-class ScrobbleQueue(private val dir: File, private val dirSync: (File) -> Unit = {}) {
+class ScrobbleQueue(private val dir: String, private val dirSync: (String) -> Unit = {}) : SynchronizedObject() {
     private var next = 1L
     private val lines = ArrayList<Listen>()
     private val dap = LinkedHashMap<Long, Long>()
 
     init {
-        dir.mkdirs()
-        val f = File(dir, QUEUE)
-        if (f.isFile) {
-            val all = f.readLines()
+        fs.mkdirs(dir)
+        val f = Paths.join(dir, QUEUE)
+        if (fs.isFile(f)) {
+            val all = readLines(f)
             all.firstOrNull()?.takeIf { it.startsWith("next\t") }?.removePrefix("next\t")?.toLongOrNull()?.let { next = it }
             for (l in all.drop(1)) {
                 if (l.startsWith("$DAP\t")) {
                     val p = l.split('\t')
-                    val log = p.getOrNull(1)?.let { runCatching { java.lang.Long.parseUnsignedLong(it, 16) }.getOrNull() }
+                    val log = p.getOrNull(1)?.let { runCatching { it.toULong(16).toLong() }.getOrNull() }
                     val seq = p.getOrNull(2)?.toLongOrNull()
                     if (p.size == 3 && log != null && seq != null) dap[log] = seq
                     continue
@@ -136,110 +136,118 @@ class ScrobbleQueue(private val dir: File, private val dirSync: (File) -> Unit =
         }
     }
 
-    val size: Int @Synchronized get() = lines.size
+    val size: Int get() = synchronized(this) { lines.size }
 
-    @Synchronized
     fun add(l: Listen, enabled: Set<String>): Listen? {
-        if (enabled.isEmpty()) return null
-        enabled.forEach { cursor(it) }
-        val e = l.copy(id = next)
-        commit {
-            next++
-            lines += e
+        synchronized(this) {
+            if (enabled.isEmpty()) return null
+            enabled.forEach { cursor(it) }
+            val e = l.copy(id = next)
+            commit {
+                next++
+                lines += e
+            }
+            return e
         }
-        return e
     }
 
-    @Synchronized
-    fun logSeq(log: Long): Long? = dap[log]
+    fun logSeq(log: Long): Long? = synchronized(this) { dap[log] }
 
-    @Synchronized
-    fun addLog(log: Long, entries: List<PlayEntry>, enabled: Set<String>, zone: ZoneId, nowS: Long, note: (String) -> Unit = {}): Long? {
-        if (enabled.isEmpty() || entries.isEmpty()) return null
-        enabled.forEach { cursor(it) }
-        val at = dap[log] ?: 0L
-        val fresh = entries.filter { it.seq > at }
-        val upTo = entries.maxOf { it.seq }
-        val key = { l: Listen -> l.copy(id = 0, exposed = false, z = null, sentTo = 0) }
-        val again = entries.filter { it.seq <= at }.mapNotNull { Listen.of(it, zone) }.associateBy { key(it) }
-        val turned = lines.withIndex().mapNotNull { (i, l) -> again[key(l)]?.takeIf { it.exposed != l.exposed || it.z != l.z || (it.sentTo or l.sentTo) != l.sentTo }?.let { i to it } }
-        if (fresh.isEmpty() && turned.isEmpty()) return upTo
-        val add = ArrayList<Listen>()
-        var id = next
-        for (e in fresh.sortedBy { it.seq }) {
-            val l = Listen.of(e, zone) ?: continue
-            if (l.startS - nowS > Listen.FUTURE_S) {
-                note("playlog: seq ${e.seq} starts ${l.startS - nowS} s ahead, skipped")
-                continue
+    fun addLog(log: Long, entries: List<PlayEntry>, enabled: Set<String>, zone: Zone, nowS: Long, note: (String) -> Unit = {}): Long? {
+        synchronized(this) {
+            if (enabled.isEmpty() || entries.isEmpty()) return null
+            enabled.forEach { cursor(it) }
+            val at = dap[log] ?: 0L
+            val fresh = entries.filter { it.seq > at }
+            val upTo = entries.maxOf { it.seq }
+            val key = { l: Listen -> l.copy(id = 0, exposed = false, z = null, sentTo = 0) }
+            val again = entries.filter { it.seq <= at }.mapNotNull { Listen.of(it, zone) }.associateBy { key(it) }
+            val turned = lines.withIndex().mapNotNull { (i, l) -> again[key(l)]?.takeIf { it.exposed != l.exposed || it.z != l.z || (it.sentTo or l.sentTo) != l.sentTo }?.let { i to it } }
+            if (fresh.isEmpty() && turned.isEmpty()) return upTo
+            val add = ArrayList<Listen>()
+            var id = next
+            for (e in fresh.sortedBy { it.seq }) {
+                val l = Listen.of(e, zone) ?: continue
+                if (l.startS - nowS > Listen.FUTURE_S) {
+                    note("playlog: seq ${e.seq} starts ${l.startS - nowS} s ahead, skipped")
+                    continue
+                }
+                add += l.copy(id = id++)
             }
-            add += l.copy(id = id++)
+            commit {
+                turned.forEach { (i, l) -> lines[i] = lines[i].copy(exposed = l.exposed, z = l.z, sentTo = lines[i].sentTo or l.sentTo) }
+                if (fresh.isNotEmpty()) {
+                    next = id
+                    lines += add
+                    dap.remove(log)
+                    dap[log] = maxOf(at, fresh.maxOf { it.seq })
+                    while (dap.size > DAP_KEEP) dap.remove(dap.keys.first())
+                }
+            }
+            return upTo
         }
-        commit {
-            turned.forEach { (i, l) -> lines[i] = lines[i].copy(exposed = l.exposed, z = l.z, sentTo = lines[i].sentTo or l.sentTo) }
-            if (fresh.isNotEmpty()) {
-                next = id
-                lines += add
+    }
+
+    fun seen(log: Long, upTo: Long) {
+        synchronized(this) {
+            val at = dap[log] ?: 0L
+            if (upTo <= at) return
+            commit {
                 dap.remove(log)
-                dap[log] = maxOf(at, fresh.maxOf { it.seq })
+                dap[log] = upTo
                 while (dap.size > DAP_KEEP) dap.remove(dap.keys.first())
             }
         }
-        return upTo
     }
 
-    @Synchronized
-    fun seen(log: Long, upTo: Long) {
-        val at = dap[log] ?: 0L
-        if (upTo <= at) return
-        commit {
-            dap.remove(log)
-            dap[log] = upTo
-            while (dap.size > DAP_KEEP) dap.remove(dap.keys.first())
-        }
-    }
-
-    @Synchronized
     fun cursor(service: String): Long {
-        val f = File(dir, "$SENT.$service")
-        f.takeIf { it.isFile }?.readText()?.trim()?.toLongOrNull()?.let { return it }
-        return start().also { save(f, it.toString()) }
+        synchronized(this) {
+            val f = Paths.join(dir, "$SENT.$service")
+            f.takeIf { fs.isFile(it) }?.let { readText(it) }?.trim()?.toLongOrNull()?.let { return it }
+            return start().also { save(f, it.toString()) }
+        }
     }
 
     private fun start() = (lines.firstOrNull()?.id ?: next) - 1
 
-    @Synchronized
     fun after(service: String): List<Listen> {
-        val c = cursor(service)
-        return lines.filter { it.id > c }
+        synchronized(this) {
+            val c = cursor(service)
+            return lines.filter { it.id > c }
+        }
     }
 
-    @Synchronized
     fun sent(service: String, id: Long) {
-        save(File(dir, "$SENT.$service"), id.toString())
+        synchronized(this) {
+            save(Paths.join(dir, "$SENT.$service"), id.toString())
+        }
     }
 
-    @Synchronized
     fun enable(service: String) {
-        val stored = File(dir, "$SENT.$service").takeIf { it.isFile }?.readText()?.trim()?.toLongOrNull()
-        sent(service, maxOf(start(), stored ?: start()))
+        synchronized(this) {
+            val stored = Paths.join(dir, "$SENT.$service").takeIf { fs.isFile(it) }?.let { readText(it) }?.trim()?.toLongOrNull()
+            sent(service, maxOf(start(), stored ?: start()))
+        }
     }
 
-    @Synchronized
     fun pending(enabled: Set<String>): Int {
-        if (enabled.isEmpty()) return 0
-        val low = enabled.minOf { cursor(it) }
-        return lines.count { it.id > low }
+        synchronized(this) {
+            if (enabled.isEmpty()) return 0
+            val low = enabled.minOf { cursor(it) }
+            return lines.count { it.id > low }
+        }
     }
 
-    @Synchronized
     fun compact(enabled: Set<String>) {
-        if (enabled.isEmpty()) return
-        val low = enabled.minOf { cursor(it) }
-        if (lines.none { it.id <= low }) return
-        val kept = lines.filter { it.id > low }
-        commit {
-            lines.clear()
-            lines += kept
+        synchronized(this) {
+            if (enabled.isEmpty()) return
+            val low = enabled.minOf { cursor(it) }
+            if (lines.none { it.id <= low }) return
+            val kept = lines.filter { it.id > low }
+            commit {
+                lines.clear()
+                lines += kept
+            }
         }
     }
 
@@ -262,9 +270,9 @@ class ScrobbleQueue(private val dir: File, private val dirSync: (File) -> Unit =
         }
     }
 
-    private fun write() = save(File(dir, QUEUE), buildString {
+    private fun write() = save(Paths.join(dir, QUEUE), buildString {
         append("next\t").append(next).append('\n')
-        dap.forEach { (log, seq) -> append(DAP).append('\t').append(java.lang.Long.toHexString(log)).append('\t').append(seq).append('\n') }
+        dap.forEach { (log, seq) -> append(DAP).append('\t').append(log.toULong().toString(16)).append('\t').append(seq).append('\n') }
         lines.forEach {
             append(it.line()).append('\n')
             if (it.exposed) append(it.marker()).append('\n')
@@ -272,7 +280,7 @@ class ScrobbleQueue(private val dir: File, private val dirSync: (File) -> Unit =
         }
     })
 
-    private fun save(f: File, text: String) = syncedWrite(f, text, dir, dirSync)
+    private fun save(f: String, text: String) = syncedWrite(f, text, dir, dirSync)
 
     companion object {
         const val QUEUE = "queue.tsv"

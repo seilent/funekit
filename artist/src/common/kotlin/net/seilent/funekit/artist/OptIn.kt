@@ -72,8 +72,8 @@ class TheAudioDb(private val api: Api, private val base: String = "https://www.t
         fun small(url: String) = if (url.contains("://r2.theaudiodb.com/")) "$url/small" else url
     }
 
-    fun candidates(mbid: String): List<Candidate> {
-        val a = api.json("$base/artist-mb.php?i=$mbid")?.get("artists")?.get(0) ?: return emptyList()
+    fun candidates(mbid: String, run: HttpRun?): List<Candidate> {
+        val a = api.json("$base/artist-mb.php?i=$mbid", run)?.get("artists")?.get(0) ?: return emptyList()
         return listOf("strArtistThumb", "strArtistFanart", "strArtistFanart2", "strArtistFanart3")
             .mapNotNull { a[it].str?.takeIf { u -> u.startsWith("http") } }
             .map { Candidate(it, Sources.THE_AUDIO_DB) }
@@ -81,8 +81,8 @@ class TheAudioDb(private val api: Api, private val base: String = "https://www.t
 }
 
 class FanartTv(private val api: Api, private val key: () -> String, private val base: String = "https://webservice.fanart.tv/v3/music") {
-    fun candidates(mbid: String): List<Candidate> {
-        val r = api.json("$base/$mbid?api_key=${Api.enc(key())}") ?: return emptyList()
+    fun candidates(mbid: String, run: HttpRun?): List<Candidate> {
+        val r = api.json("$base/$mbid?api_key=${Api.enc(key())}", run) ?: return emptyList()
         return listOf("artistthumb", "artistbackground").flatMap { kind ->
             r[kind].list.sortedByDescending { it["likes"].str?.toIntOrNull() ?: it["likes"].long?.toInt() ?: 0 }
                 .mapNotNull { it["url"].str }
@@ -91,19 +91,19 @@ class FanartTv(private val api: Api, private val key: () -> String, private val 
 }
 
 class Discogs(private val api: Api, private val base: String = "https://api.discogs.com") {
-    fun candidates(a: MbArtist): List<Candidate> = images(a).mapNotNull { i ->
+    fun candidates(a: MbArtist, run: HttpRun?): List<Candidate> = images(a, run).mapNotNull { i ->
         i["uri"].str?.takeIf { it.startsWith("http") }?.let { Candidate(it, Sources.DISCOGS, w = i["width"].long?.toInt() ?: 0, h = i["height"].long?.toInt() ?: 0, group = if (i["type"].str == "primary") 0 else 1) }
     }
 
-    fun previews(a: MbArtist): List<Pair<String, String>> = images(a).mapNotNull { i ->
+    fun previews(a: MbArtist, run: HttpRun?): List<Pair<String, String>> = images(a, run).mapNotNull { i ->
         val full = i["uri"].str?.takeIf { it.startsWith("http") } ?: return@mapNotNull null
         (i["uri150"].str?.takeIf { it.startsWith("http") } ?: full) to full
     }
 
-    private fun images(a: MbArtist): List<J> {
+    private fun images(a: MbArtist, run: HttpRun?): List<J> {
         val id = a.rels("discogs").firstNotNullOfOrNull { Regex("/artist/(\\d+)").find(it.url)?.groupValues?.get(1) }
             ?: return emptyList()
-        val r = api.json("$base/artists/$id") ?: return emptyList()
+        val r = api.json("$base/artists/$id", run) ?: return emptyList()
         return r["images"].list.sortedBy { if (it["type"].str == "primary") 0 else 1 }
     }
 }
@@ -111,11 +111,11 @@ class Discogs(private val api: Api, private val base: String = "https://api.disc
 class Deezer(private val api: Api, val placeholders: Set<String> = PLACEHOLDERS, private val base: String = "https://api.deezer.com") {
     fun placeholder(src: ByteArray): Boolean = ArtCache.sha256(src) in placeholders
 
-    fun search(name: String): List<J> = api.json("$base/search/artist?q=${Api.enc(name.trim())}")?.get("data")?.list ?: emptyList()
+    fun search(name: String, run: HttpRun?): List<J> = api.json("$base/search/artist?q=${Api.enc(name.trim())}", run)?.get("data")?.list ?: emptyList()
 
-    fun candidates(name: String): List<Candidate> {
+    fun candidates(name: String, run: HttpRun?): List<Candidate> {
         val want = Names.fold(name)
-        return search(name).filter { Names.fold(it["name"].str) == want }
+        return search(name, run).filter { Names.fold(it["name"].str) == want }
             .sortedWith(compareBy<J> { it["name"].str?.trim() != name.trim() }.thenByDescending { it["nb_fan"].long ?: 0 })
             .mapNotNull { picture(it, "picture_xl") }
             .map { Candidate(it, Sources.DEEZER) }

@@ -1,7 +1,12 @@
 package net.seilent.funekit.artist
 
-import java.text.Normalizer
-import java.util.Locale
+import net.seilent.funekit.core.Host
+import net.seilent.funekit.core.Norm
+import net.seilent.funekit.core.appendCode
+import net.seilent.funekit.core.charCount
+import net.seilent.funekit.core.codeAt
+import net.seilent.funekit.core.codeString
+import net.seilent.funekit.core.codes
 
 object LyricNames {
     const val SPACE = "\\t-\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000"
@@ -63,7 +68,7 @@ object LyricNames {
         val skip = setOfNotNull(artistKey(artist), artistKey(left), right?.let(::artistKey))
         val tags = ArrayList<String>()
         for (h in found) {
-            if (h.codePoints().allMatch { Character.isDigit(it) } || marked(h) || artistKey(h) in skip || h in tags) continue
+            if (h.codes().all { Host.sys.isDigit(it) } || marked(h) || artistKey(h) in skip || h in tags) continue
             tags += h
         }
         return Clean(left, right, tags.take(3))
@@ -71,7 +76,7 @@ object LyricNames {
 
     fun artistKey(s: String): String = fold(Names.fold(s)).replace(" ", "")
 
-    fun fold(s: String): String = s.lowercase(Locale.ROOT).replace("'", "").replace(mark, " ").replace(space, " ").trim()
+    fun fold(s: String): String = s.lowercase().replace("'", "").replace(mark, " ").replace(space, " ").trim()
 
     fun tails(s: String): String {
         var t = s
@@ -84,13 +89,13 @@ object LyricNames {
     private fun math(s: String) = buildString {
         var i = 0
         while (i < s.length) {
-            val c = s.codePointAt(i)
-            if (c in 0x1D400..0x1D7FF) append(Normalizer.normalize(String(Character.toChars(c)), Normalizer.Form.NFKC)) else appendCodePoint(c)
-            i += Character.charCount(c)
+            val c = s.codeAt(i)
+            if (c in 0x1D400..0x1D7FF) append(Host.sys.normalize(codeString(c), Norm.NFKC)) else appendCode(c)
+            i += charCount(c)
         }
     }
 
-    private fun marked(s: String) = space.replace(Normalizer.normalize(s, Normalizer.Form.NFKC), " ").trim(' ').lowercase(Locale.ROOT) in marks
+    private fun marked(s: String) = space.replace(Host.sys.normalize(s, Norm.NFKC), " ").trim(' ').lowercase() in marks
 
     private fun titleCover(s: String, m: MatchResult): Boolean {
         val before = s.substring(0, m.range.first).trimEnd(' ', '\t', '\u3000')

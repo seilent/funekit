@@ -1,6 +1,6 @@
 package net.seilent.funekit.artist
 
-import java.io.IOException
+import kotlinx.io.IOException
 
 class LyricChain(
     private val sources: LyricSources,

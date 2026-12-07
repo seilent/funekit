@@ -1,18 +1,21 @@
 package net.seilent.funekit.artist
 
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.IOException
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
+import kotlinx.io.IOException
+import net.seilent.funekit.core.ByteBuilder
+import net.seilent.funekit.core.Host
+import net.seilent.funekit.core.Paths
 
 class AutoEqIndex(
-    private val dir: File,
+    private val dir: String,
     http: Http,
     agent: Agent,
-    private val clock: () -> Long = { System.currentTimeMillis() },
-    sleep: (Long) -> Unit = { Thread.sleep(it) },
-    mono: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val clock: () -> Long = { Host.sys.nowMs() },
+    sleep: (Long) -> Unit = { Host.sys.sleep(it) },
+    mono: () -> Long = { Host.sys.monoMs() },
     private val log: (String) -> Unit = {},
-) {
+) : SynchronizedObject() {
     class Entry(val name: String, val path: String) {
         val source = decode(path.substringBefore('/'))
         val rig = decode(path.split('/').getOrElse(1) { "" })
@@ -23,36 +26,36 @@ class AutoEqIndex(
     private var list: AutoEqList? = null
     private var loadedAt = 0L
 
-    @Synchronized
-    fun profile(e: Entry): String? = api.get(e.url)?.text
+    fun profile(e: Entry, run: HttpRun?): String? = synchronized(this) { api.get(e.url, run)?.text }
 
-    @Synchronized
-    fun list(): AutoEqList {
-        val now = clock()
-        list?.let { if (now - loadedAt < MAX_AGE_MS) return it }
-        val f = File(dir, INDEX)
-        val fresh = f.isFile && now - f.lastModified() in 0 until MAX_AGE_MS
-        val fetched = if (fresh) null else try {
-            api.get("$BASE/README.md")?.text ?: throw IOException("no index")
-        } catch (e: IOException) {
-            if (!f.isFile) throw e
-            null
-        }
-        if (fetched != null) {
-            try {
-                save(f, fetched)
-            } catch (e: StoreException) {
-                log("autoeq index not saved: ${e.message}${e.cause?.let { ", $it" } ?: ""}")
+    fun list(run: HttpRun?): AutoEqList {
+        synchronized(this) {
+            val now = clock()
+            list?.let { if (now - loadedAt < MAX_AGE_MS) return it }
+            val f = Paths.join(dir, INDEX)
+            val fresh = fs.isFile(f) && now - fs.lastModified(f) in 0 until MAX_AGE_MS
+            val fetched = if (fresh) null else try {
+                api.get("$BASE/README.md", run)?.text ?: throw IOException("no index")
+            } catch (e: IOException) {
+                if (!fs.isFile(f)) throw e
+                null
             }
-        }
-        return AutoEqList.build(parse(fetched ?: f.readText())).also {
-            list = it
-            loadedAt = now
+            if (fetched != null) {
+                try {
+                    save(f, fetched)
+                } catch (e: StoreException) {
+                    log("autoeq index not saved: ${e.message}${e.cause?.let { ", $it" } ?: ""}")
+                }
+            }
+            return AutoEqList.build(parse(fetched ?: readText(f))).also {
+                list = it
+                loadedAt = now
+            }
         }
     }
 
-    private fun save(f: File, text: String) {
-        dir.mkdirs()
+    private fun save(f: String, text: String) {
+        fs.mkdirs(dir)
         syncedWrite(f, text, dir, {})
     }
 
@@ -68,21 +71,21 @@ class AutoEqIndex(
         }.toList()
 
         fun decode(s: String): String {
-            val out = ByteArrayOutputStream(s.length)
+            val out = ByteBuilder(s.length)
             var i = 0
             while (i < s.length) {
-                val hi = if (s[i] == '%' && i + 2 < s.length) Character.digit(s[i + 1], 16) else -1
-                val lo = if (hi >= 0) Character.digit(s[i + 2], 16) else -1
+                val hi = if (s[i] == '%' && i + 2 < s.length) s[i + 1].digitToIntOrNull(16) ?: -1 else -1
+                val lo = if (hi >= 0) s[i + 2].digitToIntOrNull(16) ?: -1 else -1
                 if (lo >= 0) {
                     out.write(hi * 16 + lo)
                     i += 3
                 } else {
                     val next = s.indexOf('%', i + 1).let { if (it < 0) s.length else it }
-                    out.write(s.substring(i, next).toByteArray(Charsets.UTF_8))
+                    out.write(s.substring(i, next).encodeToByteArray())
                     i = next
                 }
             }
-            return String(out.toByteArray(), Charsets.UTF_8)
+            return out.toByteArray().decodeToString()
         }
     }
 }

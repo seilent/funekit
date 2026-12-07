@@ -1,10 +1,12 @@
 package net.seilent.funekit.artist
 
+import kotlinx.io.IOException
+import net.seilent.funekit.core.Digest
+import net.seilent.funekit.core.Host
 import net.seilent.funekit.core.PlayEntry
-import java.io.File
-import java.io.IOException
-import java.security.MessageDigest
-import java.time.ZoneId
+import net.seilent.funekit.core.Zone
+import net.seilent.funekit.core.hex
+import net.seilent.funekit.core.hex4
 
 data class AppPair(val key: String, val secret: String) {
     val empty: Boolean get() = key.isBlank() || secret.isBlank()
@@ -86,36 +88,36 @@ class LastFm(
 ) {
     class Failed(val code: Int?, message: String) : IOException(message)
 
-    fun token(app: AppPair): String {
-        val r = ask(mapOf("method" to "auth.getToken", "api_key" to app.key), app.secret)
+    fun token(app: AppPair, run: HttpRun?): String {
+        val r = ask(mapOf("method" to "auth.getToken", "api_key" to app.key), app.secret, run)
         return r["token"].str?.takeIf { it.isNotBlank() } ?: throw Failed(null, "no token")
     }
 
-    fun session(app: AppPair, token: String): Pair<String, String> {
-        val r = ask(mapOf("method" to "auth.getSession", "token" to token, "api_key" to app.key), app.secret)
+    fun session(app: AppPair, token: String, run: HttpRun?): Pair<String, String> {
+        val r = ask(mapOf("method" to "auth.getSession", "token" to token, "api_key" to app.key), app.secret, run)
         val s = r["session"]
         val key = s["key"].str?.takeIf { it.isNotBlank() } ?: throw Failed(null, "no session key")
         val name = s["name"].str?.takeIf { it.isNotBlank() } ?: throw Failed(null, "no session name")
         return name to key
     }
 
-    fun nowPlaying(a: Accounts, p: AppPair, l: Listen): Sent = outcome {
-        post(auth(a, p) + track(l, null) + ("method" to "track.updateNowPlaying"), p.secret)
+    fun nowPlaying(a: Accounts, p: AppPair, l: Listen, run: HttpRun?): Sent = outcome {
+        post(auth(a, p) + track(l, null) + ("method" to "track.updateNowPlaying"), p.secret, run)
     }
 
-    fun scrobble(a: Accounts, p: AppPair, batch: List<Listen>): Sent = outcome {
+    fun scrobble(a: Accounts, p: AppPair, batch: List<Listen>, run: HttpRun?): Sent = outcome {
         val m = HashMap(auth(a, p))
         m["method"] = "track.scrobble"
         batch.forEachIndexed { i, l -> m += track(l, i) }
-        post(m, p.secret)
+        post(m, p.secret, run)
     }
 
-    fun recent(user: String, key: String, from: Long, to: Long): Read {
+    fun recent(user: String, key: String, from: Long, to: Long, run: HttpRun?): Read {
         val r = try {
             val wait = limiter.reserve()
             if (wait > 0) sleep(wait)
-            HttpRun.current()?.call(base)
-            http.get("$base?method=user.getrecenttracks&user=${Api.enc(user)}&from=$from&to=$to&limit=$RECENT_LIMIT&api_key=${Api.enc(key.trim())}&format=json", mapOf("User-Agent" to userAgent))
+            run?.call(base)
+            http.get("$base?method=user.getrecenttracks&user=${Api.enc(user)}&from=$from&to=$to&limit=$RECENT_LIMIT&api_key=${Api.enc(key.trim())}&format=json", mapOf("User-Agent" to userAgent), run)
         } catch (e: HttpTimeout) {
             return Read.Retry(true)
         } catch (e: IOException) {
@@ -179,21 +181,21 @@ class LastFm(
         }
     }
 
-    private fun ask(params: Map<String, String>, secret: String): J {
-        val r = post(params, secret)
+    private fun ask(params: Map<String, String>, secret: String, run: HttpRun?): J {
+        val r = post(params, secret, run)
         val j = parse(r)
         j["error"].long?.toInt()?.let { throw Failed(it, "error $it") }
         if (r.code !in 200..299) throw HttpUnread(r.code, base)
         return j
     }
 
-    private fun post(params: Map<String, String>, secret: String): Response {
+    private fun post(params: Map<String, String>, secret: String, run: HttpRun?): Response {
         val wait = limiter.reserve()
         if (wait > 0) sleep(wait)
-        HttpRun.current()?.call(base)
-        val all = params.toSortedMap() + ("api_sig" to sign(params, secret.trim())) + ("format" to "json")
-        val body = all.entries.joinToString("&") { (k, v) -> Api.enc(k) + "=" + Api.enc(v) }.toByteArray()
-        return http.post(base, mapOf("User-Agent" to userAgent, "Content-Type" to "application/x-www-form-urlencoded"), body)
+        run?.call(base)
+        val all = params.entries.sortedBy { it.key }.associate { it.key to it.value } + ("api_sig" to sign(params, secret.trim())) + ("format" to "json")
+        val body = all.entries.joinToString("&") { (k, v) -> Api.enc(k) + "=" + Api.enc(v) }.encodeToByteArray()
+        return http.post(base, mapOf("User-Agent" to userAgent, "Content-Type" to "application/x-www-form-urlencoded"), body, run)
     }
 
     private fun parse(r: Response): J = try {
@@ -208,11 +210,11 @@ class LastFm(
         val RETRY_CODES = setOf(8, 11, 16, 29)
 
         fun sign(params: Map<String, String>, secret: String): String {
-            val s = params.filterKeys { it != "format" && it != "callback" }.toSortedMap().entries.joinToString("") { it.key + it.value } + secret
-            return md5(s.toByteArray(Charsets.UTF_8))
+            val s = params.filterKeys { it != "format" && it != "callback" }.entries.sortedBy { it.key }.joinToString("") { it.key + it.value } + secret
+            return md5(s.encodeToByteArray())
         }
 
-        fun md5(b: ByteArray): String = MessageDigest.getInstance("MD5").digest(b).joinToString("") { "%02x".format(it) }
+        fun md5(b: ByteArray): String = Host.sys.digest(Digest.MD5, b).hex()
 
         fun signIn(e: IOException, session: Boolean): SignIn {
             if (e !is Failed) return SignIn.of(e)
@@ -236,10 +238,10 @@ class ListenBrainz(
     private val base: String = BASE,
     private val agent: Agent,
 ) {
-    fun validate(token: String): String? {
+    fun validate(token: String, run: HttpRun?): String? {
         val wait = limiter.reserve()
         if (wait > 0) sleep(wait)
-        val r = http.get("$base/1/validate-token", headers(token))
+        val r = http.get("$base/1/validate-token", headers(token), run)
         if (r.code != 200) throw HttpUnread(r.code, "validate-token")
         val j = try {
             J.parse(r.text)
@@ -249,14 +251,14 @@ class ListenBrainz(
         return if (j["valid"].bool == true) j["user_name"].str ?: "" else null
     }
 
-    fun nowPlaying(token: String, l: Listen): Sent = submit(token, "playing_now", listOf(l))
+    fun nowPlaying(token: String, l: Listen, run: HttpRun?): Sent = submit(token, "playing_now", listOf(l), run)
 
-    fun listens(user: String, token: String, maxTs: Long, count: Int): Read {
+    fun listens(user: String, token: String, maxTs: Long, count: Int, run: HttpRun?): Read {
         val r = try {
             val wait = limiter.reserve()
             if (wait > 0) sleep(wait)
-            HttpRun.current()?.call("$base/1/user")
-            http.get("$base/1/user/${Api.enc(user)}/listens?max_ts=$maxTs&count=$count", headers(token))
+            run?.call("$base/1/user")
+            http.get("$base/1/user/${Api.enc(user)}/listens?max_ts=$maxTs&count=$count", headers(token), run)
         } catch (e: HttpTimeout) {
             return Read.Retry(true)
         } catch (e: IOException) {
@@ -290,12 +292,12 @@ class ListenBrainz(
         if (reset != null && (r.code == 429 || r.headers["x-ratelimit-remaining"]?.trim() == "0")) limiter.backoff(reset)
     }
 
-    fun submit(token: String, batch: List<Listen>): Sent = submit(token, if (batch.size == 1) "single" else "import", batch)
+    fun submit(token: String, batch: List<Listen>, run: HttpRun?): Sent = submit(token, if (batch.size == 1) "single" else "import", batch, run)
 
-    private fun submit(token: String, type: String, batch: List<Listen>): Sent {
+    private fun submit(token: String, type: String, batch: List<Listen>, run: HttpRun?): Sent {
         val wait = limiter.reserve()
         if (wait > 0) sleep(wait)
-        HttpRun.current()?.call("$base/1/submit-listens")
+        run?.call("$base/1/submit-listens")
         val body = buildString {
             append("{\"listen_type\":\"").append(type).append("\",\"payload\":[")
             batch.forEachIndexed { i, l ->
@@ -315,7 +317,7 @@ class ListenBrainz(
             append("]}")
         }
         val r = try {
-            http.post("$base/1/submit-listens", headers(token) + ("Content-Type" to "application/json"), body.toByteArray())
+            http.post("$base/1/submit-listens", headers(token) + ("Content-Type" to "application/json"), body.encodeToByteArray(), run)
         } catch (e: IOException) {
             return Sent.RETRY
         }
@@ -342,7 +344,7 @@ class ListenBrainz(
             for (c in s) when {
                 c == '"' -> append("\\\"")
                 c == '\\' -> append("\\\\")
-                c < ' ' -> append("\\u%04x".format(c.code))
+                c < ' ' -> append("\\u").append(hex4(c.code))
                 else -> append(c)
             }
             append('"')
@@ -351,19 +353,19 @@ class ListenBrainz(
 }
 
 class Scrobbler(
-    private val dir: File,
+    private val dir: String,
     http: Http,
     private val accounts: () -> Accounts,
     private val app: AppPair,
     agent: Agent,
-    private val clock: () -> Long = { System.currentTimeMillis() },
-    sleep: (Long) -> Unit = { Thread.sleep(it) },
-    mono: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val clock: () -> Long = { Host.sys.nowMs() },
+    sleep: (Long) -> Unit = { Host.sys.sleep(it) },
+    mono: () -> Long = { Host.sys.monoMs() },
     private val reauth: (String) -> Unit = {},
-    private val dirSync: (File) -> Unit = {},
+    private val dirSync: (String) -> Unit = {},
     lastFmBase: String = LastFm.BASE,
     listenBrainzBase: String = ListenBrainz.BASE,
-    private val zone: () -> ZoneId = { ZoneId.systemDefault() },
+    private val zone: () -> Zone = { Host.sys.zone() },
     private val stop: () -> Boolean = { false },
     private val log: (String) -> Unit = {},
 ) {
@@ -376,24 +378,24 @@ class Scrobbler(
 
     fun pending() = queue.pending(accounts().enabled)
 
-    fun nowPlaying(l: Listen) {
+    fun nowPlaying(l: Listen, run: HttpRun?) {
         val a = accounts()
         val p = a.pair(app)
-        if (p != null && a.ready(Accounts.LAST_FM, app)) log("scrobble now playing lastfm ${lastFm.nowPlaying(a, p, l)}")
-        if (a.ready(Accounts.LISTEN_BRAINZ, app)) log("scrobble now playing listenbrainz ${listenBrainz.nowPlaying(a.token, l)}")
+        if (p != null && a.ready(Accounts.LAST_FM, app)) log("scrobble now playing lastfm ${lastFm.nowPlaying(a, p, l, run)}")
+        if (a.ready(Accounts.LISTEN_BRAINZ, app)) log("scrobble now playing listenbrainz ${listenBrainz.nowPlaying(a.token, l, run)}")
     }
 
-    fun add(l: Listen): Map<String, Sent> {
+    fun add(l: Listen, run: HttpRun?): Map<String, Sent> {
         val e = queue.add(l, accounts().enabled) ?: return emptyMap()
         log("scrobble queued id=${e.id}")
-        return flush()
+        return flush(run)
     }
 
     fun enable(service: String) = queue.enable(service)
 
-    fun addLog(log: Long, entries: List<PlayEntry>, zone: ZoneId): Long? {
+    fun addLog(log: Long, entries: List<PlayEntry>, zone: Zone): Long? {
         val upTo = queue.addLog(log, entries, accounts().enabled, zone, clock() / 1000, this.log) ?: return null
-        this.log("playlog stored ${java.lang.Long.toHexString(log)} up to $upTo")
+        this.log("playlog stored ${log.toULong().toString(16)} up to $upTo")
         return upTo
     }
 
@@ -403,7 +405,7 @@ class Scrobbler(
         if (items.isEmpty()) return
         val nowS = clock() / 1000
         for (service in listOf(Accounts.LAST_FM, Accounts.LISTEN_BRAINZ)) own(service).addDone(log, items, nowS)
-        this.log("playlog done ${items.size} stored ${java.lang.Long.toHexString(log)}")
+        this.log("playlog done ${items.size} stored ${log.toULong().toString(16)}")
     }
 
     fun doneLost() {
@@ -412,13 +414,13 @@ class Scrobbler(
         log("playlog done lost, shift from now")
     }
 
-    fun flush(): Map<String, Sent> {
+    fun flush(run: HttpRun?): Map<String, Sent> {
         val a = accounts()
         val out = HashMap<String, Sent>()
         try {
             for (service in a.enabled) {
                 if (!a.ready(service, app)) continue
-                val r = send(service, a) ?: continue
+                val r = send(service, a, run) ?: continue
                 out[service] = r
                 if (r == Sent.YIELD) return out
             }
@@ -446,15 +448,15 @@ class Scrobbler(
         bound(service).passed(id)
     }
 
-    private fun send(service: String, a: Accounts): Sent? {
+    private fun send(service: String, a: Accounts, run: HttpRun?): Sent? {
         val p = a.pair(app)
         if (service == Accounts.LAST_FM && p == null) return null
         val check = checks.getOrPut(service) { AccountCheck(service, log) }
         val user = if (service == Accounts.LAST_FM) a.lastFmUser else a.listenBrainzUser
         val read: (Long, Long, Int) -> Read = if (service == Accounts.LAST_FM) {
-            { from, to, _ -> lastFm.recent(user, p!!.key, from, to) }
+            { from, to, _ -> lastFm.recent(user, p!!.key, from, to, run) }
         } else {
-            { _, to, n -> listenBrainz.listens(user, a.token, to, ListenBrainz.COUNTS[minOf(n, ListenBrainz.COUNTS.size - 1)]) }
+            { _, to, n -> listenBrainz.listens(user, a.token, to, ListenBrainz.COUNTS[minOf(n, ListenBrainz.COUNTS.size - 1)], run) }
         }
         var called = false
         while (true) {
@@ -478,7 +480,7 @@ class Scrobbler(
             if (v.cut > 0) {
                 val part = window.subList(0, v.cut)
                 if (sendable(service, part, v.skip).isNotEmpty()) called = true
-                val r = window(service, a, p, part, v.skip)
+                val r = window(service, a, p, part, v.skip, run)
                 if (r != Sent.OK && r != Sent.SKIP) return r
             }
             if (v.result != null) return v.result
@@ -489,8 +491,8 @@ class Scrobbler(
 
     private fun unitSent(service: String, l: Listen) = (l.sentTo and Accounts.sentBit(service)) != 0
 
-    private fun call(service: String, a: Accounts, p: AppPair?, batch: List<Listen>): Sent {
-        val r = if (service == Accounts.LAST_FM) lastFm.scrobble(a, p!!, batch) else listenBrainz.submit(a.token, batch)
+    private fun call(service: String, a: Accounts, p: AppPair?, batch: List<Listen>, run: HttpRun?): Sent {
+        val r = if (service == Accounts.LAST_FM) lastFm.scrobble(a, p!!, batch, run) else listenBrainz.submit(a.token, batch, run)
         log("scrobble $service ${batch.size} up to ${batch.last().id} $r")
         if (r == Sent.REAUTH) reauth(service)
         return r
@@ -503,7 +505,7 @@ class Scrobbler(
         return listOf(seg.subList(0, at), seg.subList(at, seg.size))
     }
 
-    private fun window(service: String, a: Accounts, p: AppPair?, window: List<Listen>, skip: Set<Long>): Sent {
+    private fun window(service: String, a: Accounts, p: AppPair?, window: List<Listen>, skip: Set<Long>, run: HttpRun?): Sent {
         val open = ArrayDeque<List<Listen>>()
         open.addLast(window)
         var out = Sent.SKIP
@@ -516,7 +518,7 @@ class Scrobbler(
                 continue
             }
             record(service, a).sent(batch, clock() / 1000)
-            val r = call(service, a, p, batch)
+            val r = call(service, a, p, batch, run)
             when {
                 r == Sent.SKIP && batch.size > 1 -> halves(seg, batch).asReversed().forEach { open.addLast(it) }
                 r == Sent.OK || r == Sent.SKIP -> {
@@ -531,11 +533,11 @@ class Scrobbler(
 
     private fun batchSize(service: String) = if (service == Accounts.LAST_FM) LAST_FM_BATCH else LISTEN_BRAINZ_BATCH
 
-    fun lastFmToken() = lastFm.token(app)
+    fun lastFmToken(run: HttpRun?) = lastFm.token(app, run)
 
-    fun lastFmSession(token: String) = lastFm.session(app, token)
+    fun lastFmSession(token: String, run: HttpRun?) = lastFm.session(app, token, run)
 
-    fun listenBrainzUser(token: String) = listenBrainz.validate(token)
+    fun listenBrainzUser(token: String, run: HttpRun?) = listenBrainz.validate(token, run)
 
     companion object {
         const val LAST_FM_BATCH = 50

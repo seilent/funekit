@@ -1,8 +1,8 @@
 package net.seilent.funekit.artist
 
-import java.io.IOException
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.locks.ReentrantLock
+import kotlinx.io.IOException
+import net.seilent.funekit.core.Host
+import net.seilent.funekit.core.Waiter
 
 interface Clock {
     fun now(): Long
@@ -13,17 +13,17 @@ interface Clock {
 
     companion object {
         val SYSTEM: Clock = object : Clock {
-            override fun now() = System.nanoTime() / 1_000_000
+            override fun now() = Host.sys.monoMs()
 
             override fun park(until: Long) {
                 while (true) {
                     val left = until - now()
                     if (left <= 0) return
-                    Thread.sleep(left)
+                    Host.sys.sleep(left)
                 }
             }
 
-            override fun condition(): Cond = LockCond(this)
+            override fun condition(): Cond = WaiterCond(Host.sys.waiter())
         }
     }
 }
@@ -34,37 +34,26 @@ interface Cond {
     fun signalAll()
 }
 
-private class LockCond(private val clock: Clock) : Cond {
-    private val lock = ReentrantLock()
-    private val signal = lock.newCondition()
-
+private class WaiterCond(private val waiter: Waiter) : Cond {
     override fun await(run: HttpRun?, until: Long?, ready: () -> Boolean) {
-        lock.lockInterruptibly()
         run?.enter(this)
         try {
-            while (true) {
-                if (ready()) return
-                if (run?.cancelled == true) throw IOException("cancelled")
-                if (until == null) {
-                    signal.await()
-                } else {
-                    val left = until - clock.now()
-                    if (left <= 0) return
-                    signal.await(left, TimeUnit.MILLISECONDS)
+            var cancelled = false
+            waiter.await(until) {
+                when {
+                    ready() -> true
+                    run?.cancelled == true -> {
+                        cancelled = true
+                        true
+                    }
+                    else -> false
                 }
             }
+            if (cancelled) throw IOException("cancelled")
         } finally {
             run?.leave(this)
-            lock.unlock()
         }
     }
 
-    override fun signalAll() {
-        lock.lock()
-        try {
-            signal.signalAll()
-        } finally {
-            lock.unlock()
-        }
-    }
+    override fun signalAll() = waiter.signalAll()
 }

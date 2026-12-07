@@ -1,6 +1,6 @@
 package net.seilent.funekit.artist
 
-import java.net.URI
+import net.seilent.funekit.core.Uri
 
 interface ArtExtension {
     val source: String
@@ -11,7 +11,7 @@ interface ArtExtension {
 
     fun identify(name: String): Boolean = true
 
-    fun link(uri: URI, host: String): PickLink.Link? = null
+    fun link(uri: Uri, host: String): PickLink.Link? = null
 
     fun offer(link: PickLink.Link, host: Host): Offered? = null
 
@@ -30,6 +30,7 @@ interface ArtExtension {
     class Resolved(val tag: String, val mbid: String?, val avatar: Candidate?)
 
     interface Host {
+        val run: HttpRun?
         val api: Api
         val mb: MusicBrainz
         val codec: Codec

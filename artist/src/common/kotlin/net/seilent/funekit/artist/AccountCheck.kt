@@ -1,13 +1,10 @@
 package net.seilent.funekit.artist
 
-import java.io.File
-import java.io.IOException
-import java.time.LocalDateTime
-import java.time.ZoneId
-import java.time.ZoneOffset
-import java.util.Collections
-import java.util.IdentityHashMap
-import java.util.TreeMap
+import kotlinx.io.IOException
+import net.seilent.funekit.core.IdentitySet
+import net.seilent.funekit.core.Paths
+import net.seilent.funekit.core.SortedLongMap
+import net.seilent.funekit.core.Zone
 import kotlin.math.abs
 
 class Played(val s: Long, val artist: String, val title: String)
@@ -26,14 +23,14 @@ fun same(a: String, b: String) = a.trim().equals(b.trim(), ignoreCase = true)
 
 fun maxAge(headers: Map<String, String>): Long? = headers["cache-control"]?.let { Regex("max-age=(\\d+)").find(it)?.groupValues?.get(1)?.toLongOrNull() }
 
-class OwnRecord(private val dir: File, private val service: String, private val dirSync: (File) -> Unit, private val log: (String) -> Unit) {
+class OwnRecord(private val dir: String, private val service: String, private val dirSync: (String) -> Unit, private val log: (String) -> Unit) {
     class Line(val id: Long, val played: Played)
 
     class Item(val log: Long, val done: Done) {
         val played = Played(done.startS, done.artist, done.title)
     }
 
-    private val file = File(dir, "$OWN.$service")
+    private val file = Paths.join(dir, "$OWN.$service")
     private val keys = HashSet<Pair<Long, Long>>()
     private val doneKeys = HashSet<Pair<Long, Long>>()
     var from = 0L
@@ -46,12 +43,12 @@ class OwnRecord(private val dir: File, private val service: String, private val 
     val shifts: Boolean get() = !broken
 
     fun load(sent: Long?, nowS: Long) {
-        if (sent == null && !file.isFile) return
-        var doubt = if (file.isFile) null else "no file"
+        if (sent == null && !fs.isFile(file)) return
+        var doubt = if (fs.isFile(file)) null else "no file"
         var seen = false
         if (doubt == null) {
             val all = try {
-                file.readLines()
+                readLines(file)
             } catch (e: IOException) {
                 doubt = "unreadable"
                 emptyList()
@@ -114,11 +111,11 @@ class OwnRecord(private val dir: File, private val service: String, private val 
         val d = ArrayList(done)
         change()
         try {
-            if (!file.isFile) from = maxOf(from, nowS)
-            if (text == null || !file.isFile || due(nowS)) {
+            if (!fs.isFile(file)) from = maxOf(from, nowS)
+            if (text == null || !fs.isFile(file) || due(nowS)) {
                 rewrite(nowS)
             } else {
-                syncedAppend(file, text.toByteArray())
+                syncedAppend(file, text.encodeToByteArray())
             }
             broken = false
         } catch (e: IOException) {
@@ -149,7 +146,7 @@ class OwnRecord(private val dir: File, private val service: String, private val 
     }
 
     private fun keepDone(p: List<String>): Boolean {
-        val log = runCatching { java.lang.Long.parseUnsignedLong(p[1], 16) }.getOrNull() ?: return false
+        val log = runCatching { p[1].toULong(16).toLong() }.getOrNull() ?: return false
         val seq = p[2].toLongOrNull() ?: return false
         val s = p[3].toLongOrNull() ?: return false
         val bits = p[4].toIntOrNull() ?: return false
@@ -159,7 +156,7 @@ class OwnRecord(private val dir: File, private val service: String, private val 
 
     private fun line(l: Line) = "e\t${l.id}\t${l.played.s}\t${Listen.clean(l.played.artist)}\t${Listen.clean(l.played.title)}"
 
-    private fun doneLine(i: Item) = "d\t${java.lang.Long.toHexString(i.log)}\t${i.done.seq}\t${i.done.startS}\t${i.done.sentTo}\t${Listen.clean(i.done.artist)}\t${Listen.clean(i.done.title)}"
+    private fun doneLine(i: Item) = "d\t${i.log.toULong().toString(16)}\t${i.done.seq}\t${i.done.startS}\t${i.done.sentTo}\t${Listen.clean(i.done.artist)}\t${Listen.clean(i.done.title)}"
 
     private fun due(nowS: Long): Boolean {
         val floor = nowS - FLOOR_S
@@ -173,7 +170,7 @@ class OwnRecord(private val dir: File, private val service: String, private val 
                 if (broken) from = maxOf(from, nowS)
                 rewrite(nowS)
             } else {
-                syncedAppend(file, text.toByteArray())
+                syncedAppend(file, text.encodeToByteArray())
             }
             broken = false
         } catch (e: IOException) {
@@ -193,7 +190,7 @@ class OwnRecord(private val dir: File, private val service: String, private val 
         done.clear()
         doneKeys.clear()
         kept.forEach { (_, x) -> if (x is Line) keep(x) else keepDone(x as Item) }
-        dir.mkdirs()
+        fs.mkdirs(dir)
         syncedWrite(file, buildString {
             append("from\t").append(from).append('\n')
             lines.forEach { append(line(it)).append('\n') }
@@ -210,11 +207,11 @@ class OwnRecord(private val dir: File, private val service: String, private val 
     }
 }
 
-class ReadBound(private val dir: File, private val service: String, private val dirSync: (File) -> Unit, private val log: (String) -> Unit) {
-    private val file = File(dir, "$CHECK.$service")
+class ReadBound(private val dir: String, private val service: String, private val dirSync: (String) -> Unit, private val log: (String) -> Unit) {
+    private val file = Paths.join(dir, "$CHECK.$service")
     private var mem: String? = null
 
-    private fun line(): List<String>? = (mem ?: file.takeIf { it.isFile }?.readText())?.trim()?.split('\t')?.takeIf { it.size == 3 }
+    private fun line(): List<String>? = (mem ?: file.takeIf { fs.isFile(it) }?.let { readText(it) })?.trim()?.split('\t')?.takeIf { it.size == 3 }
 
     fun failed(head: Long, nowMs: Long): Boolean {
         val p = line()?.takeIf { it[0].toLongOrNull() == head }
@@ -234,7 +231,7 @@ class ReadBound(private val dir: File, private val service: String, private val 
         val head = line()?.get(0)?.toLongOrNull() ?: return
         if (head > id) return
         mem = null
-        if (!file.delete() && file.exists()) log("scrobble $service check: read bound not deleted")
+        if (!fs.delete(file) && exists(file)) log("scrobble $service check: read bound not deleted")
     }
 
     companion object {
@@ -264,7 +261,7 @@ class AccountCheck(private val service: String, private val log: (String) -> Uni
         class Off(val why: String) : Fill()
     }
 
-    private val covered = TreeMap<Long, Long>()
+    private val covered = SortedLongMap()
     private val reads = ArrayList<Played>()
     private var untilMs = Long.MAX_VALUE
     private var active = false
@@ -302,7 +299,7 @@ class AccountCheck(private val service: String, private val log: (String) -> Uni
         own: OwnRecord,
         records: List<OwnRecord>,
         cursor: Long,
-        zone: ZoneId,
+        zone: Zone,
         nowMs: Long,
         bound: ReadBound,
         stop: () -> Boolean,
@@ -353,12 +350,12 @@ class AccountCheck(private val service: String, private val log: (String) -> Uni
         val decided = clusters.take(fail).filter { c -> c.listens.none { it.id in unchecked } }
         val records2 = records.flatMap { it.lines } + records.flatMap { r -> r.done.map { OwnRecord.Line(OwnRecord.NO_ID, it.played) } }
         val pool = reads + own.lines.filter { it.id <= cursor }.map { it.played } + own.done.filter { (it.done.sentTo and Accounts.sentBit(service)) != 0 }.map { it.played }
-        val taken = Collections.newSetFromMap(IdentityHashMap<Played, Boolean>()).apply { addAll(claims.values) }
+        val taken = IdentitySet<Played>().apply { addAll(claims.values) }
         for (l in decided.flatMap { it.listens }.sortedBy { it.startS }) {
             val near = pool.filter { abs(it.s - l.startS) <= 1 && it !in taken }
             val e = near.firstOrNull { same(it.artist, l.artist) && same(it.title, l.title) } ?: near.firstOrNull { same(it.artist, l.artist) || same(it.title, l.title) } ?: continue
             claims[l.id] = e
-            taken += e
+            taken.add(e)
         }
 
         val open = HashSet<Long>()
@@ -395,7 +392,7 @@ class AccountCheck(private val service: String, private val log: (String) -> Uni
             if (pick == null || pick.size < 2) continue
             pick.forEach { (id, e) ->
                 claims[id] = e
-                taken += e
+                taken.add(e)
             }
         }
 
@@ -420,9 +417,9 @@ class AccountCheck(private val service: String, private val log: (String) -> Uni
         return Verdict(skip, cut, result)
     }
 
-    private fun shifted(counted: List<Listen>, shifts: (Listen) -> List<Long>, records: List<OwnRecord.Line>, taken: Set<Played>): Map<Long, Played> {
+    private fun shifted(counted: List<Listen>, shifts: (Listen) -> List<Long>, records: List<OwnRecord.Line>, taken: IdentitySet<Played>): Map<Long, Played> {
         val got = LinkedHashMap<Long, Played>()
-        val used = Collections.newSetFromMap(IdentityHashMap<Played, Boolean>())
+        val used = IdentitySet<Played>()
         for (l in counted) {
             for (sh in shifts(l)) {
                 val e = reads.firstOrNull { e ->
@@ -430,7 +427,7 @@ class AccountCheck(private val service: String, private val log: (String) -> Uni
                         records.none { it.id != l.id && abs(it.played.s - e.s) <= 1 && same(it.played.artist, e.artist) && same(it.played.title, e.title) }
                 } ?: continue
                 got[l.id] = e
-                used += e
+                used.add(e)
                 break
             }
         }
@@ -512,10 +509,9 @@ class AccountCheck(private val service: String, private val log: (String) -> Uni
         const val PAGES = 5
         const val WINDOWS = 3
 
-        fun zoneShifts(l: Listen, zone: ZoneId): List<Long> {
+        fun zoneShifts(l: Listen, zone: Zone): List<Long> {
             val z = l.z ?: return emptyList()
-            val local = LocalDateTime.ofEpochSecond(l.startS + z, 0, ZoneOffset.UTC)
-            return zone.rules.getValidOffsets(local).map { z.toLong() - it.totalSeconds }.filter { it != 0L }.distinct()
+            return zone.validOffsetsS(l.startS + z).map { z.toLong() - it }.filter { it != 0L }.distinct()
         }
     }
 }

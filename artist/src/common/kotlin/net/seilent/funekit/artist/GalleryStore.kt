@@ -1,37 +1,38 @@
 package net.seilent.funekit.artist
 
-import java.io.File
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
+import net.seilent.funekit.core.Paths
 
-class GalleryStore(private val dir: File) {
-    private fun file(sha: String) = File(dir, "$sha.jpg")
+class GalleryStore(private val dir: String) : SynchronizedObject() {
+    private fun file(sha: String) = Paths.join(dir, "$sha.jpg")
 
-    @Synchronized
     fun put(bytes: ByteArray): String {
-        val sha = ArtCache.sha256(bytes)
-        val f = file(sha)
-        if (f.isFile) return sha
-        dir.mkdirs()
-        syncedWrite(f, bytes, dir, {})
-        return sha
+        synchronized(this) {
+            val sha = ArtCache.sha256(bytes)
+            val f = file(sha)
+            if (fs.isFile(f)) return sha
+            fs.mkdirs(dir)
+            syncedWrite(f, bytes, dir, {})
+            return sha
+        }
     }
 
-    @Synchronized
-    fun get(sha: String): ByteArray? = file(sha).takeIf { sha.isNotEmpty() && it.isFile }?.readBytes()
+    fun get(sha: String): ByteArray? = synchronized(this) { file(sha).takeIf { sha.isNotEmpty() && fs.isFile(it) }?.let { fs.read(it) } }
 
-    @Synchronized
-    fun has(sha: String): Boolean = sha.isNotEmpty() && file(sha).isFile
+    fun has(sha: String): Boolean = synchronized(this) { sha.isNotEmpty() && fs.isFile(file(sha)) }
 
-    @Synchronized
-    fun any(): Boolean = dir.listFiles()?.isNotEmpty() == true
+    fun any(): Boolean = synchronized(this) { fs.list(dir).isNotEmpty() }
 
-    @Synchronized
     fun prune(keep: Set<String>): Int {
-        var n = 0
-        for (f in dir.listFiles() ?: return 0) {
-            if (f.name.removeSuffix(".jpg") in keep && f.name.endsWith(".jpg")) continue
-            if (f.delete()) n++
+        synchronized(this) {
+            var n = 0
+            for (name in fs.list(dir)) {
+                if (name.removeSuffix(".jpg") in keep && name.endsWith(".jpg")) continue
+                if (fs.delete(Paths.join(dir, name))) n++
+            }
+            return n
         }
-        return n
     }
 
     companion object {

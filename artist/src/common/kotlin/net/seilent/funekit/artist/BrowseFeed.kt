@@ -1,8 +1,10 @@
 package net.seilent.funekit.artist
 
-import java.io.IOException
-import java.util.ArrayDeque
-import java.util.concurrent.ThreadFactory
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
+import kotlinx.io.IOException
+import net.seilent.funekit.core.Host
+import kotlin.concurrent.Volatile
 
 interface BrowseSink {
     fun sections(order: List<String>)
@@ -23,7 +25,7 @@ class BrowseFeed<T : Any>(
     private val post: (() -> Unit) -> Unit,
     private val clock: Clock,
     private val run: HttpRun,
-    factory: ThreadFactory,
+    exec: Exec,
     private val out: Out<T>,
     private val log: (String) -> Unit = {},
     private val permits: Int = PERMITS,
@@ -56,7 +58,7 @@ class BrowseFeed<T : Any>(
         data object End : Ev
     }
 
-    private val lock = Any()
+    private val lock = SynchronizedObject()
     private val queue = ArrayDeque<Ev>()
     private val ready = clock.condition()
     private val room = clock.condition()
@@ -70,20 +72,24 @@ class BrowseFeed<T : Any>(
     var peak = 0
         private set
     val live: Int get() = synchronized(lock) { taken }
-    val thread: Thread = factory.newThread { loop() }
 
     init {
-        run.onCancel {
-            synchronized(lock) {
-                closed = true
-                queue.clear()
-                free = permits
-                taken = 0
-            }
-            ready.signalAll()
-            room.signalAll()
+        run.onCancel { close() }
+        if (!exec.execute { loop() }) {
+            close()
+            if (!run.cancelled) post { if (!run.cancelled) out.done(false) }
         }
-        thread.start()
+    }
+
+    private fun close() {
+        synchronized(lock) {
+            closed = true
+            queue.clear()
+            free = permits
+            taken = 0
+        }
+        ready.signalAll()
+        room.signalAll()
     }
 
     override fun sections(order: List<String>) = put(Ev.Sections(order))
@@ -148,7 +154,7 @@ class BrowseFeed<T : Any>(
         try {
             while (true) {
                 var e: Ev? = null
-                ready.await(run, null) { synchronized(lock) { queue.pollFirst().also { e = it } != null || closed } }
+                ready.await(run, null) { synchronized(lock) { queue.removeFirstOrNull().also { e = it } != null || closed } }
                 val ev = e ?: return
                 when (ev) {
                     is Ev.Sections -> post { if (!run.cancelled) out.sections(ev.order) }
@@ -158,7 +164,8 @@ class BrowseFeed<T : Any>(
                         } catch (x: RuntimeException) {
                             log("art browse decode ${ev.section}: $x")
                             null
-                        } catch (x: OutOfMemoryError) {
+                        } catch (x: Throwable) {
+                            if (!Host.sys.outOfMemory(x)) throw x
                             log("art browse decode ${ev.section}: $x")
                             null
                         } finally {
@@ -196,7 +203,8 @@ class BrowseFeed<T : Any>(
                 }
             }
         } catch (_: IOException) {
-        } catch (_: InterruptedException) {
+        } catch (e: Throwable) {
+            if (!Host.sys.interrupted(e)) throw e
         } finally {
             synchronized(lock) { closed = true }
             if (!ended && !run.cancelled) post { if (!run.cancelled) out.done(false) }

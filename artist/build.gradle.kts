@@ -22,5 +22,6 @@ kotlin {
 tasks.named<KotlinCompile>("compileKotlin") { compilerOptions.moduleName.set("funekit-artist") }
 
 dependencies {
+    api("org.jetbrains.kotlinx:atomicfu:0.33.0")
     api(project(":core"))
 }

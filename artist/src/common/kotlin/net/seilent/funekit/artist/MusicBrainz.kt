@@ -1,20 +1,21 @@
 package net.seilent.funekit.artist
 
-import java.text.Normalizer
-import java.util.Locale
+import net.seilent.funekit.core.Host
+import net.seilent.funekit.core.Norm
+import net.seilent.funekit.core.Script
 
 object Names {
     private val space = Regex("\\s+")
     private val uuid = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
-    fun fold(s: String?): String = Normalizer.normalize(s ?: "", Normalizer.Form.NFKC).trim().replace(space, " ").lowercase(Locale.ROOT)
+    fun fold(s: String?): String = Host.sys.normalize(s ?: "", Norm.NFKC).trim().replace(space, " ").lowercase()
 
     fun kana(s: String?): String {
         val f = fold(s).map { c -> if (c in '\u3041'..'\u3096' || c == '\u309D' || c == '\u309E') c + 0x60 else c }.joinToString("")
-        return Normalizer.normalize(f, Normalizer.Form.NFC)
+        return Host.sys.normalize(f, Norm.NFC)
     }
 
-    fun mbid(s: String?): String? = s?.trim()?.lowercase(Locale.ROOT)?.takeIf { uuid.matches(it) }
+    fun mbid(s: String?): String? = s?.trim()?.lowercase()?.takeIf { uuid.matches(it) }
 
     private val tagTail = Regex("\\s*(【[^【】]*】|\\[[^\\[\\]]*])\\s*$")
     private val channelTail = Regex("^(.*\\S)([\\s\u3000]+(official|Official|OFFICIAL|channel|Channel|公式|チャンネル)|/公式)$")
@@ -90,12 +91,14 @@ class Alias(val name: String, val locale: String?, val primary: Boolean, val typ
 class MbAliases(val name: String, val aliases: List<Alias>)
 
 object Aliases {
-    private val NATIVE = setOf(Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA, Character.UnicodeScript.HANGUL)
+    private val NATIVE = listOf(Script.HAN, Script.HIRAGANA, Script.KATAKANA, Script.HANGUL)
     private val NAMES = setOf("Artist name", "Legal name")
 
     fun native(name: String, aliases: List<Alias>, query: String): String? {
         val q = Names.fold(query)
-        fun ok(s: String) = Names.fold(s) != q && s.any { Character.isLetter(it) && Character.UnicodeScript.of(it.code) in NATIVE }
+        val sys = Host.sys
+        val native = NATIVE.map { sys.scriptId(it) }.toSet()
+        fun ok(s: String) = Names.fold(s) != q && s.any { it.isLetter() && sys.script(it.code) in native }
         val usable = aliases.filter { it.type != "Search hint" && ok(it.name) }
         fun lang(a: Alias) = a.locale?.substringBefore('_')
         return (usable.firstOrNull { it.primary && lang(it) == "ja" }
@@ -110,10 +113,10 @@ class MbArtist(val id: String, val name: String, val country: String?, val rels:
 }
 
 class MusicBrainz(private val api: Api, private val base: String = "https://musicbrainz.org/ws/2") {
-    fun search(name: String, skip: Set<String> = emptySet()): String? {
+    fun search(name: String, skip: Set<String> = emptySet(), run: HttpRun?): String? {
         val want = Names.fold(name)
         if (want.isEmpty()) return null
-        val r = api.json(query(name)) ?: return null
+        val r = api.json(query(name), run) ?: return null
         val all = r["artists"].list.filter { Names.mbid(it["id"].str) !in skip }
         val top = all.firstOrNull()?.takeIf { it["score"].long == 100L && Names.fold(it["sort-name"].str?.replace(", ", " ")) == want }
         val kana = Names.kana(name)
@@ -123,26 +126,26 @@ class MusicBrainz(private val api: Api, private val base: String = "https://musi
             ?.get("id")?.str?.let { Names.mbid(it) }
     }
 
-    fun unique(name: String, skip: Set<String> = emptySet()): String? {
+    fun unique(name: String, skip: Set<String> = emptySet(), run: HttpRun?): String? {
         val want = Names.fold(name)
         if (want.isEmpty()) return null
-        val r = api.json(query(name)) ?: return null
+        val r = api.json(query(name), run) ?: return null
         val all = r["artists"].list.filter { Names.mbid(it["id"].str) !in skip }
         val folded = all.filter { matches(it, Names::fold, want) }
         val one = if (folded.isNotEmpty()) folded.singleOrNull() else all.filter { matches(it, Names::kana, Names.kana(name)) }.singleOrNull()
         return one?.get("id")?.str?.let { Names.mbid(it) }
     }
 
-    fun aliases(id: String): MbAliases? {
-        val r = api.json("$base/artist/$id?inc=aliases&fmt=json") ?: return null
+    fun aliases(id: String, run: HttpRun?): MbAliases? {
+        val r = api.json("$base/artist/$id?inc=aliases&fmt=json", run) ?: return null
         return MbAliases(r["name"].str ?: "", r["aliases"].list.mapNotNull { x ->
             val n = x["name"].str ?: return@mapNotNull null
             Alias(n, x["locale"].str, x["primary"].bool == true, x["type"].str)
         })
     }
 
-    fun byUrl(url: String): List<Linked> {
-        val r = api.json("$base/url?resource=${Api.enc(url)}&inc=artist-rels&fmt=json") ?: return emptyList()
+    fun byUrl(url: String, run: HttpRun?): List<Linked> {
+        val r = api.json("$base/url?resource=${Api.enc(url)}&inc=artist-rels&fmt=json", run) ?: return emptyList()
         return r["relations"].list.filter { it["ended"].bool != true }.mapNotNull { x ->
             val a = x["artist"]
             val id = Names.mbid(a["id"].str) ?: return@mapNotNull null
@@ -150,10 +153,10 @@ class MusicBrainz(private val api: Api, private val base: String = "https://musi
         }.distinctBy { it.id }
     }
 
-    fun searchAll(name: String): List<String> {
+    fun searchAll(name: String, run: HttpRun?): List<String> {
         val want = Names.fold(name)
         if (want.isEmpty()) return emptyList()
-        val r = api.json(query(name)) ?: return emptyList()
+        val r = api.json(query(name), run) ?: return emptyList()
         return r["artists"].list.filter { matches(it, Names::fold, want) }.mapNotNull { Names.mbid(it["id"].str) }
     }
 
@@ -162,8 +165,8 @@ class MusicBrainz(private val api: Api, private val base: String = "https://musi
     private fun matches(a: J, f: (String?) -> String, w: String) =
         f(a["name"].str) == w || f(a["sort-name"].str) == w || a["aliases"].list.any { f(it["name"].str) == w }
 
-    fun artist(id: String): MbArtist? {
-        val r = api.json("$base/artist/$id?inc=url-rels&fmt=json") ?: return null
+    fun artist(id: String, run: HttpRun?): MbArtist? {
+        val r = api.json("$base/artist/$id?inc=url-rels&fmt=json", run) ?: return null
         val rels = r["relations"].list.mapNotNull { x ->
             val url = x["url"]["resource"].str ?: return@mapNotNull null
             Rel(x["type"].str ?: "", url, x["ended"].bool == true)

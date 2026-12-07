@@ -1,5 +1,8 @@
 package net.seilent.funekit.artist
 
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
+
 object Sweep {
     data class Row(val name: String, val mbid: String?, val count: Long)
 
@@ -17,18 +20,17 @@ object Sweep {
         }
     }
 
-    class Breaker(private val clock: () -> Long, private val trip: Int = TRIP, private val pauseMs: Long = PAUSE_MS) {
+    class Breaker(private val clock: () -> Long, private val trip: Int = TRIP, private val pauseMs: Long = PAUSE_MS) : SynchronizedObject() {
         private var errors = 0
         private var until: Long? = null
 
         val open: Boolean
-            @Synchronized get() = until?.let { clock() < it } ?: false
+            get() = synchronized(this) { until?.let { clock() < it } ?: false }
 
-        @Synchronized
-        fun result(httpError: Boolean) {
+        fun result(httpError: Boolean) = synchronized(this) {
             if (!httpError) {
                 errors = 0
-                return
+                return@synchronized
             }
             if (++errors >= trip) {
                 errors = 0
@@ -36,8 +38,7 @@ object Sweep {
             }
         }
 
-        @Synchronized
-        fun network() {
+        fun network() = synchronized(this) {
             errors = 0
             until = null
         }

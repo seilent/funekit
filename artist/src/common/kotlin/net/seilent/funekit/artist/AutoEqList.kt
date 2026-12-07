@@ -1,8 +1,11 @@
 package net.seilent.funekit.artist
 
+import net.seilent.funekit.core.CharType
+import net.seilent.funekit.core.Host
+import net.seilent.funekit.core.Norm
 import net.seilent.funekit.core.Section
-import java.text.Normalizer
-import java.util.Locale
+import net.seilent.funekit.core.appendCode
+import net.seilent.funekit.core.codes
 
 class AutoEqList private constructor(val rows: List<Row>) {
     class Row(val entry: AutoEqIndex.Entry, val letter: Int, val match: String)
@@ -51,13 +54,14 @@ class AutoEqList private constructor(val rows: List<Row>) {
             AutoEqList(Section.sorted(entries) { it.name }.map { (e, k) -> Row(e, k.letter, fold("${e.name} ${e.source}")) })
 
         fun fold(s: String): String {
+            val sys = Host.sys
             val b = StringBuilder(s.length)
-            Normalizer.normalize(s, Normalizer.Form.NFD).codePoints().forEach { c ->
-                val t = Character.getType(c)
-                if (t == Character.NON_SPACING_MARK.toInt() || t == Character.FORMAT.toInt()) return@forEach
-                b.appendCodePoint(if (c == O_SLASH || c == O_SLASH_UPPER) 'o'.code else c)
+            sys.normalize(s, Norm.NFD).codes().forEach { c ->
+                val t = sys.charType(c)
+                if (t == CharType.NON_SPACING_MARK || t == CharType.FORMAT) return@forEach
+                b.appendCode(if (c == O_SLASH || c == O_SLASH_UPPER) 'o'.code else c)
             }
-            return b.toString().lowercase(Locale.ROOT)
+            return b.toString().lowercase()
         }
     }
 }

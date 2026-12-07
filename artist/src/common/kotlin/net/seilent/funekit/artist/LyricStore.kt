@@ -1,6 +1,6 @@
 package net.seilent.funekit.artist
 
-import java.io.File
+import net.seilent.funekit.core.Paths
 
 interface LyricStore {
     fun read(name: String): String?
@@ -10,15 +10,15 @@ interface LyricStore {
     fun delete(name: String)
 }
 
-class FileStore(private val dir: File) : LyricStore {
-    override fun read(name: String): String? = File(dir, name).takeIf { it.isFile }?.let { LyricFiles.read(it) }
+class FileStore(private val dir: String) : LyricStore {
+    override fun read(name: String): String? = Paths.join(dir, name).takeIf { fs.isFile(it) }?.let { LyricFiles.read(it) }
 
     override fun save(name: String, text: String) {
-        dir.mkdirs()
-        LyricFiles.save(File(dir, name), text)
+        fs.mkdirs(dir)
+        LyricFiles.save(Paths.join(dir, name), text)
     }
 
-    override fun delete(name: String) = LyricFiles.delete(File(dir, name))
+    override fun delete(name: String) = LyricFiles.delete(Paths.join(dir, name))
 }
 
 class MemoryStore : LyricStore {
