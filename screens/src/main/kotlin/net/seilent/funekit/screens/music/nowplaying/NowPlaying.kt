@@ -144,11 +144,14 @@ class NowPlayingModel {
         revision++
     }
 
+    internal var variantDue: (Long, Boolean) -> Boolean = { _, _ -> true }
+
     private fun phoneIs(p: PhoneTrack?) {
         val edge = (p == null) != (phone == null)
         phone = p
         if (!edge) return
         lyrics.land(p != null)
+        for (k in press) k.reset()
         varEdge = true
     }
 

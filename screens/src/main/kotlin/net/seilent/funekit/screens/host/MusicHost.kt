@@ -1393,6 +1393,17 @@ class MusicHost<S : Any> internal constructor(
 
     private fun npFading(t: Long): Boolean = stack.overlay == null && stack.top?.let(::isNp) == true && (np.lyrics.fading(t) || np.variantFading(t))
 
+    private fun npVariantDue(t: Long, held: Boolean): Boolean {
+        if (stack.turn?.let { listOfNotNull(it.from, it.to).any(::isNp) } == true) return false
+        if (npFading(t)) return false
+        if (opened?.state == PlayOpen.State.Pending || stack.armed) return false
+        return !held || !homeBusy(t)
+    }
+
+    init {
+        np.variantDue = ::npVariantDue
+    }
+
     fun openVolume(t: Long) {
         val k = stack.turn?.kind
         if ((stack.phase != Phase.Rest && (k == MoveKind.T7 || k == MoveKind.T8)) || homeBusy(t) || npFading(t)) {

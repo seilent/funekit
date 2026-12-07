@@ -6,6 +6,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -135,8 +139,29 @@ fun NowPlayingFeed(np: NowPlayingModel, g: NpLayout, src: MusicSource?, phone: P
     val lyricsRevision by (src?.lyrics?.revision ?: noRevision).collectAsState()
     val favoritesRevision by (src?.favorites?.revision ?: noRevision).collectAsState()
     val phoneRevision by (phoneLyrics?.revision ?: noRevision).collectAsState()
-    val feed = Variant.pick(if (src != null) own else null, phone?.track)
+    val pick = Variant.pick(if (src != null) own else null, phone?.track)
+    val edge = (pick is NpFeed.Phone) != np.variant
+    var due by remember(np) { mutableStateOf(false) }
+    var last by remember(np) { mutableStateOf<NpFeed?>(np.phone?.let { NpFeed.Phone(it) }) }
+    LaunchedEffect(edge, np, phone?.track) {
+        due = false
+        if (!edge) return@LaunchedEffect
+        var t = now()
+        var held = false
+        while (!np.variantDue(t, held)) {
+            t = withFrameMillis { now() }
+            held = true
+        }
+        due = true
+    }
+    val feed = when {
+        !edge || due -> pick
+        np.variant -> phone?.track?.let { NpFeed.Phone(it) } ?: last
+        src != null -> NpFeed.Own(own)
+        else -> null
+    }
     LaunchedEffect(feed, src) {
+        last = feed
         when (feed) {
             is NpFeed.Own -> np.feed(feed.state)
             is NpFeed.Phone -> {
@@ -234,7 +259,7 @@ fun NowPlayingFeed(np: NowPlayingModel, g: NpLayout, src: MusicSource?, phone: P
         np.artRef = ref
         np.artFor = track
     }
-    return feed
+    return pick
 }
 
 suspend fun npSkip(d: Int, np: NowPlayingModel, src: MusicSource?, phone: PhoneSession?) {
