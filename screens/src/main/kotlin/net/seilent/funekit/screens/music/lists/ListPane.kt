@@ -75,6 +75,12 @@ class ListPane(val wake: Channel<Unit> = Channel(Channel.CONFLATED)) {
     internal var aimed = 0
     var lists: List<ListTouch> = emptyList()
 
+    internal fun resetPresses() {
+        press.reset()
+        glow.off()
+        poke()
+    }
+
     fun poke() {
         wake.trySend(Unit)
     }

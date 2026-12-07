@@ -193,6 +193,7 @@ import net.seilent.funekit.screens.music.hub.SEARCH_ALBUMS
 import net.seilent.funekit.screens.music.hub.cardLine
 import net.seilent.funekit.screens.music.hub.hubPickAtDrop
 import net.seilent.funekit.screens.music.hub.hubPicked
+import net.seilent.funekit.screens.music.lists.HistoryModel
 import net.seilent.funekit.screens.music.lists.ListViewModel
 import net.seilent.funekit.screens.music.lists.PlaylistsModel
 import net.seilent.funekit.screens.music.nowplaying.AdjustHit
@@ -872,6 +873,35 @@ class MusicHost<S : Any> internal constructor(
         for (s in listOfNotNull(t.from, t.to)) modelOf(s)?.lists?.forEach { it.land() }
         modelOf(t.from)?.lists?.forEach { it.cancel() }
         if (edit?.second?.let { it === modelOf(t.from) } == true && rangeLeft()) rangeHud.dismiss()
+        if (t.kind == MoveKind.T7 && t.to?.let(::isNp) == true) npPressCut(t)
+    }
+
+    private fun npPressCut(t: Turn<S>) {
+        val from = t.from ?: return
+        if (entryOf(from) == null || isNp(from)) return
+        val artist = modelOf(from) as? ArtistModel
+        val pin = artist?.let { if (it.onRings) it.rings else it.pane.press }?.takeIf { it.on.p.acted(t.at.toFloat()) }
+        pin?.pin()
+        for (s in stack.pages) {
+            when (val m = modelOf(s)) {
+                is HubModel -> m.resetPresses()
+                is AlbumColModel -> m.resetPresses()
+                is ArtistModel -> m.resetPresses(pin)
+                is AlbumModel -> m.resetPresses()
+                is QueueModel -> m.pane.resetPresses()
+                is PlaylistsModel -> m.pane.resetPresses()
+                is ListViewModel -> m.pane.resetPresses()
+                is HistoryModel -> m.panes.forEach { it.resetPresses() }
+                else -> Unit
+            }
+        }
+        if (artist == null || pin == null) return
+        scope.launch(FailFast) {
+            do {
+                withFrameMillis { }
+            } while (stack.turn === t)
+            artist.resetPresses()
+        }
     }
 
     fun swapped(s: S, at: Long) = pageThumbAtSwap(s, at, ::thumbOf)

@@ -211,6 +211,16 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
     override var lists: List<ListTouch> = emptyList()
     val wake = Channel<Unit>(Channel.CONFLATED)
 
+    internal fun resetPresses(keep: PressSlots? = null) {
+        if (rings !== keep) rings.reset()
+        for (p in panes) {
+            if (p.press === keep) continue
+            p.press.reset()
+            p.glow.off()
+        }
+        poke()
+    }
+
     override fun poke() {
         wake.trySend(Unit)
     }

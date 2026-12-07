@@ -230,6 +230,13 @@ class AlbumModel(entry: Long, val id: Long) : PageModel(entry, MusicPage.Album(i
         wake.trySend(Unit)
     }
 
+    internal fun resetPresses() {
+        rings.reset()
+        press.reset()
+        glow.off()
+        poke()
+    }
+
     fun row(i: Int): Row? = paging.window?.row(i)
 
     val count: Int get() = if (gone) 0 else max(0, total)

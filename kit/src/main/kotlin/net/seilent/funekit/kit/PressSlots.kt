@@ -137,6 +137,13 @@ class PressSlots {
         key = false
     }
 
+    fun pin() {
+        revision++
+        on.p.pin()
+        back = PressSlot()
+        key = false
+    }
+
     private fun of(item: Int): Press? = when {
         item < 0 -> null
         item == on.item -> on.p

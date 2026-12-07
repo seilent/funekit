@@ -456,6 +456,16 @@ class Press {
         if (held) reset()
     }
 
+    fun acted(now: Float): Boolean = cutAt.let { it != null && now >= it && now - it < Tok.motion_press }
+
+    fun pin() {
+        revision++
+        t.set(Tok.motion_pressScale)
+        g.set(1f)
+        releaseAt = null
+        cutAt = null
+    }
+
     fun hold(now: Float) {
         revision++
         if (t.to != 1f && releaseAt.let { it == null || now < it }) {
