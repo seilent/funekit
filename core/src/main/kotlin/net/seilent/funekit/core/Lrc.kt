@@ -17,15 +17,24 @@ object Lrc {
     private const val COLON = ':'.code
     private const val DOT = '.'.code
     private const val BAD = 0xFFFD
-    private const val WORD = 8
+    private const val PARSE_CAP = 96 shl 10
+    private const val SYL_MAX = 256
+    private const val SYL_COST = 16
+    private const val LINE_COST = 128
+    private const val ROLE_COST = 96
+    private val ROLE_TAGS = listOf("[ro:]" to RoleKind.Translit, "[tr:]" to RoleKind.Translation, "[bg:]" to RoleKind.Background)
 
     enum class Have { None, Synced, Plain }
 
-    data class Word(val byte: Int, val ms: Int)
+    enum class RoleKind { Translit, Translation, Background }
 
-    data class Line(val ms: Long, val text: String, val words: List<Word> = emptyList(), val endMs: Int = -1)
+    data class Word(val byte: Int, val ms: Int, val end: Int, val joins: Boolean)
 
-    data class Parsed(val lines: List<Line>, val plain: List<String>) {
+    data class Role(val kind: RoleKind, val text: String, val words: List<Word>)
+
+    data class Line(val ms: Long, val text: String, val words: List<Word> = emptyList(), val endMs: Int = -1, val roles: List<Role> = emptyList())
+
+    data class Parsed(val lines: List<Line>, val plain: List<String>, val cut: Boolean = false) {
         val have: Have get() = if (lines.isNotEmpty()) Have.Synced else if (plain.isNotEmpty()) Have.Plain else Have.None
     }
 
@@ -52,6 +61,12 @@ object Lrc {
         }
     }
 
+    private class Main(val at: Int, val copies: Int, val stamps: List<Long>, val base: Long)
+
+    private class RoleLine(val main: Int, val kind: RoleKind, val body: Bytes)
+
+    private class Made(var size: Int, val text: StringBuilder, var utf8: Int, val words: MutableList<Word>)
+
     fun parse(p: ByteArray): Parsed {
         if (p.size > CAP) return Parsed(emptyList(), emptyList())
         val skip = if (p.size >= 3 && p[0] == 0xEF.toByte() && p[1] == 0xBB.toByte() && p[2] == 0xBF.toByte()) 3 else 0
@@ -60,9 +75,14 @@ object Lrc {
         val text = Bytes(bytes, 0, bytes.size)
         val out = ArrayList<Line>()
         val plain = ArrayList<String>()
+        val mains = ArrayList<Main>()
+        val roles = ArrayList<RoleLine>()
         var shift = 0L
         var a = 0
-        var kept = 0
+        var kept = 0L
+        var parent = -1
+        var stamped = false
+        var over = false
         while (a < text.size) {
             var b = a
             while (b < text.size && text[b] != CR && text[b] != LF) b++
@@ -71,6 +91,11 @@ object Lrc {
             val stamps = ArrayList<Long>()
             var i = 0
             while (i < line.size && (line[i] == SPACE || line[i] == TAB)) i++
+            val kind = if (stamped) roleKind(line, i) else null
+            if (kind != null) {
+                if (parent >= 0) roles += RoleLine(parent, kind, line.sub(i + 5))
+                continue
+            }
             var tags = 0
             var ids = 0
             while (i < line.size && line[i] == OPEN) {
@@ -96,32 +121,110 @@ object Lrc {
                 if ((rest.size > 0 || ids < tags || tags == 0) && plain.size < MAX_LINES) plain += (if (tags > 0) line.trim() else rest).text()
                 continue
             }
-            val s = strip(line.sub(i), stamps)
-            val said = s.text.text()
-            val cost = s.text.size + WORD * s.words.size
-            for (v in stamps) {
-                if (out.size >= MAX_LINES || kept + cost > CAP) break
-                kept += cost
-                out += Line(v, said, s.words, s.end)
+            stamped = true
+            parent = -1
+            if (over) continue
+            val s = strip(line.sub(i))
+            val base = if (s.first < 0) -1L else baseOf(stamps, s.first)
+            val words = place(s.syls, base)
+            val end = if (s.trail < 0) -1 else maxOf(if (words.isEmpty()) 0 else words.last().ms, rel(s.trail, base))
+            val cost = (s.size + words.size.toLong() * SYL_COST + LINE_COST) * stamps.size
+            if (out.size + stamps.size > MAX_LINES || kept + cost > PARSE_CAP) {
+                over = true
+                continue
+            }
+            kept += cost
+            parent = mains.size
+            mains += Main(out.size, stamps.size, stamps, base)
+            for (v in stamps) out += Line(v, s.text, words, end)
+        }
+        for (k in listOf(RoleKind.Background, RoleKind.Translit, RoleKind.Translation)) {
+            val made = arrayOfNulls<Made>(mains.size)
+            for (r in roles) {
+                if (r.kind != k) continue
+                val m = mains[r.main]
+                val s = strip(r.body)
+                if (s.size == 0) continue
+                val words = place(s.syls, if (m.base >= 0 || s.first < 0) m.base else baseOf(m.stamps, s.first))
+                val g = made[r.main]
+                if (g == null) {
+                    made[r.main] = Made(s.size, StringBuilder(s.text), s.text.toByteArray(Charsets.UTF_8).size, words)
+                    continue
+                }
+                if (k != RoleKind.Background) continue
+                if (g.words.isNotEmpty()) {
+                    val last = g.words.indices.maxBy { g.words[it].byte }
+                    g.words[last] = g.words[last].copy(joins = false)
+                }
+                val at = g.utf8 + 1
+                g.text.append(' ').append(s.text)
+                g.size += 1 + s.size
+                g.utf8 += 1 + s.text.toByteArray(Charsets.UTF_8).size
+                for (w in words) g.words += w.copy(byte = w.byte + at)
+                g.words.sortBy { it.ms }
+                if (g.words.size > SYL_MAX) {
+                    var e = -1
+                    for (q in SYL_MAX - 1 until g.words.size) e = maxOf(e, g.words[q].end)
+                    g.words.subList(SYL_MAX, g.words.size).clear()
+                    g.words[SYL_MAX - 1] = g.words[SYL_MAX - 1].copy(end = e)
+                }
+            }
+            var total = 0L
+            for (q in mains.indices) {
+                val g = made[q] ?: continue
+                total += (g.size + g.words.size.toLong() * SYL_COST + ROLE_COST) * mains[q].copies
+            }
+            if (total == 0L) continue
+            if (kept + total > PARSE_CAP) {
+                over = true
+                continue
+            }
+            kept += total
+            for (q in mains.indices) {
+                val g = made[q] ?: continue
+                val role = Role(k, g.text.toString(), g.words)
+                for (c in mains[q].at until mains[q].at + mains[q].copies) {
+                    val to = out[c].roles.toMutableList()
+                    val i = to.indexOfFirst { it.kind > k }
+                    to.add(if (i < 0) to.size else i, role)
+                    out[c] = out[c].copy(roles = to)
+                }
             }
         }
         if (out.isNotEmpty()) plain.clear()
         while (plain.isNotEmpty() && plain.last().isEmpty()) plain.removeAt(plain.size - 1)
         val first = plain.indexOfFirst { it.isNotEmpty() }
-        val lines = out.map { it.copy(ms = (it.ms - shift).coerceAtMost(MAX_STAMP_MS)) }.sortedBy { it.ms }
-        return Parsed(lines, if (first < 0) emptyList() else plain.subList(first, plain.size).toList())
+        val sorted = out.map { it.copy(ms = (it.ms - shift).coerceAtMost(MAX_STAMP_MS)) }.sortedBy { it.ms }
+        val lines = sorted.mapIndexed { q, l ->
+            val next = if (q + 1 < sorted.size) sorted[q + 1].ms - l.ms else -1L
+            l.copy(words = ends(l.words, l.endMs, next), roles = l.roles.map { it.copy(words = ends(it.words, l.endMs, next)) })
+        }
+        return Parsed(lines, if (first < 0) emptyList() else plain.subList(first, plain.size).toList(), over)
     }
 
-    private class Stripped(val text: Bytes, val words: List<Word>, val end: Int)
+    fun level(lines: List<Line>): Int {
+        val words = lines.any { it.words.isNotEmpty() }
+        val roles = lines.any { it.roles.isNotEmpty() }
+        return if (!words) 0 else if (roles) 2 else 1
+    }
 
-    private fun strip(s: Bytes, stamps: List<Long>): Stripped {
+    private class Syl(val byte: Int, val ms: Long) {
+        var end = -1L
+        var joins = false
+    }
+
+    private class Strip(val size: Int, val text: String, val syls: List<Syl>, val first: Long, val trail: Long)
+
+    private fun strip(s: Bytes): Strip {
         val text = ByteArray(s.size)
         val gap = ByteArray(s.size)
-        val bytes = ArrayList<Int>()
-        val times = ArrayList<Long>()
+        val syls = ArrayList<Syl>()
         var n = 0
         var g = 0
+        var at = 0
+        var to = 0
         var first = -1L
+        var open = -1L
         var last = -1L
         var pend = false
         var k = 0
@@ -131,6 +234,7 @@ object Lrc {
             val w = if (c == LT || c == OPEN) wordStamp(s, k) else null
             if (w != null) {
                 if (first < 0) first = w.second
+                if (!pend) open = w.second
                 last = w.second
                 pend = true
                 k = w.first
@@ -141,6 +245,10 @@ object Lrc {
                 k++
                 continue
             }
+            if (pend && syls.isNotEmpty()) {
+                syls.last().end = open
+                syls.last().joins = g == 0
+            }
             if (!pend) {
                 gap.copyInto(text, n, 0, g)
                 n += g
@@ -148,31 +256,37 @@ object Lrc {
                 text[n++] = SPACE.toByte()
             }
             g = 0
-            if (pend) {
-                bytes += n
-                times += last
+            if (pend && syls.size < SYL_MAX) {
+                to += decode(text, at, n).toByteArray(Charsets.UTF_8).size
+                at = n
+                syls += Syl(to, last)
+            } else if (pend) {
+                syls.last().end = -1
             }
             pend = false
             text[n++] = c.toByte()
             k++
         }
-        val said = Bytes(text, 0, n)
-        if (first < 0) return Stripped(said, emptyList(), -1)
+        if (pend && syls.isNotEmpty()) syls.last().end = open
+        return Strip(n, decode(text, 0, n), syls, first, if (pend) last else -1)
+    }
+
+    private fun baseOf(stamps: List<Long>, first: Long): Long {
         var base = -1L
         for (v in stamps) if (v <= first && v > base) base = v
-        val from = if (base < 0) stamps[0] else base
-        fun rel(v: Long) = (v - from).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+        return if (base < 0) stamps[0] else base
+    }
+
+    private fun rel(v: Long, base: Long): Int = (v - base).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+
+    private fun place(syls: List<Syl>, base: Long): MutableList<Word> {
+        val out = ArrayList<Word>(syls.size)
         var prev = 0
-        var at = 0
-        var to = 0
-        val words = ArrayList<Word>(bytes.size)
-        for (i in bytes.indices) {
-            prev = maxOf(prev, rel(times[i]))
-            to += decode(text, at, bytes[i]).toByteArray(Charsets.UTF_8).size
-            at = bytes[i]
-            words += Word(to, prev)
+        for (y in syls) {
+            prev = maxOf(prev, rel(y.ms, base))
+            out += Word(y.byte, prev, if (y.end < 0) -1 else maxOf(prev, rel(y.end, base)), y.joins)
         }
-        return Stripped(said, words, if (pend) maxOf(prev, rel(last)) else -1)
+        return out
     }
 
     private fun wordStamp(r: Bytes, at: Int): Pair<Int, Long>? {
@@ -184,10 +298,31 @@ object Lrc {
         return e + 1 to ms
     }
 
+    private fun moveWords(words: List<Word>, by: Long): List<Word> = words.map {
+        it.copy(ms = (it.ms + by).coerceIn(0, Int.MAX_VALUE.toLong()).toInt(), end = (it.end + by).coerceIn(0, Int.MAX_VALUE.toLong()).toInt())
+    }
+
     private fun rebase(l: Line, by: Long): Line {
-        val words = l.words.filter { it.ms + by >= 0 }.map { Word(it.byte, (it.ms + by).toInt()) }
         val end = if (l.endMs < 0) l.endMs else if (l.endMs + by >= 0) (l.endMs + by).toInt() else -1
-        return l.copy(words = words, endMs = end)
+        return l.copy(words = moveWords(l.words, by), endMs = end, roles = l.roles.map { it.copy(words = moveWords(it.words, by)) })
+    }
+
+    private fun ends(words: List<Word>, lineEnd: Int, next: Long): List<Word> = words.mapIndexed { k, w ->
+        val e = when {
+            w.end >= 0 -> w.end.toLong()
+            k + 1 < words.size -> words[k + 1].ms.toLong()
+            lineEnd >= 0 -> lineEnd.toLong()
+            next >= 0 -> next
+            else -> w.ms.toLong()
+        }
+        val cap = if (k + 1 < words.size) maxOf(w.ms, words[k + 1].ms) else Int.MAX_VALUE
+        w.copy(end = e.coerceIn(w.ms.toLong(), cap.toLong()).toInt())
+    }
+
+    private fun roleKind(line: Bytes, i: Int): RoleKind? {
+        if (i + 5 > line.size) return null
+        for ((tag, kind) in ROLE_TAGS) if ((0 until 5).all { line[i + it] == tag[it].code }) return kind
+        return null
     }
 
     fun shift(lines: List<Line>, ms: Long): List<Line> = lines.map {
