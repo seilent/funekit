@@ -41,6 +41,41 @@ internal fun padKey(code: Int): Boolean = code == KeyEvent.KEYCODE_DPAD_UP || co
 
 internal fun keyDir(code: Int): Int = if (code == KeyEvent.KEYCODE_MEDIA_NEXT || code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) 1 else -1
 
+internal class SaverStarts {
+    private var primed = false
+    private var key: Long? = null
+    private var count = 0
+    private var cut = false
+
+    fun step(key: Long?, count: Int, pending: Boolean, running: Boolean): Boolean {
+        if (!primed) {
+            if (key == null) return false
+            primed = true
+            this.key = key
+            this.count = count
+            cut = pending
+            return false
+        }
+        val keyed = key != this.key
+        val started = count != this.count
+        this.key = key
+        this.count = count
+        var again = false
+        if (keyed) {
+            cut = !started
+        } else if (started) {
+            again = !cut
+            cut = false
+        }
+        if (running && !started && !keyed) cut = false
+        return again
+    }
+
+    fun shown(pending: Boolean) {
+        cut = cut || pending
+    }
+}
+
 internal class SaverRun {
     var up by mutableStateOf(false)
         private set
@@ -70,6 +105,7 @@ internal class SaverRun {
     var session by mutableStateOf(false)
     var mvDue by mutableStateOf(false)
     val words = SaverWordsFeed()
+    val starts = SaverStarts()
     var onEnd: (Long) -> Unit = {}
     var t16At by mutableLongStateOf(-1L)
     var t16Photo = false

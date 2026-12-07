@@ -3554,7 +3554,7 @@ class MusicHost<S : Any> internal constructor(
             Executor { run -> scope.launch(work + one) { run.run() } }
         }
         val m = remember(f, p.text, worker) { SaverMv(f, p.text, worker) }
-        SaverMvGroundFeed(e, f.w, f.h, src, { !mvDropped && mvAhead() }, { !mvDropped && r.mvDue }, { r.up }, { np.shown.track }, { np.shown.art }, { np.lyrics.pending && np.lyrics.track == np.shown.track }, app::log)
+        SaverMvGroundFeed(e, f.w, f.h, src, { !mvDropped && mvAhead() }, { !mvDropped && r.mvDue }, { r.up }, { np.shown.track }, { np.shown.art }, { np.lyrics.pending && np.lyrics.track == np.shown.track }, { np.state.starts }, app::log)
         DisposableEffect(m) {
             onDispose { m.drop() }
         }

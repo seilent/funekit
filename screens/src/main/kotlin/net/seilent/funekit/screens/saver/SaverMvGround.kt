@@ -10,7 +10,10 @@ import android.os.Build
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -45,7 +48,7 @@ private const val NO_COPY = "no hardware copy"
 
 private val grid = Tok.mvGrid.toInt()
 
-private data class GroundAsk(val ahead: Boolean, val due: Boolean, val shown: Boolean, val track: Long, val ref: ArtRef?, val pending: Boolean)
+private data class GroundAsk(val ahead: Boolean, val due: Boolean, val shown: Boolean, val track: Long, val ref: ArtRef?, val pending: Boolean, val retry: Int)
 
 private class GroundHeld {
     var key = 0L
@@ -147,12 +150,24 @@ internal fun SaverMvGroundFeed(
     track: () -> Long?,
     ref: () -> ArtRef?,
     pending: () -> Boolean,
+    starts: () -> Int,
     log: (String) -> Unit,
 ) {
     val held = remember(e, side, frameW) { GroundHeld() }
+    var retry by remember(e, side, frameW) { mutableIntStateOf(0) }
+    LaunchedEffect(e, side, frameW) {
+        var seen = starts()
+        snapshotFlow { starts() }.collect { n ->
+            if (n == seen) return@collect
+            seen = n
+            val f = held.failed
+            held.failed = 0L
+            if (f != 0L && !held.set && f == (track() ?: 0L)) retry++
+        }
+    }
     LaunchedEffect(e, side, frameW, src) {
         e.mvGround(false, 0L, false, 0L, null)
-        snapshotFlow { GroundAsk(ahead(), due(), shown(), track() ?: 0L, ref(), pending()) }.collectLatest { a ->
+        snapshotFlow { GroundAsk(ahead(), due(), shown(), track() ?: 0L, ref(), pending(), retry) }.collectLatest { a ->
             fun push(on: Boolean) {
                 e.mvGround(on, a.track, held.set, held.key, held.ground)
             }

@@ -381,8 +381,12 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
 
     internal fun ground(g: MvGround?, key: Long, now: Long, up: Boolean) {
         if (g != null && !fits(g)) return
-        if (laid && key == groundKey && g === ground) return
+        if (laid && key == groundKey && g === ground) {
+            awaiting = awaiting && dipAt >= 0
+            return
+        }
         if (laid && key == groundKey && ground != null && g != null) {
+            awaiting = awaiting && dipAt >= 0
             ground = g
             val landed = walk.landed
             walk = mvWalk(g.map, frame)

@@ -21,6 +21,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -53,12 +54,15 @@ import net.seilent.funekit.screens.music.nowplaying.NpInks
 import net.seilent.funekit.screens.music.nowplaying.NpMeasure
 import net.seilent.funekit.screens.music.nowplaying.NpPaint
 import net.seilent.funekit.screens.music.nowplaying.NpPicture
+import net.seilent.funekit.screens.music.nowplaying.NpShown
 import net.seilent.funekit.screens.music.nowplaying.npFlat
 import net.seilent.funekit.screens.music.nowplaying.npNanosAt
 import java.util.concurrent.Executor
 import kotlin.coroutines.CoroutineContext
 
 internal const val SAVER_HZ = 60f
+
+private data class TrackAsk(val shown: NpShown, val phone: Boolean, val art: ImageBitmap?, val key: Long?, val starts: Int, val playing: Boolean, val running: Boolean)
 
 internal class SaverParts(val e: SaverScenes, val text: SaverText, val tiles: SaverTiles, val ground: SaverGround, val store: SaverFrames, val lay: SaverLay)
 
@@ -155,10 +159,15 @@ internal fun SaverTrackFeeds(
     val e = p.e
     LaunchedEffect(e) {
         var seen: Long? = null
-        snapshotFlow { Triple(np.shown, np.variant, np.shownArt) }.collect { (n, phone, art) ->
-            e.setTrack(n.title, n.artist, n.album, phone)
-            e.setArt(art)
-            if (seen != null && n.track != seen && r.up && !r.hiding) {
+        snapshotFlow { np.state.let { s -> TrackAsk(np.shown, np.variant, np.shownArt, s.track, s.starts, s.playing, s.anchor.running) } }.collect { a ->
+            val n = a.shown
+            e.setTrack(n.title, n.artist, n.album, a.phone)
+            e.setArt(a.art)
+            val pending = a.playing && !a.running
+            val again = r.starts.step(a.key, a.starts, pending, a.running) && !a.phone && n.track == a.key
+            val moved = seen != null && n.track != seen
+            if (moved) r.starts.shown(pending)
+            if ((moved || (seen != null && again)) && r.up && !r.hiding) {
                 val t = now()
                 p.ground.turn(e, t)
                 e.trackStart(t)
