@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
@@ -60,7 +61,10 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -3590,11 +3594,19 @@ class MusicHost<S : Any> internal constructor(
     }
 
     @Composable
-    private fun MvCanvas(r: SaverRun, e: SaverScenes) {
+    private fun Modifier.windowBox(): Modifier {
         val win = LocalWindowInfo.current.containerSize
+        return layout { m, c ->
+            val p = m.measure(Constraints.fixed(win.width, win.height))
+            layout(c.constrainWidth(p.width), c.constrainHeight(p.height)) { p.placeWithLayer(-env.page.left, 0) }
+        }
+    }
+
+    @Composable
+    private fun MvCanvas(r: SaverRun, e: SaverScenes) {
+        val box = Modifier.windowBox()
         Canvas(
-            Modifier.offset { IntOffset(-env.page.left, 0) }.pxSize(win.width, win.height)
-                .graphicsLayer { alpha = if (e.mvOn) e.progress(r.tick) else if (r.zoom != null && e.mvResting) 1f else 0f },
+            box.graphicsLayer { alpha = if (e.mvOn) e.progress(r.tick) else if (r.zoom != null && e.mvResting) 1f else 0f },
         ) {
             val t = r.tick
             val m = e.mv ?: return@Canvas
@@ -3607,7 +3619,7 @@ class MusicHost<S : Any> internal constructor(
             drawRect(Ink.bg)
             saverMvGround(m, t, e.progress(t))
         }
-        Canvas(Modifier.offset { IntOffset(-env.page.left, 0) }.pxSize(win.width, win.height)) {
+        Canvas(box) {
             val t = r.tick
             val m = e.mv ?: return@Canvas
             if (!e.mvOn || (r.zoom != null && m.resting)) return@Canvas
@@ -3848,9 +3860,9 @@ class MusicHost<S : Any> internal constructor(
         }
         if ((!r.up || r.hiding) && !r.waking && !eats) return
         val s = env.np
-        val win = LocalWindowInfo.current.containerSize
+        val whole = Modifier.windowBox()
         val solo = remember { Tap({}, {}, {}, solo = true) }
-        val box = if (r.session) Modifier.offset { IntOffset(-env.page.left, 0) }.pxSize(win.width, win.height) else Modifier.offset { IntOffset(s.left - env.page.left, 0) }.pxSize(s.widthPx, s.heightPx)
+        val box = if (r.session) whole else Modifier.offset { IntOffset(s.left - env.page.left, 0) }.pxSize(s.widthPx, s.heightPx)
         Box(
             box.pointerInput(r) {
                 awaitEachGesture {
