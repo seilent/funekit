@@ -25,6 +25,7 @@ import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.NoCard
 import net.seilent.funekit.api.Page
 import net.seilent.funekit.api.Refused
+import net.seilent.funekit.api.Row
 import net.seilent.funekit.api.ScanProgress
 import net.seilent.funekit.api.TrackIds
 import net.seilent.funekit.api.TrackInfo
@@ -336,6 +337,11 @@ class FakeLibrary internal constructor(
         override suspend fun trackIds(track: Long): TrackIds? {
             answer()
             return snap.catalog.ids(track)
+        }
+
+        override suspend fun artist(id: Long): Row? {
+            answer()
+            return snap.catalog.artist(id)
         }
 
         override suspend fun pinned(kind: Kind, id: Long): Boolean {

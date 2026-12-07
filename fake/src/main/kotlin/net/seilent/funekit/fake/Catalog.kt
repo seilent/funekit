@@ -130,8 +130,10 @@ internal class Catalog(set: FakeSet, private val roots: List<FakeRoot>, private 
         val t = trackById[id] ?: return null
         val album = albumById[t.album]
         val folders = album?.let { a -> present[a.root]?.let { r -> listOf(r.id) + Shelf.prefixes(t.dir).mapNotNull { shelf.folders[a.root to it] } } }
-        return TrackIds(t.artists, album?.id, t.genre, folders.orEmpty())
+        return TrackIds(t.artists, album?.id, t.genre, folders.orEmpty(), t.artists)
     }
+
+    fun artist(id: Long): Row? = artists.firstOrNull { it.id == id }?.let(::artistRow)
 
     fun info(id: Long): TrackInfo? {
         val t = track(id) ?: return null

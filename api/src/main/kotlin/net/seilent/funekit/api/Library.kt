@@ -60,7 +60,7 @@ sealed interface TrackSet {
 
 data class TrackInfo(val path: String, val lines: List<String>)
 
-data class TrackIds(val artists: List<Long>, val album: Long?, val genre: Long?, val folders: List<Long>)
+data class TrackIds(val artists: List<Long>, val album: Long?, val genre: Long?, val folders: List<Long>, val lit: List<Long>)
 
 data class ScanProgress(
     val running: Boolean,
@@ -113,6 +113,7 @@ interface LibraryView {
     suspend fun indexOf(listing: Listing, kind: Kind, id: Long): Int?
     suspend fun trackInfo(track: Long): TrackInfo?
     suspend fun trackIds(track: Long): TrackIds?
+    suspend fun artist(id: Long): Row?
     suspend fun pinned(kind: Kind, id: Long): Boolean
     suspend fun artRef(track: Long): ArtRef?
     suspend fun art(ref: ArtRef, maxSide: Int): ByteArray?
