@@ -19,6 +19,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 import net.seilent.funekit.api.ArtRef
+import net.seilent.funekit.core.ArtBound
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.art.configFor
 import net.seilent.funekit.kit.art.sampleOf
@@ -39,6 +40,7 @@ private const val L_BITS = 3
 private const val THIRD = 3.0
 private const val TWO = 2.0
 private const val UNDECODABLE = "undecodable"
+private const val OVER = "over the art bound"
 private const val NO_COPY = "no hardware copy"
 
 private val grid = Tok.mvGrid.toInt()
@@ -71,10 +73,12 @@ private suspend fun groundOf(bytes: ByteArray, side: Int, frameW: Int): GroundRe
     val iw = bounds.outWidth
     val ih = bounds.outHeight
     if (min(iw, ih) <= 0 || side <= 0) return GroundRead(null, UNDECODABLE)
+    if (ArtBound.refused(iw, ih, bounds.outMimeType, bytes)) return GroundRead(null, OVER)
     val c = min(iw, ih)
     val x0 = (iw / TWO - c / TWO).roundToLong().coerceIn(0L, (iw - c).toLong()).toInt()
     val y0 = (ih / THIRD - c / TWO).roundToLong().coerceIn(0L, (ih - c).toLong()).toInt()
-    val region = BitmapRegionDecoder.newInstance(bytes, 0, bytes.size, false) ?: return GroundRead(null, UNDECODABLE)
+    @Suppress("DEPRECATION")
+    val region = BitmapRegionDecoder.newInstance(bytes, 0, bytes.size, false)
     val opts = BitmapFactory.Options().apply { inSampleSize = sampleOf(c, c, side) }
     val src = try {
         region.decodeRegion(Rect(x0, y0, x0 + c, y0 + c), opts)

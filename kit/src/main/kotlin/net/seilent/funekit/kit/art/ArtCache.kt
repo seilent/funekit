@@ -2,7 +2,11 @@ package net.seilent.funekit.kit.art
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
+import android.graphics.Rect
 import android.os.Build
+import net.seilent.funekit.core.ArtBound
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.zip.CRC32
@@ -43,22 +47,41 @@ private fun picOf(b: Bitmap): Long {
 fun configFor(sdk: Int, large: Boolean): Bitmap.Config =
     if (large && sdk >= Build.VERSION_CODES.P) Bitmap.Config.HARDWARE else Bitmap.Config.ARGB_8888
 
-fun sampleOf(w: Int, h: Int, px: Int): Int {
-    val m = min(w, h)
-    var sample = 1
-    while (m / (sample shl 1) >= px) sample = sample shl 1
-    return sample
-}
+fun sampleOf(w: Int, h: Int, px: Int): Int = ArtBound.sample(min(w, h), px)
 
 fun decodeArt(bytes: ByteArray, px: Int): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    if (min(bounds.outWidth, bounds.outHeight) <= 0 || px <= 0) return null
-    val opts = BitmapFactory.Options().apply { inSampleSize = sampleOf(bounds.outWidth, bounds.outHeight, px) }
-    val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
+    val w = bounds.outWidth
+    val h = bounds.outHeight
+    if (min(w, h) <= 0 || px <= 0) return null
+    val mime = bounds.outMimeType
+    val sample = sampleOf(w, h, px)
+    val src = when {
+        ArtBound.refused(w, h, mime, bytes) -> null
+        ArtBound.pixels(w, h, sample) > ArtBound.most(px) && mime in ArtBound.REGIONS -> squareOf(bytes, w, h, sample)
+        else -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+    } ?: return null
     val out = squareArt(src, px)
     if (src !== out) src.recycle()
     return out
+}
+
+@Suppress("DEPRECATION")
+private fun squareOf(bytes: ByteArray, w: Int, h: Int, sample: Int): Bitmap? {
+    val c = min(w, h)
+    val x0 = (w - c) shr 1
+    val y0 = (h - c) shr 1
+    val region = try {
+        BitmapRegionDecoder.newInstance(bytes, 0, bytes.size, false)
+    } catch (_: IOException) {
+        return null
+    }
+    return try {
+        region.decodeRegion(Rect(x0, y0, x0 + c, y0 + c), BitmapFactory.Options().apply { inSampleSize = sample })
+    } finally {
+        region.recycle()
+    }
 }
 
 fun squareArt(src: Bitmap, px: Int): Bitmap {
