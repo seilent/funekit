@@ -319,15 +319,17 @@ class LyricsModel {
 
     fun view(now: Long, at: LyricAt): LyricView {
         step(now, at)
-        slideTrack = null
+        val v = shownView(now, at)
+        slideTrack = if (v is LyricView.Column && lineShown != LYRIC_NONE) track else null
+        if (slideTrack != null) slideGen = gen
+        return v
+    }
+
+    internal fun shownView(now: Long, at: LyricAt): LyricView {
         if (at.shown != null && track == at.shown && pending) return LyricView.Blank
         val line = lineShown
         if (line == LYRIC_NONE && has(at.shown)) return LyricView.Plain
         if (line != LYRIC_NONE && (track != at.shown || line >= lines.size)) return LyricView.Blank
-        if (line != LYRIC_NONE) {
-            slideTrack = track
-            slideGen = gen
-        }
         val moving = slide && line >= 0
         val p = if (moving) Curves.expOut6.fx(fxProgress(now - slideAt, slideD)) else ONE
         return LyricView.Column(if (moving) slideFrom else line, line, p)

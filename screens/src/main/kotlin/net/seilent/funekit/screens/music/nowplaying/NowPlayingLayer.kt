@@ -140,6 +140,7 @@ fun NowPlayingLayer(
     asleep: Boolean = false,
     variantFade: Boolean = false,
     bandX: Int = 0,
+    halfInks: List<NpInks>,
 ) {
     val s = g.s
     val halves = remember(g, split) { split?.halves ?: listOf(npFlat(g)) }
@@ -243,7 +244,7 @@ fun NowPlayingLayer(
             Canvas(full) { npBackRings(halves, back.value, k) }
             if (lyricsNow) {
                 val lh = halves.holding(NpPart.Art)
-                NpLyrics(m.lyrics, m, lh.g, covers, a, now, lh) { k }
+                NpLyrics(m.lyrics, m, lh.g, halfInks[halves.indexOf(lh)].lyrics(), a, now, lh) { k }
             } else {
                 Canvas(full) {
                     halves.forEachIndexed { i, h ->

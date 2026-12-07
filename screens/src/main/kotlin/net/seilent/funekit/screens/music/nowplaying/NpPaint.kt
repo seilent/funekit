@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
+import net.seilent.funekit.fx
 import net.seilent.funekit.gen.Glyph
 import net.seilent.funekit.gen.Glyphs
 import net.seilent.funekit.gen.Tok
@@ -33,6 +34,7 @@ import net.seilent.funekit.kit.pressGlow
 import net.seilent.funekit.kit.rolePx
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.StatusInk
+import net.seilent.funekit.kit.ThumbRect
 import net.seilent.funekit.kit.Word
 import net.seilent.funekit.kit.arc
 import net.seilent.funekit.kit.glyph
@@ -53,6 +55,7 @@ import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PagePaint
 import net.seilent.funekit.kit.stack.zoomed
 import net.seilent.funekit.kit.statusRow
+import net.seilent.funekit.kit.thumb
 import net.seilent.funekit.kit.word
 import net.seilent.funekit.px
 import kotlin.math.ceil
@@ -391,6 +394,8 @@ fun DrawScope.npParts(
     if (status != null && NpPart.Status in parts && on(NpRole.Plane)) statusRow(status, accent, accentOff, f.status)
 }
 
+internal val NP_LYRIC_HIDES: Set<NpPart> = setOf(NpPart.Top, NpPart.Art, NpPart.Mark, NpPart.Times, NpPart.Title)
+
 private class RoleBox(val role: NpRole, val x0: Int, val y0: Int, val x1: Int, val y1: Int) {
     fun meets(r: NpRect): Boolean = x0 < r.x1 && r.x0 < x1 && y0 < r.y1 && r.y0 < y1
 }
@@ -461,12 +466,27 @@ class NpZoom(val k: Float, val x: Float, val y: Float)
 
 private data class NpViewKey(val shown: NpShown, val playing: Boolean, val variant: Boolean)
 
-class NpInks(private val measure: NpMeasure, private val m: NowPlayingModel) {
+class NpInks(private val measure: NpMeasure, private val m: NowPlayingModel, private val lyricHalf: Boolean = true) {
     private var key: NpShown? = null
     private var keyVariant = false
     private var held: NpInk? = null
     private var times: NpTimes? = null
     private var timeInk: NpTimeInk? = null
+    private val table by lazy { LyricTable.of(measure.g.s) }
+    private var lyricsKey: Triple<Int, String, String>? = null
+    private var lyricsInk: LyricsInk? = null
+
+    fun lyrics(): LyricsInk {
+        val l = m.lyrics
+        val n = m.shown
+        val k = Triple(l.gen, n.title, n.next)
+        val h = lyricsInk
+        if (h != null && lyricsKey == k) return h
+        return LyricsInk(table, measure.g, measure.measurer, measure.fonts, measure.density, measure.covers, l.lines.map { it.text }, n.title, n.next, l.plain).also {
+            lyricsKey = k
+            lyricsInk = it
+        }
+    }
 
     fun ink(now: Long): NpInk {
         val n = m.shownAt(now)
@@ -482,6 +502,18 @@ class NpInks(private val measure: NpMeasure, private val m: NowPlayingModel) {
     fun prime(now: Long) {
         ink(now)
         time(now, npNanosAt(now))
+        if (lyricHalf && m.lyricsShown()) primeLyrics(now)
+    }
+
+    private fun primeLyrics(now: Long) {
+        val k = lyrics()
+        when (val v = m.lyrics.shownView(now, lyricAt(m, now))) {
+            LyricView.Blank -> Unit
+            LyricView.Plain -> k.plain.size
+            is LyricView.Column -> LyricRows.column(k.t, v.from, v.to, v.p, fx(measure.g.p), k.lines, k.next, k).draws.forEach { d ->
+                listOfNotNull(d.old, d.new).forEach { k.words(it.block.line, it.block.big) }
+            }
+        }
     }
 
     fun shownInk(now: Long): NpInk = held ?: ink(now)
@@ -561,21 +593,73 @@ class NpPaint(
     private fun rolesOf(now: Long): Map<Part, Set<NpRole>> {
         val out = HashMap<Part, MutableSet<NpRole>>()
         val a = art()
+        val lyr = m.lyricsShown()
         for ((h, k) in halves) {
             val shown = h.parts - NpPart.Back
-            val boxes = roleBoxes(h.g, npFrame(m, h.g, now, hideFocus()), k.shownInk(now), k.shownTime(now), a, m.variant, shown)
-            boxes.forEach { out.getOrPut(Part.NpOut) { mutableSetOf() } += it.role }
-            for ((part, r) in h.g.partRects(m.variant, false)) {
+            val drawn = if (lyr) shown - NP_LYRIC_HIDES else shown
+            val boxes = roleBoxes(h.g, npFrame(m, h.g, now, hideFocus()), k.shownInk(now), k.shownTime(now), a, m.variant, drawn)
+            val rows = if (lyr && NpPart.Art in shown) lyricBoxes(h, k, now) else emptyList()
+            (boxes + rows).forEach { out.getOrPut(Part.NpOut) { mutableSetOf() } += it.role }
+            for ((part, r) in h.g.partRects(m.variant, lyr)) {
                 if (r.w <= 0 || r.h <= 0) continue
                 val set = out.getOrPut(part) { mutableSetOf() }
                 for (b in boxes) if (b.meets(r)) set += b.role
+                if (part == Part.NpTitle) rows.forEach { set += it.role }
                 if (part == Part.NpStatus && NpPart.Status in shown && status() != null) set += NpRole.Plane
             }
         }
         return out
     }
 
-    override fun DrawScope.npPart(part: Part, now: Long, rec: DrawRecord?, role: NpRole?) = partAt(part, 1f, null, now, rec, role)
+    private class LyricFrame(val rows: List<Pair<NpRole, LyricRowDraw>>, val bar: ThumbRect?)
+
+    private var lyricKey: Triple<Long, Int, Int>? = null
+    private val lyricFrames = HashMap<NpHalf, LyricFrame>()
+
+    private fun lyricFrame(h: NpHalf, k: NpInks, now: Long): LyricFrame {
+        val key = Triple(now, m.revision, m.lyrics.revision)
+        if (lyricKey != key) {
+            lyricFrames.clear()
+            lyricKey = key
+        }
+        return lyricFrames.getOrPut(h) { lyricRowsOf(h.g, k, now) }
+    }
+
+    private fun lyricRowsOf(g: NpLayout, k: NpInks, now: Long): LyricFrame {
+        val l = m.lyrics
+        val ink = k.lyrics()
+        return when (val v = l.shownView(now, lyricAt(m, now))) {
+            LyricView.Blank -> LyricFrame(emptyList(), null)
+            LyricView.Plain -> {
+                val track = l.plainTrack
+                val rows = lyricPlainRows(g, ink.t, ink.plain, track.q, track.q >= track.max, ink.rtl)
+                LyricFrame(rows.map { NpRole.Plane to it }, lyricPlainBar(g, lyricPlain(g, ink.t), l))
+            }
+            is LyricView.Column -> {
+                val c = LyricRows.column(ink.t, v.from, v.to, v.p, fx(g.p), ink.lines, ink.next, ink)
+                val words = { b: LyricBlock -> ink.words(b.line, b.big) }
+                val big = lyricColumnRows(g, ink.t, c, words, ink.rtl) { it.big }
+                val small = lyricColumnRows(g, ink.t, c, words, ink.rtl) { !it.big }
+                LyricFrame(big.map { NpRole.Plane to it } + small.map { NpRole.Sub to it }, null)
+            }
+        }
+    }
+
+    private fun lyricBoxes(h: NpHalf, k: NpInks, now: Long): List<RoleBox> {
+        val f = lyricFrame(h, k, now)
+        val bar = f.bar
+        val rows = f.rows.filter { (_, d) -> d.x1 > d.x0 && d.y1 > d.y0 }.map { (r, d) -> RoleBox(r, d.x0, d.y0, d.x1, d.y1) }
+        return if (bar == null) rows else rows + RoleBox(NpRole.Plane, bar.x0, bar.y0, bar.x1, bar.y1)
+    }
+
+    private fun DrawScope.lyricView(h: NpHalf, k: NpInks, now: Long, role: NpRole?) {
+        val f = lyricFrame(h, k, now)
+        lyricRows(f.rows.filter { role == null || it.first == role }.map { it.second }, 1f)
+        val bar = f.bar
+        if (bar != null && (role == null || role == NpRole.Plane)) thumb(bar, m.lyrics.plainFade.at(now))
+    }
+
+    override fun DrawScope.npPart(part: Part, now: Long, rec: DrawRecord?, role: NpRole?) = partAt(part, 1f, null, now, rec, role, part == Part.NpTitle)
 
     override fun DrawScope.npStillRing(now: Long, rec: DrawRecord?) {
         val h = halves.map { it.first }.holding(NpPart.Back)
@@ -641,12 +725,12 @@ class NpPaint(
         }
     }
 
-    private fun DrawScope.partAt(part: Part, a: Float, zoom: ((NpLayout) -> NpZoom)?, now: Long, rec: DrawRecord?, role: NpRole? = null) {
+    private fun DrawScope.partAt(part: Part, a: Float, zoom: ((NpLayout) -> NpZoom)?, now: Long, rec: DrawRecord?, role: NpRole? = null, rows: Boolean? = null) {
         if (part == Part.NpOut) {
             page(now, rec, null, zoom, a, role) { it - NpPart.Back - NpPart.Status }
             return
         }
-        page(now, rec, { h -> if (part == Part.NpRing) h.g.ringRect else h.g.partRects(m.variant, false)[part] }, zoom, a, role) {
+        page(now, rec, { h -> if (part == Part.NpRing) h.g.ringRect else h.g.partRects(m.variant, m.lyricsShown())[part] }, zoom, a, role, rows) {
             if (part == Part.NpRing) it intersect setOf(NpPart.Back) else it - NpPart.Back
         }
     }
@@ -672,6 +756,7 @@ class NpPaint(
         zoom: ((NpLayout) -> NpZoom)? = null,
         a: Float = 1f,
         role: NpRole? = null,
+        rows: Boolean? = null,
         parts: (Set<NpPart>) -> Set<NpPart>,
     ) {
         for ((h, k) in halves) {
@@ -682,14 +767,23 @@ class NpPaint(
             val whole = !h.flat && NpPart.Back in shown
             val inHalf = if (whole) shown - NpPart.Back else shown
             val body: DrawScope.(Boolean) -> Unit = { ring ->
+                val lyr = !ring && m.lyricsShown()
+                val lines = lyr && NpPart.Art in inHalf
+                val c = if (ring && r != null) NpRect(if (r.x0 > 0) r.x0 else minOf(r.x0, h.g.ringRect.x0), if (r.y0 > 0) r.y0 else minOf(r.y0, h.g.ringRect.y0), r.x1, r.y1) else r
+                val apart = lines && rows == true && c != null
                 val draw: DrawScope.() -> Unit = {
                     val a = art()
                     val f = npFrame(m, h.g, now, hideFocus())
-                    if (ring) npBackRing(h.g, f.back, 1f, rec, originClip = false) else npParts(h.g, f, k.shownInk(now), k.shownTime(now), a, status(), accent, accentOff, m.variant, rec, inHalf, role)
+                    if (ring) npBackRing(h.g, f.back, 1f, rec, originClip = false) else npParts(h.g, f, k.shownInk(now), k.shownTime(now), a, status(), accent, accentOff, m.variant, rec, if (lyr) inHalf - NP_LYRIC_HIDES else inHalf, role)
+                    if (lines && rows != false && !apart) lyricView(h, k, now, role)
                 }
-                val c = if (ring && r != null) NpRect(if (r.x0 > 0) r.x0 else minOf(r.x0, h.g.ringRect.x0), if (r.y0 > 0) r.y0 else minOf(r.y0, h.g.ringRect.y0), r.x1, r.y1) else r
                 val cut: DrawScope.() -> Unit = {
-                    if (c == null) faded(rec, a, null, draw) else clipRect(c.x0.toFloat(), c.y0.toFloat(), c.x1.toFloat(), c.y1.toFloat()) { faded(rec, a, c, draw) }
+                    if (c == null) {
+                        faded(rec, a, null, draw)
+                    } else {
+                        clipRect(c.x0.toFloat(), c.y0.toFloat(), c.x1.toFloat(), c.y1.toFloat()) { faded(rec, a, c, draw) }
+                        if (apart) faded(rec, a, null) { lyricView(h, k, now, role) }
+                    }
                 }
                 val z = zoom?.invoke(h.g)
                 if (z == null) cut() else zoomed(rec, z.k, z.x, z.y, cut)

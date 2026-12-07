@@ -21,11 +21,8 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -158,7 +155,7 @@ class LyricRowDraw(val word: Word, val x64: Int, val base: Int, val alpha: Float
 private fun rowDraw(w: Word, x64: Int, base: Int, a: Float, x0: Int, y0: Int, x1: Int, y1: Int, cap: Int): LyricRowDraw =
     LyricRowDraw(w, x64, base, a, x0, y0, max(x1, min(cap, x1 + ceil(max(0f, w.inkRight - w.width)).toInt())), y1)
 
-fun lyricColumnRows(g: NpLayout, t: LyricTable, c: LyricColumn, words: (LyricBlock) -> List<Word>, rtl: Boolean): List<LyricRowDraw> {
+fun lyricColumnRows(g: NpLayout, t: LyricTable, c: LyricColumn, words: (LyricBlock) -> List<Word>, rtl: Boolean, keep: (LyricBlock) -> Boolean = { true }): List<LyricRowDraw> {
     val ppu = fx(g.p)
     val x0 = px(g.lyricX, g.p)
     val x1 = px(g.s.canvasW - Tok.edge, g.p)
@@ -171,6 +168,7 @@ fun lyricColumnRows(g: NpLayout, t: LyricTable, c: LyricColumn, words: (LyricBlo
             val a8 = lyricAlpha(f.alpha)
             if (a8 <= 0) continue
             val k = f.block
+            if (!keep(k)) continue
             val w = words(k)
             val n = if (k.big) min(w.size, k.rows) else w.size
             val dy = px64(d.top - k.top, ppu)
@@ -258,19 +256,12 @@ private fun plainTouch(m: LyricsModel, g: NpLayout, spec: RowSpec): ListTouch {
 }
 
 @Composable
-fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, covers: Covers?, a: Arbiter, now: () -> Long, half: NpHalf = npFlat(g), alpha: () -> Float = { 1f }) {
-    val measurer = rememberTextMeasurer()
-    val fonts = LocalFontFamilyResolver.current
-    val density = LocalDensity.current
-    val t = remember(g) { LyricTable.of(g.s) }
+fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, ink: LyricsInk, a: Arbiter, now: () -> Long, half: NpHalf = npFlat(g), alpha: () -> Float = { 1f }) {
+    val t = ink.t
     val plain = remember(g, t) { lyricPlain(g, t) }
     val touch = plainTouch(m, g, plain.spec)
     var frame by remember { mutableLongStateOf(now()) }
     var view by remember { mutableStateOf<LyricView>(LyricView.Blank) }
-    val shown = np.shown
-    val ink = remember(m.gen, shown.title, shown.next, t, g, measurer, fonts, density, covers) {
-        LyricsInk(t, g, measurer, fonts, density, covers, m.lines.map { it.text }, shown.title, shown.next, m.plain)
-    }
     val inkNow by rememberUpdatedState(ink)
     DisposableEffect(m) { onDispose { m.unseen() } }
     LaunchedEffect(m, np, touch) {

@@ -2648,6 +2648,7 @@ class MusicHost<S : Any> internal constructor(
                             asleep = npCovered,
                             variantFade = rest && stack.top == sc && stack.overlay == null && !saver.up && idle?.away != true,
                             bandX = npX,
+                            halfInks = npHalfInks,
                         )
                     }
                 }
@@ -3976,7 +3977,7 @@ fun <S : Any> rememberMusicHost(
     val phoneLyrics = app.phoneLyrics
     val feed = NowPlayingFeed(np, npHalves.holding(NpPart.Art).g, src, phone, phoneLyrics, app::log, env.now)
     LaunchedEffect(phoneLyrics) { phoneLyrics?.mode?.collect { np.lyrics.echo(it, np.variant) } }
-    val npHalfInks = remember(npHalves, env.measurer, env.fonts, env.density, env.covers) { npHalves.map { NpInks(NpMeasure(it.g, env.measurer, env.fonts, env.density, env.covers), np) } }
+    val npHalfInks = remember(npHalves, env.measurer, env.fonts, env.density, env.covers) { npHalves.map { NpInks(NpMeasure(it.g, env.measurer, env.fonts, env.density, env.covers), np, NpPart.Art in it.parts) } }
     val types = rememberMusicTypes(env, app::homeItem)
     val pages = app.settingsPages
     require(pages.distinctBy { it.id }.size == pages.size) { "a settings page is listed once" }
