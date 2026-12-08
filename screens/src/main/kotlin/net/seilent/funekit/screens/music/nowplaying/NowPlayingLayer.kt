@@ -250,8 +250,10 @@ fun NowPlayingLayer(
                     halves.forEachIndexed { i, h ->
                         val t = text.value[i]
                         npHalf(h) {
+                            fun drawArt() { if (NpPart.Art in h.parts) npArt(h.g, art, variant, k, m.artIn(frame), t.covers) }
+                            if (h.g.landscape) drawArt()
                             if (NpPart.Top in h.parts) npTop(h.g, inks[i], variant, k, null)
-                            if (NpPart.Art in h.parts) npArt(h.g, art, variant, k, m.artIn(frame), t.covers)
+                            if (!h.g.landscape) drawArt()
                             if (NpPart.Title in h.parts) npTitle(h.g, inks[i], variant, k, null, glow.value?.let { RowGlow(m.titleGlow, it) }, mark.value.shown)
                         }
                     }

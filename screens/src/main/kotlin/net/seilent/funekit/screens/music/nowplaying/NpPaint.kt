@@ -384,9 +384,11 @@ fun DrawScope.npParts(
     role: NpRole? = null,
 ) {
     fun on(r: NpRole) = role == null || role == r
+    fun drawArt() { if (NpPart.Art in parts && on(NpRole.Tile)) npArt(g, art, variant, 1f, f.art, f.text.covers) }
     if (NpPart.Back in parts && role == null) npBackRing(g, f.back, 1f, rec)
+    if (g.landscape) drawArt()
     if (NpPart.Top in parts) npTop(g, ink, variant, 1f, rec, role)
-    if (NpPart.Art in parts && on(NpRole.Tile)) npArt(g, art, variant, 1f, f.art, f.text.covers)
+    if (!g.landscape) drawArt()
     if (NpPart.Mark in parts && on(NpRole.Plane)) npMark(g, f.mark, 1f, rec)
     if (NpPart.Times in parts && on(NpRole.Sub)) npTimeBand(g, time, f.text.shown.durationMs, accent, 1f, rec)
     if (NpPart.Title in parts) npTitle(g, ink, variant, 1f, rec, f.glow, f.mark.shown, role)
