@@ -11,6 +11,15 @@ fun CharSequence.codeAt(i: Int): Int {
     return c.code
 }
 
+fun CharSequence.codeBefore(i: Int): Int {
+    val d = this[i - 1]
+    if (d.isLowSurrogate() && i - 2 >= 0) {
+        val c = this[i - 2]
+        if (c.isHighSurrogate()) return ((c.code - 0xD800) shl 10) + (d.code - 0xDC00) + 0x10000
+    }
+    return d.code
+}
+
 fun CharSequence.codes(): IntArray {
     val out = IntArray(length)
     var n = 0
@@ -38,3 +47,18 @@ fun Byte.hex2(): String = (toInt() and 0xFF).toString(16).padStart(2, '0')
 fun ByteArray.hex(): String = joinToString("") { it.hex2() }
 
 fun hex4(code: Int): String = code.toString(16).padStart(4, '0')
+
+fun ascii(b: ByteArray, at: Int, n: Int): String {
+    val out = CharArray(n)
+    for (i in 0 until n) {
+        val v = b[at + i].toInt()
+        out[i] = if (v >= 0) v.toChar() else '\uFFFD'
+    }
+    return out.concatToString()
+}
+
+fun ByteArray.longAt(at: Int): Long {
+    var v = 0L
+    for (i in at until at + 8) v = (v shl 8) or (this[i].toLong() and 0xFF)
+    return v
+}
