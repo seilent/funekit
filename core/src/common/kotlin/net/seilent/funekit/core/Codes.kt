@@ -20,6 +20,18 @@ fun CharSequence.codeBefore(i: Int): Int {
     return d.code
 }
 
+fun codeCount(s: CharSequence, begin: Int, end: Int): Int {
+    var n = end - begin
+    var i = begin
+    while (i < end) {
+        if (s[i++].isHighSurrogate() && i < end && s[i].isLowSurrogate()) {
+            n--
+            i++
+        }
+    }
+    return n
+}
+
 fun CharSequence.codes(): IntArray {
     val out = IntArray(length)
     var n = 0
