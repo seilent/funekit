@@ -1120,12 +1120,13 @@ class MovePaint(private val move: PageMove) {
 
     private fun onNp(t: M3?, nx: Float): M3? = if (nx == 0f || t == null) t else M3.translate(nx, 0f) * t
 
+    private fun inD(s: Scale): Float = if (s.landscape != null) Tok.motion_t8InD * s.canvasW / Tok.canvasW else Tok.motion_t8InD
+
     private fun underXf(m: MoveCtx, now: Long): M3? {
         val v = move
         val s = (m.from ?: return null).scale
         val p = s.stdPpu
         val h = m.home
-        val d = max(1f, whole(s.perspective, p))
         val ineye = Math.round(Tok.motion_t8InEye * s.heightPx).toFloat()
         return when {
             m.ends.npForm == NpForm.Front && h != null && h.paint.frontPane() != null -> {
@@ -1135,7 +1136,7 @@ class MovePaint(private val move: PageMove) {
                     max(1f, whole(Tok.motion_t8QpD, p)), Math.round(Tok.motion_t8QpEye * s.heightPx).toFloat(), x1 + whole(Tok.motion_t8QpCam, p),
                 )
             }
-            m.to != null -> M3.translate(Math.round(v.at(Part.NpUnder, Prop.X, now)).toFloat(), 0f) * turn(v.at(Part.NpUnder, Prop.R, now), 0f, ineye, max(1f, whole(Tok.motion_t8InD, p)))
+            m.to != null -> M3.translate(Math.round(v.at(Part.NpUnder, Prop.X, now)).toFloat(), 0f) * turn(v.at(Part.NpUnder, Prop.R, now), 0f, ineye, max(1f, whole(inD(s), p)))
             else -> {
                 val eye = Math.round(s.board.motion_t7EyeY * s.heightPx).toFloat()
                 atNp(cam(Part.NpUnder, max(1f, whole(Tok.motion_t7Persp, p)), eye, Math.round(Tok.motion_t7EyeX * s.widthPx).toFloat(), now), npX(m))

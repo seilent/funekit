@@ -16,3 +16,4 @@ FB-bound pending a play open with no player answer by its bound, the boundMs the
 FB-rel pending a play open ended before Now Playing is ready (its ready cap of boundMs after the answer, a host land, HOME, an accessibility action, a restart) shows Now Playing landed with what it has
 FB-lpreplay pending a down held through a play open fires its long press a hold time after the replay, up to the wait later than funeOS
 FB-landscape-tail pending a landscape home subtitle under an item word whose descender crosses it drops by the portrait boards' homeSubtitleTailDrop, where funeOS pb's tail drop equals its plain drop
+FB-t8-depth pending on a landscape canvas the under plane of a back from now playing to a page turns at motion.t8InD times the canvas width over the column's 240 u, 2310 u at 480 u where funeOS pb keeps 1155 u, so it keeps the column's depth in canvas widths
