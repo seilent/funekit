@@ -157,7 +157,7 @@ fun DrawScope.gridCell(
         box.lines.forEachIndexed { i, w -> rec.word("$name.box$i", w, box.x(w), Tiles.base(t, i, box.lines.size, box.pitch, box.ppu).toFloat(), g.box.alpha) }
     }
     val cap = Edges(t.x0, t.y1, t.x1, t.y1 + g.band)
-    val ta = if (c.accent) 1f else if (focused) Tok.alpha_full else g.caption.alpha
+    val ta = if (c.accent) 1f else if (focused) Tok.alpha_full else s.board.type_gridCaption_alphaName
     val tc = if (c.accent) accent else Ink.white
     clipRect(cap.x0.toFloat(), cap.y0.toFloat(), cap.x1.toFloat(), cap.y1.toFloat()) {
         word(ink.title, t.x0.toFloat(), (t.y1 + g.drop).toFloat(), tc, ta)
