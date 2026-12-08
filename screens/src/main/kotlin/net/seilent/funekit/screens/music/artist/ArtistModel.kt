@@ -6,8 +6,8 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
+import net.seilent.funekit.Kit
+import net.seilent.funekit.kit.art.HeldArt
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.CancellationException
@@ -195,7 +195,7 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
     val rings = PressSlots()
     val fade = ThumbFade()
     var switchFade = 1f
-    val art = mutableStateMapOf<ArtKey, ImageBitmap?>()
+    val art = mutableStateMapOf<ArtKey, HeldArt?>()
     var playing by mutableStateOf<TrackIds?>(null)
     var track by mutableStateOf<Long?>(null)
     var hiddenAlbum by mutableLongStateOf(NO_ALBUM)
@@ -291,7 +291,7 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
         } catch (e: Exception) {
             return true
         }
-        art[k] = b?.asImageBitmap()
+        art[k] = b?.let { HeldArt(it, Kit.host.raster.compose(it)) }
         return false
     }
 

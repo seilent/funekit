@@ -1,13 +1,5 @@
 package net.seilent.funekit.screens.saver
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.BitmapRegionDecoder
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Rect
-import android.os.Build
-import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,16 +7,19 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.unit.IntRect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
+import net.seilent.funekit.Kit
 import net.seilent.funekit.api.ArtRef
 import net.seilent.funekit.core.ArtBound
 import net.seilent.funekit.gen.Tok
-import net.seilent.funekit.kit.art.configFor
+import net.seilent.funekit.kit.art.KitImage
 import net.seilent.funekit.kit.art.sampleOf
 import net.seilent.funekit.kit.saver.SaverScenes
 import net.seilent.funekit.kit.saver.mv.MvGround
@@ -71,30 +66,23 @@ private class GroundHeld {
 private class GroundRead(val ground: MvGround?, val why: String?)
 
 private suspend fun groundOf(bytes: ByteArray, side: Int, frameW: Int): GroundRead {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    val iw = bounds.outWidth
-    val ih = bounds.outHeight
+    val raster = Kit.host.raster
+    val bounds = raster.bounds(bytes)
+    val iw = bounds.w
+    val ih = bounds.h
     if (min(iw, ih) <= 0 || side <= 0) return GroundRead(null, UNDECODABLE)
-    if (ArtBound.refused(iw, ih, bounds.outMimeType, bytes)) return GroundRead(null, OVER)
+    if (ArtBound.refused(iw, ih, bounds.mime, bytes)) return GroundRead(null, OVER)
     val c = min(iw, ih)
     val x0 = (iw / TWO - c / TWO).roundToLong().coerceIn(0L, (iw - c).toLong()).toInt()
     val y0 = (ih / THIRD - c / TWO).roundToLong().coerceIn(0L, (ih - c).toLong()).toInt()
-    @Suppress("DEPRECATION")
-    val region = BitmapRegionDecoder.newInstance(bytes, 0, bytes.size, false)
-    val opts = BitmapFactory.Options().apply { inSampleSize = sampleOf(c, c, side) }
-    val src = try {
-        region.decodeRegion(Rect(x0, y0, x0 + c, y0 + c), opts)
-    } finally {
-        region.recycle()
-    } ?: return GroundRead(null, UNDECODABLE)
-    var soft: Bitmap? = null
+    val src = raster.decodeRegion(bytes, IntRect(x0, y0, x0 + c, y0 + c), sampleOf(c, c, side)) ?: return GroundRead(null, UNDECODABLE)
+    var soft: KitImage? = null
     try {
         currentCoroutineContext().ensureActive()
-        val s = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        val s = raster.argb(side, side)
         soft = s
-        Canvas(s).drawBitmap(src, Rect(0, 0, src.width, src.height), Rect(0, 0, side, side), Paint(Paint.FILTER_BITMAP_FLAG))
-        src.recycle()
+        raster.scaleInto(src, s)
+        raster.free(src)
         currentCoroutineContext().ensureActive()
         val map = IntArray(grid * grid)
         val luma = IntArray(side)
@@ -107,7 +95,7 @@ private suspend fun groundOf(bytes: ByteArray, side: Int, frameW: Int): GroundRe
                 cell = r
                 currentCoroutineContext().ensureActive()
             }
-            s.getPixels(row, 0, side, 0, y, side, 1)
+            raster.pixels(s, row, 0, y, side, 1)
             rows.row(row, y)
             val mr = y * grid / side
             for (x in 0 until side) {
@@ -119,16 +107,12 @@ private suspend fun groundOf(bytes: ByteArray, side: Int, frameW: Int): GroundRe
         }
         val lab = rows.lab()
         currentCoroutineContext().ensureActive()
-        val cfg = configFor(Build.VERSION.SDK_INT, true)
-        if (cfg == Bitmap.Config.ARGB_8888) {
-            soft = null
-            return GroundRead(MvGround(s, map, lab), null)
-        }
-        val hard = s.copy(cfg, false) ?: return GroundRead(null, NO_COPY)
-        return GroundRead(MvGround(hard, map, lab), null)
+        val g = raster.large(s) ?: return GroundRead(null, NO_COPY)
+        if (g === s) soft = null
+        return GroundRead(MvGround(g, map, lab), null)
     } finally {
-        if (!src.isRecycled) src.recycle()
-        soft?.recycle()
+        if (!raster.freed(src)) raster.free(src)
+        soft?.let { raster.free(it) }
     }
 }
 
@@ -189,7 +173,7 @@ internal fun SaverMvGroundFeed(
                 push(true)
                 return@collectLatest
             }
-            val at = SystemClock.elapsedRealtime()
+            val at = Kit.host.elapsedMs()
             val read = try {
                 withContext(Dispatchers.IO) { readGround(s, r, side, frameW) }
             } catch (x: CancellationException) {
@@ -202,7 +186,7 @@ internal fun SaverMvGroundFeed(
                 log("saver mv ground ${a.track} not built: $why")
                 held.failed = a.track
             } else {
-                read.ground?.let { log("saver mv ground ${a.track} ${it.bitmap.width}x${it.bitmap.height} built in ${SystemClock.elapsedRealtime() - at} ms") }
+                read.ground?.let { log("saver mv ground ${a.track} ${Kit.host.raster.width(it.image)}x${Kit.host.raster.height(it.image)} built in ${Kit.host.elapsedMs() - at} ms") }
             }
             held.put(a.track, read.ground)
             push(true)

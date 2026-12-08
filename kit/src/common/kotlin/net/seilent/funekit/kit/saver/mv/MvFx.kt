@@ -1,11 +1,12 @@
 package net.seilent.funekit.kit.saver.mv
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
+import androidx.compose.ui.graphics.Canvas
+import net.seilent.funekit.Kit
 import net.seilent.funekit.fx
 import net.seilent.funekit.fxInt
 import net.seilent.funekit.fxMul
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.art.KitImage
 import net.seilent.funekit.kit.motion.Curves
 import net.seilent.funekit.kit.saver.A256
 import net.seilent.funekit.kit.saver.BITS
@@ -14,6 +15,7 @@ import net.seilent.funekit.kit.saver.ONE
 import net.seilent.funekit.kit.saver.alpha256
 import net.seilent.funekit.kit.saver.ms
 import net.seilent.funekit.kit.saver.rnd
+import kotlin.concurrent.Volatile
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -57,10 +59,10 @@ internal fun mvEdge(x: Double, y: Double, w: Double, h: Double): Double {
     return 1 - (1 - ex) * (1 - ey)
 }
 
-private inline fun mask(w: Int, h: Int, at: (Int, Int) -> Int): Bitmap {
+private inline fun mask(w: Int, h: Int, at: (Int, Int) -> Int): KitImage {
     val px = ByteArray(w * h)
     for (y in 0 until h) for (x in 0 until w) px[y * w + x] = at(x, y).toByte()
-    return mvAlpha8(px, w, h)
+    return Kit.host.raster.alpha8(px, w, h)
 }
 
 private fun sinDeg(deg: Long): Long {
@@ -88,11 +90,11 @@ internal class MvFx(private val f: MvFrame) {
     private val leakY = -(fxMul(fx(Tok.mvLeakY), fxInt(lh * FX_DIV)) shr BITS).toInt()
     private val bx = (rnd(fxMul(fx(Tok.mvVignetteX), fxInt(f.w))) + FX_DIV - 1) / FX_DIV
     private val by = (rnd(fxMul(fx(Tok.mvVignetteY), fxInt(f.h))) + FX_DIV - 1) / FX_DIV
-    var edge: Bitmap? = null
+    var edge: KitImage? = null
         private set
-    var leak: Bitmap? = null
+    var leak: KitImage? = null
         private set
-    var grain: Bitmap? = null
+    var grain: KitImage? = null
         private set
 
     @Volatile
@@ -113,7 +115,7 @@ internal class MvFx(private val f: MvFrame) {
     }
 
     fun ops(nc: Canvas, qd: MvQuads, pos: Long, a: Int, white: Int, black: Int) {
-        fun quad(b: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int, x: Int, y: Int, s: Int, rgb: Int, qa: Int) =
+        fun quad(b: KitImage, x0: Int, y0: Int, x1: Int, y1: Int, x: Int, y: Int, s: Int, rgb: Int, qa: Int) =
             qd.add(nc, b, x0, y0, x1, y1, f.x + x, f.y + y, s, rgb, qa)
         if (!done || a <= 0) return
         val e = edge

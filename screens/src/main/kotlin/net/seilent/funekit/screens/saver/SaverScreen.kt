@@ -1,6 +1,5 @@
 package net.seilent.funekit.screens.saver
 
-import android.graphics.Bitmap
 import android.view.Window
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -35,15 +34,18 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Scale
 import net.seilent.funekit.kit.StatusInk
+import net.seilent.funekit.kit.art.KitImage
 import net.seilent.funekit.kit.hostGround
 import net.seilent.funekit.kit.pxSize
 import net.seilent.funekit.kit.rememberCovers
+import net.seilent.funekit.kit.saver.SaverGlyphs
 import net.seilent.funekit.kit.saver.SaverLay
 import net.seilent.funekit.kit.saver.SaverScenes
-import net.seilent.funekit.kit.saver.SaverText
 import net.seilent.funekit.kit.saver.SaverTiles
+import net.seilent.funekit.kit.saver.Worker
 import net.seilent.funekit.kit.saver.saverLanes
 import net.seilent.funekit.screens.host.NpFeeds
 import net.seilent.funekit.screens.host.npHasTrack
@@ -57,14 +59,13 @@ import net.seilent.funekit.screens.music.nowplaying.NpPicture
 import net.seilent.funekit.screens.music.nowplaying.NpShown
 import net.seilent.funekit.screens.music.nowplaying.npFlat
 import net.seilent.funekit.screens.music.nowplaying.npNanosAt
-import java.util.concurrent.Executor
 import kotlin.coroutines.CoroutineContext
 
 internal const val SAVER_HZ = 60f
 
 private data class TrackAsk(val shown: NpShown, val phone: Boolean, val art: ImageBitmap?, val key: Long?, val starts: Int, val playing: Boolean, val running: Boolean)
 
-internal class SaverParts(val e: SaverScenes, val text: SaverText, val tiles: SaverTiles, val ground: SaverGround, val store: SaverFrames, val lay: SaverLay)
+internal class SaverParts(val e: SaverScenes, val text: SaverGlyphs, val tiles: SaverTiles, val ground: SaverGround, val store: SaverFrames, val lay: SaverLay)
 
 @Composable
 internal fun rememberSaverParts(
@@ -79,12 +80,12 @@ internal fun rememberSaverParts(
     onSkip: (Int) -> Unit = {},
     onSeek: (Int, () -> Boolean) -> Unit = { _, _ -> },
 ): SaverParts {
-    val text = remember(fonts, s.board.fontHanMinPx) { SaverText(fonts, s.board.fontHanMinPx) }
+    val text = remember(fonts, s.board.fontHanMinPx) { Kit.host.saverGlyphs(fonts, s.board.fontHanMinPx) }
     val e = remember(s.board, s.stdPpu, s.widthPx, s.heightPx, text) { SaverScenes(s.board, s.stdPpu, s.widthPx, s.heightPx, text) }
     val tiles = remember(e, work) { SaverTiles(e, work, r::poke) }
     val ground = remember(s.board) { SaverGround(s.board.backdropRows) }
     val store = remember { SaverFrames(r::poke) }
-    val lay = remember(e, tiles) { SaverLay(e, Executor { run -> scope.launch(work) { run.run() } }, tiles::ask) }
+    val lay = remember(e, tiles) { SaverLay(e, Worker { run -> scope.launch(work) { run() } }, tiles::ask) }
     DisposableEffect(e, lay) {
         r.land(now())
         r.scenes = e
@@ -136,7 +137,7 @@ internal fun SaverFeeds(
     np: NowPlayingModel,
     backdrop: NpBackdrop,
     src: MusicSource?,
-    phoneArt: Bitmap?,
+    phoneArt: KitImage?,
     s: Scale,
     log: (String) -> Unit,
     now: () -> Long,
@@ -206,7 +207,7 @@ internal fun SaverLaneFeeds(
     np: NowPlayingModel,
     backdrop: NpBackdrop,
     src: MusicSource?,
-    phoneArt: Bitmap?,
+    phoneArt: KitImage?,
     s: Scale,
     log: (String) -> Unit,
 ) {

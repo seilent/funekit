@@ -43,7 +43,7 @@ data class NpShown(
         fun of(p: PhoneTrack): NpShown {
             var h = FNV_BASIS
             for (t in listOf(p.title, p.artist, p.album)) {
-                for (ch in (t + "\n").toByteArray()) h = ((h xor (ch.toLong() and BYTE)) * FNV_PRIME) and FNV_MASK
+                for (ch in (t + "\n").encodeToByteArray()) h = ((h xor (ch.toLong() and BYTE)) * FNV_PRIME) and FNV_MASK
             }
             val count = if (p.track > 0 && p.tracks > 0) "${p.track} of ${p.tracks}" else ""
             return NpShown(h and ID_MASK, p.durationMs, p.artist, p.album, p.title, count, emptyList(), null, if (p.app.isBlank()) "" else "from ${p.app}")

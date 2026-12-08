@@ -12,13 +12,14 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import net.seilent.funekit.BidiBase
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Role
 import net.seilent.funekit.Scale
 import net.seilent.funekit.fx
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.px
 import net.seilent.funekit.px64
-import java.text.Bidi
 
 private const val HALF = 2
 private const val PEN = 64
@@ -50,14 +51,14 @@ object Tiles {
 
 fun boxInk(m: TextMeasurer, fonts: FontFamily.Resolver, name: String, role: Role, style: TextStyle, t: Edges, lines: Int, ppu: Float, density: Density, covers: Covers?, hanMinPx: Float): BoxInk {
     val text = cased(name, role)
-    val rtl = text.isNotEmpty() && !Bidi(text, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT).baseIsLeftToRight()
+    val rtl = text.isNotEmpty() && !Kit.host.text.para(text, BidiBase.DEFAULT_LTR).baseLtr()
     val inset64 = pen64(Tok.boxInset + Tok.boxCaptionX, ppu)
     val inner = Tiles.inner(t, ppu)
     val x64 = if (rtl) t.x1 * PEN - inset64 else t.x0 * PEN + inset64
     val track64 = pen64(role.tracking, ppu)
     if (text.isEmpty() || lines <= 0) return BoxInk(emptyList(), rtl, x64, 0L, 0L, track64)
     val avail = if (rtl) x64 - inner.x0 * PEN else inner.x1 * PEN - x64
-    val base = if (rtl) Bidi.DIRECTION_RIGHT_TO_LEFT else Bidi.DIRECTION_LEFT_TO_RIGHT
+    val base = if (rtl) BidiBase.RTL else BidiBase.LTR
     val w = textWidth(role, style, fonts, density, covers, hanMinPx, base)
     val rows = wrapRanges(text, avail, lines, { b, e -> if (e > b) Tiles.placed64(w(text.substring(b, e)), track64) else 0 }, { p, e -> nextCluster(text, p, e) })
     val words = rows.mapIndexed { i, r -> m.word(text.substring(r.first, if (i == rows.lastIndex) text.length else r.second), role, style, fonts, density, covers, hanMinPx, base) }

@@ -6,10 +6,9 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
+import net.seilent.funekit.Kit
 import net.seilent.funekit.core.Section
 import net.seilent.funekit.kit.FocusTrack
 import net.seilent.funekit.kit.GlowPair
@@ -19,6 +18,7 @@ import net.seilent.funekit.kit.PressSlots
 import net.seilent.funekit.kit.ThumbFade
 import net.seilent.funekit.kit.art.Art
 import net.seilent.funekit.kit.art.ArtKey
+import net.seilent.funekit.kit.art.HeldArt
 import net.seilent.funekit.kit.art.cover
 import net.seilent.funekit.kit.focusAfterScroll
 import net.seilent.funekit.kit.motion.PivotMotion
@@ -412,7 +412,7 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
     var jumpPick = -1
     var colPick = -1
     var hidden by mutableLongStateOf(NO_ALBUM)
-    val art = mutableStateMapOf<ArtKey, ImageBitmap?>()
+    val art = mutableStateMapOf<ArtKey, HeldArt?>()
     internal var cache: Art? = null
     override var lists: List<ListTouch> = emptyList()
     val wake = Channel<Unit>(Channel.CONFLATED)
@@ -1042,7 +1042,7 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         } catch (e: Exception) {
             return true
         }
-        art[k] = b?.asImageBitmap()
+        art[k] = b?.let { HeldArt(it, Kit.host.raster.compose(it)) }
         return false
     }
 

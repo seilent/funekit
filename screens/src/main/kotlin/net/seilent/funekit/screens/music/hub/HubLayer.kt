@@ -30,7 +30,6 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.editableText
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -48,6 +47,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
 import net.seilent.funekit.core.Section
@@ -315,7 +315,6 @@ fun HubLayer(
     val insets = if (q == null) null else ime ?: rememberIme()
     val band = if (insets == null) null else rememberImeBand(insets)
     var view by remember(m, geo) { mutableIntStateOf(band?.view(geo.top, geo.bottom, s.heightPx) ?: geo.view) }
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var frame by remember { mutableLongStateOf(0L) }
     val focusShown = !hideFocus
@@ -477,7 +476,7 @@ fun HubLayer(
     }
     LaunchedEffect(m, source, p, pn.map) {
         val src = source ?: return@LaunchedEffect
-        val cache = Art.get(context)
+        val cache = Kit.host.art
         m.cache = cache
         snapshotFlow { Triple(pn.track.drawFirst to pn.track.rowAt(pn.track.q + geo.view - 1), pn.paging.window, pn.thumbsRead) }
             .distinctUntilChanged()

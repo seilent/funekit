@@ -1,24 +1,26 @@
 package net.seilent.funekit.kit.saver.mv
 
-import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
+import net.seilent.funekit.Kit
 import net.seilent.funekit.fx
 import net.seilent.funekit.fxProgress
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Ink
+import net.seilent.funekit.kit.art.KitImage
 import net.seilent.funekit.kit.saver.A256
 import net.seilent.funekit.kit.saver.SUB
 import net.seilent.funekit.kit.saver.SaverGlyphs
 import net.seilent.funekit.kit.saver.SaverPositionAt
 import net.seilent.funekit.kit.saver.SaverRect
 import net.seilent.funekit.kit.saver.SaverWords
+import net.seilent.funekit.kit.saver.Worker
 import net.seilent.funekit.kit.saver.alpha256
 import net.seilent.funekit.kit.saver.ms
 import net.seilent.funekit.kit.saver.utf8
-import java.util.concurrent.Executor
+import kotlin.concurrent.Volatile
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -53,7 +55,7 @@ private val marginU = fx(Tok.saverBottomMargin)
 
 private val noMap = IntArray(0)
 
-class MvGround(val bitmap: Bitmap, val map: IntArray, val lab: MvLab)
+class MvGround(val image: KitImage, val map: IntArray, val lab: MvLab)
 
 private class MvPlanJob(val w: SaverWords?, val walk: MvWalk, val landed: Long) {
     var plan = MvPlan()
@@ -136,7 +138,7 @@ private fun mix(h0: Long): Long {
 
 private fun mvHash64(s: String, salt: Long = 0L): Long = mix(fnv(FNV_BASIS xor (salt * GOLDEN64), utf8(s)))
 
-class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val worker: Executor) {
+class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val worker: Worker) {
     var on by mutableStateOf(false)
         private set
     var pos: SaverPositionAt? = null
@@ -156,7 +158,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
     private var seek = -1L
     private var lastPos = -1L
     private val smooth = frame.board.mvSmooth
-    internal val paints by lazy { MvPaints(smooth) }
+    internal val paints by lazy { MvPaints(Kit.parts.mvPainter(smooth)) }
     private var drewWalk: MvWalk? = null
     private var drewPos = -1L
     private var drewAt = -1L
@@ -377,7 +379,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         return if (hard) min(r.until, t[k].end) else r.until
     }
 
-    internal fun fits(g: MvGround): Boolean = g.bitmap.width == frame.h && g.lab.cell == mvLabCell(frame.w)
+    internal fun fits(g: MvGround): Boolean = Kit.host.raster.width(g.image) == frame.h && g.lab.cell == mvLabCell(frame.w)
 
     internal fun ground(g: MvGround?, key: Long, now: Long, up: Boolean) {
         if (g != null && !fits(g)) return

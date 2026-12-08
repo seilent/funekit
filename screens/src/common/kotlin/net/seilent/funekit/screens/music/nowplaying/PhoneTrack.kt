@@ -1,6 +1,6 @@
 package net.seilent.funekit.screens.music.nowplaying
 
-import android.graphics.Bitmap
+import net.seilent.funekit.kit.art.KitImage
 
 data class PhoneTrack(
     val app: String,
@@ -17,7 +17,7 @@ data class PhoneTrack(
     val repeat: PhoneRepeat,
     val track: Int,
     val tracks: Int,
-    val art: Bitmap?,
+    val art: KitImage?,
 ) {
     fun position(elapsedMs: Long): Long {
         if (!playing) return positionMs

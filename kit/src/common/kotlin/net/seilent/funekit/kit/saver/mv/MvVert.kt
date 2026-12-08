@@ -1,7 +1,9 @@
 package net.seilent.funekit.kit.saver.mv
 
-import android.icu.lang.UCharacter
-import android.icu.lang.UCharacterEnums.ECharacterDirection
+import net.seilent.funekit.CharDir
+import net.seilent.funekit.Kit
+import net.seilent.funekit.core.charCount
+import net.seilent.funekit.core.codeAt
 import net.seilent.funekit.gen.Vert
 import net.seilent.funekit.kit.bidiIgnorable
 import net.seilent.funekit.kit.saver.SUB
@@ -32,13 +34,13 @@ internal fun mvVerticalText(s: String): Boolean {
     var rtl = false
     var i = 0
     while (i < s.length) {
-        val c = s.codePointAt(i)
+        val c = s.codeAt(i)
         if (c in JAMO..JAMO_END || c in COMPAT_JAMO..COMPAT_JAMO_END || c in HANGUL..HANGUL_END) return false
         val k = Vert.script(c)
         cjk = cjk || k == Vert.HAN || k == Vert.HIRA || k == Vert.KATA
-        val d = UCharacter.getDirection(c)
-        if ((d == ECharacterDirection.RIGHT_TO_LEFT || d == ECharacterDirection.RIGHT_TO_LEFT_ARABIC) && !bidiIgnorable(c)) rtl = true
-        i += Character.charCount(c)
+        val d = Kit.host.text.direction(c)
+        if ((d == CharDir.RIGHT_TO_LEFT || d == CharDir.RIGHT_TO_LEFT_ARABIC) && !bidiIgnorable(c)) rtl = true
+        i += charCount(c)
     }
     return cjk && !rtl
 }

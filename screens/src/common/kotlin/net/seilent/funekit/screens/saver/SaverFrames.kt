@@ -1,11 +1,12 @@
 package net.seilent.funekit.screens.saver
 
-import android.graphics.Bitmap
-import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Scale
 import net.seilent.funekit.screens.music.nowplaying.CoverBlur
 import net.seilent.funekit.screens.music.nowplaying.NpPicture
@@ -20,10 +21,11 @@ internal fun saverFrame(p: NpPicture, w: Int, h: Int, s: Scale): NpPicture? {
     p.image.readPixels(px, at.x, at.y, size.width, size.height)
     val g = CoverBlur.cover(px, size.width, size.height, w, h, s) ?: return null
     for (i in g.px.indices) g.px[i] = g.px[i] or OPAQUE
-    return NpPicture(Bitmap.createBitmap(g.px, g.w, g.h, Bitmap.Config.ARGB_8888).asImageBitmap(), whole = true)
+    val raster = Kit.host.raster
+    return NpPicture(raster.compose(raster.fromArgb(g.px, g.w, g.h)), whole = true)
 }
 
-internal class SaverFrames(private val onMade: () -> Unit, private val build: (NpPicture, Int, Int, Scale) -> NpPicture? = ::saverFrame) {
+internal class SaverFrames(private val onMade: () -> Unit, private val build: (NpPicture, Int, Int, Scale) -> NpPicture? = ::saverFrame) : SynchronizedObject() {
     private data class Key(val photo: NpPicture, val w: Int, val h: Int, val ppu: Float)
 
     private val job = SupervisorJob()
@@ -34,8 +36,7 @@ internal class SaverFrames(private val onMade: () -> Unit, private val build: (N
     var asks = 0
         private set
 
-    @Synchronized
-    fun of(photo: NpPicture?): NpPicture? = made?.takeIf { photo != null && held?.photo == photo }
+    fun of(photo: NpPicture?): NpPicture? = synchronized(this) { made?.takeIf { photo != null && held?.photo == photo } }
 
     fun tick(photo: NpPicture?, w: Int, h: Int, ask: Boolean, s: Scale, work: CoroutineContext) {
         val want = photo?.let { Key(it, w, h, s.stdPpu) }

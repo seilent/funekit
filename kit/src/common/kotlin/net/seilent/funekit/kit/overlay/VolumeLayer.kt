@@ -1,6 +1,5 @@
 package net.seilent.funekit.kit.overlay
 
-import android.graphics.Matrix
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,7 +17,6 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.text.TextMeasurer
@@ -29,6 +27,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.delay
 import net.seilent.funekit.Fonts
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
@@ -69,6 +68,11 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+internal interface Tilt {
+    fun on(c: androidx.compose.ui.graphics.Canvas)
+    fun off(c: androidx.compose.ui.graphics.Canvas)
+}
 
 private const val HALF = 2
 private const val ROOM = 3
@@ -510,18 +514,17 @@ fun DrawScope.volumePlate(v: VolumeParts, ink: VolumeInk, glow: Glow, d: VolumeD
     if (rec != null) rec.skip(SCRIM) { rec.box("volume.scrim", Mark.Bar, sr, d.scrim, Ink.black) }
     val plate = d.plate
     if (plate != null) {
-        val m = Matrix().apply { setValues(plate.map { it.toFloat() }.toFloatArray()) }
-        val nc = drawContext.canvas.nativeCanvas
+        val tilt = Kit.parts.tilt(plate.map { it.toFloat() }.toFloatArray())
+        val c = drawContext.canvas
         for (p in VolumePart.entries) {
             val a = d.parts[p.ordinal].alpha
             if (!p.tilts()) {
                 volumePart(v, ink, p, a)
                 continue
             }
-            nc.save()
-            nc.concat(m)
+            tilt.on(c)
             volumePart(v, ink, p, a)
-            nc.restore()
+            tilt.off(c)
         }
     } else {
         for (p in VolumePart.entries) {

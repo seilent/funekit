@@ -30,6 +30,7 @@ import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
 import net.seilent.funekit.Weight
+import net.seilent.funekit.core.roundHalfUp
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.motion.Curves
 import net.seilent.funekit.kit.motion.lerp
@@ -157,7 +158,7 @@ class Chrome(val scale: Scale, val header: Word, val pivots: List<PivotInk>) {
         val d = Tok.motion_pivotStrip
         if (e < 0 || e >= d) return 0f
         val p = 1 - Curves.expOut6.at(e / d)
-        return Math.round((pos(active, std) - pos(fromActive, std)) * p).toFloat()
+        return roundHalfUp((pos(active, std) - pos(fromActive, std)) * p).toFloat()
     }
 
     fun row(now: Long): Float = rest(false) + strip(now, false)

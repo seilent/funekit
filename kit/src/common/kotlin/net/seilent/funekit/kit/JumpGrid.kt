@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.text.rememberTextMeasurer
 import net.seilent.funekit.core.Section
+import net.seilent.funekit.core.roundHalfUp
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
@@ -289,7 +290,7 @@ fun DrawScope.jumpGrid(g: JumpGrid, ink: JumpInk, cells: JumpCells, s: Scale, of
     if (e.y1 > 0) {
         val ex64 = if (j.exitCentred) pen64(j.exitX, sp) - pen64(ink.exit.width) / HALF else pen64(j.exitX, sp)
         val exitPx = rolePx(Roles.jumpExit, s, sp)
-        val base = e.y0 + px(Tok.jumpExitTop - Tok.jumpTop, sp) + Math.round(exitPx * Tok.capHeight)
+        val base = e.y0 + px(Tok.jumpExitTop - Tok.jumpTop, sp) + roundHalfUp(exitPx * Tok.capHeight)
         word(ink.exit, penPx(ex64), base.toFloat(), Ink.white, if (g.focus == Jump.EXIT) Tok.alpha_full else Roles.jumpExit.alpha)
     }
     val st = if (j.searchCell) cells.at(j.slotOf(Jump.SEARCH), off) else null

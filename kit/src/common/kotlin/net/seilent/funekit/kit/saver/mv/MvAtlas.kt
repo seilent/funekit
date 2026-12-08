@@ -1,12 +1,13 @@
 package net.seilent.funekit.kit.saver.mv
 
-import android.graphics.Bitmap
+import net.seilent.funekit.Kit
 import net.seilent.funekit.fx
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.art.KitImage
 import net.seilent.funekit.kit.saver.BITS
 import net.seilent.funekit.kit.saver.SaverGlyphs
 import net.seilent.funekit.kit.saver.SaverRect
-import java.nio.ByteBuffer
+import kotlin.concurrent.Volatile
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -50,7 +51,7 @@ internal class MvAtlas(val g: List<MvGlyph>, val ink: SaverRect) {
     var boxX1 = Int.MIN_VALUE
     var snapped = false
     var failed = false
-    var pages: List<Bitmap> = emptyList()
+    var pages: List<KitImage> = emptyList()
     var lw = 0
     var lh = 0
     var cov: MvPlace? = null
@@ -128,14 +129,6 @@ internal fun mvBlur(p: ByteArray, w: Int, h: Int, r: Int) {
     }
 }
 
-internal fun mvAlpha8(a: ByteArray, w: Int, h: Int): Bitmap {
-    val b = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
-    val rb = b.rowBytes
-    val src = if (rb == w) a else ByteArray(rb * h).also { for (y in 0 until h) a.copyInto(it, y * rb, y * w, y * w + w) }
-    b.copyPixelsFromBuffer(ByteBuffer.wrap(src))
-    return b
-}
-
 private fun put(p: ByteArray, w: Int, h: Int, c: MvCov, x0: Int, y0: Int) {
     for (y in 0 until c.h) for (x in 0 until c.w) {
         val v = ub(c.a[y * c.stride + x])
@@ -166,11 +159,11 @@ private fun half(t: ByteArray, cw: Int, ch: Int, r: Int): MvCell {
 
 private fun covOf(glyphs: SaverGlyphs, q: MvGlyph): MvCov? {
     val g = glyphs.rasterOnce(q.face, q.px, q.gid, q.angle != 0) ?: return null
-    val b = g.bitmap
-    val buf = ByteArray(b.rowBytes * b.height)
-    b.copyPixelsToBuffer(ByteBuffer.wrap(buf))
-    val c = MvCov(buf, b.width, b.height, b.rowBytes, g.x, g.y)
-    b.recycle()
+    val raster = Kit.host.raster
+    val b = g.image
+    val buf = raster.alpha8Bytes(b)
+    val c = MvCov(buf, raster.width(b), raster.height(b), raster.stride(b), g.x, g.y)
+    raster.free(b)
     return c
 }
 
@@ -306,5 +299,5 @@ internal fun mvBuild(j: MvAtlas, r: List<MvCov>) {
     j.lh = lh
     j.cov = cov
     j.ring = ring
-    j.pages = List(bufs.size) { mvAlpha8(bufs[it], wide, heights[it]) }
+    j.pages = List(bufs.size) { Kit.host.raster.alpha8(bufs[it], wide, heights[it]) }
 }

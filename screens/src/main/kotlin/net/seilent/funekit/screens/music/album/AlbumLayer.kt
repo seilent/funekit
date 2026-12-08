@@ -24,7 +24,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +34,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
 import net.seilent.funekit.gen.Tok
@@ -44,7 +44,6 @@ import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.PageChrome
 import net.seilent.funekit.kit.ThumbLayer
 import net.seilent.funekit.kit.ThumbRect
-import net.seilent.funekit.kit.art.Art
 import net.seilent.funekit.kit.listThumbOf
 import net.seilent.funekit.kit.motion.Curves
 import net.seilent.funekit.kit.motion.lerp
@@ -115,7 +114,6 @@ fun AlbumLayer(
 ) {
     val geo = draw.geo
     val s: Scale = geo.s
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var frame by remember { mutableLongStateOf(0L) }
     val focusShown = accentShown(hideFocus, pageCovered)
@@ -194,7 +192,7 @@ fun AlbumLayer(
         val src = source ?: return@LaunchedEffect
         val ref = m.head?.art ?: return@LaunchedEffect
         if (loads == 0) return@LaunchedEffect
-        val cache = Art.get(context)
+        val cache = Kit.host.art
         src.artWalk {
             val refused = quiet {
                 withContext(Dispatchers.IO) {

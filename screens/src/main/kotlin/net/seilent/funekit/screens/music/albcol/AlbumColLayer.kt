@@ -20,7 +20,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
@@ -28,13 +27,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Scale
 import net.seilent.funekit.core.Section
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Chrome
 import net.seilent.funekit.kit.PageChrome
 import net.seilent.funekit.kit.ThumbLayer
-import net.seilent.funekit.kit.art.Art
 import net.seilent.funekit.kit.thumbOf
 import net.seilent.funekit.kit.motion.Curves
 import net.seilent.funekit.kit.motion.lerp
@@ -101,7 +100,6 @@ fun AlbumColLayer(
 ) {
     val geo = draw.geo
     val s: Scale = geo.s
-    val context = LocalContext.current
     var frame by remember { mutableLongStateOf(0L) }
     val focusShown = !hideFocus
     val frozenNow = rememberUpdatedState(frozen)
@@ -172,7 +170,7 @@ fun AlbumColLayer(
     }
     LaunchedEffect(m, source, m.map) {
         val src = source ?: return@LaunchedEffect
-        val cache = Art.get(context)
+        val cache = Kit.host.art
         snapshotFlow { (m.track.drawFirst to m.track.rowAt(m.track.q + geo.view - 1)) to m.paging.window }.distinctUntilChanged().collectLatest { (rows, _) ->
             src.artWalk {
                 var refused = false

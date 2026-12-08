@@ -1,25 +1,20 @@
 package net.seilent.funekit.kit.saver.mv
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
-import android.graphics.Matrix
-import android.graphics.Paint
-import android.graphics.Rect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import net.seilent.funekit.Kit
 import net.seilent.funekit.fx
 import net.seilent.funekit.fxInt
 import net.seilent.funekit.fxMul
 import net.seilent.funekit.fxProgress
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Ink
+import net.seilent.funekit.kit.art.KitImage
 import net.seilent.funekit.kit.saver.A256
 import net.seilent.funekit.kit.saver.BITS
 import net.seilent.funekit.kit.saver.HALF
@@ -47,67 +42,41 @@ private val scatterU = fx(Tok.mvScatter)
 private val ruleA = rnd(fx(Tok.mvRuleA).coerceIn(0L, ONE) * TOP_ALPHA)
 private val full = A256.toInt()
 
-internal class MvQuads {
+internal interface MvPainter {
+    fun quad(
+        c: Canvas, img: KitImage, x0: Int, y0: Int, x1: Int, y1: Int,
+        dx0: Int, dy0: Int, dx1: Int, dy1: Int, rgb: Int, a: Int,
+    )
+    fun expose(gain: Int, lift: Int)
+    fun ground(c: Canvas, img: KitImage, ps: MvPose, f: MvFrame, a: Int)
+    fun rest(c: Canvas, img: KitImage, ps: MvPose, f: MvFrame, a: Int)
+}
+
+internal class MvQuads(private val painter: MvPainter) {
     var used = 0
     var page = 0
-    private val src = Rect()
-    private val dst = Rect()
-    private val paint = Paint().also { it.isFilterBitmap = false }
 
     fun room(): Int = min(MV_OPS - used, FRAME_OPS - MV_TAIL - used - page)
 
-    fun add(nc: Canvas, b: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int, x: Int, y: Int, scale: Int, rgb: Int, a: Int) {
+    fun add(nc: Canvas, b: KitImage, x0: Int, y0: Int, x1: Int, y1: Int, x: Int, y: Int, scale: Int, rgb: Int, a: Int) {
         if (a <= 0 || x1 <= x0 || y1 <= y0 || room() <= 0) return
         used++
-        src.set(x0, y0, x1, y1)
-        dst.set(x + x0 * scale, y + y0 * scale, x + x1 * scale, y + y1 * scale)
-        paint.color = rgb or OPAQUE
-        paint.alpha = min(a, TOP_ALPHA)
-        nc.drawBitmap(b, src, dst, paint)
+        painter.quad(nc, b, x0, y0, x1, y1, x + x0 * scale, y + y0 * scale, x + x1 * scale, y + y1 * scale, rgb, a)
     }
 }
 
-internal class MvPaints(smooth: Boolean) {
+internal class MvPaints(val painter: MvPainter) {
     val order = IntArray(MV_SLOTS)
     val white = Ink.white.toArgb()
     val black = Color(Tok.color_black).toArgb()
-    val ground = Paint().also { it.isFilterBitmap = smooth }
-    val quads = MvQuads()
+    val quads = MvQuads(painter)
     var spans = IntArray(0)
     val grown = IntArray(BOX)
-    val rest = Paint().also { it.isFilterBitmap = smooth }
-    var ruleMask: Bitmap? = null
-    val matrix = Matrix()
+    var ruleMask: KitImage? = null
     val pose = MvPose()
     val expo = MvExpo()
-    private val cm = ColorMatrix()
-    private val values = FloatArray(cm.array.size)
-    private var gain = full
-    private var lift = 0
-
-    fun expose(g: Int, l: Int) {
-        if (g == gain && l == lift) return
-        gain = g
-        lift = l
-        if (g == full && l == 0) {
-            ground.colorFilter = null
-            return
-        }
-        val k = g / A256.toFloat()
-        values.fill(0f)
-        for (c in 0 until RGB) {
-            values[c * ROW + c] = k
-            values[c * ROW + RGB + 1] = l.toFloat()
-        }
-        values[RGB * ROW + RGB] = 1f
-        cm.set(values)
-        ground.colorFilter = ColorMatrixColorFilter(cm)
-    }
 }
 
-private const val RGB = 3
-private const val OPAQUE = 0xFF000000.toInt()
-private const val ROW = 5
 private const val FRAME_OPS = 96
 private const val MV_TAIL = 3
 private const val MV_OPS = 72
@@ -117,40 +86,33 @@ private const val THREE = 3
 private const val RIGHT = 2
 private const val BOTTOM = 3
 
-private fun Paint.drawGround(nc: Canvas, g: Bitmap, ps: MvPose, f: MvFrame, m: Matrix, a: Int) {
-    mvMatrix(ps, f, m)
-    m.preScale(f.h / g.width.toFloat(), f.h / g.height.toFloat())
-    alpha = min(a, TOP_ALPHA)
-    nc.drawBitmap(g, m, this)
-}
-
 private fun groundOps(nc: Canvas, mv: SaverMv, now: Long, pos: Long, fade: Int) {
-    val g = mv.ground?.bitmap ?: return
+    val g = mv.ground?.image ?: return
     if (mv.cardUp(now, pos)) return
     val paints = mv.paints
     val f = mv.frame
     var a = mv.groundA(now)
     mv.expoAt(now, fade, paints.expo)
-    paints.expose(paints.expo.gain, paints.expo.lift)
+    paints.painter.expose(paints.expo.gain, paints.expo.lift)
     val mix = mv.lastMix
     val on = if (mix > 0) mix * a shr A_BITS else 0
     if (mix > 0 && a < full) a = a * (full - mix) / max(1, full - on)
     if (mix >= 0) paints.pose.set(mv.oldPose) else mv.pose(now, paints.pose)
-    paints.ground.drawGround(nc, g, paints.pose, f, paints.matrix, a)
+    paints.painter.ground(nc, g, paints.pose, f, a)
     if (mix <= 0) return
     if (mv.froze) paints.pose.set(mv.nextPose) else mv.pose(now, paints.pose)
-    paints.ground.drawGround(nc, g, paints.pose, f, paints.matrix, on)
+    paints.painter.ground(nc, g, paints.pose, f, on)
 }
 
 fun DrawScope.saverMvRest(mv: SaverMv, now: Long) {
     val f = mv.frame
     drawRect(Ink.bg, Offset(f.x.toFloat(), f.y.toFloat()), Size(f.w.toFloat(), f.h.toFloat()))
-    val g = mv.ground?.bitmap ?: return
+    val g = mv.ground?.image ?: return
     if (mv.restAt < 0) return
     val k = if (wakeMs > 0) easeOut((now - mv.restAt).coerceIn(0L, wakeMs) * ONE / wakeMs) else ONE
     val paints = mv.paints
     mv.camera.eased(mv.restFrom, k, paints.pose)
-    drawIntoCanvas { c -> paints.rest.drawGround(c.nativeCanvas, g, paints.pose, f, paints.matrix, mv.groundA(now)) }
+    drawIntoCanvas { c -> paints.painter.rest(c, g, paints.pose, f, mv.groundA(now)) }
 }
 
 private fun cardOps(nc: Canvas, mv: SaverMv, c: MvSlot, ca: Int) {
@@ -223,7 +185,7 @@ private fun ruleOps(nc: Canvas, mv: SaverMv, pos: Long, a: Int) {
     if (a <= 0) return
     val f = mv.frame
     val p = mv.paints
-    val bm = p.ruleMask ?: mvAlpha8(ByteArray(f.h) { ruleA.toByte() }, 1, f.h).also { p.ruleMask = it }
+    val bm = p.ruleMask ?: Kit.host.raster.alpha8(ByteArray(f.h) { ruleA.toByte() }, 1, f.h).also { p.ruleMask = it }
     for (c in r.rule) {
         val y0 = max(0, c.y0)
         val y1 = min(f.h, c.y1)
@@ -457,7 +419,7 @@ fun DrawScope.saverMvGround(mv: SaverMv, now: Long, shown: Float = 1f) {
     if (!mv.on) return
     val pos = mv.position(now)
     val fade = (shown * full).roundToInt()
-    drawIntoCanvas { c -> groundOps(c.nativeCanvas, mv, now, pos, fade) }
+    drawIntoCanvas { c -> groundOps(c, mv, now, pos, fade) }
     val pl = mv.plan ?: return
     if (fade >= full) return
     val card = mv.open(pl, pos, mv.cardIn(now), mv.cardOn(now))
@@ -486,8 +448,7 @@ fun DrawScope.saverMv(mv: SaverMv, now: Long, shown: Float = 1f) {
         }
         order[j] = k
     }
-    drawIntoCanvas { c ->
-        val nc = c.nativeCanvas
+    drawIntoCanvas { nc ->
         mv.effects?.ops(nc, qd, pos, a, paints.white, paints.black)
         for (k in order) lineOps(nc, mv, slots[k], pos, now, a)
         ruleOps(nc, mv, pos, a)

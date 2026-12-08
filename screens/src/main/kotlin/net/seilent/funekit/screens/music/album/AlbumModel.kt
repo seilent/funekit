@@ -6,7 +6,8 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
+import net.seilent.funekit.Kit
+import net.seilent.funekit.kit.art.HeldArt
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.CancellationException
@@ -213,7 +214,7 @@ class AlbumModel(entry: Long, val id: Long) : PageModel(entry, MusicPage.Album(i
     val rings = PressSlots()
     var playing by mutableStateOf<Long?>(null)
     var hidden by mutableStateOf(false)
-    val art = mutableStateMapOf<ArtKey, ImageBitmap?>()
+    val art = mutableStateMapOf<ArtKey, HeldArt?>()
     var arts by mutableIntStateOf(0)
         private set
     var aim by mutableIntStateOf(-1)
@@ -307,7 +308,7 @@ class AlbumModel(entry: Long, val id: Long) : PageModel(entry, MusicPage.Album(i
 
     fun image(px: Int): ImageBitmap? {
         arts
-        return head?.art?.let { art[ArtKey.Cover(it, px)] }
+        return head?.art?.let { art[ArtKey.Cover(it, px)]?.draw }
     }
 
     override fun boxed(head: Row): Boolean? {
@@ -414,7 +415,7 @@ class AlbumModel(entry: Long, val id: Long) : PageModel(entry, MusicPage.Album(i
         } catch (e: Exception) {
             return true
         }
-        art[k] = b?.asImageBitmap()
+        art[k] = b?.let { HeldArt(it, Kit.host.raster.compose(it)) }
         arts++
         return false
     }
@@ -423,8 +424,8 @@ class AlbumModel(entry: Long, val id: Long) : PageModel(entry, MusicPage.Album(i
         val g = geo ?: return null
         if (ref == null) return null
         val l = cache[ArtKey.Cover(ref, g.large)]
-        if (l != null && g.large > tile) return l.asImageBitmap()
-        return cache[ArtKey.Cover(ref, g.grid)]?.asImageBitmap()
+        if (l != null && g.large > tile) return Kit.host.raster.compose(l)
+        return cache[ArtKey.Cover(ref, g.grid)]?.let { Kit.host.raster.compose(it) }
     }
 
     fun play(state: PlayerState) {

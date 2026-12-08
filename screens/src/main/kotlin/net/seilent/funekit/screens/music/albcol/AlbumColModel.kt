@@ -7,7 +7,8 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
+import net.seilent.funekit.Kit
+import net.seilent.funekit.kit.art.HeldArt
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.CancellationException
@@ -133,7 +134,7 @@ class AlbumColModel(entry: Long, val letter: Int) : PageModel(entry, MusicPage.A
     val press = PressSlots()
     var ringRow = -1
     val fade = ThumbFade()
-    val art = mutableStateMapOf<ArtKey, ImageBitmap?>()
+    val art = mutableStateMapOf<ArtKey, HeldArt?>()
     val tracks = mutableStateMapOf<Long, List<String>>()
     var playing by mutableLongStateOf(NO_ALBUM)
     var hidden by mutableLongStateOf(NO_ALBUM)
@@ -250,7 +251,7 @@ class AlbumColModel(entry: Long, val letter: Int) : PageModel(entry, MusicPage.A
         } catch (e: Exception) {
             return true
         }
-        art[k] = b?.asImageBitmap()
+        art[k] = b?.let { HeldArt(it, Kit.host.raster.compose(it)) }
         return false
     }
 
@@ -272,7 +273,7 @@ class AlbumColModel(entry: Long, val letter: Int) : PageModel(entry, MusicPage.A
         val a = row(r) ?: return ColEntry(-1, null, emptyList(), false, null, false, false)
         val side = geo?.side ?: 0
         val k = a.art?.let { ArtKey.Cover(it, side) }
-        val img = k?.let { art[it] }
+        val img = k?.let { art[it]?.draw }
         return ColEntry(-1, a, tracks[a.id].orEmpty(), a.id == playing, img, k == null || (k in art && img == null), a.id == hidden)
     }
 

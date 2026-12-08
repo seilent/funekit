@@ -160,7 +160,7 @@ class AlbumColDraw(
         val n = m.count
         for (r in 0 until n) {
             val a = m.row(r) ?: continue
-            if (a.id == album) return a.art?.let { m.art[ArtKey.Cover(it, geo.side)] }
+            if (a.id == album) return a.art?.let { m.art[ArtKey.Cover(it, geo.side)]?.draw }
         }
         return null
     }

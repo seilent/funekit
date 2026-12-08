@@ -1,5 +1,7 @@
 package net.seilent.funekit.kit.saver.mv
 
+import net.seilent.funekit.core.charCount
+import net.seilent.funekit.core.codeAt
 import net.seilent.funekit.fx
 import net.seilent.funekit.fxInt
 import net.seilent.funekit.fxMul
@@ -100,8 +102,8 @@ internal class MvPlan {
 internal fun kana(s: String): Boolean {
     var i = 0
     while (i < s.length) {
-        val c = s.codePointAt(i)
-        i += Character.charCount(c)
+        val c = s.codeAt(i)
+        i += charCount(c)
         if (c in HIRAGANA..HIRAGANA_END || c in KATAKANA..KATAKANA_END || c in KATAKANA_EXT..KATAKANA_EXT_END ||
             c in HALF_KANA..HALF_KANA_END
         ) return true
@@ -348,9 +350,9 @@ internal fun mvPlan(w: SaverWords, f: MvFrame, wide64: IntArray): MvPlan {
         var c = 0
         var i = 0
         while (i < t.length) {
-            val cp = t.codePointAt(i)
+            val cp = t.codeAt(i)
             if (!blankCp(cp)) c++
-            i += Character.charCount(cp)
+            i += charCount(cp)
         }
         return c
     }

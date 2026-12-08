@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import net.seilent.funekit.BidiBase
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
@@ -27,7 +28,6 @@ import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.stack.DrawRecord
 import net.seilent.funekit.kit.word
 import net.seilent.funekit.px
-import java.text.Bidi
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -68,7 +68,7 @@ class LockInk(
 )
 
 @Composable
-fun rememberLockWord(text: String, role: Role, s: Scale, base: Int = Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT): Word {
+fun rememberLockWord(text: String, role: Role, s: Scale, base: Int = BidiBase.DEFAULT_LTR): Word {
     val m = rememberTextMeasurer()
     val fonts = LocalFontFamilyResolver.current
     val density = LocalDensity.current

@@ -24,14 +24,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -41,15 +39,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
 import net.seilent.funekit.api.FailFast
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.Play
-import net.seilent.funekit.kit.art.Art
 import net.seilent.funekit.kit.art.ArtKey
 import net.seilent.funekit.kit.art.cover
-import net.seilent.funekit.kit.art.squareArt
 import net.seilent.funekit.kit.lock.LockInk
 import net.seilent.funekit.kit.lock.LockLayout
 import net.seilent.funekit.kit.lock.lockPaint
@@ -209,18 +206,17 @@ fun LockScreen(
             state.wake = wakeAt(state.read(np, clocks(), t, false), t, wall())
         }
     }
-    val context = LocalContext.current
-    val cache = remember(context) { Art.get(context) }
+    val cache = Kit.host.art
     val side = l.artSide
     val ref = np.shown.art
-    var square by remember(ref, side) { mutableStateOf(ref?.let { cache[ArtKey.Cover(it, side)] }?.asImageBitmap()) }
+    var square by remember(ref, side) { mutableStateOf(ref?.let { cache[ArtKey.Cover(it, side)] }?.let { Kit.host.raster.compose(it) }) }
     val src = feeds.src
     LaunchedEffect(ref, side, src) {
         val r = ref ?: return@LaunchedEffect
         val source = src ?: return@LaunchedEffect
         if (square != null) return@LaunchedEffect
         square = try {
-            withContext(read) { cache.cover(r, side) { source.viewed { it.art(r, side) } }?.asImageBitmap() }
+            withContext(read) { cache.cover(r, side) { source.viewed { it.art(r, side) } }?.let { Kit.host.raster.compose(it) } }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -232,7 +228,7 @@ fun LockScreen(
     var phoneSquare by remember(phoneArt, side) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(phoneArt, side) {
         val p = phoneArt ?: return@LaunchedEffect
-        phoneSquare = withContext(Dispatchers.Default) { squareArt(p, side).asImageBitmap() }
+        phoneSquare = withContext(Dispatchers.Default) { Kit.host.raster.let { it.compose(it.square(p, side)) } }
     }
     val phone = np.variant
     val art = if (phone) phoneSquare else square

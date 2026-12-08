@@ -49,6 +49,7 @@ dependencies {
     api(project(":api"))
     api(project(":kit"))
     implementation(project(":core"))
+    implementation("org.jetbrains.kotlinx:atomicfu:0.33.0")
     implementation(platform("androidx.compose:compose-bom:2026.06.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")

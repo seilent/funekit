@@ -2,12 +2,22 @@ package net.seilent.funekit
 
 import androidx.compose.ui.text.font.FontFamily
 import net.seilent.funekit.kit.WordMetrics
+import net.seilent.funekit.kit.art.Art
+import net.seilent.funekit.kit.art.Raster
+import net.seilent.funekit.kit.overlay.Tilt
+import net.seilent.funekit.kit.saver.SaverGlyphs
+import net.seilent.funekit.kit.saver.SaverPainter
+import net.seilent.funekit.kit.saver.mv.MvPainter
 import kotlin.concurrent.Volatile
 
 interface KitHost {
     val text: KitText
     val fonts: KitFonts
+    val raster: Raster
+    val art: Art
     fun onMain(): Boolean
+    fun saverGlyphs(fonts: FontFamily.Resolver, hanMinPx: Float): SaverGlyphs
+    fun elapsedMs(): Long
 }
 
 interface KitFonts {
@@ -20,6 +30,9 @@ interface KitFonts {
 
 internal interface KitParts {
     fun words(): WordMetrics
+    fun mvPainter(smooth: Boolean): MvPainter
+    fun saverPainter(): SaverPainter
+    fun tilt(values: FloatArray): Tilt
 }
 
 object Kit {

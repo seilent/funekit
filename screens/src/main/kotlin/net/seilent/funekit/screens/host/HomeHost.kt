@@ -1,6 +1,5 @@
 package net.seilent.funekit.screens.host
 
-import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -21,11 +20,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
@@ -37,6 +34,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Scale
 import net.seilent.funekit.api.ArtRef
 import net.seilent.funekit.api.Busy
@@ -54,9 +52,7 @@ import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.MenuForm
 import net.seilent.funekit.kit.Scheme
 import net.seilent.funekit.kit.Toast
-import net.seilent.funekit.kit.art.Art
 import net.seilent.funekit.kit.art.ArtKey
-import net.seilent.funekit.kit.art.configFor
 import net.seilent.funekit.kit.art.cover
 import net.seilent.funekit.kit.art.largeArt
 import net.seilent.funekit.kit.home.HomeEntry
@@ -621,9 +617,8 @@ fun rememberHomeState(
     log: (String) -> Unit,
 ): HomeState {
     require(entries.distinctBy { it.word }.size == entries.size) { "a home entry is listed once" }
-    val context = LocalContext.current
     val words = remember(entries) { entries.map { it.word } }
-    val qp = remember(source) { QuickplayState(Art.get(context)).also { it.waiting = source != null } }
+    val qp = remember(source) { QuickplayState(Kit.host.art).also { it.waiting = source != null } }
     val ink = remember(entries, sub, scale, density, fonts) { homeInk(measurer, fonts, scale, density, entries, sub) }
     val geo = remember(scale, entries.size) { HomeGeo(scale, entries.size) }
     val menu = rememberHomeMenu(words, now)
@@ -717,7 +712,7 @@ fun rememberHomeState(
                     }
                     val key = ArtKey.Cover(ref, side)
                     if (key in refusals) continue
-                    val got = quiet { withContext(Dispatchers.IO) { listOfNotNull(Art.get(context).cover(ref, side) { if (item.kind == QpKind.App) src.appArt(item, side) else (ref as? ArtRef)?.let { src.art(it, side) } }?.asImageBitmap()) } }
+                    val got = quiet { withContext(Dispatchers.IO) { listOfNotNull(Kit.host.art.cover(ref, side) { if (item.kind == QpKind.App) src.appArt(item, side) else (ref as? ArtRef)?.let { src.art(it, side) } }) } }
                     if (got == null) {
                         refusals += key
                         continue
@@ -840,8 +835,8 @@ fun <S : Any> HomeLayer(
         val ref = quiet { m.viewed { it.artRef(r.track) } } ?: return
         if (np.shown.track == r.track && np.artFor == r.track && np.artRef == ref && np.art != null) return
         var pic = 0L
-        val b = quiet { withContext(Dispatchers.IO) { largeArt(side, configFor(Build.VERSION.SDK_INT, true), { pic = it }) { m.viewed { it.art(ref, side) } } } } ?: return
-        if (state.asked === k) np.warm = NpWarm(r.track, ref, side, b.asImageBitmap(), pic)
+        val b = quiet { withContext(Dispatchers.IO) { largeArt(side, { pic = it }) { m.viewed { it.art(ref, side) } } } } ?: return
+        if (state.asked === k) np.warm = NpWarm(r.track, ref, side, Kit.host.raster.compose(b), pic)
     }
     fun ask(t: QpTile) {
         val prev = state.asked?.request

@@ -566,10 +566,10 @@ internal fun SaverScenes.settle(
     val ys = List(m) { ArrayList<Seg>() }
     val ks = List(m) { ArrayList<Seg>() }
     for (j in 0 until m) spansOf(y, v[j], ys[j], ks[j])
-    val cand = sortedSetOf(0L)
+    val cand = mutableListOf(0L)
     for (j in 0 until m) for (k in ks[j]) for (s in ys[j]) if (k.b > s.a && k.b - s.a <= cap) cand += k.b - s.a
     val t0 = Y.t0
-    for (d in cand) {
+    for (d in cand.distinct().sorted()) {
         var ok = true
         var j = 0
         while (j < m && ok) {
@@ -841,9 +841,9 @@ internal fun SaverScenes.hold(y: Int, v: List<Need>, from: Long) {
         fun shiftFor(j: Int, d: Long, copy: Int, keep: Int): Fix? {
             val K = lanes[v[j].k]
             val sp = abs(pxOf(K.spec.speed))
-            val dts = sortedSetOf(0L)
+            val dts = mutableListOf(0L)
             for (c in copy until ks[j].size) for (k in ks[j][c]) for (s in ys[j]) if (s.b + d > k.a) dts += s.b + d - k.a
-            for (dt in dts) {
+            for (dt in dts.distinct().sorted()) {
                 val add = ceil(dt * sp / MS).toInt()
                 if (add > K.period) break
                 val g = Fix(v[j].k, copy, keep, add, ceil(add * MS / sp).toLong())
@@ -1019,7 +1019,7 @@ internal fun SaverScenes.hold(y: Int, v: List<Need>, from: Long) {
         }
 
         if (entry) {
-            val cand = sortedSetOf(0L)
+            val cand = mutableListOf(0L)
             fun ends(j: Int, on: List<Seg>) {
                 for (k in on) for (q in ys[j]) if (k.b > q.a && k.b - q.a <= cap) cand += k.b - q.a
             }
@@ -1057,7 +1057,7 @@ internal fun SaverScenes.hold(y: Int, v: List<Need>, from: Long) {
             var best: List<Fix> = emptyList()
             var bd = NEVER
             var bs = NEVER
-            for (d in cand) {
+            for (d in cand.distinct().sorted()) {
                 if (pr.left <= 0 || pr.capped) {
                     pr.capped = true
                     break
@@ -1102,13 +1102,14 @@ internal fun SaverScenes.hold(y: Int, v: List<Need>, from: Long) {
         }
         val fs = ArrayList<Fix>()
         if (first && solve(0, true, fs) && apply(fs)) return done(0)
-        val cand = sortedSetOf(0L)
+        val cand = mutableListOf(0L)
         for (jj in 0 until m) for (k in kall[jj]) for (s in ys[jj]) if (k.b > s.a && k.b - s.a <= cap) cand += k.b - s.a
+        val ds = cand.distinct().sorted()
         for (brk in booleanArrayOf(false, true)) {
             var bd = if (brk) NEVER else wait
             var bs = bd
             var best: List<Fix> = emptyList()
-            for (d in cand) {
+            for (d in ds) {
                 if (bs != NEVER && d >= bs) break
                 if (solve(d, brk, fs) && (bs == NEVER || sh[0] < bs || (sh[0] == bs && d < bd))) {
                     bd = d

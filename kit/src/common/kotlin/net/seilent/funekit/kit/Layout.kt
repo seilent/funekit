@@ -5,6 +5,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
+import net.seilent.funekit.core.roundHalfUp
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.px
 import net.seilent.funekit.textPx
@@ -36,15 +37,15 @@ private const val PEN = 64
 private const val INDENT_DIGITS = 4
 private const val HALF = 2
 
-fun pen64(u: Float, ppu: Float): Int = Math.round(u * ppu * PEN)
+fun pen64(u: Float, ppu: Float): Int = roundHalfUp(u * ppu * PEN)
 
-fun pen64(px: Float): Int = Math.round(px * PEN)
+fun pen64(px: Float): Int = roundHalfUp(px * PEN)
 
 fun penPx(x64: Int): Float = x64.toFloat() / PEN
 
-fun penFloor(x64: Int): Int = Math.floorDiv(x64, PEN)
+fun penFloor(x64: Int): Int = x64.floorDiv(PEN)
 
-fun penCeil(x64: Int): Int = -Math.floorDiv(-x64, PEN)
+fun penCeil(x64: Int): Int = -(-x64).floorDiv(PEN)
 
 class RowLines(val pitch: Int, val title: Int, val sub: Int, val titleX64: Int) {
     val titleX: Int get() = penFloor(titleX64)
@@ -79,7 +80,7 @@ object Layout {
     }
 
     fun collectionBase(s: Scale, top: Int): Int {
-        val cap = Math.round(Tok.capHeight * rolePx(Roles.listCollection, s))
+        val cap = roundHalfUp(Tok.capHeight * rolePx(Roles.listCollection, s))
         return top + (px(Tok.rowPlayRing, s.ppu) + cap + 1) / HALF
     }
 
@@ -87,7 +88,7 @@ object Layout {
 
     fun thumbsX(s: Scale, collection: Boolean): Int {
         val x64 = if (collection) pen64(Tok.rowCollectionTextX, s.ppu) else pen64(Tok.hubEdge + Tok.songIndent, s.ppu)
-        return Math.floorDiv(x64 + pen64(Tok.rowThumbIndent, s.ppu) + PEN / HALF, PEN)
+        return (x64 + pen64(Tok.rowThumbIndent, s.ppu) + PEN / HALF).floorDiv(PEN)
     }
 
     fun row(
@@ -122,7 +123,7 @@ object Layout {
             },
             s,
         )
-        val cap = Math.round(Tok.capHeight * primary)
+        val cap = roundHalfUp(Tok.capHeight * primary)
         val tile = if (appTile) Rows.appTile(s, top, collection) else null
         val title = when {
             tile != null -> Rows.capBaseline(tile, cap)
@@ -133,7 +134,7 @@ object Layout {
         }
         val sub = when {
             song -> title + px(Tok.songSubDrop, s.ppu)
-            collection && tile == null -> title + px(Tok.rowCountDrop, s.ppu) + Math.round(Tok.capHeight * secondary)
+            collection && tile == null -> title + px(Tok.rowCountDrop, s.ppu) + roundHalfUp(Tok.capHeight * secondary)
             else -> top + pitch - inset - Metrics.descent(secondary)
         }
         val x64 = when {

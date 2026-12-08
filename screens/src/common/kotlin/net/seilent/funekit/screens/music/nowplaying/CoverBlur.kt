@@ -1,8 +1,7 @@
 package net.seilent.funekit.screens.music.nowplaying
 
-import android.graphics.Bitmap
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Scale
 import net.seilent.funekit.fx
 import net.seilent.funekit.fxInt
@@ -196,6 +195,7 @@ object CoverBlur {
         for (i in src.indices) src[i] = overTile(src[i])
         val g = cover(src, image.width, image.height, bw, bh, s) ?: return null
         for (i in g.px.indices) g.px[i] = g.px[i] or (BYTE shl ALPHA)
-        return Bitmap.createBitmap(g.px, g.w, g.h, Bitmap.Config.ARGB_8888).asImageBitmap()
+        val raster = Kit.host.raster
+        return raster.compose(raster.fromArgb(g.px, g.w, g.h))
     }
 }

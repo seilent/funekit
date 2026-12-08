@@ -2,6 +2,9 @@ package net.seilent.funekit.kit.saver.mv
 
 import net.seilent.funekit.Case
 import net.seilent.funekit.Weight
+import net.seilent.funekit.core.charCount
+import net.seilent.funekit.core.codeAt
+import net.seilent.funekit.core.codeCount
 import net.seilent.funekit.fx
 import net.seilent.funekit.fxInt
 import net.seilent.funekit.fxMul
@@ -408,8 +411,8 @@ internal fun mvTall(f: MvFrame, l: MvLine, w: SaverWords, wide64: Int, shaped: I
         var head = false
         var i = 0
         while (i < t.length) {
-            val c = t.codePointAt(i)
-            i += Character.charCount(c)
+            val c = t.codeAt(i)
+            i += charCount(c)
             if (!letterCp(c) || c in ARROWS..ARROWS_END || c in PICTS..PICTS_END) continue
             if (cjkCp(c) && c !in FULL_DIGIT..FULL_LATIN_END) {
                 head = true
@@ -417,7 +420,7 @@ internal fun mvTall(f: MvFrame, l: MvLine, w: SaverWords, wide64: Int, shaped: I
             }
             break
         }
-        val units = rest.codePointCount(0, rest.length)
+        val units = codeCount(rest, 0, rest.length)
         val es = f.textPx(subU)
         val el = f.textPx(leadU)
         val step = max(1, es + rnd(fxMul(vertTrack, fxInt(es))))
@@ -579,8 +582,8 @@ internal fun mvLay(
         var i = 0
         while (i < main.length) {
             val b = i
-            val c = main.codePointAt(i)
-            i += Character.charCount(c)
+            val c = main.codeAt(i)
+            i += charCount(c)
             if (!letterCp(c) || c in ARROWS..ARROWS_END || c in PICTS..PICTS_END) continue
             if (cjkCp(c) && c !in FULL_DIGIT..FULL_LATIN_END) {
                 head = main.substring(b, i)

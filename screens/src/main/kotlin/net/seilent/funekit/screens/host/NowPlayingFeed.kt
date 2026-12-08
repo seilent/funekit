@@ -1,7 +1,5 @@
 package net.seilent.funekit.screens.host
 
-import android.graphics.Bitmap
-import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -10,11 +8,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
-import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
+import net.seilent.funekit.Kit
 import net.seilent.funekit.api.Busy
 import net.seilent.funekit.api.Disconnected
 import net.seilent.funekit.api.LibraryState
@@ -27,7 +25,7 @@ import net.seilent.funekit.api.Row
 import net.seilent.funekit.api.Stale
 import net.seilent.funekit.kit.Play
 import net.seilent.funekit.kit.Toast
-import net.seilent.funekit.kit.art.configFor
+import net.seilent.funekit.kit.art.KitImage
 import net.seilent.funekit.kit.art.largeArt
 import net.seilent.funekit.kit.np.NpLayout
 import net.seilent.funekit.kit.stack.Turn
@@ -211,7 +209,7 @@ fun NowPlayingFeed(np: NowPlayingModel, g: NpLayout, src: MusicSource?, phone: P
         var pic = 0L
         val warm = np.warm?.takeIf { it.track == track && it.ref == ref && it.side == g.artSide }
         val img = when {
-            np.variant -> phoneArt?.asImageBitmap()
+            np.variant -> phoneArt?.let { Kit.host.raster.compose(it) }
             ref == null || source == null -> null
             warm != null -> {
                 np.warm = null
@@ -219,10 +217,9 @@ fun NowPlayingFeed(np: NowPlayingModel, g: NpLayout, src: MusicSource?, phone: P
                 warm.image
             }
             else -> {
-                val config = configFor(Build.VERSION.SDK_INT, true)
-                var got: List<Bitmap?>? = null
+                var got: List<KitImage?>? = null
                 source.artWalk {
-                    got = quietly { withContext(Dispatchers.IO) { listOf(largeArt(g.artSide, config, { pic = it }) { source.viewed { it.art(ref, g.artSide) } }) } }
+                    got = quietly { withContext(Dispatchers.IO) { listOf(largeArt(g.artSide, { pic = it }) { source.viewed { it.art(ref, g.artSide) } }) } }
                     if (got == null) {
                         np.art = null
                         np.artKey = null
@@ -230,7 +227,7 @@ fun NowPlayingFeed(np: NowPlayingModel, g: NpLayout, src: MusicSource?, phone: P
                     }
                     got == null
                 }
-                got?.single()?.asImageBitmap()
+                got?.single()?.let { Kit.host.raster.compose(it) }
             }
         }
         if (np.variant) {

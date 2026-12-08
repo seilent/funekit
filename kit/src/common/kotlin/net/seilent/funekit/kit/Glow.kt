@@ -1,6 +1,5 @@
 package net.seilent.funekit.kit
 
-import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -9,12 +8,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Scale
 import net.seilent.funekit.fx
 import net.seilent.funekit.gen.Glyph
@@ -272,7 +271,8 @@ class Glow(dilate: Float = Tok.pressGlowDilate, blur: Float = Tok.pressGlow, alp
         val gw = w + SIDES * g
         val gh = h + SIDES * g
         val argb = IntArray(out.size) { (out[it] shl ALPHA_SHIFT) or RGB }
-        return GlowMask(Bitmap.createBitmap(argb, gw, gh, Bitmap.Config.ARGB_8888).asImageBitmap(), x0 - g, y0 - g)
+        val raster = Kit.host.raster
+        return GlowMask(raster.compose(raster.fromArgb(argb, gw, gh)), x0 - g, y0 - g)
     }
 }
 
@@ -301,7 +301,8 @@ object GlowCache {
 
     private fun image(cov: IntArray, w: Int, h: Int): ImageBitmap {
         val argb = IntArray(cov.size) { (cov[it] shl ALPHA_SHIFT) or RGB }
-        return Bitmap.createBitmap(argb, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
+        val raster = Kit.host.raster
+        return raster.compose(raster.fromArgb(argb, w, h))
     }
 
     private fun keep(k: String, make: () -> GlowMask?): GlowMask? {

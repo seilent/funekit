@@ -1,6 +1,6 @@
 package net.seilent.funekit.kit.saver.mv
 
-import android.graphics.Matrix
+import net.seilent.funekit.core.Host
 import net.seilent.funekit.fx
 import net.seilent.funekit.fxMul
 import net.seilent.funekit.gen.Tok
@@ -646,8 +646,8 @@ internal class MvCamera(private val f: MvFrame) {
         when (shot) {
             MvShot.Gap, MvShot.Outro -> {
                 val r = if (s.kind == MvScene.Outro) s.sign * rollDeg * lean(t) else 0.0
-                val c = abs(cos(Math.toRadians(r)))
-                val n = abs(sin(Math.toRadians(r)))
+                val c = abs(cos(Host.sys.radians(r)))
+                val n = abs(sin(Host.sys.radians(r)))
                 val fill = max(sw * c + sh * n, sw * n + sh * c) / g
                 val e = max(1.0, d * pull)
                 val q = if (d < shotMin) 0.0 else min(1.0, (1 - exp(-t / e)) / (1 - exp(-d / e)))
@@ -669,7 +669,7 @@ internal class MvCamera(private val f: MvFrame) {
                         for (k in 0..probes.size) {
                             val u = if (k < probes.size) probes[k] else d
                             val sc = scaleAt(u)
-                            val r = Math.toRadians(s.sign * rollDeg * lean(u))
+                            val r = Host.sys.radians(s.sign * rollDeg * lean(u))
                             val c = cos(r)
                             val n = sin(r)
                             for (qi in 0..1) for (qj in 0..1) {
@@ -738,7 +738,7 @@ internal class MvCamera(private val f: MvFrame) {
         rest(o)
         val q = k / one
         val s = from.scale / one
-        val r = Math.toRadians(-from.roll / one)
+        val r = Host.sys.radians(-from.roll / one)
         var c = cos(r) * s
         var n0 = sin(r) * s
         val fx0 = from.sx / one
@@ -749,7 +749,7 @@ internal class MvCamera(private val f: MvFrame) {
         n0 -= n0 * q
         val ox = o.ax / one
         val oy = o.ay / one
-        o.put(0.0, 0.0, x + (ox - x) * q, y + (oy - y) * q, hypot(c, n0), -Math.toDegrees(atan2(n0, c)))
+        o.put(0.0, 0.0, x + (ox - x) * q, y + (oy - y) * q, hypot(c, n0), -Host.sys.degrees(atan2(n0, c)))
     }
 }
 
@@ -763,15 +763,6 @@ internal fun mvLineIndex(p: MvPlan, ms: Long): Int {
         if (p.lines[m].ms < ms) lo = m + 1 else hi = m
     }
     return lo
-}
-
-internal fun mvMatrix(ps: MvPose, f: MvFrame, m: Matrix) {
-    val s = (ps.scale / one).toFloat()
-    m.reset()
-    m.postTranslate(-(ps.sx / one).toFloat(), -(ps.sy / one).toFloat())
-    if (ps.roll != 0L) m.postRotate(-(ps.roll / one).toFloat())
-    m.postScale(s, s)
-    m.postTranslate((ps.ax / one).toFloat() + f.x, (ps.ay / one).toFloat() + f.y)
 }
 
 private fun score(map: IntArray): LongArray? {

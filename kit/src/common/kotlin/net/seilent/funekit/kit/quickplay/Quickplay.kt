@@ -13,14 +13,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
@@ -40,6 +39,8 @@ import net.seilent.funekit.kit.TileGlowAt
 import net.seilent.funekit.kit.Word
 import net.seilent.funekit.kit.art.Art
 import net.seilent.funekit.kit.art.ArtKey
+import net.seilent.funekit.kit.art.HeldArt
+import net.seilent.funekit.kit.art.KitImage
 import net.seilent.funekit.kit.artTile
 import net.seilent.funekit.kit.boxInk
 import net.seilent.funekit.kit.home.COLUMNS
@@ -374,7 +375,7 @@ data class QpLook(val focus: Int, val framed: List<Boolean>, val revision: Int, 
 
 class QuickplayState(private val cache: Art) {
     var data by mutableStateOf(QpData.EMPTY)
-    private val art = HashMap<ArtKey.Cover, ImageBitmap>()
+    private val art = HashMap<ArtKey.Cover, HeldArt>()
     private val failed = HashSet<ArtKey.Cover>()
     var revision by mutableIntStateOf(0)
         private set
@@ -423,19 +424,19 @@ class QuickplayState(private val cache: Art) {
 
     fun art(ref: Any?, side: Int): ImageBitmap? {
         val k = ArtKey.Cover(ref ?: return null, side)
-        return art[k] ?: cache[k]?.asImageBitmap()
+        return art[k]?.draw ?: cache[k]?.let { Kit.host.raster.compose(it) }
     }
 
     fun tried(ref: Any, side: Int): Boolean = ArtKey.Cover(ref, side).let { it in art || it in failed }
 
-    fun putArt(ref: Any, side: Int, b: ImageBitmap?) {
+    fun putArt(ref: Any, side: Int, img: KitImage?) {
         revision++
         val k = ArtKey.Cover(ref, side)
-        if (b == null) {
+        if (img == null) {
             failed += k
         } else {
             failed -= k
-            art[k] = b
+            art[k] = HeldArt(img, Kit.host.raster.compose(img))
         }
     }
 
@@ -463,8 +464,8 @@ class QuickplayState(private val cache: Art) {
             if (b == null) {
                 i.remove()
                 revision++
-            } else if (b !== e.value.asAndroidBitmap()) {
-                e.setValue(b.asImageBitmap())
+            } else if (b !== e.value.img) {
+                e.setValue(HeldArt(b, Kit.host.raster.compose(b)))
                 revision++
             }
         }

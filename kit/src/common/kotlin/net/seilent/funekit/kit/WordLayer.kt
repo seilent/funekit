@@ -1,6 +1,5 @@
 package net.seilent.funekit.kit
 
-import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
@@ -10,7 +9,6 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -21,6 +19,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.LayoutDirection
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Role
 import net.seilent.funekit.Scale
 import net.seilent.funekit.gen.Tok
@@ -62,18 +61,19 @@ class WordImage {
         crop = null
         placed = null
         if (box.isEmpty) return null
-        val drawn = Bitmap.createBitmap(ink.width, ink.height, Bitmap.Config.ALPHA_8)
-        CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(drawn.asImageBitmap()), Size(ink.width.toFloat(), ink.height.toFloat())) {
+        val raster = Kit.host.raster
+        val drawn = raster.alpha8(ink.width, ink.height)
+        CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(raster.compose(drawn)), Size(ink.width.toFloat(), ink.height.toFloat())) {
             word(w, f - ink.left, -ink.top.toFloat(), Ink.white, 1f)
         }
-        val cut = Bitmap.createBitmap(drawn, box.left - ink.left, box.top - ink.top, box.width, box.height)
-        drawn.recycle()
-        val fixed = cut.copy(Bitmap.Config.ALPHA_8, false)
-        cut.recycle()
+        val cut = raster.crop(drawn, IntRect(box.left - ink.left, box.top - ink.top, box.right - ink.left, box.bottom - ink.top))
+        raster.free(drawn)
+        val fixed = raster.alpha8Copy(cut)
+        raster.free(cut)
         held = w
         fraction = f
         crop = box
-        placed = PlacedImage(fixed.asImageBitmap(), box.left, box.top)
+        placed = PlacedImage(raster.compose(fixed), box.left, box.top)
         return placed
     }
 }

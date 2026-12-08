@@ -1,16 +1,15 @@
 package net.seilent.funekit.screens.host
 
-import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Scale
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.Row
@@ -18,7 +17,6 @@ import net.seilent.funekit.kit.Band
 import net.seilent.funekit.kit.Chrome
 import net.seilent.funekit.kit.Covers
 import net.seilent.funekit.kit.ThumbFade
-import net.seilent.funekit.kit.art.Art
 import net.seilent.funekit.kit.chromeOf
 import net.seilent.funekit.kit.motion.NpForm
 import net.seilent.funekit.kit.rememberChrome
@@ -273,14 +271,14 @@ class QueueType(types: MusicTypes, private val chrome: Chrome) : MusicPageType<Q
     }
 }
 
-class AlbumType(types: MusicTypes, private val chrome: Chrome, private val context: Context) : MusicPageType<AlbumModel, AlbumDraw>(types) {
+class AlbumType(types: MusicTypes, private val chrome: Chrome) : MusicPageType<AlbumModel, AlbumDraw>(types) {
     override fun of(pm: PageModel?): AlbumModel? = pm as? AlbumModel
 
     override fun chrome(m: AlbumModel): Chrome = chrome
 
     override fun draw(m: AlbumModel): AlbumDraw = env.let { albumDraw(m, it.page, it.measurer, it.fonts, it.density, it.covers, chrome, it.accent, it.accentOff) }
 
-    override fun side(m: AlbumModel): PagePaint = AlbumPaint(drawOf(m), chrome, env.accent) { _, side -> m.tileArt(Art.get(context), m.head?.art, side.toInt()) }
+    override fun side(m: AlbumModel): PagePaint = AlbumPaint(drawOf(m), chrome, env.accent) { _, side -> m.tileArt(Kit.host.art, m.head?.art, side.toInt()) }
 
     override fun thumb(m: AlbumModel): PageThumb = PageThumb(m.fade, drawOf(m).geo.thumb(m.track) != null, m::poke)
 
@@ -570,13 +568,13 @@ class ArtPickType(types: MusicTypes) : PageType<ArtPickModel, ArtPickDraw>(types
     override fun thumb(m: ArtPickModel): PageThumb = PageThumb(m.fade, false) {}
 }
 
-class MusicTypes(var env: MusicEnv, var homeItem: (String) -> Int, val chromes: MusicChromes, context: Context) {
+class MusicTypes(var env: MusicEnv, var homeItem: (String) -> Int, val chromes: MusicChromes) {
     val hub = HubType(this, chromes.hub, chromes.search)
     val playlists = PlaylistsType(this, chromes.playlists)
     val music: List<MusicPageType<*, *>> = listOf(
         hub,
         QueueType(this, chromes.queue),
-        AlbumType(this, chromes.album, context),
+        AlbumType(this, chromes.album),
         AlbumColType(this, chromes.album),
         ArtistType(this, chromes.artist),
         playlists,
@@ -615,7 +613,6 @@ class MusicChromes(val hub: Chrome, val search: Chrome, val queue: Chrome, val a
 
 @Composable
 fun rememberMusicTypes(env: MusicEnv, homeItem: (String) -> Int): MusicTypes {
-    val context = LocalContext.current
     val s = env.page
     val chromes = MusicChromes(
         rememberChrome(s, MusicPage.Hub.headerWord ?: "", MusicPage.Hub.pivots),
@@ -627,7 +624,7 @@ fun rememberMusicTypes(env: MusicEnv, homeItem: (String) -> Int): MusicTypes {
         rememberChrome(s, MusicPage.History.headerWord ?: "", MusicPage.History.pivots),
     )
     val c = listOf(chromes.hub, chromes.search, chromes.queue, chromes.album, chromes.artist, chromes.playlists, chromes.history)
-    val types = remember(s, env.density, env.fonts, env.covers, env.accent, env.accentOff, c) { MusicTypes(env, homeItem, chromes, context) }
+    val types = remember(s, env.density, env.fonts, env.covers, env.accent, env.accentOff, c) { MusicTypes(env, homeItem, chromes) }
     types.env = env
     types.homeItem = homeItem
     return types

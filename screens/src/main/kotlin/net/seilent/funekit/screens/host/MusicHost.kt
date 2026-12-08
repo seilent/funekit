@@ -140,6 +140,7 @@ import net.seilent.funekit.kit.rememberStatusInk
 import net.seilent.funekit.kit.saver.SaverStage
 import net.seilent.funekit.kit.saver.SaverPositionAt
 import net.seilent.funekit.kit.saver.SaverScenes
+import net.seilent.funekit.kit.saver.Worker
 import net.seilent.funekit.kit.saver.mv.MvFrame
 import net.seilent.funekit.kit.saver.mv.SaverMv
 import net.seilent.funekit.kit.saver.mv.saverMv
@@ -317,7 +318,6 @@ import net.seilent.funekit.screens.settings.SettingsPage
 import net.seilent.funekit.screens.settings.pivotNames
 import net.seilent.funekit.screens.settings.settingsChrome
 import net.seilent.funekit.screens.settings.valueSheet
-import java.util.concurrent.Executor
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.reflect.KClass
 
@@ -3608,7 +3608,7 @@ class MusicHost<S : Any> internal constructor(
         val worker = remember(work) {
             val d = work[ContinuationInterceptor] ?: scope.coroutineContext[ContinuationInterceptor]
             val one = ((d as? CoroutineDispatcher) ?: Dispatchers.Default).limitedParallelism(1)
-            Executor { run -> scope.launch(work + one) { run.run() } }
+            Worker { run -> scope.launch(work + one) { run() } }
         }
         val m = remember(f, p.text, worker) { SaverMv(f, p.text, worker) }
         SaverMvGroundFeed(e, f.w, f.h, src, { !mvDropped && mvAhead() }, { !mvDropped && r.mvDue }, { r.up }, { np.shown.track }, { np.shown.art }, { np.lyrics.pending && np.lyrics.track == np.shown.track }, { np.state.starts }, app::log)

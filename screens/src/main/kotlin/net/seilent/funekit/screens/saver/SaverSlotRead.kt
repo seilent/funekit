@@ -10,6 +10,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.seilent.funekit.api.ArtRef
+import net.seilent.funekit.kit.art.AndroidImages
+import net.seilent.funekit.kit.art.KitImage
 import net.seilent.funekit.kit.art.decodeArt
 import net.seilent.funekit.kit.art.squareArt
 import net.seilent.funekit.kit.saver.SaverScenes
@@ -81,7 +83,7 @@ internal fun SaverSlotFeed(
     track: Long?,
     ref: ArtRef?,
     generation: Long,
-    phone: Bitmap?,
+    phone: KitImage?,
     variant: Boolean,
     src: MusicSource?,
     log: (String) -> Unit,
@@ -105,8 +107,8 @@ internal fun SaverSlotFeed(
         val read = try {
             withContext(Dispatchers.IO) {
                 when {
-                    key is Bitmap -> try {
-                        phoneSlot(key, side).let { SlotRead(it, null, it.same(old)) }
+                    key is KitImage -> try {
+                        phoneSlot(AndroidImages.bitmap(key), side).let { SlotRead(it, null, it.same(old)) }
                     } catch (x: OutOfMemoryError) {
                         SlotRead(null, x.toString())
                     }

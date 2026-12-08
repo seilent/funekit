@@ -1,7 +1,7 @@
 package net.seilent.funekit.kit.saver
 
 import androidx.compose.ui.graphics.ImageBitmap
-import java.util.concurrent.Executor
+import kotlin.concurrent.Volatile
 import kotlin.math.max
 
 class SaverSlot(pixels0: IntArray, val side: Int) {
@@ -22,7 +22,11 @@ internal class Laid(
     val twin: SaverScenes,
 )
 
-class SaverLay(private val s: SaverScenes, private val worker: Executor, private val tiles: (SaverTile) -> Unit = {}) {
+fun interface Worker {
+    fun execute(run: () -> Unit)
+}
+
+class SaverLay(private val s: SaverScenes, private val worker: Worker, private val tiles: (SaverTile) -> Unit = {}) {
     @Volatile
     private var laid: Laid? = null
     @Volatile

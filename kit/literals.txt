@@ -179,12 +179,12 @@ net/seilent/funekit/kit/Cover.kt LAST 0xFFFF fos player/gfx/font.cpp:2399-2403 t
 net/seilent/funekit/kit/Cover.kt GLYPH_MASK 0xFFFF fos player/gfx/font.cpp:2399-2403 a format 4 glyph id is the code point plus idDelta modulo 65536 and glyph 0 is the missing glyph (OpenType cmap), so a code point the face maps to glyph 0 is not covered, as funeOS gfx/font.cpp resolve treats stbtt_FindGlyphIndex 0
 net/seilent/funekit/kit/Cover.kt BYTE 0xFF fos player/gfx/font.cpp:2399-2403 one byte of a big endian field (OpenType cmap), so code points Selawik lacks draw at Regular as funeOS draws its fallback face (funeOS gfx/font.cpp resolve: the fallback faces have one weight)
 net/seilent/funekit/kit/Cover.kt SHIFT 8 fos player/gfx/font.cpp:2399-2403 one byte of a big endian field (OpenType cmap), so code points Selawik lacks draw at Regular as funeOS draws its fallback face (funeOS gfx/font.cpp resolve: the fallback faces have one weight)
-net/seilent/funekit/kit/art/Art.kt MB 1048576 platform ActivityManager.getMemoryClass bytes per MB: ActivityManager.getMemoryClass is in MB and the art cache is sized in bytes
-net/seilent/funekit/kit/art/Art.kt SHARE 16 FB FB-lit-7 icons and software covers share one sixteenth of the memory class, the launcher icon budget
-net/seilent/funekit/kit/art/Art.kt LOW_RAM_SHARE 32 FB FB-lit-8 a low RAM device gives icons and software covers one 32nd of the memory class
-net/seilent/funekit/kit/art/ArtCache.kt PIX_BYTES 4 platform Bitmap.getPixels the cover key hashes four bytes for each ARGB_8888 pixel int getPixels answers
-net/seilent/funekit/kit/art/ArtCache.kt CRC_SHIFT 32 fos player/ui/app.cpp:25348 the cover key holds the pixel crc in its high 32 bits (funeOS cover_pic_ = c << 32 | w << 16 | h)
-net/seilent/funekit/kit/art/ArtCache.kt SIDE_SHIFT 16 fos player/ui/app.cpp:25348 the cover key holds the tile width above its height (funeOS cover_pic_ = c << 32 | w << 16 | h)
+net/seilent/funekit/AndroidKit.kt MB 1048576 platform ActivityManager.getMemoryClass bytes per MB: ActivityManager.getMemoryClass is in MB and the art cache is sized in bytes
+net/seilent/funekit/AndroidKit.kt SHARE 16 FB FB-lit-7 icons and software covers share one sixteenth of the memory class, the launcher icon budget
+net/seilent/funekit/AndroidKit.kt LOW_RAM_SHARE 32 FB FB-lit-8 a low RAM device gives icons and software covers one 32nd of the memory class
+net/seilent/funekit/kit/art/AndroidRaster.kt PIX_BYTES 4 platform Bitmap.getPixels the cover key hashes four bytes for each ARGB_8888 pixel int getPixels answers
+net/seilent/funekit/kit/art/AndroidRaster.kt CRC_SHIFT 32 fos player/ui/app.cpp:25348 the cover key holds the pixel crc in its high 32 bits (funeOS cover_pic_ = c << 32 | w << 16 | h)
+net/seilent/funekit/kit/art/AndroidRaster.kt SIDE_SHIFT 16 fos player/ui/app.cpp:25348 the cover key holds the tile width above its height (funeOS cover_pic_ = c << 32 | w << 16 | h)
 net/seilent/funekit/kit/home/Home.kt HALF 2 fos player/ui/app.cpp:702 the home ring rect half the ring plus a px and the play glyph at half the ring (funeOS ui/app.cpp home_ring_rect, draw_home_ring)
 net/seilent/funekit/kit/home/Home.kt GROW 3 fos player/ui/app.cpp:27524 the home item press and glow rect grown 3 px (funeOS ui/app.cpp item_rect .grow(3))
 net/seilent/funekit/kit/home/HomeLay.kt COLUMNS 2 fos player/ui/quickplay.cpp:303 two tile columns and the Playing art two tiles wide (funeOS ui/quickplay.cpp section_height (counts_[s] + 1) / 2, tile_x local(i) % 2, kPlayingArt 2 * tok::qpTile)
@@ -563,9 +563,9 @@ net/seilent/funekit/kit/saver/mv/MvExpo.kt GAP_END 3 fos player/ui/saver.cpp:916
 net/seilent/funekit/kit/saver/mv/SaverMv.kt TWO 2L fos player/ui/saver.cpp:6436 the ground and the open card rise and dip over half of motion.backdropFade, a line avoids the 2 lines before it, the shown pose is the held one while the dissolve is under half, the plan job shapes inside both margins (funeOS ui/saver.cpp mv_card_in, mv_ground_a, mv_dip, mv_lay :7581, drew :5258, mv_step :6718)
 net/seilent/funekit/kit/saver/mv/SaverMv.kt THIRDS 3L fos player/ui/saver.cpp:9300 a cut first line leads the card's lift by cut / 3 (funeOS ui/saver.cpp mv_open lead)
 net/seilent/funekit/kit/saver/mv/SaverMv.kt A_BITS 8 fos player/ui/saver.cpp:9282 the exposure calm in 256 steps scaled by the saver alpha >> 8 (funeOS ui/saver.cpp mv_expo_at, mv_mix_step)
-net/seilent/funekit/kit/saver/mv/MvPaint.kt RGB 3 fos player/gfx/compose.h:9 gain and lift apply to each of the 3 colour channels, alpha kept (funeOS gfx/compose.h tone_level)
-net/seilent/funekit/kit/saver/mv/MvPaint.kt ROW 5 platform android.graphics.ColorMatrix a ColorMatrix row is 5 values, the four channel weights and the offset
-net/seilent/funekit/kit/saver/mv/MvPaint.kt OPAQUE 0xFF000000 platform android.graphics.Paint.setColor funeOS inks carry no alpha; the paint takes them opaque and the alpha apart
+net/seilent/funekit/kit/saver/mv/AndroidMvPainter.kt RGB 3 fos player/gfx/compose.h:9 gain and lift apply to each of the 3 colour channels, alpha kept (funeOS gfx/compose.h tone_level)
+net/seilent/funekit/kit/saver/mv/AndroidMvPainter.kt ROW 5 platform android.graphics.ColorMatrix a ColorMatrix row is 5 values, the four channel weights and the offset
+net/seilent/funekit/kit/saver/mv/AndroidMvPainter.kt OPAQUE 0xFF000000 platform android.graphics.Paint.setColor funeOS inks carry no alpha; the paint takes them opaque and the alpha apart
 net/seilent/funekit/kit/saver/mv/MvPaint.kt FRAME_OPS 96 fos player/ui/frame.h:51 a frame holds at most 96 ops (funeOS ui/frame.h Frame::kOps)
 net/seilent/funekit/kit/saver/mv/MvPaint.kt MV_TAIL 3 fos player/ui/saver.cpp:336 the MV leaves 3 ops of the frame for the saver tail (funeOS ui/saver.cpp kMvTail, MvQuads room)
 net/seilent/funekit/kit/saver/mv/MvPaint.kt MV_OPS 72 fos player/ui/app.h:215 the MV draws in its 72 op ids, ground and dissolve first (funeOS ui/app.h kOpIds OpFamily::Mv, kMvOp to kMvOpEnd)

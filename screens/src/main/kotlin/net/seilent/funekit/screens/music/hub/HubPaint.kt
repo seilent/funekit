@@ -5,10 +5,10 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
 import net.seilent.funekit.core.Section
@@ -237,7 +237,7 @@ class HubDraw(
         lines.keys.retainAll(texts)
     }
 
-    fun art(ref: ArtRef?, px: Int): ImageBitmap? = ref?.let { m.art[ArtKey.Cover(it, px)] }
+    fun art(ref: ArtRef?, px: Int): ImageBitmap? = ref?.let { m.art[ArtKey.Cover(it, px)]?.draw }
 
     fun boxed(ref: ArtRef?, px: Int): Boolean = ref == null || m.art.containsKey(ArtKey.Cover(ref, px)) && m.art[ArtKey.Cover(ref, px)] == null
 
@@ -454,7 +454,7 @@ class HubPaint(
     private var flight: ImageBitmap? = null
 
     private fun thumbArt(ref: ArtRef): ImageBitmap? =
-        m.cache?.get(ArtKey.Cover(ref, px(Tok.tileL, geo.s.stdPpu)))?.asImageBitmap() ?: d.art(ref, geo.thumb)
+        m.cache?.get(ArtKey.Cover(ref, px(Tok.tileL, geo.s.stdPpu)))?.let { Kit.host.raster.compose(it) } ?: d.art(ref, geo.thumb)
 
     override fun thumbRect(row: Int): Edges? {
         if (m.role(p) != HUB_ARTISTS) return null

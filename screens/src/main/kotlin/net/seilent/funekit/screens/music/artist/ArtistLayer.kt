@@ -22,7 +22,6 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
@@ -30,13 +29,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Scale
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Chrome
 import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.PageChrome
 import net.seilent.funekit.kit.ThumbLayer
-import net.seilent.funekit.kit.art.Art
 import net.seilent.funekit.kit.art.ArtKey
 import net.seilent.funekit.kit.listThumbOf
 import net.seilent.funekit.kit.pxAt
@@ -116,7 +115,6 @@ fun ArtistLayer(
 ) {
     val geo = draw.geo
     val s: Scale = geo.s
-    val context = LocalContext.current
     var frame by remember { mutableLongStateOf(0L) }
     val frozenNow = rememberUpdatedState(frozen)
     val touches = m.panes.map { artistTouch(it, s, geo.spec(it.pivot)) }
@@ -191,7 +189,7 @@ fun ArtistLayer(
     }
     LaunchedEffect(m, source, m.loads) {
         val src = source ?: return@LaunchedEffect
-        val cache = Art.get(context)
+        val cache = Kit.host.art
         val albums = m.panes[ARTIST_ALBUMS]
         snapshotFlow { (albums.track.drawFirst to albums.track.rowAt(albums.track.q + geo.view - 1)) to albums.paging.window }.distinctUntilChanged().collectLatest { (rows, _) ->
             src.artWalk {
@@ -356,7 +354,7 @@ fun ArtistLayer(
                         val look = rememberLook(p, r, m, hideFocus, pageCovered, snap, covered = covered) { m.look(p, r, frame, hideFocus) }
                         val data = rememberLook(p, r, m, covered = covered) {
                             val row = pn.row(r)
-                            Triple(row, if (p == ARTIST_ALBUMS) row?.art?.let { m.art[ArtKey.Cover(it, geo.side)] } else null, m.hiddenAlbum to m.litAlbum(row?.id ?: NO_ALBUM))
+                            Triple(row, if (p == ARTIST_ALBUMS) row?.art?.let { m.art[ArtKey.Cover(it, geo.side)]?.draw } else null, m.hiddenAlbum to m.litAlbum(row?.id ?: NO_ALBUM))
                         }
                         Canvas(Modifier.pxSize(s.widthPx - geo.listLeft, t.rowHeight(r))) {
                             data.value

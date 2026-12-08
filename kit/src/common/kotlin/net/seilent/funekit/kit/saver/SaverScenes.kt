@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import net.seilent.funekit.Fonts
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Weight
 import net.seilent.funekit.fx
 import net.seilent.funekit.fxMul
@@ -184,7 +185,7 @@ class SaverScenes(
     internal var tileSet: SaverTiles? = null
     internal var twin = false
     internal var live: () -> Boolean = { true }
-    internal val ink by lazy { SaverInk() }
+    internal val ink by lazy { SaverInk(Kit.parts.saverPainter()) }
     private var mvSet by mutableStateOf<SaverMv?>(null)
     var mv: SaverMv?
         get() = mvSet
