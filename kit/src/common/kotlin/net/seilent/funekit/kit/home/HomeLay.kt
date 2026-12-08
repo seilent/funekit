@@ -32,5 +32,5 @@ class HomeLay(s: Scale) {
     val menuPy: Float = if (l != null) 0f else Tok.motion_quickplayMenuY
     val menuScale: Float = if (l != null) 1f else Tok.motion_quickplayScale
     val menuAngle: Float = if (l != null) 0f else Tok.motion_quickplayAngle
-    val subtitleTailDrop: Float = l?.homeSubtitleTailDrop ?: Tok.homeSubtitleTailDrop
+    val subtitleTailDrop: Float = Tok.homeSubtitleTailDrop
 }
