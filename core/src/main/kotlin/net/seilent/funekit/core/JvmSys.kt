@@ -75,6 +75,8 @@ object JvmSys : Sys {
         URI(text).let { Uri(text, it.host, it.rawPath) }
     } catch (e: URISyntaxException) {
         null
+    } catch (e: NumberFormatException) {
+        null
     }
 
     override fun base64UrlDecode(s: String): ByteArray = Base64.getUrlDecoder().decode(s)
