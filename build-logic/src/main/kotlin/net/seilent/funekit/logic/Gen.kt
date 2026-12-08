@@ -372,12 +372,26 @@ object Gen {
 
     fun glyphsKt(root: File): String {
         val g = glyphs(root)
+        val names = g.list.map { it.name }
+        for (n in carried) if (n in dropped) throw GenException("glyphs: $n is both carried and dropped")
+        for (n in drawn) if (n !in carried) throw GenException("glyphs: drawn $n is not carried")
+        for (n in dropped + carried) if (n !in names) throw GenException("glyphs: glyph.cpp has no $n row")
+        for (n in names) if (n !in carried && n !in dropped) throw GenException("glyphs: glyph.cpp row $n is neither carried nor dropped")
+        val kept = g.list.filter { it.name in carried }
         val o = StringBuilder("package $pkg\n\nclass Glyph(val name: String, val fill: Boolean, val path: String)\n\n")
         o.append("object Glyphs {\n    const val box = ${g.box}f\n    const val stroke = ${g.stroke}f\n")
-        for (e in g.list) o.append("    val ${safe(e.name)} = Glyph(${quote(e.name)}, ${e.fill}, ${quote(e.path)})\n")
-        o.append("    val all: List<Glyph> = listOf(${g.list.joinToString(", ") { safe(it.name) }})\n")
+        for (e in kept) o.append("    val ${safe(e.name)} = Glyph(${quote(e.name)}, ${e.fill}, ${quote(e.path)})\n")
+        o.append("    val all: List<Glyph> = listOf(${kept.joinToString(", ") { safe(it.name) }})\n")
         return o.append("}\n").toString()
     }
+
+    private val dropped = setOf("home", "disc", "gear")
+    private val carried = setOf(
+        "back", "play", "pause", "seekForward", "seekBack", "pauseWide", "next", "previous", "skipNext",
+        "skipPrevious", "shuffle", "repeat", "one", "heart", "plus", "minus", "bluetooth", "phone", "battery",
+        "wifiDot", "wifiArc1", "wifiArc2", "speaker", "speakerWaves", "micHead", "micBase", "searchRing",
+        "searchHandle",
+    )
 
     val drawn = listOf("play", "pause", "next", "previous")
     private const val WHITE = "#FFFFFFFF"
