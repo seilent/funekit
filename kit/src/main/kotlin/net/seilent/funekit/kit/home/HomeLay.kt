@@ -3,8 +3,9 @@ package net.seilent.funekit.kit.home
 import net.seilent.funekit.Scale
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.gen.TokLandscape
-import net.seilent.funekit.kit.quickplay.COLUMNS
 import kotlin.math.floor
+
+internal const val COLUMNS = 2
 
 class HomeLay(s: Scale) {
     private val l = s.landscape

@@ -42,6 +42,7 @@ import net.seilent.funekit.kit.art.Art
 import net.seilent.funekit.kit.art.ArtKey
 import net.seilent.funekit.kit.artTile
 import net.seilent.funekit.kit.boxInk
+import net.seilent.funekit.kit.home.COLUMNS
 import net.seilent.funekit.kit.home.HomeGeo
 import net.seilent.funekit.kit.home.HomeInk
 import net.seilent.funekit.kit.home.HomeLay
@@ -88,7 +89,6 @@ const val QP_HINT = "press and hold a media item to pin it to quickplay."
 val QP_HEADERS = listOf("Pins", "History", "New")
 
 private const val SECTIONS = 3
-internal const val COLUMNS = 2
 private const val SIDES = 2
 private const val PASSES = 2
 private const val NEW = 2
