@@ -39,8 +39,7 @@ tasks.withType<KotlinCompile>().configureEach {
 
 funekitSyntax {
     repo.set(layout.projectDirectory.dir(".."))
-    roots.set(listOf("screens/src/main/kotlin"))
-    optional.set(listOf("screens/src/common/kotlin"))
+    roots.set(listOf("screens/src/main/kotlin", "screens/src/common/kotlin"))
     rootKeys.set(true)
     literals.set(layout.projectDirectory.file("literals.txt"))
     fallbacks.set(layout.projectDirectory.file("fallbacks.txt"))

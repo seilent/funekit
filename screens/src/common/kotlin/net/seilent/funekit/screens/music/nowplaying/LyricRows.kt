@@ -20,7 +20,7 @@ private val ONE = fxInt(1)
 
 fun lyricAlpha(a: Long): Int = px64(a.coerceIn(0L, ONE), fxInt(A256))
 
-fun lyricEdge(u: Long, ppu: Long): Int = -Math.floorDiv(-fxMul(u, ppu), ONE).toInt()
+fun lyricEdge(u: Long, ppu: Long): Int = -(-fxMul(u, ppu)).floorDiv(ONE).toInt()
 
 private fun lerp(a: Long, b: Long, t: Long): Long = a + fxMul(b - a, t)
 
