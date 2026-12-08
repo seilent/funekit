@@ -1,13 +1,11 @@
 package net.seilent.funekit
 
-import android.os.Build
-import android.util.DisplayMetrics
+import net.seilent.funekit.core.decimalHalfUp
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.gen.TokBoard
 import net.seilent.funekit.gen.TokFit
 import net.seilent.funekit.gen.TokLandscape
 import net.seilent.funekit.kit.home.HomeLay
-import java.math.RoundingMode
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -86,21 +84,46 @@ private const val DEADBAND = 0.9f
 private const val FLOOR = 0.5f
 private const val AXIS = 1.1f
 private const val NEAR = 1f
+private const val DENSITY_LOW = 120
+private const val DENSITY_140 = 140
+private const val DENSITY_MEDIUM = 160
+private const val DENSITY_180 = 180
+private const val DENSITY_200 = 200
+private const val DENSITY_TV = 213
+private const val DENSITY_220 = 220
+private const val DENSITY_HIGH = 240
+private const val DENSITY_260 = 260
+private const val DENSITY_280 = 280
+private const val DENSITY_300 = 300
+private const val DENSITY_XHIGH = 320
+private const val DENSITY_340 = 340
+private const val DENSITY_360 = 360
+private const val DENSITY_390 = 390
+private const val DENSITY_400 = 400
+private const val DENSITY_420 = 420
+private const val DENSITY_440 = 440
+private const val DENSITY_450 = 450
+private const val DENSITY_XXHIGH = 480
+private const val DENSITY_520 = 520
+private const val DENSITY_560 = 560
+private const val DENSITY_600 = 600
+private const val DENSITY_XXXHIGH = 640
+private const val SDK_Q = 29
 
 private val buckets = intArrayOf(
-    DisplayMetrics.DENSITY_LOW, DisplayMetrics.DENSITY_140, DisplayMetrics.DENSITY_MEDIUM, DisplayMetrics.DENSITY_180,
-    DisplayMetrics.DENSITY_200, DisplayMetrics.DENSITY_TV, DisplayMetrics.DENSITY_220, DisplayMetrics.DENSITY_HIGH,
-    DisplayMetrics.DENSITY_260, DisplayMetrics.DENSITY_280, DisplayMetrics.DENSITY_300, DisplayMetrics.DENSITY_XHIGH,
-    DisplayMetrics.DENSITY_340, DisplayMetrics.DENSITY_360, DisplayMetrics.DENSITY_390, DisplayMetrics.DENSITY_400,
-    DisplayMetrics.DENSITY_420, DisplayMetrics.DENSITY_440, DisplayMetrics.DENSITY_450, DisplayMetrics.DENSITY_XXHIGH,
-    DisplayMetrics.DENSITY_520, DisplayMetrics.DENSITY_560, DisplayMetrics.DENSITY_600, DisplayMetrics.DENSITY_XXXHIGH,
+    DENSITY_LOW, DENSITY_140, DENSITY_MEDIUM, DENSITY_180,
+    DENSITY_200, DENSITY_TV, DENSITY_220, DENSITY_HIGH,
+    DENSITY_260, DENSITY_280, DENSITY_300, DENSITY_XHIGH,
+    DENSITY_340, DENSITY_360, DENSITY_390, DENSITY_400,
+    DENSITY_420, DENSITY_440, DENSITY_450, DENSITY_XXHIGH,
+    DENSITY_520, DENSITY_560, DENSITY_600, DENSITY_XXXHIGH,
 )
 
 fun px(u: Float, ppu: Float): Int = (u * ppu).roundToInt()
 
 fun textPx(size: Float, ppu: Float, minTextPx: Float): Int = max(minTextPx, size * ppu).roundToInt()
 
-fun fx(u: Float): Long = (u.toBigDecimal() * FX.toBigDecimal()).setScale(0, RoundingMode.HALF_UP).longValueExact()
+fun fx(u: Float): Long = decimalHalfUp(u, FX)
 
 fun fxU(v: Long): Float = (v.toDouble() / FX).toFloat()
 
@@ -120,7 +143,7 @@ fun navMode(w: Window): Nav {
     val g = w.systemGestures
     val n = w.navigationBars
     return when {
-        w.sdk >= Build.VERSION_CODES.Q && (g.left > n.left || g.right > n.right) -> Nav.Gesture
+        w.sdk >= SDK_Q && (g.left > n.left || g.right > n.right) -> Nav.Gesture
         n.left > 0 || n.top > 0 || n.right > 0 || n.bottom > 0 -> Nav.Buttons
         else -> Nav.None
     }

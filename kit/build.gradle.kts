@@ -39,8 +39,7 @@ tasks.withType<KotlinCompile>().configureEach {
 
 funekitSyntax {
     repo.set(layout.projectDirectory.dir(".."))
-    roots.set(listOf("kit/src/main/kotlin"))
-    optional.set(listOf("kit/src/common/kotlin"))
+    roots.set(listOf("kit/src/main/kotlin", "kit/src/common/kotlin"))
     rootKeys.set(true)
     literals.set(layout.projectDirectory.file("literals.txt"))
     fallbacks.set(layout.projectDirectory.file("fallbacks.txt"))
@@ -49,6 +48,7 @@ funekitSyntax {
 dependencies {
     api(project(":tokens"))
     implementation(project(":core"))
+    implementation("org.jetbrains.kotlinx:atomicfu:0.33.0")
     implementation(platform("androidx.compose:compose-bom:2026.06.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")

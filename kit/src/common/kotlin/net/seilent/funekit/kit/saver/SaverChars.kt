@@ -1,7 +1,10 @@
 package net.seilent.funekit.kit.saver
 
-import android.icu.lang.UCharacter
-import android.icu.lang.UCharacterEnums.ECharacterDirection
+import net.seilent.funekit.CharDir
+import net.seilent.funekit.Kit
+import net.seilent.funekit.core.appendCode
+import net.seilent.funekit.core.charCount
+import net.seilent.funekit.core.codeAt
 
 private const val IDEO_SPACE = 0x3000
 private const val MARK = 0x300
@@ -151,7 +154,7 @@ internal fun halfKanaCp(c: Int): Boolean = c in KANA_HALF..KANA_HALF_END
 
 internal fun hangulCp(c: Int): Boolean = c in CJK_JAMO..CJK_JAMO_END || c in CJK_HANGUL..CJK_HANGUL_END
 
-internal fun utf8(s: String): ByteArray = s.toByteArray(Charsets.UTF_8)
+internal fun utf8(s: String): ByteArray = s.encodeToByteArray()
 
 internal class Utf8Next(var cp: Int, var at: Int)
 
@@ -212,7 +215,7 @@ internal fun clusterEnd(b: ByteArray, at: Int): Int {
     return p
 }
 
-internal fun bytesOf(b: ByteArray, b0: Int, b1: Int): String = String(b, b0, b1 - b0, Charsets.UTF_8)
+internal fun bytesOf(b: ByteArray, b0: Int, b1: Int): String = b.decodeToString(b0, b1)
 
 internal fun firstChar(s: String): String {
     val b = utf8(s)
@@ -250,9 +253,9 @@ internal fun plain(v: String): String {
     val cps = ArrayList<Int>()
     var i = 0
     while (i < v.length) {
-        val c = v.codePointAt(i)
+        val c = v.codeAt(i)
         cps += c
-        i += Character.charCount(c)
+        i += charCount(c)
     }
     fun edge(k: Int) = k >= cps.size || blankCp(cps[k]) || cps[k] == NBSP || cjkCp(cps[k])
     val out = StringBuilder()
@@ -267,7 +270,7 @@ internal fun plain(v: String): String {
             if (a == 0 || edge(a - 1) || edge(z + 1)) continue
         }
         if (c == ' '.code && (out.isEmpty() || out[out.length - 1] == ' ')) continue
-        out.appendCodePoint(c)
+        out.appendCode(c)
     }
     while (out.isNotEmpty() && out[out.length - 1] == ' ') out.setLength(out.length - 1)
     return out.toString()
@@ -279,17 +282,18 @@ internal fun bare(v: String): Boolean {
 }
 
 internal fun rtl(s: String): Boolean {
+    val x = Kit.host.text
     var iso = 0
     var i = 0
     while (i < s.length) {
-        val c = s.codePointAt(i)
-        i += Character.charCount(c)
-        when (UCharacter.getDirection(c)) {
-            ECharacterDirection.POP_DIRECTIONAL_ISOLATE.toInt() -> if (iso > 0) iso--
-            ECharacterDirection.LEFT_TO_RIGHT_ISOLATE.toInt(), ECharacterDirection.RIGHT_TO_LEFT_ISOLATE.toInt(),
-            ECharacterDirection.FIRST_STRONG_ISOLATE.toInt() -> iso++
-            ECharacterDirection.LEFT_TO_RIGHT -> if (iso == 0) return false
-            ECharacterDirection.RIGHT_TO_LEFT, ECharacterDirection.RIGHT_TO_LEFT_ARABIC -> if (iso == 0) return true
+        val c = s.codeAt(i)
+        i += charCount(c)
+        when (x.direction(c)) {
+            CharDir.POP_DIRECTIONAL_ISOLATE -> if (iso > 0) iso--
+            CharDir.LEFT_TO_RIGHT_ISOLATE, CharDir.RIGHT_TO_LEFT_ISOLATE,
+            CharDir.FIRST_STRONG_ISOLATE -> iso++
+            CharDir.LEFT_TO_RIGHT -> if (iso == 0) return false
+            CharDir.RIGHT_TO_LEFT, CharDir.RIGHT_TO_LEFT_ARABIC -> if (iso == 0) return true
         }
     }
     return false

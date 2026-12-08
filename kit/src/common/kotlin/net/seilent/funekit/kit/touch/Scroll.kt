@@ -2,9 +2,10 @@ package net.seilent.funekit.kit.touch
 
 import androidx.compose.animation.core.FloatDecayAnimationSpec
 import net.seilent.funekit.kit.motion.Curves
+import net.seilent.funekit.core.msToNanos
+import net.seilent.funekit.core.nanosToMs
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.px
-import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.ln
@@ -156,7 +157,7 @@ class Scroll(
 
     fun travel(dt: Float): Float = (1 - keep(dt)) / k
 
-    private fun nanos(ms: Long): Long = TimeUnit.MILLISECONDS.toNanos(ms)
+    private fun nanos(ms: Long): Long = msToNanos(ms)
 
     private fun ends() = kind != Kind.Grid && track.canMove
 
@@ -259,7 +260,7 @@ class Scroll(
         v0 = pv
         clock = 0L
         pos = 0f
-        end = TimeUnit.NANOSECONDS.toMillis(c.getDurationNanos(0f, pv))
+        end = nanosToMs(c.getDurationNanos(0f, pv))
     }
 
     fun release(now: Long, vel: Velocity) {

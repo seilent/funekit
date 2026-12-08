@@ -1,6 +1,9 @@
 package net.seilent.funekit.kit
 
-fun nextCluster(s: String, p: Int, end: Int): Int = minOf(end, p + Character.charCount(s.codePointAt(p)))
+import net.seilent.funekit.core.charCount
+import net.seilent.funekit.core.codeAt
+
+fun nextCluster(s: String, p: Int, end: Int): Int = minOf(end, p + charCount(s.codeAt(p)))
 
 fun wrapRanges(s: String, width64: Int, maxRows: Int, width: (Int, Int) -> Int, step: (Int, Int) -> Int): List<Pair<Int, Int>> {
     val out = mutableListOf<Pair<Int, Int>>()

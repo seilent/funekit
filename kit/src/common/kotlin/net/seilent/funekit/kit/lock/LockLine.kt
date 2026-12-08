@@ -1,15 +1,15 @@
 package net.seilent.funekit.kit.lock
 
+import net.seilent.funekit.BidiBase
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.motion.lerp
-import java.text.Bidi
 import kotlin.math.max
 
 private const val DIP_LEGS = 2
 
 class LockText(val text: String, val base: Int, val right: Boolean) {
     companion object {
-        val none = LockText("", Bidi.DIRECTION_LEFT_TO_RIGHT, false)
+        val none = LockText("", BidiBase.LTR, false)
     }
 }
 

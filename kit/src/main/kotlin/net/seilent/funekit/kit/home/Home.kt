@@ -1,12 +1,12 @@
 package net.seilent.funekit.kit.home
 
-import android.graphics.RectF
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
@@ -86,7 +86,7 @@ fun homeInk(m: TextMeasurer, fonts: FontFamily.Resolver, s: Scale, density: Dens
     )
 }
 
-private fun subDropOf(name: List<RectF>, sub: Word, sp: Float, lay: HomeLay): Float {
+private fun subDropOf(name: List<Rect>, sub: Word, sp: Float, lay: HomeLay): Float {
     if (sub.text.isEmpty()) return Tok.homeSubtitleDrop
     val x = penPx(pen64(Tok.homeSubtitleX, sp))
     val y0 = px(Tok.homeSubtitleDrop + Tok.capHeight * Roles.homeSubtitle.size, sp) + sub.inkTop

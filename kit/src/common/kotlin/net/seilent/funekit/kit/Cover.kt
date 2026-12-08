@@ -1,13 +1,15 @@
 package net.seilent.funekit.kit
 
-import android.content.res.Resources
-import android.icu.text.BreakIterator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import net.seilent.funekit.Fonts
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Weight
+import net.seilent.funekit.core.ascii
+import net.seilent.funekit.core.codeAt
 
 private const val U16 = 2
 private const val TABLES_AT = 4
@@ -30,8 +32,6 @@ private const val BYTE = 0xFF
 private const val SHIFT = 8
 private const val TAG = "cmap"
 
-internal val clusterBreaks = ThreadLocal.withInitial { BreakIterator.getCharacterInstance() }
-
 class CoverRun(val start: Int, val end: Int, val covered: Boolean)
 
 class Cover(private val starts: IntArray, private val ends: IntArray) {
@@ -53,23 +53,22 @@ class Cover(private val starts: IntArray, private val ends: IntArray) {
 
     fun runs(text: String): List<CoverRun> {
         val out = mutableListOf<CoverRun>()
-        val clusters = clusterBreaks.get().also { it.setText(text) }
-        var i = clusters.first()
-        var next = clusters.next()
-        while (next != BreakIterator.DONE) {
-            val cp = text.codePointAt(i)
+        val clusters = Kit.host.text.clusters(text)
+        for (k in 0 until clusters.size - 1) {
+            val i = clusters[k]
+            val next = clusters[k + 1]
+            val cp = text.codeAt(i)
             val last = out.lastOrNull()
             val on = if (last != null && bidiIgnorable(cp)) last.covered else has(cp)
             if (last != null && last.covered == on) out[out.lastIndex] = CoverRun(last.start, next, on) else out += CoverRun(i, next, on)
-            i = next
-            next = clusters.next()
         }
         return out
     }
 
     companion object {
         private val none = Cover(IntArray(0), IntArray(0))
-        private val loaded = HashMap<Int, Cover>()
+        private val loaded = HashMap<Weight, Cover>()
+        private val lock = SynchronizedObject()
 
         fun of(font: ByteArray): Cover {
             fun u16(at: Int) = (font[at].toInt() and BYTE shl SHIFT) or (font[at + 1].toInt() and BYTE)
@@ -78,7 +77,7 @@ class Cover(private val starts: IntArray, private val ends: IntArray) {
             var cmapEnd = 0
             for (t in 0 until u16(TABLES_AT)) {
                 val at = RECORDS_AT + t * RECORD
-                if (String(font, at, TAG.length, Charsets.US_ASCII) == TAG) {
+                if (ascii(font, at, TAG.length) == TAG) {
                     cmap = u32(at + TABLE_OFFSET_AT)
                     cmapEnd = minOf(font.size, cmap + u32(at + TABLE_LENGTH_AT))
                 }
@@ -122,18 +121,15 @@ class Cover(private val starts: IntArray, private val ends: IntArray) {
             return Cover(s.toIntArray(), e.toIntArray())
         }
 
-        fun of(res: Resources, font: Int): Cover = synchronized(loaded) { loaded.getOrPut(font) { of(res.openRawResource(font).use { it.readBytes() }) } }
-
-        fun selawik(res: Resources, w: Weight): Cover = of(res, Fonts.file(w))
+        fun selawik(w: Weight): Cover = synchronized(lock) { loaded.getOrPut(w) { of(Kit.host.fonts.selawikBytes(w)) } }
     }
 }
 
-class Covers(private val res: Resources) {
-    fun at(w: FontWeight?): Cover = Cover.selawik(res, Weight.entries.firstOrNull { Fonts.weight(it) == w } ?: Weight.Regular)
+class Covers {
+    fun at(w: FontWeight?): Cover = Cover.selawik(Weight.entries.firstOrNull { Fonts.weight(it) == w } ?: Weight.Regular)
 }
 
 @Composable
 fun rememberCovers(): Covers {
-    val res = LocalContext.current.resources
-    return remember(res) { Covers(res) }
+    return remember { Covers() }
 }

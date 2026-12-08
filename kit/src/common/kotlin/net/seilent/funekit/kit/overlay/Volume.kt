@@ -3,6 +3,7 @@ package net.seilent.funekit.kit.overlay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import net.seilent.funekit.core.pad2
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.gen.TokBoard
 import net.seilent.funekit.kit.motion.Curve
@@ -14,7 +15,6 @@ import net.seilent.funekit.kit.proj.TiltPose
 import net.seilent.funekit.kit.proj.platePose
 import net.seilent.funekit.kit.touch.Axis
 import net.seilent.funekit.kit.touch.axisOf
-import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
@@ -948,9 +948,9 @@ class VolumeHud(
         fun seekText(t: Long, dur: Long): String {
             val s = max(0L, t / MS_S)
             return if (dur >= HOUR_MS) {
-                String.format(Locale.ROOT, "%d:%02d:%02d", s / HOUR_S, s / MIN_S % MIN_S, s % MIN_S)
+                "${s / HOUR_S}:${pad2(s / MIN_S % MIN_S)}:${pad2(s % MIN_S)}"
             } else {
-                String.format(Locale.ROOT, "%d:%02d", s / MIN_S, s % MIN_S)
+                "${s / MIN_S}:${pad2(s % MIN_S)}"
             }
         }
     }

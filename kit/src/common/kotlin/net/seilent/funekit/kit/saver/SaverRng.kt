@@ -1,5 +1,6 @@
 package net.seilent.funekit.kit.saver
 
+import kotlin.math.roundToLong
 import kotlin.math.sqrt
 
 private const val N = 624
@@ -83,4 +84,4 @@ internal class Mt19937 private constructor(private val mt: IntArray, private var
     }
 }
 
-internal fun lround(x: Double): Long = if (x >= 0) Math.round(x) else -Math.round(-x)
+internal fun lround(x: Double): Long = if (x >= 0) x.roundToLong() else if (x.isNaN()) 0L else -(-x).roundToLong()

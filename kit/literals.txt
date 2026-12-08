@@ -5,10 +5,41 @@ net/seilent/funekit/Scale.kt A105_PPI 407.94f FB FB-page the physical reference 
 net/seilent/funekit/Scale.kt DEADBAND 0.9f FB FB-page a page keeps the fit ppu unless its physical ppu is at least 10 % under it, so the A105 and panels near its size keep the fit scale
 net/seilent/funekit/Scale.kt FLOOR 0.5f FB FB-page a density that would draw pages more than 2 times smaller than fit is taken as bogus and the window keeps fit
 net/seilent/funekit/Scale.kt AXIS 1.1f FB FB-page a density report whose larger axis is more than 1.1 times the smaller is untrusted
+net/seilent/funekit/Scale.kt DENSITY_LOW 120 platform DisplayMetrics.DENSITY_LOW the 120 dpi platform density bucket: a reported xdpi within 1 of a bucket is the bucket, not the panel, and is rejected
+net/seilent/funekit/Scale.kt DENSITY_140 140 platform DisplayMetrics.DENSITY_140 the 140 dpi platform density bucket: a reported xdpi within 1 of a bucket is the bucket, not the panel, and is rejected
+net/seilent/funekit/Scale.kt DENSITY_MEDIUM 160 platform DisplayMetrics.DENSITY_MEDIUM the 160 dpi platform density bucket: a reported xdpi within 1 of a bucket is the bucket, not the panel, and is rejected
+net/seilent/funekit/Scale.kt DENSITY_180 180 platform DisplayMetrics.DENSITY_180 the 180 dpi platform density bucket: a reported xdpi within 1 of a bucket is the bucket, not the panel, and is rejected
+net/seilent/funekit/Scale.kt DENSITY_200 200 platform DisplayMetrics.DENSITY_200 the 200 dpi platform density bucket: a reported xdpi within 1 of a bucket is the bucket, not the panel, and is rejected
+net/seilent/funekit/Scale.kt DENSITY_TV 213 platform DisplayMetrics.DENSITY_TV the 213 dpi platform density bucket: a reported xdpi within 1 of a bucket is the bucket, not the panel, and is rejected
+net/seilent/funekit/Scale.kt DENSITY_220 220 platform DisplayMetrics.DENSITY_220 the 220 dpi platform density bucket: a reported xdpi within 1 of a bucket is the bucket, not the panel, and is rejected
+net/seilent/funekit/Scale.kt DENSITY_HIGH 240 platform DisplayMetrics.DENSITY_HIGH the 240 dpi platform density bucket: a reported xdpi within 1 of a bucket is the bucket, not the panel, and is rejected
+net/seilent/funekit/Scale.kt DENSITY_260 260 platform DisplayMetrics.DENSITY_260 the 260 dpi platform density bucket: a reported xdpi within 1 of a bucket is the bucket, not the panel, and is rejected
+net/seilent/funekit/Scale.kt DENSITY_280 280 platform DisplayMetrics.DENSITY_280 the 280 dpi platform density bucket: a reported xdpi within 1 of a bucket is the bucket, not the panel, and is rejected
+net/seilent/funekit/Scale.kt DENSITY_300 300 platform DisplayMetrics.DENSITY_300 the 300 dpi platform density bucket: a reported xdpi within 1 of a bucket is the bucket, not the panel, and is rejected
+net/seilent/funekit/Scale.kt DENSITY_XHIGH 320 platform DisplayMetrics.DENSITY_XHIGH the 320 dpi platform density bucket: a reported xdpi within 1 of a bucket is the bucket, not the panel, and is rejected
+net/seilent/funekit/Scale.kt DENSITY_340 340 platform DisplayMetrics.DENSITY_340 the 340 dpi platform density bucket: a reported xdpi within 1 of a bucket is the bucket, not the panel, and is rejected
+net/seilent/funekit/Scale.kt DENSITY_360 360 platform DisplayMetrics.DENSITY_360 the 360 dpi platform density bucket: a reported xdpi within 1 of a bucket is the bucket, not the panel, and is rejected
+net/seilent/funekit/Scale.kt DENSITY_390 390 platform DisplayMetrics.DENSITY_390 the 390 dpi platform density bucket: a reported xdpi within 1 of a bucket is the bucket, not the panel, and is rejected
+net/seilent/funekit/Scale.kt DENSITY_400 400 platform DisplayMetrics.DENSITY_400 the 400 dpi platform density bucket: a reported xdpi within 1 of a bucket is the bucket, not the panel, and is rejected
+net/seilent/funekit/Scale.kt DENSITY_420 420 platform DisplayMetrics.DENSITY_420 the 420 dpi platform density bucket: a reported xdpi within 1 of a bucket is the bucket, not the panel, and is rejected
+net/seilent/funekit/Scale.kt DENSITY_440 440 platform DisplayMetrics.DENSITY_440 the 440 dpi platform density bucket: a reported xdpi within 1 of a bucket is the bucket, not the panel, and is rejected
+net/seilent/funekit/Scale.kt DENSITY_450 450 platform DisplayMetrics.DENSITY_450 the 450 dpi platform density bucket: a reported xdpi within 1 of a bucket is the bucket, not the panel, and is rejected
+net/seilent/funekit/Scale.kt DENSITY_XXHIGH 480 platform DisplayMetrics.DENSITY_XXHIGH the 480 dpi platform density bucket: a reported xdpi within 1 of a bucket is the bucket, not the panel, and is rejected
+net/seilent/funekit/Scale.kt DENSITY_520 520 platform DisplayMetrics.DENSITY_520 the 520 dpi platform density bucket: a reported xdpi within 1 of a bucket is the bucket, not the panel, and is rejected
+net/seilent/funekit/Scale.kt DENSITY_560 560 platform DisplayMetrics.DENSITY_560 the 560 dpi platform density bucket: a reported xdpi within 1 of a bucket is the bucket, not the panel, and is rejected
+net/seilent/funekit/Scale.kt DENSITY_600 600 platform DisplayMetrics.DENSITY_600 the 600 dpi platform density bucket: a reported xdpi within 1 of a bucket is the bucket, not the panel, and is rejected
+net/seilent/funekit/Scale.kt DENSITY_XXXHIGH 640 platform DisplayMetrics.DENSITY_XXXHIGH the 640 dpi platform density bucket: a reported xdpi within 1 of a bucket is the bucket, not the panel, and is rejected
+net/seilent/funekit/Scale.kt SDK_Q 29 platform Build.VERSION_CODES.Q Android 10, the first release with gesture navigation: a window on an older release never reads as gesture nav
 net/seilent/funekit/Platform.kt EXCLUSION_DP 200 platform View.setSystemGestureExclusionRects the platform cap on system gesture exclusion off the home activity, 200 dp per edge
 net/seilent/funekit/Platform.kt import android.graphics.Color.TRANSPARENT platform android.graphics.Color.TRANSPARENT the transparent system bar scrim for edge to edge
 net/seilent/funekit/Fonts.kt SEMI_LIGHT 350 FB FB-lit-2 Selawik SemiLight: its OS/2 weight class is 300 like Light, so the family keys it at 350, the SemiLight class
 net/seilent/funekit/Fonts.kt style TextUnitType.Sp platform TextUnitType.Sp text px expressed as sp under the given Density, the one unit conversion for text
+net/seilent/funekit/KitText.kt DEFAULT_LTR 2 platform java.text.Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT the paragraph base the first strong character sets, left to right when there is none, -2 in the platform bidi
+net/seilent/funekit/KitText.kt RIGHT_TO_LEFT_ARABIC 13 platform UCharacterDirection.RIGHT_TO_LEFT_ARABIC the bidi class AL, Arabic letter, as the platform direction lookup numbers it
+net/seilent/funekit/KitText.kt FIRST_STRONG_ISOLATE 19 platform UCharacterDirection.FIRST_STRONG_ISOLATE the bidi class FSI, first strong isolate, as the platform direction lookup numbers it
+net/seilent/funekit/KitText.kt LEFT_TO_RIGHT_ISOLATE 20 platform UCharacterDirection.LEFT_TO_RIGHT_ISOLATE the bidi class LRI, left to right isolate, as the platform direction lookup numbers it
+net/seilent/funekit/KitText.kt RIGHT_TO_LEFT_ISOLATE 21 platform UCharacterDirection.RIGHT_TO_LEFT_ISOLATE the bidi class RLI, right to left isolate, as the platform direction lookup numbers it
+net/seilent/funekit/KitText.kt POP_DIRECTIONAL_ISOLATE 22 platform UCharacterDirection.POP_DIRECTIONAL_ISOLATE the bidi class PDI, pop directional isolate, as the platform direction lookup numbers it
 net/seilent/funekit/kit/touch/Gesture.kt ALONG 10f fos player/core/gesture.cpp:22 swipe and axis commit ratio abs(dx) * 10 against abs(dy) * 14 (funeOS core/gesture.cpp swipe_of, swipe_up_of, swipe_down_of)
 net/seilent/funekit/kit/touch/Gesture.kt ACROSS 14f fos player/core/gesture.cpp:22 swipe and axis commit ratio abs(dx) * 10 against abs(dy) * 14 (funeOS core/gesture.cpp swipe_of, swipe_up_of, swipe_down_of)
 net/seilent/funekit/kit/touch/Scroll.kt MS_PER_S 1000f fos player/core/scroll.cpp:135 velocities are u per second and frame steps are ms (funeOS core/scroll.cpp per_s and the travel tables divide by 1000)

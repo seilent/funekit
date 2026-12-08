@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import net.seilent.funekit.Scale
+import net.seilent.funekit.core.roundHalfUp
 import net.seilent.funekit.fx
 import net.seilent.funekit.fxInt
 import net.seilent.funekit.fxOfPx
@@ -98,7 +99,7 @@ class RowTrack(pitch: Int, view: Int, q: Int = 0, above: Int = 0, pitch64: Long 
         if (delta > 0f && q >= max || delta < 0f && q <= 0) return 0f
         pending -= delta
         if (abs(pending) > HALF_PX) {
-            val to = (q - Math.round(pending)).coerceIn(0, max)
+            val to = (q - roundHalfUp(pending)).coerceIn(0, max)
             pending -= q - to
             q = to
         }

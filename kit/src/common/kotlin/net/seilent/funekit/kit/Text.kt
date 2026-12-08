@@ -11,6 +11,7 @@ import net.seilent.funekit.Case
 import net.seilent.funekit.Fonts
 import net.seilent.funekit.Role
 import net.seilent.funekit.Scale
+import net.seilent.funekit.core.roundHalfUp
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.textPx
 import kotlin.math.ceil
@@ -34,7 +35,7 @@ object Metrics {
 
     fun deep(px: Int): Int = ceil(DEEP.toDouble() * px / EM).toInt()
 
-    fun capTop(baseline: Int, px: Int): Int = baseline - Math.round(Tok.capHeight * px)
+    fun capTop(baseline: Int, px: Int): Int = baseline - roundHalfUp(Tok.capHeight * px)
 
     fun centered(top: Int, height: Int, px: Int): Int = top + (height - ascent(px) - descent(px)) / HALF + ascent(px)
 }

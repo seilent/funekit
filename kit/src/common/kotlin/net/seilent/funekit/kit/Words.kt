@@ -1,11 +1,7 @@
 package net.seilent.funekit.kit
 
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
-import android.graphics.Typeface
-import android.icu.text.BreakIterator
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.TextLayoutResult
@@ -13,19 +9,23 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.isSpecified
+import net.seilent.funekit.BidiBase
 import net.seilent.funekit.Fonts
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Role
+import net.seilent.funekit.core.CharType
+import net.seilent.funekit.core.Host
+import net.seilent.funekit.core.Script
+import net.seilent.funekit.core.charCount
+import net.seilent.funekit.core.codeAt
+import net.seilent.funekit.core.codeBefore
 import net.seilent.funekit.gen.FontCover
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.saver.hanCp
-import java.text.Bidi
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -54,8 +54,8 @@ private const val ALM = 0x061C
 private const val CGJ = 0x034F
 private const val BOM = 0xFEFF
 private const val ZWSP = 0x200B
-private const val LRM = 0x200E
-private const val RLM = 0x200F
+internal const val LRM = 0x200E
+internal const val RLM = 0x200F
 private const val LRE = 0x202A
 private const val RLO = 0x202E
 private const val WJ = 0x2060
@@ -81,82 +81,65 @@ private const val ARABIC_EXTENDED_C_END = 0x10EFF
 
 private val shifts = HashMap<List<Any?>, Float>()
 
-private fun glyphPaint(style: TextStyle, fonts: FontFamily.Resolver, d: Density): Paint {
-    val face = fonts.resolve(style.fontFamily, style.fontWeight ?: FontWeight.Normal, FontStyle.Normal, FontSynthesis.None).value as Typeface
-    val size = with(d) { style.fontSize.toPx() }
-    val track = if (style.letterSpacing.isSpecified) with(d) { style.letterSpacing.toPx() } else 0f
-    return Paint().also {
-        it.isAntiAlias = true
-        it.isLinearText = true
-        it.isSubpixelText = true
-        it.typeface = face
-        it.textSize = size
-        it.letterSpacing = track / size
-    }
-}
+private fun inkOf(m: WordMetrics, f: WordFace, s: String): Rect = m.ink(f, s, 0, s.length)
 
-private fun inkOf(p: Paint, s: String): RectF {
-    val path = Path()
-    p.getTextPath(s, 0, s.length, 0f, 0f, path)
-    return RectF().also { path.computeBounds(it, true) }
-}
-
-private fun ltr(t: String): Boolean = !Bidi.requiresBidi(t.toCharArray(), 0, t.length) || Bidi(t, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT).baseIsLeftToRight()
-
-private fun inkOf(p: Paint, s: String, rtl: Boolean, c: String): RectF {
-    if (rtl) return inkOf(p, RLM.toChar() + s)
-    if (ltr(s)) return inkOf(p, s)
-    val mark = inkOf(p, LRM.toChar() + c).left - inkOf(p, c).left
-    return inkOf(p, LRM.toChar() + s).also { it.offset(-mark, 0f) }
+private fun union(a: Rect, b: Rect): Rect {
+    if (!(b.left < b.right && b.top < b.bottom)) return a
+    if (!(a.left < a.right && a.top < a.bottom)) return b
+    return Rect(
+        if (a.left > b.left) b.left else a.left,
+        if (a.top > b.top) b.top else a.top,
+        if (a.right < b.right) b.right else a.right,
+        if (a.bottom < b.bottom) b.bottom else a.bottom,
+    )
 }
 
 private class Lead(val c: String, val before: Int)
 
-private fun inked(p: Paint, t: String, start: Int, end: Int, backward: Boolean, before: Int): Lead? {
+private fun inked(m: WordMetrics, p: WordFace, t: String, start: Int, end: Int, backward: Boolean, before: Int): Lead? {
     var i = if (backward) end else start
     var n = before
     while (if (backward) i > start else i < end) {
-        val cp = if (backward) t.codePointBefore(i) else t.codePointAt(i)
-        val size = Character.charCount(cp)
+        val cp = if (backward) t.codeBefore(i) else t.codeAt(i)
+        val size = charCount(cp)
         val at = if (backward) i - size else i
         val c = t.substring(at, at + size)
-        if (!inkOf(p, c).isEmpty) return Lead(c, n)
+        if (!inkOf(m, p, c).isEmpty) return Lead(c, n)
         if (!bidiIgnorable(cp)) n++
         i = if (backward) at else at + size
     }
     return null
 }
 
-private fun leftInked(p: Paint, t: String, base: Int): Lead? {
-    if (base != Bidi.DIRECTION_RIGHT_TO_LEFT && !Bidi.requiresBidi(t.toCharArray(), 0, t.length)) return inked(p, t, 0, t.length, false, 0)
-    val bidi = Bidi(t, base)
-    val order = Array<Any>(bidi.runCount) { it }
-    Bidi.reorderVisually(ByteArray(bidi.runCount) { bidi.getRunLevel(it).toByte() }, 0, order, 0, order.size)
+private fun leftInked(m: WordMetrics, p: WordFace, t: String, base: Int): Lead? {
+    val x = Kit.host.text
+    if (base != BidiBase.RTL && !x.needsBidi(t)) return inked(m, p, t, 0, t.length, false, 0)
+    val bidi = x.para(t, base)
+    val order = x.reorder(ByteArray(bidi.runCount) { bidi.runLevel(it).toByte() })
     var before = 0
-    for (k in order) {
-        val i = k as Int
-        val s = bidi.getRunStart(i)
-        val e = bidi.getRunLimit(i)
-        inked(p, t, s, e, (bidi.getRunLevel(i) and 1) == 1, before)?.let { return it }
+    for (i in order) {
+        val s = bidi.runStart(i)
+        val e = bidi.runLimit(i)
+        inked(m, p, t, s, e, (bidi.runLevel(i) and 1) == 1, before)?.let { return it }
         before += tracked(t, s, e)
     }
     return null
 }
 
-private val edges = HashMap<Typeface?, Boolean>()
+private val edges = HashMap<Any, Boolean>()
 
-private fun advance(p: Paint, t: String, start: Int, end: Int, rtl: Boolean): Float = p.getRunAdvance(t, start, end, start, end, rtl, end)
+private fun advance(m: WordMetrics, p: WordFace, t: String, start: Int, end: Int, rtl: Boolean): Float = m.advance(p, t, start, end, start, end, rtl, end)
 
-private fun spacedAtEnds(p: Paint): Boolean = edges.getOrPut(p.typeface) {
-    val probe = Paint(p).also { it.letterSpacing = 1f }
-    val flat = Paint(p).also { it.letterSpacing = 0f }
-    abs(probe.measureText(EDGE_PROBE) - flat.measureText(EDGE_PROBE)) >= probe.textSize / HALF
+private fun spacedAtEnds(m: WordMetrics, p: WordFace): Boolean = edges.getOrPut(m.key(p)) {
+    val probe = m.spaced(p, 1f)
+    val flat = m.flat(p)
+    abs(m.measure(probe, EDGE_PROBE) - m.measure(flat, EDGE_PROBE)) >= m.size(probe) / HALF
 }
 
-private fun shiftOf(p: Paint, c: String): Float {
-    if (p.letterSpacing == 0f) return 0f
-    val key = listOf(p.typeface, p.textSize, p.letterSpacing, c)
-    return shifts.getOrPut(key) { inkOf(p, c).left - inkOf(Paint(p).also { it.letterSpacing = 0f }, c).left }
+private fun shiftOf(m: WordMetrics, p: WordFace, c: String): Float {
+    if (m.letterSpacing(p) == 0f) return 0f
+    val key = listOf(m.key(p), m.size(p), m.letterSpacing(p), c)
+    return shifts.getOrPut(key) { inkOf(m, p, c).left - inkOf(m, m.flat(p), c).left }
 }
 
 fun bidiIgnorable(cp: Int): Boolean = cp == ALM || cp == CGJ || cp == BOM || cp in ZWSP..RLM || cp in LRE..RLO ||
@@ -166,9 +149,9 @@ private fun tracked(t: String, start: Int, end: Int): Int {
     var n = 0
     var i = start
     while (i < end) {
-        val cp = t.codePointAt(i)
+        val cp = t.codeAt(i)
         if (!bidiIgnorable(cp)) n++
-        i += Character.charCount(cp)
+        i += charCount(cp)
     }
     return n
 }
@@ -177,29 +160,29 @@ private fun joinedArabic(cp: Int): Boolean = cp in ARABIC..ARABIC_END || cp in A
     cp in ARABIC_EXTENDED..ARABIC_EXTENDED_END || cp in ARABIC_FORMS_A..ARABIC_FORMS_A_END || cp in ARABIC_FORMS_B..ARABIC_FORMS_B_END ||
     cp in ARABIC_EXTENDED_C..ARABIC_EXTENDED_C_END
 
-private fun scriptOf(t: String, start: Int, end: Int): Character.UnicodeScript? {
+private fun scriptOf(ps: Paints, t: String, start: Int, end: Int): Int? {
     var i = start
     while (i < end) {
-        val cp = t.codePointAt(i)
-        if (joinedArabic(cp)) return Character.UnicodeScript.ARABIC
-        val s = Character.UnicodeScript.of(cp)
-        if (s != Character.UnicodeScript.INHERITED) return s
-        i += Character.charCount(cp)
+        val cp = t.codeAt(i)
+        if (joinedArabic(cp)) return ps.arabic
+        val s = Host.sys.script(cp)
+        if (s != ps.inherited) return s
+        i += charCount(cp)
     }
     return null
 }
 
-private class ScriptRun(val start: Int, val end: Int, val script: Character.UnicodeScript?)
+private class ScriptRun(val start: Int, val end: Int, val script: Int?)
 
-private fun scriptRuns(t: String, start: Int, end: Int): List<ScriptRun> {
-    val b = clusterBreaks.get().also { it.setText(t.substring(start, end)) }
+private fun scriptRuns(ps: Paints, t: String, start: Int, end: Int): List<ScriptRun> {
+    val b = Kit.host.text.clusters(t.substring(start, end))
     val out = ArrayList<ScriptRun>()
     var from = start
-    var script: Character.UnicodeScript? = null
-    var at = b.first()
-    var next = b.next()
-    while (next != BreakIterator.DONE) {
-        val s = scriptOf(t, start + at, start + next)
+    var script: Int? = null
+    for (k in 0 until b.size - 1) {
+        val at = b[k]
+        val next = b[k + 1]
+        val s = scriptOf(ps, t, start + at, start + next)
         if (s != null) {
             if (script != null && s != script) {
                 out += ScriptRun(from, start + at, script)
@@ -207,31 +190,28 @@ private fun scriptRuns(t: String, start: Int, end: Int): List<ScriptRun> {
             }
             script = s
         }
-        at = next
-        next = b.next()
     }
     out += ScriptRun(from, end, script)
     return out
 }
 
-private val spacedScripts = HashMap<Pair<Typeface?, Character.UnicodeScript?>, Boolean>()
+private val spacedScripts = HashMap<Pair<Any, Int?>, Boolean>()
 
-private fun spacedRuns(p: Paint, flat: Paint, track: Float, t: String, start: Int, end: Int, rtl: Boolean): List<ScriptRun> {
+private fun spacedRuns(ps: Paints, p: WordFace, flat: WordFace, track: Float, t: String, start: Int, end: Int, rtl: Boolean): List<ScriptRun> {
     if (track == 0f) return emptyList()
-    return scriptRuns(t, start, end).filter { r ->
-        tracked(t, r.start, r.end) > 0 && r.script != Character.UnicodeScript.ARABIC && spacedScripts.getOrPut(Pair(p.typeface, r.script)) {
-            abs(advance(p, t, r.start, r.end, rtl) - advance(flat, t, r.start, r.end, rtl)) >= abs(track) / HALF
+    val m = ps.m
+    return scriptRuns(ps, t, start, end).filter { r ->
+        tracked(t, r.start, r.end) > 0 && r.script != ps.arabic && spacedScripts.getOrPut(Pair(m.key(p), r.script)) {
+            abs(advance(m, p, t, r.start, r.end, rtl) - advance(m, flat, t, r.start, r.end, rtl)) >= abs(track) / HALF
         }
     }
 }
 
-private fun reportedTracks(p: Paint, flat: Paint, track: Float, t: String, rtl: Boolean): Int =
-    if (track == 0f) 0 else ((advance(p, t, 0, t.length, rtl) - advance(flat, t, 0, t.length, rtl)) / track).roundToInt()
+private fun reportedTracks(m: WordMetrics, p: WordFace, flat: WordFace, track: Float, t: String, rtl: Boolean): Int =
+    if (track == 0f) 0 else ((advance(m, p, t, 0, t.length, rtl) - advance(m, flat, t, 0, t.length, rtl)) / track).roundToInt()
 
-private fun width64Of(p: Paint, flat: Paint, track: Float, t: String, start: Int, end: Int, rtl: Boolean): Float =
-    advance(flat, t, start, end, rtl) + spacedRuns(p, flat, track, t, start, end, rtl).sumOf { tracked(t, it.start, it.end) } * track
-
-private fun flatOf(p: Paint): Paint = Paint(p).also { it.letterSpacing = 0f }
+private fun width64Of(ps: Paints, p: WordFace, flat: WordFace, track: Float, t: String, start: Int, end: Int, rtl: Boolean): Float =
+    advance(ps.m, flat, t, start, end, rtl) + spacedRuns(ps, p, flat, track, t, start, end, rtl).sumOf { tracked(t, it.start, it.end) } * track
 
 private enum class Cjk { None, Han, Noto, Korean, Blank }
 
@@ -240,10 +220,10 @@ private class Piece(val start: Int, val end: Int, val covered: Boolean, val rtl:
     val blank: Boolean get() = cjk == Cjk.Blank
 }
 
-private fun hanOn(p: Paint, minPx: Float): Boolean = p.textSize >= minPx
+private fun hanOn(m: WordMetrics, p: WordFace, minPx: Float): Boolean = m.size(p) >= minPx
 
-private fun blankCp(cp: Int): Boolean = when (Character.getType(cp)) {
-    Character.CONTROL.toInt(), Character.LINE_SEPARATOR.toInt(), Character.PARAGRAPH_SEPARATOR.toInt() -> true
+private fun blankCp(cp: Int): Boolean = when (Host.sys.charType(cp)) {
+    CharType.CONTROL, CharType.LINE_SEPARATOR, CharType.PARAGRAPH_SEPARATOR -> true
     else -> false
 }
 
@@ -259,26 +239,24 @@ private fun cjkOf(cp: Int, hanOn: Boolean): Cjk = when {
 private fun cjkIn(t: String): Boolean {
     var i = 0
     while (i < t.length) {
-        val cp = t.codePointAt(i)
+        val cp = t.codeAt(i)
         val f = FontCover.face(cp)
         if (f == FontCover.NOTO || f == FontCover.NANUM || blankCp(cp)) return true
-        i += Character.charCount(cp)
+        i += charCount(cp)
     }
     return false
 }
 
 private fun cjkSplit(t: String, pieces: List<Piece>, hanOn: Boolean): List<Piece> = pieces.flatMap { r ->
     val out = ArrayList<Piece>()
-    val b = clusterBreaks.get().also { it.setText(t.substring(r.start, r.end)) }
-    var at = b.first()
-    var next = b.next()
-    while (next != BreakIterator.DONE) {
-        val k = cjkOf(t.codePointAt(r.start + at), hanOn)
+    val b = Kit.host.text.clusters(t.substring(r.start, r.end))
+    for (q in 0 until b.size - 1) {
+        val at = b[q]
+        val next = b[q + 1]
+        val k = cjkOf(t.codeAt(r.start + at), hanOn)
         val last = out.lastOrNull()
         if (last != null && last.cjk == k && k != Cjk.Han) out[out.lastIndex] = Piece(last.start, r.start + next, r.covered, r.rtl, k)
         else out += Piece(r.start + at, r.start + next, r.covered, r.rtl, k)
-        at = next
-        next = b.next()
     }
     out
 }
@@ -287,61 +265,57 @@ private fun blankAdvance(t: String, r: Piece, size: Float, track: Float): Float 
     var w = 0f
     var i = r.start
     while (i < r.end) {
-        val cp = t.codePointAt(i)
+        val cp = t.codeAt(i)
         if (!bidiIgnorable(cp) && FontCover.face(cp) != FontCover.NONE) w += FontCover.controlEm(cp) * size + track
-        i += Character.charCount(cp)
+        i += charCount(cp)
     }
     return w
 }
 
-private fun hanPaint(p: Paint): Paint = Paint(p).also {
-    it.textSize = p.textSize * Tok.fontHanEm
-    it.letterSpacing = p.letterSpacing * p.textSize / it.textSize
-}
-
-private fun hanRise(p: Paint): Float = Tok.fontHanRise * p.textSize
+private fun hanRise(m: WordMetrics, p: WordFace): Float = Tok.fontHanRise * m.size(p)
 
 private fun visual(t: String, runs: List<CoverRun>, base: Int): List<Piece> {
-    if (base != Bidi.DIRECTION_RIGHT_TO_LEFT && !Bidi.requiresBidi(t.toCharArray(), 0, t.length)) return runs.map { Piece(it.start, it.end, it.covered, false) }
-    val bidi = Bidi(t, base)
+    val x = Kit.host.text
+    if (base != BidiBase.RTL && !x.needsBidi(t)) return runs.map { Piece(it.start, it.end, it.covered, false) }
+    val bidi = x.para(t, base)
     val pieces = ArrayList<Piece>()
     val levels = ArrayList<Byte>()
     for (r in runs) {
         var i = r.start
         while (i < r.end) {
-            val level = bidi.getLevelAt(i)
+            val level = bidi.levelAt(i)
             var j = i + 1
-            while (j < r.end && bidi.getLevelAt(j) == level) j++
+            while (j < r.end && bidi.levelAt(j) == level) j++
             pieces += Piece(i, j, r.covered, (level and 1) == 1)
             levels += level.toByte()
             i = j
         }
     }
-    val order = Array<Any>(pieces.size) { pieces[it] }
-    Bidi.reorderVisually(levels.toByteArray(), 0, order, 0, order.size)
-    return order.map { it as Piece }
+    return x.reorder(levels.toByteArray()).map { pieces[it] }
 }
 
 private fun whole(t: String, base: Int): List<Piece> = visual(t, listOf(CoverRun(0, t.length, true)), base)
 
-private class Paints(val paint: Paint, val regular: Paint, style: TextStyle, fonts: FontFamily.Resolver, density: Density) {
-    val flat = flatOf(paint)
-    val flatRegular = if (regular === paint) flat else flatOf(regular)
-    val cjk by lazy { glyphPaint(style.copy(fontFamily = Fonts.cjk), fonts, density) }
-    val han by lazy { hanPaint(cjk) }
-    val hangul by lazy { glyphPaint(style.copy(fontFamily = Fonts.hangul), fonts, density) }
-    val flatCjk by lazy { flatOf(cjk) }
-    val flatHan by lazy { flatOf(han) }
-    val flatHangul by lazy { flatOf(hangul) }
+private class Paints(val m: WordMetrics, val paint: WordFace, val regular: WordFace, style: TextStyle, fonts: FontFamily.Resolver, density: Density) {
+    val arabic = Host.sys.scriptId(Script.ARABIC)
+    val inherited = Host.sys.scriptId(Script.INHERITED)
+    val flat = m.flat(paint)
+    val flatRegular = if (regular === paint) flat else m.flat(regular)
+    val cjk by lazy { m.face(style.copy(fontFamily = Fonts.cjk), fonts, density) }
+    val han by lazy { m.scaled(cjk, Tok.fontHanEm) }
+    val hangul by lazy { m.face(style.copy(fontFamily = Fonts.hangul), fonts, density) }
+    val flatCjk by lazy { m.flat(cjk) }
+    val flatHan by lazy { m.flat(han) }
+    val flatHangul by lazy { m.flat(hangul) }
 
-    fun paintFor(r: Piece): Paint = when (r.cjk) {
+    fun paintFor(r: Piece): WordFace = when (r.cjk) {
         Cjk.Han -> han
         Cjk.Noto -> cjk
         Cjk.Korean -> hangul
         Cjk.None, Cjk.Blank -> if (r.covered) paint else regular
     }
 
-    fun flatFor(r: Piece): Paint = when (r.cjk) {
+    fun flatFor(r: Piece): WordFace = when (r.cjk) {
         Cjk.Han -> flatHan
         Cjk.Noto -> flatCjk
         Cjk.Korean -> flatHangul
@@ -350,24 +324,25 @@ private class Paints(val paint: Paint, val regular: Paint, style: TextStyle, fon
 }
 
 private fun widthOf(pieces: List<Piece>, t: String, ps: Paints, track: Float): Float = pieces.fold(0f) { w, r ->
-    if (r.blank) return@fold w + blankAdvance(t, r, ps.paint.textSize, track)
-    val full = width64Of(ps.paintFor(r), ps.flatFor(r), track, t, r.start, r.end, r.rtl)
+    if (r.blank) return@fold w + blankAdvance(t, r, ps.m.size(ps.paint), track)
+    val full = width64Of(ps, ps.paintFor(r), ps.flatFor(r), track, t, r.start, r.end, r.rtl)
     if (!r.han) return@fold w + full
-    val adv = advance(ps.flatFor(r), t, r.start, r.end, r.rtl)
+    val adv = advance(ps.m, ps.flatFor(r), t, r.start, r.end, r.rtl)
     w.roundToInt() + adv.roundToInt() + full - adv
 }
 
-private fun shown(t: String, pieces: List<Piece>, ps: Paints, hanMinPx: Float): List<Piece> = if (cjkIn(t)) cjkSplit(t, pieces, hanOn(ps.paint, hanMinPx)) else pieces
+private fun shown(t: String, pieces: List<Piece>, ps: Paints, hanMinPx: Float): List<Piece> = if (cjkIn(t)) cjkSplit(t, pieces, hanOn(ps.m, ps.paint, hanMinPx)) else pieces
 
-fun textWidth(role: Role, style: TextStyle, fonts: FontFamily.Resolver, density: Density, covers: Covers?, hanMinPx: Float, base: Int = Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT): (String) -> Float {
-    val paint = glyphPaint(style, fonts, density)
-    val track = paint.letterSpacing * paint.textSize
+fun textWidth(role: Role, style: TextStyle, fonts: FontFamily.Resolver, density: Density, covers: Covers?, hanMinPx: Float, base: Int = BidiBase.DEFAULT_LTR): (String) -> Float {
+    val m = Kit.parts.words()
+    val paint = m.face(style, fonts, density)
+    val track = m.letterSpacing(paint) * m.size(paint)
     val cover = if (style.fontWeight == FontWeight.Normal) null else covers?.at(style.fontWeight)
     if (cover == null) {
-        val ps = Paints(paint, paint, style, fonts, density)
+        val ps = Paints(m, paint, paint, style, fonts, density)
         return { cased(it, role).let { t -> widthOf(shown(t, whole(t, base), ps, hanMinPx), t, ps, track) } }
     }
-    val ps = Paints(paint, glyphPaint(style.copy(fontWeight = FontWeight.Normal), fonts, density), style, fonts, density)
+    val ps = Paints(m, paint, m.face(style.copy(fontWeight = FontWeight.Normal), fonts, density), style, fonts, density)
     return { s ->
         val t = cased(s, role)
         widthOf(shown(t, visual(t, cover.runs(t), base), ps, hanMinPx), t, ps, track)
@@ -382,31 +357,32 @@ fun TextMeasurer.word(
     density: Density,
     covers: Covers?,
     hanMinPx: Float,
-    base: Int = Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT,
+    base: Int = BidiBase.DEFAULT_LTR,
 ): Word {
     val t = cased(text, role)
     if (t.isEmpty()) return Word.none
     val lacked = if (style.fontWeight == FontWeight.Normal) null else covers?.at(style.fontWeight)?.runs(t)?.takeIf { r -> r.any { !it.covered } }
-    val fixed = base == Bidi.DIRECTION_LEFT_TO_RIGHT || base == Bidi.DIRECTION_RIGHT_TO_LEFT
-    val paint = glyphPaint(style, fonts, density)
-    val track = paint.letterSpacing * paint.textSize
+    val fixed = base == BidiBase.LTR || base == BidiBase.RTL
+    val m = Kit.parts.words()
+    val paint = m.face(style, fonts, density)
+    val track = m.letterSpacing(paint) * m.size(paint)
     val regularStyle = style.copy(fontWeight = FontWeight.Normal)
-    val ps = Paints(paint, if (lacked == null) paint else glyphPaint(regularStyle, fonts, density), style, fonts, density)
+    val ps = Paints(m, paint, if (lacked == null) paint else m.face(regularStyle, fonts, density), style, fonts, density)
     val split = cjkIn(t)
     val levels = if (lacked == null) shown(t, whole(t, base), ps, hanMinPx) else emptyList()
     val one = lacked == null && !split
     val pieces = when {
         lacked != null -> shown(t, visual(t, lacked, base), ps, hanMinPx)
         split -> levels
-        else -> listOf(Piece(0, t.length, true, base == Bidi.DIRECTION_RIGHT_TO_LEFT))
+        else -> listOf(Piece(0, t.length, true, base == BidiBase.RTL))
     }
-    val rise = hanRise(paint)
+    val rise = hanRise(m, paint)
     val out = ArrayList<WordRun>(pieces.size)
     var pen = 0f
-    var ink: RectF? = null
+    var ink: Rect? = null
     for ((i, r) in pieces.withIndex()) {
         if (r.blank) {
-            pen += blankAdvance(t, r, paint.textSize, track)
+            pen += blankAdvance(t, r, m.size(paint), track)
             continue
         }
         if (r.han) pen = pen.roundToInt().toFloat()
@@ -422,62 +398,61 @@ fun TextMeasurer.word(
         val own = one && !fixed
         val st = if (own) face.copy(textDirection = TextDirection.ContentOrLtr) else face.copy(textDirection = if (r.rtl) TextDirection.Rtl else TextDirection.Ltr)
         val fp = ps.flatFor(r)
-        val adv = if (one) levels.fold(0f) { w, q -> w + advance(fp, t, q.start, q.end, q.rtl) } else advance(fp, part, 0, part.length, r.rtl)
+        val adv = if (one) levels.fold(0f) { w, q -> w + advance(m, fp, t, q.start, q.end, q.rtl) } else advance(m, fp, part, 0, part.length, r.rtl)
         val room = floor(adv + abs(track)).toInt() + 1
         val layout = measure(part, st, softWrap = false, maxLines = 1, constraints = Constraints.fitPrioritizingWidth(minWidth = room, maxWidth = Constraints.Infinity, minHeight = 0, maxHeight = Constraints.Infinity), density = density, fontFamilyResolver = fonts)
-        val lead = leftInked(p, part, if (own) base else if (r.rtl) Bidi.DIRECTION_RIGHT_TO_LEFT else Bidi.DIRECTION_LEFT_TO_RIGHT)
+        val lead = leftInked(m, p, part, if (own) base else if (r.rtl) BidiBase.RTL else BidiBase.LTR)
         var dx = 0f
         if (lead != null) {
-            val b = if (own) inkOf(p, part) else inkOf(p, part, r.rtl, lead.c)
-            if (spacedAtEnds(p)) dx = (if (own) inkOf(fp, part) else inkOf(fp, part, r.rtl, lead.c)).left - b.left + lead.before * track
-            val at = RectF(pen + b.left + dx, b.top + dy, pen + b.right + dx, b.bottom + dy)
-            ink = ink?.also { it.union(at) } ?: at
+            val b = if (own) inkOf(m, p, part) else m.markInk(p, part, r.rtl, lead.c)
+            if (spacedAtEnds(m, p)) dx = (if (own) inkOf(m, fp, part) else m.markInk(fp, part, r.rtl, lead.c)).left - b.left + lead.before * track
+            val at = Rect(pen + b.left + dx, b.top + dy, pen + b.right + dx, b.bottom + dy)
+            ink = ink?.let { union(it, at) } ?: at
         }
         out += WordRun(layout, pen, dx - layout.getLineLeft(0), dy)
-        if (i < pieces.lastIndex) pen += (if (r.han) adv.roundToInt().toFloat() else adv) + reportedTracks(p, fp, track, part, r.rtl) * track
+        if (i < pieces.lastIndex) pen += (if (r.han) adv.roundToInt().toFloat() else adv) + reportedTracks(m, p, fp, track, part, r.rtl) * track
     }
     val width = widthOf(if (lacked == null) levels else pieces, t, ps, track)
     val b = ink ?: return Word(t, out, width, 0f, width, 0f, 0f)
     return Word(t, out, width, b.left, b.right, b.top, b.bottom)
 }
 
-internal fun glyphInks(text: String, role: Role, style: TextStyle, fonts: FontFamily.Resolver, density: Density, hanMinPx: Float): List<RectF> {
+internal fun glyphInks(text: String, role: Role, style: TextStyle, fonts: FontFamily.Resolver, density: Density, hanMinPx: Float): List<Rect> {
     val t = cased(text, role)
-    val paint = glyphPaint(style, fonts, density)
-    val track = paint.letterSpacing * paint.textSize
-    val ps = Paints(paint, paint, style, fonts, density)
-    val pieces = shown(t, whole(t, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT), ps, hanMinPx)
-    val rise = hanRise(paint)
-    val out = ArrayList<RectF>()
+    val m = Kit.parts.words()
+    val paint = m.face(style, fonts, density)
+    val track = m.letterSpacing(paint) * m.size(paint)
+    val ps = Paints(m, paint, paint, style, fonts, density)
+    val pieces = shown(t, whole(t, BidiBase.DEFAULT_LTR), ps, hanMinPx)
+    val rise = hanRise(m, paint)
+    val out = ArrayList<Rect>()
     var pen = 0f
     for ((i, r) in pieces.withIndex()) {
         if (r.blank) {
-            pen += blankAdvance(t, r, paint.textSize, track)
+            pen += blankAdvance(t, r, m.size(paint), track)
             continue
         }
         if (r.han) pen = pen.roundToInt().toFloat()
         val p = ps.paintFor(r)
         val part = t.substring(r.start, r.end)
         val n = part.length
-        val full = p.getRunAdvance(part, 0, n, 0, n, r.rtl, n)
+        val full = m.advance(p, part, 0, n, 0, n, r.rtl, n)
         val dy = if (r.han) -rise else 0f
-        val b = clusterBreaks.get().also { it.setText(part) }
-        var at = b.first()
-        var next = b.next()
-        while (next != BreakIterator.DONE) {
+        val b = Kit.host.text.clusters(part)
+        for (k in 0 until b.size - 1) {
+            val at = b[k]
+            val next = b[k + 1]
             val c = part.substring(at, next)
-            val g = inkOf(p, c)
+            val g = inkOf(m, p, c)
             if (!g.isEmpty) {
-                val x = pen - shiftOf(p, c) + if (r.rtl) full - p.getRunAdvance(part, 0, n, 0, n, true, next) else p.getRunAdvance(part, 0, n, 0, n, false, at)
-                out += RectF(x + g.left, g.top + dy, x + g.right, g.bottom + dy)
+                val x = pen - shiftOf(m, p, c) + if (r.rtl) full - m.advance(p, part, 0, n, 0, n, true, next) else m.advance(p, part, 0, n, 0, n, false, at)
+                out += Rect(x + g.left, g.top + dy, x + g.right, g.bottom + dy)
             }
-            at = next
-            next = b.next()
         }
         if (i < pieces.lastIndex) {
             val fp = ps.flatFor(r)
-            val adv = advance(fp, part, 0, n, r.rtl)
-            pen += (if (r.han) adv.roundToInt().toFloat() else adv) + reportedTracks(p, fp, track, part, r.rtl) * track
+            val adv = advance(m, fp, part, 0, n, r.rtl)
+            pen += (if (r.han) adv.roundToInt().toFloat() else adv) + reportedTracks(m, p, fp, track, part, r.rtl) * track
         }
     }
     return out

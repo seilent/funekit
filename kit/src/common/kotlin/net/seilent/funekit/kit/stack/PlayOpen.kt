@@ -1,9 +1,9 @@
 package net.seilent.funekit.kit.stack
 
-import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import net.seilent.funekit.Kit
 
 class PlayOpen internal constructor(
     internal val tapAt: Long,
@@ -31,5 +31,5 @@ internal enum class OpenForm { Push, Cut, Keep }
 internal enum class Latch { Done, Fail }
 
 internal fun onMain(what: String) {
-    check(Looper.myLooper() == Looper.getMainLooper()) { "$what runs on the main thread only" }
+    check(Kit.host.onMain()) { "$what runs on the main thread only" }
 }

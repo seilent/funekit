@@ -26,7 +26,7 @@ object Accent {
     val defaultHue: Int = Tok.accent_hueDefault.toInt()
 
     fun onGrid(hue: Int): Int {
-        val n = Math.floorDiv(hue + step / HALF, step) % count
+        val n = (hue + step / HALF).floorDiv(step) % count
         return (n + count) % count * step
     }
 

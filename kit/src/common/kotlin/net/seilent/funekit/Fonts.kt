@@ -1,7 +1,6 @@
 package net.seilent.funekit
 
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
@@ -18,17 +17,10 @@ private const val STEM_BOLD = 316L
 private const val STEM_SEMI = 128L
 
 object Fonts {
-    val selawik = FontFamily(Weight.entries.map { Font(file(it), weight(it)) })
-    val cjk = FontFamily(Font(R.font.notosanshans_demilight))
-    val hangul = FontFamily(Font(R.font.nanumgothic_bold))
-    val serif = FontFamily(Font(R.font.notoserifjp))
-
-    fun file(w: Weight): Int = when (w) {
-        Weight.Light -> R.font.selawkl
-        Weight.SemiLight -> R.font.selawksl
-        Weight.Regular -> R.font.selawk
-        Weight.Bold -> R.font.selawkb
-    }
+    val selawik: FontFamily get() = Kit.host.fonts.selawik
+    val cjk: FontFamily get() = Kit.host.fonts.cjk
+    val hangul: FontFamily get() = Kit.host.fonts.hangul
+    val serif: FontFamily get() = Kit.host.fonts.serif
 
     fun weight(w: Weight): FontWeight = when (w) {
         Weight.Light -> FontWeight.Light
