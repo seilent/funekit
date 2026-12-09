@@ -50,7 +50,7 @@ object Lrc {
             return -1
         }
 
-        fun text() = decode(b, from, to)
+        fun text() = b.decodeToString(from, to)
 
         fun trim(): Bytes {
             var a = 0
@@ -257,7 +257,7 @@ object Lrc {
             }
             g = 0
             if (pend && syls.size < SYL_MAX) {
-                to += decode(text, at, n).encodeToByteArray().size
+                to += text.decodeToString(at, n).encodeToByteArray().size
                 at = n
                 syls += Syl(to, last)
             } else if (pend) {
@@ -268,7 +268,7 @@ object Lrc {
             k++
         }
         if (pend && syls.isNotEmpty()) syls.last().end = open
-        return Strip(n, decode(text, 0, n), syls, first, if (pend) last else -1)
+        return Strip(n, text.decodeToString(0, n), syls, first, if (pend) last else -1)
     }
 
     private fun baseOf(stamps: List<Long>, first: Long): Long {
@@ -337,55 +337,6 @@ object Lrc {
         var n = LINE_MAX
         while (n > 0 && (b[n].toInt() and 0xC0) == 0x80) n--
         return b.decodeToString(0, if (n > 0) n else LINE_MAX)
-    }
-
-    internal fun decode(b: ByteArray, from: Int, to: Int): String {
-        val out = StringBuilder(to - from)
-        var i = from
-        while (i < to) {
-            val c = b[i++].toInt() and 0xFF
-            if (c < 0x80) {
-                out.append(c.toChar())
-                continue
-            }
-            var need: Int
-            var cp: Int
-            var lo = 0x80
-            var hi = 0xBF
-            when (c) {
-                in 0xC2..0xDF -> {
-                    need = 1
-                    cp = c and 0x1F
-                }
-                in 0xE0..0xEF -> {
-                    need = 2
-                    cp = c and 0x0F
-                    if (c == 0xE0) lo = 0xA0
-                    if (c == 0xED) hi = 0x9F
-                }
-                in 0xF0..0xF4 -> {
-                    need = 3
-                    cp = c and 0x07
-                    if (c == 0xF0) lo = 0x90
-                    if (c == 0xF4) hi = 0x8F
-                }
-                else -> {
-                    out.append(BAD.toChar())
-                    continue
-                }
-            }
-            while (need > 0) {
-                val n = if (i < to) b[i].toInt() and 0xFF else -1
-                if (n !in lo..hi) break
-                i++
-                cp = (cp shl 6) or (n and 0x3F)
-                lo = 0x80
-                hi = 0xBF
-                need--
-            }
-            if (need > 0) out.append(BAD.toChar()) else out.appendCode(cp)
-        }
-        return out.toString()
     }
 
     private fun digits(s: Bytes, lo: Int, hi: Int): Long? {
