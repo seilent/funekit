@@ -40,6 +40,24 @@ net/seilent/funekit/KitText.kt FIRST_STRONG_ISOLATE 19 platform UCharacterDirect
 net/seilent/funekit/KitText.kt LEFT_TO_RIGHT_ISOLATE 20 platform UCharacterDirection.LEFT_TO_RIGHT_ISOLATE the bidi class LRI, left to right isolate, as the platform direction lookup numbers it
 net/seilent/funekit/KitText.kt RIGHT_TO_LEFT_ISOLATE 21 platform UCharacterDirection.RIGHT_TO_LEFT_ISOLATE the bidi class RLI, right to left isolate, as the platform direction lookup numbers it
 net/seilent/funekit/KitText.kt POP_DIRECTIONAL_ISOLATE 22 platform UCharacterDirection.POP_DIRECTIONAL_ISOLATE the bidi class PDI, pop directional isolate, as the platform direction lookup numbers it
+net/seilent/funekit/kit/stack/Keys.kt CANCEL 3 platform MotionEvent.ACTION_CANCEL a touch gesture the system cancelled, as the platform's touch events number it
+net/seilent/funekit/kit/stack/Keys.kt DPAD_UP 19 platform KeyEvent.KEYCODE_DPAD_UP the d-pad up key, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt DPAD_DOWN 20 platform KeyEvent.KEYCODE_DPAD_DOWN the d-pad down key, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt DPAD_LEFT 21 platform KeyEvent.KEYCODE_DPAD_LEFT the d-pad left key, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt DPAD_RIGHT 22 platform KeyEvent.KEYCODE_DPAD_RIGHT the d-pad right key, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt DPAD_CENTER 23 platform KeyEvent.KEYCODE_DPAD_CENTER the d-pad centre key, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt VOLUME_UP 24 platform KeyEvent.KEYCODE_VOLUME_UP the volume up key, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt VOLUME_DOWN 25 platform KeyEvent.KEYCODE_VOLUME_DOWN the volume down key, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt ENTER 66 platform KeyEvent.KEYCODE_ENTER the enter key, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt HEADSETHOOK 79 platform KeyEvent.KEYCODE_HEADSETHOOK the headset hook key, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt MEDIA_PLAY_PAUSE 85 platform KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE the media play pause key, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt MEDIA_NEXT 87 platform KeyEvent.KEYCODE_MEDIA_NEXT the media next key, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt MEDIA_PREVIOUS 88 platform KeyEvent.KEYCODE_MEDIA_PREVIOUS the media previous key, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt MEDIA_REWIND 89 platform KeyEvent.KEYCODE_MEDIA_REWIND the media rewind key, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt MEDIA_FAST_FORWARD 90 platform KeyEvent.KEYCODE_MEDIA_FAST_FORWARD the media fast forward key, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt MEDIA_PLAY 126 platform KeyEvent.KEYCODE_MEDIA_PLAY the media play key, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt MEDIA_PAUSE 127 platform KeyEvent.KEYCODE_MEDIA_PAUSE the media pause key, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt VOLUME_MUTE 164 platform KeyEvent.KEYCODE_VOLUME_MUTE the volume mute key, as the platform's key events number it
 net/seilent/funekit/kit/touch/Gesture.kt ALONG 10f fos player/core/gesture.cpp:22 swipe and axis commit ratio abs(dx) * 10 against abs(dy) * 14 (funeOS core/gesture.cpp swipe_of, swipe_up_of, swipe_down_of)
 net/seilent/funekit/kit/touch/Gesture.kt ACROSS 14f fos player/core/gesture.cpp:22 swipe and axis commit ratio abs(dx) * 10 against abs(dy) * 14 (funeOS core/gesture.cpp swipe_of, swipe_up_of, swipe_down_of)
 net/seilent/funekit/kit/touch/Scroll.kt MS_PER_S 1000f fos player/core/scroll.cpp:135 velocities are u per second and frame steps are ms (funeOS core/scroll.cpp per_s and the travel tables divide by 1000)

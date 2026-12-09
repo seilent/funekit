@@ -4,7 +4,16 @@ import android.app.ActivityManager
 import android.app.Application
 import android.os.Looper
 import android.os.SystemClock
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.text.font.FontFamily
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import net.seilent.funekit.core.Host
 import net.seilent.funekit.core.JvmSys
 import net.seilent.funekit.kit.AndroidWords
@@ -47,6 +56,26 @@ private class AndroidHost(app: Application) : KitHost {
     override fun saverGlyphs(fonts: FontFamily.Resolver, hanMinPx: Float): SaverGlyphs = SaverText(fonts, hanMinPx)
 
     override fun elapsedMs(): Long = SystemClock.elapsedRealtime()
+
+    override fun elapsedNs(): Long = SystemClock.elapsedRealtimeNanos()
+
+    override fun uptimeMs(): Long = SystemClock.uptimeMillis()
+
+    override fun exclusionCapPx(density: Float): Int = Platform.exclusionCapPx(density)
+
+    override fun excludeGestures(m: Modifier): Modifier = m.systemGestureExclusion()
+
+    override fun excludeGestures(m: Modifier, rect: (LayoutCoordinates) -> Rect): Modifier = m.systemGestureExclusion(rect)
+
+    @Composable
+    override fun Back(enabled: Boolean, onBack: () -> Unit) {
+        BackHandler(enabled, onBack)
+    }
+
+    @Composable
+    override fun PredictiveBack(enabled: Boolean, onBack: suspend (Flow<Unit>) -> Unit) {
+        PredictiveBackHandler(enabled) { progress -> onBack(flow { progress.collect { emit(Unit) } }) }
+    }
 }
 
 private class AndroidParts : KitParts {

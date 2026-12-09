@@ -67,6 +67,11 @@ internal class AndroidRaster : Raster {
         return if (b.config == config) img else b.copy(config, false)?.image()
     }
 
+    override fun soft(img: KitImage): KitImage {
+        val b = img.bitmap
+        return if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false).image() else img
+    }
+
     override fun fromArgb(argb: IntArray, w: Int, h: Int): KitImage = Bitmap.createBitmap(argb, w, h, Bitmap.Config.ARGB_8888).image()
 
     override fun argb(w: Int, h: Int): KitImage = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).image()

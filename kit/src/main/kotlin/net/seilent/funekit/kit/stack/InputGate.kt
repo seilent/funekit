@@ -4,18 +4,7 @@ import android.graphics.Matrix
 import android.view.KeyEvent
 import android.view.MotionEvent
 
-internal interface GateHost {
-    val asked: Int
-    val armed: Boolean
-    val turning: Boolean get() = false
-    val closing: Boolean get() = false
-    val motion: Boolean get() = false
-    fun cut()
-    fun back()
-    fun land() {}
-}
-
-class InputGate {
+class InputGate : InputOrder() {
     private sealed class Kept(val at: Long) {
         abstract fun recycle()
         open val action: Int get() = -1
@@ -36,14 +25,14 @@ class InputGate {
         override fun recycle() {}
     }
 
-    internal var host: GateHost? = null
+    override var host: GateHost? = null
 
-    internal var holding = false
+    override var holding = false
         private set
 
-    internal val queued: Boolean get() = queue.isNotEmpty()
+    override val queued: Boolean get() = queue.isNotEmpty()
 
-    internal var backOwed = false
+    override var backOwed = false
 
     var carry: ((x: Float, y: Float) -> Matrix?)? = null
 
@@ -130,7 +119,7 @@ class InputGate {
         recording = false
     }
 
-    internal fun replayHeld(downAt: Long, tap: Boolean): Boolean {
+    override fun replayHeld(downAt: Long, tap: Boolean): Boolean {
         if (holding || queue.isNotEmpty()) return false
         if (copies.isEmpty() || copies.first().ev.downTime != downAt) return false
         queue.addAll(copies)
@@ -141,7 +130,7 @@ class InputGate {
         return true
     }
 
-    internal fun tapped(downAt: Long): Boolean = tapAt != NONE && tapAt == downAt
+    override fun tapped(downAt: Long): Boolean = tapAt != NONE && tapAt == downAt
 
     private fun carries(ev: MotionEvent): Boolean {
         val h = holds ?: return false
@@ -235,17 +224,17 @@ class InputGate {
         host?.cut()
     }
 
-    internal fun hold() {
+    override fun hold() {
         holding = true
         cutAsked = false
         if (queue.isNotEmpty()) askCut()
     }
 
-    internal fun free() {
+    override fun free() {
         holding = false
     }
 
-    internal fun drop(cancel: Boolean = true) {
+    override fun drop(cancel: Boolean) {
         var pressed = false
         for (k in queue) {
             when (k.action) {
@@ -281,7 +270,7 @@ class InputGate {
         }
     }
 
-    internal fun replay(now: Long): Boolean {
+    override fun replay(now: Long): Boolean {
         if (holding || queue.isEmpty()) return false
         if (cancelOwed) {
             cancelOwed = false
@@ -356,3 +345,5 @@ private fun MotionEvent.shifted(k: Long): MotionEvent {
     c.offsetLocation(-dx, -dy)
     return c
 }
+
+fun KeyEvent.press(): KeyPress = KeyPress(keyCode, action, repeatCount, isCanceled)

@@ -1,6 +1,11 @@
 package net.seilent.funekit
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.text.font.FontFamily
+import kotlinx.coroutines.flow.Flow
 import net.seilent.funekit.kit.WordMetrics
 import net.seilent.funekit.kit.art.Art
 import net.seilent.funekit.kit.art.Raster
@@ -19,6 +24,17 @@ interface KitHost {
     fun onMain(): Boolean
     fun saverGlyphs(fonts: FontFamily.Resolver, hanMinPx: Float): SaverGlyphs
     fun elapsedMs(): Long
+    fun elapsedNs(): Long
+    fun uptimeMs(): Long
+    fun exclusionCapPx(density: Float): Int
+    fun excludeGestures(m: Modifier): Modifier
+    fun excludeGestures(m: Modifier, rect: (LayoutCoordinates) -> Rect): Modifier
+
+    @Composable
+    fun Back(enabled: Boolean, onBack: () -> Unit)
+
+    @Composable
+    fun PredictiveBack(enabled: Boolean, onBack: suspend (Flow<Unit>) -> Unit)
 }
 
 interface KitFonts {

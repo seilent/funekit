@@ -11,6 +11,7 @@ interface Raster {
     fun decodeRegion(bytes: ByteArray, box: IntRect, sample: Int): KitImage?
     fun square(src: KitImage, px: Int): KitImage
     fun large(img: KitImage): KitImage?
+    fun soft(img: KitImage): KitImage
     fun fromArgb(argb: IntArray, w: Int, h: Int): KitImage
     fun argb(w: Int, h: Int): KitImage
     fun writeRow(img: KitImage, row: IntArray, y: Int)

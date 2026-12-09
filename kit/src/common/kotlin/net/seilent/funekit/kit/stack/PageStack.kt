@@ -1,6 +1,5 @@
 package net.seilent.funekit.kit.stack
 
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -11,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import kotlinx.coroutines.delay
+import net.seilent.funekit.Kit
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.motion.Curves
 import net.seilent.funekit.kit.motion.MorphKind
@@ -57,7 +57,7 @@ class PageStack<P : Any>(
     private val legs: (Turn<P>) -> Unit = {},
     private val ready: (P) -> Boolean = { true },
     private val isNp: (P) -> Boolean = { false },
-    private val gate: InputGate? = null,
+    private val gate: InputOrder? = null,
     private val albumOf: (P) -> Long = { NO_ALBUM },
     private val found: (P) -> Boolean = { true },
     private val ends: (Turn<P>) -> MoveEnds,
@@ -967,7 +967,7 @@ fun <P : Any> PageStackClock(stack: PageStack<P>, popKind: (Turn<P>) -> MoveKind
             withFrameMillis { stack.frame(it) }
         }
     }
-    PredictiveBackHandler(enabled = stack.canBack) { progress ->
+    Kit.host.PredictiveBack(stack.canBack) { progress ->
         stack.gesture(true)
         try {
             progress.collect {}

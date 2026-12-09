@@ -2,7 +2,6 @@ package net.seilent.funekit.kit.scrub
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -13,7 +12,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import net.seilent.funekit.Platform
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Scale
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.touch.Arbiter
@@ -39,10 +38,10 @@ fun <T : Any> Modifier.edgeScrub(
     onBucket: (T) -> Unit,
 ): Modifier {
     val haptic = LocalHapticFeedback.current
-    val cap = Platform.exclusionCapPx(LocalDensity.current.density).toFloat()
+    val cap = Kit.host.exclusionCapPx(LocalDensity.current.density).toFloat()
     val current by rememberUpdatedState(onBucket)
     val letters by rememberUpdatedState(buckets)
-    return systemGestureExclusion { c ->
+    return Kit.host.excludeGestures(this) { c ->
         if (buckets.isEmpty()) {
             Rect.Zero
         } else {
