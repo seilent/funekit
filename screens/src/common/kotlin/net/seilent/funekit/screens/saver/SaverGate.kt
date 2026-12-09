@@ -1,9 +1,11 @@
 package net.seilent.funekit.screens.saver
 
-import android.os.BatteryManager
 import net.seilent.funekit.gen.Tok
 
 private const val MS_PER_S = 1000f
+private const val PLUGGED_AC = 1
+private const val PLUGGED_WIRELESS = 4
+private const val PLUGGED_DOCK = 8
 
 internal val START_MS = (Tok.settings_saverStart * MS_PER_S).toLong()
 
@@ -25,9 +27,9 @@ data class SaverGate(
 fun charges(c: KeepCharge, plugged: Int): Boolean = when (c) {
     KeepCharge.Off -> false
     KeepCharge.Any -> plugged != 0
-    KeepCharge.Ac -> plugged and BatteryManager.BATTERY_PLUGGED_AC != 0
-    KeepCharge.Wireless -> plugged and BatteryManager.BATTERY_PLUGGED_WIRELESS != 0
-    KeepCharge.Dock -> plugged and BatteryManager.BATTERY_PLUGGED_DOCK != 0
+    KeepCharge.Ac -> plugged and PLUGGED_AC != 0
+    KeepCharge.Wireless -> plugged and PLUGGED_WIRELESS != 0
+    KeepCharge.Dock -> plugged and PLUGGED_DOCK != 0
 }
 
 fun keeps(g: SaverGate, playing: Boolean, npTop: Boolean): Boolean =

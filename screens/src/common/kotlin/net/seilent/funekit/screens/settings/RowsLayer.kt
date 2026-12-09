@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.withTimeoutOrNull
 import net.seilent.funekit.Scale
+import net.seilent.funekit.core.roundHalfUp
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Band
 import net.seilent.funekit.kit.Chrome
@@ -161,7 +162,7 @@ fun <R : Any, L> RowsLayer(
                     if (t0 < 0) t0 = at
                     e = (at - t0).toFloat()
                     if (m.aimCut == cut && t.cuts == cuts) {
-                        val want = Math.round(lerp(from, to, curve.at((e / d).coerceIn(0f, 1f))))
+                        val want = roundHalfUp(lerp(from, to, curve.at((e / d).coerceIn(0f, 1f))))
                         state.dispatchRawDelta((want - scrollOf(state, m.tops(p))).toFloat())
                     }
                 }

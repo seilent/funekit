@@ -1,7 +1,5 @@
 package net.seilent.funekit.screens.host
 
-import android.text.InputType
-import android.view.inputmethod.EditorInfo
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldState
@@ -11,6 +9,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
+import net.seilent.funekit.core.charCount
+import net.seilent.funekit.core.codeBefore
 import net.seilent.funekit.kit.Menu
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay
@@ -55,7 +55,7 @@ class TypedAsk(
 
 internal fun byteCut(s: String, max: Int): String {
     var t = s
-    while (t.isNotEmpty() && searchBytes(t) > max) t = t.substring(0, t.offsetByCodePoints(t.length, -1))
+    while (t.isNotEmpty() && searchBytes(t) > max) t = t.substring(0, t.length - charCount(t.codeBefore(t.length)))
     return t
 }
 
@@ -65,17 +65,6 @@ internal class TypedCap(private val ask: TypedAsk) : InputTransformation {
         if (!ask.takes(asCharSequence())) revertAllChanges()
         if (selection != TextRange(length)) placeCursorAtEnd()
     }
-}
-
-internal fun editorForm(info: EditorInfo, ask: TypedAsk) {
-    info.inputType = if (ask.text) {
-        InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-    } else {
-        InputType.TYPE_CLASS_NUMBER or
-            (if ('-' in ask.extras) InputType.TYPE_NUMBER_FLAG_SIGNED else 0) or
-            (if ('.' in ask.extras) InputType.TYPE_NUMBER_FLAG_DECIMAL else 0)
-    }
-    info.imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
 }
 
 class TypedRun internal constructor(val ask: TypedAsk, val over: Overlay) {

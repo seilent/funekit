@@ -115,16 +115,3 @@ fun InFit(f: Fit, bleed: Bleed, content: @Composable () -> Unit) {
 }
 
 val LocalFit = staticCompositionLocalOf<Fit?> { null }
-
-@Immutable
-data class Bleed(val left: Int = 0, val top: Int = 0, val right: Int = 0, val bottom: Int = 0)
-
-val LocalBleed = staticCompositionLocalOf { Bleed() }
-
-val LocalScene = staticCompositionLocalOf { Bleed() }
-
-fun Modifier.bleed(b: Bleed) = layout { m, c ->
-    require(c.hasBoundedWidth && c.hasBoundedHeight)
-    val p = m.measure(Constraints.fixed(c.maxWidth + b.left + b.right, c.maxHeight + b.top + b.bottom))
-    layout(c.maxWidth, c.maxHeight) { p.place(-b.left, -b.top) }
-}

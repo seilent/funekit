@@ -1,6 +1,5 @@
 package net.seilent.funekit.screens.music.queue
 
-import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -10,6 +9,7 @@ import androidx.compose.ui.Modifier
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import net.seilent.funekit.Kit
 import net.seilent.funekit.kit.Band
 import net.seilent.funekit.kit.Chrome
 import net.seilent.funekit.kit.pxSize
@@ -79,10 +79,10 @@ fun QueueLayer(
             LaunchedEffect(m, source) {
                 val src = source ?: return@LaunchedEffect
                 src.player.state.collectLatest { st ->
-                    var wait = m.book(st, SystemClock.elapsedRealtimeNanos(), src.player.caps.speeds.isNotEmpty())
+                    var wait = m.book(st, Kit.host.elapsedNs(), src.player.caps.speeds.isNotEmpty())
                     while (wait != null) {
                         delay(wait)
-                        wait = m.left(SystemClock.elapsedRealtimeNanos())
+                        wait = m.left(Kit.host.elapsedNs())
                     }
                 }
             }

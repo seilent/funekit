@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.IntSize
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
+import net.seilent.funekit.core.roundHalfUp
 import net.seilent.funekit.gen.Glyphs
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Chrome
@@ -84,9 +85,9 @@ fun albumHeaderSide(m: TextMeasurer, fonts: FontFamily.Resolver, s: Scale, densi
 
 fun DrawScope.albumTile(img: ImageBitmap?, side: Float, cx: Float, cy: Float, alpha: Float, rec: DrawRecord?) {
     val h = side / HALF
-    val x0 = Math.round(cx - h)
-    val y0 = Math.round(cy - h)
-    val sz = Math.round(side)
+    val x0 = roundHalfUp(cx - h)
+    val y0 = roundHalfUp(cy - h)
+    val sz = roundHalfUp(side)
     val e = Edges(x0, y0, x0 + sz, y0 + sz)
     val grid = rec as? GridRecord
     if (img == null) {

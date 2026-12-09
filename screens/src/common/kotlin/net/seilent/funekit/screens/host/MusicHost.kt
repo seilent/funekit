@@ -1,13 +1,5 @@
 package net.seilent.funekit.screens.host
 
-import android.os.Looper
-import android.os.SystemClock
-import android.view.KeyEvent
-import android.view.View
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputConnection
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -55,11 +47,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.platform.PlatformTextInputInterceptor
-import androidx.compose.ui.platform.PlatformTextInputMethodRequest
-import androidx.compose.ui.platform.PlatformTextInputSession
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
@@ -69,9 +57,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -89,6 +74,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import net.seilent.funekit.Case
 import net.seilent.funekit.Insets
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
@@ -112,6 +98,7 @@ import net.seilent.funekit.api.ScanProgress
 import net.seilent.funekit.api.Stale
 import net.seilent.funekit.core.AutoEq
 import net.seilent.funekit.core.PlaylistName
+import net.seilent.funekit.core.roundHalfUp
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Chrome
 import net.seilent.funekit.kit.Edges
@@ -155,6 +142,7 @@ import net.seilent.funekit.kit.saver.t16Parts
 import net.seilent.funekit.kit.saver.t16Scale
 import net.seilent.funekit.kit.statusRow
 import net.seilent.funekit.kit.roleStyle
+import net.seilent.funekit.kit.stack.KeyPress
 import net.seilent.funekit.kit.stack.MovePaint
 import net.seilent.funekit.kit.stack.NO_ALBUM
 import net.seilent.funekit.kit.stack.PageKind
@@ -175,6 +163,7 @@ import net.seilent.funekit.kit.touch.Swipe
 import net.seilent.funekit.kit.touch.Tap
 import net.seilent.funekit.kit.touch.tapTarget
 import net.seilent.funekit.px
+import net.seilent.funekit.screens.Screens
 import net.seilent.funekit.screens.eq.EqActs
 import net.seilent.funekit.screens.eq.EqId
 import net.seilent.funekit.screens.eq.EqLayer
@@ -285,7 +274,7 @@ import net.seilent.funekit.screens.saver.SaverMvGroundFeed
 import net.seilent.funekit.screens.saver.SaverParts
 import net.seilent.funekit.screens.saver.SaverTrackFeeds
 import net.seilent.funekit.screens.saver.SaverGate
-import net.seilent.funekit.screens.saver.SaverRate
+import net.seilent.funekit.screens.saver.SAVER_HZ
 import net.seilent.funekit.screens.saver.SaverRun
 import net.seilent.funekit.screens.saver.frame
 import net.seilent.funekit.screens.saver.gateArms
@@ -343,7 +332,7 @@ private const val MODE_OFF = "lyrics mode off"
 
 data class Shown(val visible: Boolean, val frozen: Boolean)
 
-fun displayLead(hz: Float?): Long = if (hz == null || hz <= 0f) LEAD_MS else Math.round(MS_PER_S / hz).toLong()
+fun displayLead(hz: Float?): Long = if (hz == null || hz <= 0f) LEAD_MS else roundHalfUp(MS_PER_S / hz).toLong()
 
 fun <S : Any> toastAtTurn(t: Turn<S>, toast: Toast) {
     if (t.kind != MoveKind.T8) toast.hide()
@@ -475,7 +464,7 @@ class MusicHost<S : Any> internal constructor(
     npHalfInks0: List<NpInks>,
     navGround0: NavGround,
     split0: NpSplit?,
-    private var view: View,
+    private var hz: () -> Float?,
     private val idle: IdleClock?,
 ) : MusicActs {
     lateinit var stack: PageStack<S>
@@ -602,7 +591,7 @@ class MusicHost<S : Any> internal constructor(
         npHalfInks: List<NpInks>,
         navGround: NavGround,
         split: NpSplit?,
-        view: View,
+        hz: () -> Float?,
         settingsRead: Map<SettingsId, List<SettingPivot>>,
         eqRead: Map<EqId, List<RowPivot<EqLine>>>,
         grow: Bleed,
@@ -630,7 +619,7 @@ class MusicHost<S : Any> internal constructor(
         this.npHalfInks = npHalfInks
         this.navGround = navGround
         this.split = split
-        this.view = view
+        this.hz = hz
         this.settingsRead = settingsRead
         this.eqRead = eqRead
         hud.board = env.np.board
@@ -1369,7 +1358,7 @@ class MusicHost<S : Any> internal constructor(
 
     fun openJump(owner: S) {
         jumpOwner = owner
-        jump.lead = displayLead(view.display?.refreshRate)
+        jump.lead = displayLead(hz())
         stack.open(jump, onOpen = { opened(true) })
     }
 
@@ -1501,7 +1490,7 @@ class MusicHost<S : Any> internal constructor(
         seekTo(ms, s)
     }
 
-    private fun posOf(st: PlayerState): Long = st.anchor.ms(SystemClock.elapsedRealtimeNanos())
+    private fun posOf(st: PlayerState): Long = st.anchor.ms(Kit.host.elapsedNs())
 
     private fun seekTick(t: Long) {
         val st = src?.player?.state?.value
@@ -1587,7 +1576,7 @@ class MusicHost<S : Any> internal constructor(
         val st = src?.player?.state?.value ?: return VolumeHud.Pos()
         val track = st.track ?: return VolumeHud.Pos()
         val dur = st.anchor.durationMs
-        return VolumeHud.Pos(!np.variant && dur > 0, st.anchor.ms(SystemClock.elapsedRealtimeNanos()), dur, track)
+        return VolumeHud.Pos(!np.variant && dur > 0, st.anchor.ms(Kit.host.elapsedNs()), dur, track)
     }
 
     fun goNp() {
@@ -2056,7 +2045,7 @@ class MusicHost<S : Any> internal constructor(
     }
 
     fun closeLibrarySheets(newCard: Boolean = false) {
-        check(Looper.myLooper() == Looper.getMainLooper()) { "MusicHost.closeLibrarySheets runs on the main thread only" }
+        check(Kit.host.onMain()) { "MusicHost.closeLibrarySheets runs on the main thread only" }
         libraryCloses++
         warm()
         val o = (menuOvers + jump).firstOrNull { stack.holds(it) } ?: stack.overlay
@@ -2825,8 +2814,8 @@ class MusicHost<S : Any> internal constructor(
                 opened(true)
                 f.sheet.adjust(now())
             }
-            BackHandler(f.live && f.choice == null) { fieldDrop(f) }
-            BackHandler(f.choice != null) {
+            Kit.host.Back(f.live && f.choice == null) { fieldDrop(f) }
+            Kit.host.Back(f.choice != null) {
                 stack.backed()
                 choiceBack(f)
             }
@@ -2869,7 +2858,7 @@ class MusicHost<S : Any> internal constructor(
         val focus = remember(r) { FocusRequester() }
         DisposableEffect(r, keyboard) { onDispose { keyboard?.hide() } }
         BlockBelow(env.a, ENTRY)
-        BackHandler(enabled = !r.ended) {
+        Kit.host.Back(!r.ended) {
             stack.backed()
             entryBack(r)
         }
@@ -2910,17 +2899,7 @@ class MusicHost<S : Any> internal constructor(
                 }
             }
         }
-        val form = remember(r) {
-            object : PlatformTextInputInterceptor {
-                override suspend fun interceptStartInputMethod(request: PlatformTextInputMethodRequest, nextHandler: PlatformTextInputSession): Nothing =
-                    nextHandler.startInputMethod(
-                        object : PlatformTextInputMethodRequest {
-                            override fun createInputConnection(outAttributes: EditorInfo): InputConnection =
-                                request.createInputConnection(outAttributes).also { editorForm(outAttributes, r.ask) }
-                        },
-                    )
-            }
-        }
+        val form = remember(r) { Screens.host.entryForm(r.ask) }
         val cap = remember(r) { TypedCap(r.ask) }
         val paint = remember { Paint() }
         val frame = rememberOverlayFrame(o, env.now, { t -> toast.moving(t) || (r.asking && r.dlg.moving(t)) }, toast::wakeAt, { Triple(toast.shows, r.asking, r.dlg.revision) }) { t ->
@@ -2981,7 +2960,7 @@ class MusicHost<S : Any> internal constructor(
         val s = env.box
         val at = remember(src.hud) { AdjustDown() }
         BlockBelow(env.a, OVER)
-        BackHandler {
+        Kit.host.Back(true) {
             stack.backed()
             if (!src.hud.hiding) src.back()
         }
@@ -3603,7 +3582,7 @@ class MusicHost<S : Any> internal constructor(
 
     private val saverNp: Boolean get() = stack.top?.let(::isNp) == true && !np.lyricsShown()
 
-    fun saverKey(e: KeyEvent): Boolean = saver.key(e, now(), stack.overlay?.kind == OverKind.Volume, saverNp)
+    fun saverKey(e: KeyPress): Boolean = saver.key(e, now(), stack.overlay?.kind == OverKind.Volume, saverNp)
 
     fun saverLand() {
         if (!saver.session) saver.land(now())
@@ -3751,12 +3730,8 @@ class MusicHost<S : Any> internal constructor(
                 np.mvHost = false
             }
         }
-        val life = LocalLifecycleOwner.current.lifecycle
-        val state by life.currentStateFlow.collectAsState()
-        val on = rememberUpdatedState(state.isAtLeast(Lifecycle.State.RESUMED))
-        LaunchedEffect(life) {
-            life.currentStateFlow.collect { if (it.isAtLeast(Lifecycle.State.STARTED)) mvDropped = false }
-        }
+        val on = rememberUpdatedState(Screens.host.resumed())
+        Screens.host.WhenStarted { mvDropped = false }
         LaunchedEffect(e) {
             while (true) {
                 val shows = on.value && idle?.away != true
@@ -3765,7 +3740,7 @@ class MusicHost<S : Any> internal constructor(
                 if (mvTimed(now())) withFrameMillis { } else snapshotFlow { mvInputs(on.value && idle?.away != true) }.first { it != seen }
             }
         }
-        BackHandler(enabled = r.session && r.up && !r.hiding && stack.overlay?.kind != OverKind.Volume) {
+        Kit.host.Back(r.session && r.up && !r.hiding && stack.overlay?.kind != OverKind.Volume) {
             mvEnd(now())
             stack.backed()
         }
@@ -3782,10 +3757,10 @@ class MusicHost<S : Any> internal constructor(
     }
 
     @Composable
-    private fun MvCanvas(r: SaverRun, e: SaverScenes) {
+    private fun MvCanvas(r: SaverRun, e: SaverScenes, modifier: Modifier) {
         val box = Modifier.windowBox()
         Canvas(
-            box.graphicsLayer { alpha = if (e.mvOn) e.progress(r.tick) else if (r.zoom != null && e.mvResting) 1f else 0f },
+            box.graphicsLayer { alpha = if (e.mvOn) e.progress(r.tick) else if (r.zoom != null && e.mvResting) 1f else 0f }.then(modifier),
         ) {
             val t = r.tick
             val m = e.mv ?: return@Canvas
@@ -3799,7 +3774,7 @@ class MusicHost<S : Any> internal constructor(
             drawRect(Ink.bg)
             clipRect(f.x.toFloat(), f.y.toFloat(), (f.x + f.w).toFloat(), (f.y + f.h).toFloat()) { saverMvGround(m, t, e.progress(t)) }
         }
-        Canvas(box) {
+        Canvas(box.then(modifier)) {
             val t = r.tick
             val m = e.mv ?: return@Canvas
             if (!e.mvOn || (r.zoom != null && m.resting)) return@Canvas
@@ -3824,17 +3799,12 @@ class MusicHost<S : Any> internal constructor(
                 was = p
             }
         }
-        val view = LocalView.current
-        val keep = keepScreenOn
-        DisposableEffect(view, keep) {
-            view.keepScreenOn = keep
-            onDispose { view.keepScreenOn = false }
-        }
+        Screens.host.KeepAwake(keepScreenOn)
         LaunchedEffect(this) {
             snapshotFlow { r.zoom != null && !(stack.phase == Phase.Rest && stack.top?.let(::isNp) == true) }.collect { if (it) r.wakeLand() }
         }
         if (!saverShown) return
-        SaverRate(LocalActivity.current?.window)
+        val rate = Screens.host.frameRate(SAVER_HZ)
         LaunchedEffect(e) {
             while (true) {
                 if (stack.overlay?.kind == OverKind.Volume) snapshotFlow { stack.overlay?.kind != OverKind.Volume }.first { it }
@@ -3863,8 +3833,8 @@ class MusicHost<S : Any> internal constructor(
         LaunchedEffect(paint) {
             snapshotFlow { r.zoom }.collect { if (it == null) paint.dropBands() }
         }
-        MvCanvas(r, e)
-        Canvas(Modifier.offset { IntOffset(env.npX, 0) }.pxSize(s.widthPx, s.heightPx)) {
+        MvCanvas(r, e, modifier = rate)
+        Canvas(rate.offset { IntOffset(env.npX, 0) }.pxSize(s.widthPx, s.heightPx)) {
             val z = r.zoom ?: return@Canvas
             wakeOps(paint, z, r.tick, bands)
         }
@@ -3956,18 +3926,13 @@ class MusicHost<S : Any> internal constructor(
             val c = idle ?: return@LaunchedEffect
             saverArm(c)
         }
-        val view = LocalView.current
-        val keep = keepScreenOn
-        DisposableEffect(view, keep) {
-            view.keepScreenOn = keep
-            onDispose { view.keepScreenOn = false }
-        }
-        BackHandler(enabled = r.up && !r.hiding && !r.session && stack.overlay?.kind != OverKind.Volume) {
+        Screens.host.KeepAwake(keepScreenOn)
+        Kit.host.Back(r.up && !r.hiding && !r.session && stack.overlay?.kind != OverKind.Volume) {
             r.wake(now(), saverNp)
             stack.backed()
         }
         if (!saverShown) return
-        SaverRate(LocalActivity.current?.window)
+        val rate = Screens.host.frameRate(SAVER_HZ)
         LaunchedEffect(e) {
             val current = { p: NpPicture -> if (p.whole) np.artFor == np.shown.track && npCoverShown === np.artId else app.backdropCurrent(np.shown.track, p) }
             while (true) {
@@ -4004,11 +3969,11 @@ class MusicHost<S : Any> internal constructor(
         LaunchedEffect(paint) {
             snapshotFlow { r.zoom }.collect { if (it == null) paint.dropBands() }
         }
-        MvCanvas(r, e)
+        MvCanvas(r, e, modifier = rate)
         val g = grow
         Canvas(
             Modifier.offset { IntOffset(env.npX, 0) }.pxSize(s.widthPx, s.heightPx).bleed(g)
-                .graphicsLayer { alpha = if (r.zoom != null || r.t16At >= 0) 1f else e.progress(r.tick) },
+                .graphicsLayer { alpha = if (r.zoom != null || r.t16At >= 0) 1f else e.progress(r.tick) }.then(rate),
         ) {
             val t = r.tick
             val z = r.zoom
@@ -4089,7 +4054,7 @@ fun <S : Any> rememberMusicHost(
     idle: IdleClock? = null,
 ): MusicHost<S> {
     val scope = rememberCoroutineScope()
-    val view = LocalView.current
+    val hz = Screens.host.displayHz()
     val np = music.np
     np.lyricsView = app.lyricsView
     val npGeo = remember(env.np) { NpLayout(env.np) }
@@ -4130,22 +4095,14 @@ fun <S : Any> rememberMusicHost(
     types.rescan.chrome = remember(rescan) { settingsChrome(rescan, HeaderLook.Page) }
     val navGround = remember(env.bands, env.accent, env.page.headerDrop) { NavGround(env.bands, env.accent, dy = env.page.headerDrop) }
     remember(np) { np.lyrics.also { it.seed(app.lyricsMode) } }
-    val host = remember { MusicHost(music, models, toast, jump, menuHost, movePaint, scope, app, env, src, volume, types, npGeo, npHalves, npHalfInks, navGround, npSplit, view, idle) }
-    val life = LocalLifecycleOwner.current
-    DisposableEffect(host, life) {
-        val stop = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) host.seekStop() }
-        life.lifecycle.addObserver(stop)
-        onDispose {
-            life.lifecycle.removeObserver(stop)
-            host.seekStop()
-        }
-    }
+    val host = remember { MusicHost(music, models, toast, jump, menuHost, movePaint, scope, app, env, src, volume, types, npGeo, npHalves, npHalfInks, navGround, npSplit, hz, idle) }
+    Screens.host.OnStop(host) { host.seekStop() }
     DisposableEffect(host, np) {
         val held: (Long) -> Int? = host::heldOffset
         np.lyrics.held = held
         onDispose { if (np.lyrics.held === held) np.lyrics.held = { null } }
     }
-    host.update(app, env, src, volume, types, phone, feed, npGeo, npHalves, npHalfInks, navGround, npSplit, view, settings.mapValues { it.value.first }, eq.mapValues { it.value.first }, LocalScene.current)
+    host.update(app, env, src, volume, types, phone, feed, npGeo, npHalves, npHalfInks, navGround, npSplit, hz, settings.mapValues { it.value.first }, eq.mapValues { it.value.first }, LocalScene.current)
     return host
 }
 

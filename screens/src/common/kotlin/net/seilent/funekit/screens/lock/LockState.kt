@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import net.seilent.funekit.BidiBase
 import net.seilent.funekit.core.Lrc
 import net.seilent.funekit.kit.lock.LockDrag
 import net.seilent.funekit.kit.lock.LockLine
@@ -13,7 +14,6 @@ import net.seilent.funekit.screens.music.nowplaying.NowPlayingModel
 import net.seilent.funekit.screens.music.nowplaying.lyricAt
 import net.seilent.funekit.screens.music.nowplaying.lyricDir
 import net.seilent.funekit.screens.music.nowplaying.lyricLineDir
-import java.text.Bidi
 
 class LockState {
     internal var drag = LockDrag(0)
@@ -31,7 +31,7 @@ class LockState {
     internal var wake = 0L
     private var width = 0
     private var dirOf: List<Lrc.Line>? = null
-    private var dir = Bidi.DIRECTION_LEFT_TO_RIGHT
+    private var dir = BidiBase.LTR
 
     internal fun bump() {
         rev++
@@ -62,7 +62,7 @@ class LockState {
         val i = if (np.variant) LYRIC_NONE else np.lyrics.index(at)
         val text = if (i >= 0) ls[i].text else ""
         val was = line.text
-        line.set(text, lyricLineDir(text, dir), dir == Bidi.DIRECTION_RIGHT_TO_LEFT, now)
+        line.set(text, lyricLineDir(text, dir), dir == BidiBase.RTL, now)
         if (cut) line.cut()
         if (cut || line.text !== was) {
             lineAt = now

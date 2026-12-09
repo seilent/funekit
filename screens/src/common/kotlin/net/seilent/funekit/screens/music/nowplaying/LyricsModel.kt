@@ -442,4 +442,4 @@ class LyricsModel {
     }
 }
 
-private fun parsed(text: String?): Lrc.Parsed = if (text == null) Lrc.Parsed(emptyList(), emptyList()) else Lrc.parse(text.toByteArray(Charsets.UTF_8))
+private fun parsed(text: String?): Lrc.Parsed = if (text == null) Lrc.Parsed(emptyList(), emptyList()) else Lrc.parse(text.encodeToByteArray())

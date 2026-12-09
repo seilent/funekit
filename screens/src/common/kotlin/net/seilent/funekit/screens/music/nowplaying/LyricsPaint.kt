@@ -1,7 +1,5 @@
 package net.seilent.funekit.screens.music.nowplaying
 
-import android.icu.lang.UCharacter
-import android.icu.lang.UCharacterEnums.ECharacterDirection
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyListState
@@ -26,7 +24,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import net.seilent.funekit.BidiBase
+import net.seilent.funekit.CharDir
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Role
+import net.seilent.funekit.core.charCount
+import net.seilent.funekit.core.codeAt
 import net.seilent.funekit.fx
 import net.seilent.funekit.fxOfPx
 import net.seilent.funekit.gen.Tok
@@ -54,7 +57,6 @@ import net.seilent.funekit.kit.word
 import net.seilent.funekit.kit.wrapRanges
 import net.seilent.funekit.px
 import net.seilent.funekit.px64
-import java.text.Bidi
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -76,23 +78,24 @@ private fun lyricWords(s: String): String {
 
 private fun strong(s: String): Int? {
     val t = lyricWords(s)
+    val x = Kit.host.text
     var i = 0
     var iso = 0
     while (i < t.length) {
-        val c = t.codePointAt(i)
-        i += Character.charCount(c)
-        when (UCharacter.getDirection(c)) {
-            ECharacterDirection.POP_DIRECTIONAL_ISOLATE.toInt() -> if (iso > 0) iso--
-            ECharacterDirection.LEFT_TO_RIGHT_ISOLATE.toInt(), ECharacterDirection.RIGHT_TO_LEFT_ISOLATE.toInt(),
-            ECharacterDirection.FIRST_STRONG_ISOLATE.toInt() -> iso++
-            ECharacterDirection.LEFT_TO_RIGHT -> if (iso == 0) return Bidi.DIRECTION_LEFT_TO_RIGHT
-            ECharacterDirection.RIGHT_TO_LEFT, ECharacterDirection.RIGHT_TO_LEFT_ARABIC -> if (iso == 0) return Bidi.DIRECTION_RIGHT_TO_LEFT
+        val c = t.codeAt(i)
+        i += charCount(c)
+        when (x.direction(c)) {
+            CharDir.POP_DIRECTIONAL_ISOLATE -> if (iso > 0) iso--
+            CharDir.LEFT_TO_RIGHT_ISOLATE, CharDir.RIGHT_TO_LEFT_ISOLATE,
+            CharDir.FIRST_STRONG_ISOLATE -> iso++
+            CharDir.LEFT_TO_RIGHT -> if (iso == 0) return BidiBase.LTR
+            CharDir.RIGHT_TO_LEFT, CharDir.RIGHT_TO_LEFT_ARABIC -> if (iso == 0) return BidiBase.RTL
         }
     }
     return null
 }
 
-fun lyricDir(texts: List<String>): Int = texts.firstNotNullOfOrNull(::strong) ?: Bidi.DIRECTION_LEFT_TO_RIGHT
+fun lyricDir(texts: List<String>): Int = texts.firstNotNullOfOrNull(::strong) ?: BidiBase.LTR
 
 fun lyricLineDir(line: String, dir: Int): Int = strong(line) ?: dir
 
@@ -109,7 +112,7 @@ class LyricsInk(
     private val plainTexts: List<String>,
 ) : LyricInk {
     val dir: Int = lyricDir(if (lines.isNullOrEmpty()) plainTexts else lines)
-    val rtl: Boolean get() = dir == Bidi.DIRECTION_RIGHT_TO_LEFT
+    val rtl: Boolean get() = dir == BidiBase.RTL
     private val width64 = pen64(g.s.canvasW - Tok.edge - g.lyricX, g.p)
     private val cache = HashMap<Pair<Int, Boolean>, List<Word>>()
     val plain: List<Word?> by lazy {
@@ -129,7 +132,7 @@ class LyricsInk(
             val s = lines[line]
             wrap(s, t.role(big), lyricLineDir(s, dir))
         } else {
-            wrap(if (big) title else next, t.role(big), Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT)
+            wrap(if (big) title else next, t.role(big), BidiBase.DEFAULT_LTR)
         }
     }
 

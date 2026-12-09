@@ -1,6 +1,5 @@
 package net.seilent.funekit.screens.music.nowplaying
 
-import android.os.SystemClock
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -19,8 +18,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
+import net.seilent.funekit.core.roundHalfUp
 import net.seilent.funekit.fx
 import net.seilent.funekit.gen.Glyph
 import net.seilent.funekit.gen.Glyphs
@@ -58,16 +59,20 @@ import net.seilent.funekit.kit.statusRow
 import net.seilent.funekit.kit.thumb
 import net.seilent.funekit.kit.word
 import net.seilent.funekit.px
+import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlin.math.sin
 
 private const val HALF = 2
 private const val HALF_TURN = 180.0
+
+private fun roundHalfUpL(d: Double): Long = if (d.isNaN()) 0L else d.roundToLong()
 
 fun npFromRole(s: NpLayout): Role = Roles.sectionLabel
 
@@ -108,7 +113,7 @@ fun npTimes(g: NpLayout, m: NowPlayingModel, now: Long, nanos: Long): NpTimes {
     val dur = if (m.keySeeking && !m.seeking) m.keySeekDur else n.durationMs
     val nout = m.noOutAt(now)
     if (m.variant && dur <= 0 && !nout) return NpTimes("", null, 0, false)
-    val tick = now - Math.floorMod(now, NowPlayingModel.TICK)
+    val tick = now - now.mod(NowPlayingModel.TICK)
     val pos = if (m.slideHeld(now)) m.heldPos else m.position(tick, nanos - (now - tick) * NANOS_PER_MS)
     val w = g.bar.w
     val fill = if (dur > 0) (pos.coerceIn(0L, dur) * w / dur).toInt() else 0
@@ -120,7 +125,7 @@ private const val NANOS_PER_MS = 1000000L
 
 internal const val NO_AUDIO_OUTPUT = "NO AUDIO OUTPUT"
 
-fun npNanosAt(at: Long): Long = SystemClock.elapsedRealtimeNanos() - (SystemClock.uptimeMillis() - at) * NANOS_PER_MS
+fun npNanosAt(at: Long): Long = Kit.host.elapsedNs() - (Kit.host.uptimeMs() - at) * NANOS_PER_MS
 
 fun timeRight64(g: NpLayout, left: Float, right: Float, durationMs: Long): Int {
     val pair = pen(left) + g.timePair64 + pen(right)
@@ -174,7 +179,7 @@ fun npTextLook(m: NowPlayingModel, g: NpLayout, now: Long): NpTextLook {
 fun npCovers(m: NowPlayingModel, g: NpLayout, now: Long): List<NpCover> {
     if (!m.slideBusy()) return emptyList()
     val sl = m.slide
-    val o = Math.round(m.slideOffset(now) * g.p)
+    val o = roundHalfUp(m.slideOffset(now) * g.p)
     val w = px(g.s.w, g.p)
     val t = sl.target
     if (t != null) return listOf(NpCover(o, m.shown.track == t), NpCover(o - sl.dir * w, m.shown.track == sl.start))
@@ -331,9 +336,9 @@ fun DrawScope.npRings(g: NpLayout, l: NpRingsLook, alpha: Float, rec: DrawRecord
         val one = r.face == null && r.glyph == NowPlayingModel.REPEAT_ONE
         if (one) {
             arc(c, d, stroke, Tok.ringArcStart, Tok.npRepeatOneSweep, Ink.white, ringA)
-            val ang = Tok.npRepeatOneAt * Math.PI / HALF_TURN
+            val ang = Tok.npRepeatOneAt * PI / HALF_TURN
             val rr = Tok.npRepeatOneR * g.p
-            val oc = Offset(c.x + Math.round(rr * sin(ang)).toFloat(), c.y - Math.round(rr * cos(ang)).toFloat())
+            val oc = Offset(c.x + roundHalfUpL(rr * sin(ang)).toFloat(), c.y - roundHalfUpL(rr * cos(ang)).toFloat())
             glyph(Glyphs.one, oc, g.repeatOne.toFloat(), Ink.white, ga)
         } else {
             ring(c, d, stroke, Ink.white, ringA)
@@ -464,9 +469,9 @@ private fun roleBoxes(g: NpLayout, f: NpFrame, ink: NpInk, time: NpTimeInk, art:
             disc(NpRole.Row, cx, g.ringCy, g.ringD)
             if (r.press > 0f) slot(NpRole.Row, cx, g.ringCy, g.ringD + HALF * halo)
             if (r.face == null && r.glyph == NowPlayingModel.REPEAT_ONE) {
-                val ang = Tok.npRepeatOneAt * Math.PI / HALF_TURN
+                val ang = Tok.npRepeatOneAt * PI / HALF_TURN
                 val rr = Tok.npRepeatOneR * g.p
-                slot(NpRole.Row, cx + Math.round(rr * sin(ang)).toInt(), g.ringCy - Math.round(rr * cos(ang)).toInt(), g.repeatOne)
+                slot(NpRole.Row, cx + roundHalfUpL(rr * sin(ang)).toInt(), g.ringCy - roundHalfUpL(rr * cos(ang)).toInt(), g.repeatOne)
             }
         }
     }

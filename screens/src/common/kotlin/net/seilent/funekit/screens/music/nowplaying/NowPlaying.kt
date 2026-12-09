@@ -26,6 +26,7 @@ import net.seilent.funekit.api.PlayerState
 import net.seilent.funekit.api.Repeat
 import kotlin.coroutines.CoroutineContext
 import kotlin.math.abs
+import kotlin.math.ceil
 
 class NpSlide {
     var touch = false
@@ -370,10 +371,10 @@ class NowPlayingModel {
 
     fun wakeAt(now: Long): Long? {
         val at = mutableListOf<Long>()
-        if (ticking()) at += now - Math.floorMod(now, TICK) + TICK
+        if (ticking()) at += now - now.mod(TICK) + TICK
         if (!idle) at += idleWake()
         if (knobShown(now)) at += knobAt + IDLE
-        for (p in press) p.due(now.toFloat())?.let { at += Math.ceil(it.toDouble()).toLong() }
+        for (p in press) p.due(now.toFloat())?.let { at += ceil(it.toDouble()).toLong() }
         return at.filter { it > now }.minOrNull()
     }
 
@@ -724,7 +725,7 @@ class NowPlayingModel {
             sl.landAt = sl.upAt
             sl.from = sl.d
         }
-        if (sl.landAt >= 0 && sl.landedAt < 0 && Math.abs(slideOffset(now)) < SLIDE_REST) sl.landedAt = now
+        if (sl.landAt >= 0 && sl.landedAt < 0 && abs(slideOffset(now)) < SLIDE_REST) sl.landedAt = now
         if (sl.landedAt < 0) return
         val tg = sl.target
         if (tg != null) {

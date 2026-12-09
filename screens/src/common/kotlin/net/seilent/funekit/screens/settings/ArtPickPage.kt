@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -24,7 +23,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
-import net.seilent.funekit.Platform
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
 import net.seilent.funekit.gen.Tok
@@ -278,11 +277,11 @@ fun ArtPickLayer(
                     }
                 },
             )
-            val band = min(Platform.exclusionCapPx(density.density), photoH)
+            val band = min(Kit.host.exclusionCapPx(density.density), photoH)
             val y0 = (photoH - band) / HALF
             val mid = s.widthPx / HALF
-            Box(Modifier.pxAt(Edges(0, y0, mid, y0 + band)).systemGestureExclusion())
-            Box(Modifier.pxAt(Edges(mid, y0, s.widthPx, y0 + band)).systemGestureExclusion())
+            Box(Kit.host.excludeGestures(Modifier.pxAt(Edges(0, y0, mid, y0 + band))))
+            Box(Kit.host.excludeGestures(Modifier.pxAt(Edges(mid, y0, s.widthPx, y0 + band))))
         }
         val pickTap = Tap(onPress = {}, onCancel = {}, onTap = { if (live) m.pick(still())?.let { onPick(it.n, it.window) } })
         Box(Modifier.pxAt(draw.hit(draw.pick, draw.x)).tapTarget(a, pickTap, layer))

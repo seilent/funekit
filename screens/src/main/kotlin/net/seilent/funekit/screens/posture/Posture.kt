@@ -15,8 +15,6 @@ import androidx.window.layout.WindowMetricsCalculator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-data class Fold(val top: Int, val bottom: Int)
-
 object Posture {
     fun of(
         state: FoldingFeature.State,

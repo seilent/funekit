@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import net.seilent.funekit.Kit
 import net.seilent.funekit.core.Section
+import net.seilent.funekit.core.roundHalfUp
 import net.seilent.funekit.kit.FocusTrack
 import net.seilent.funekit.kit.GlowPair
 import net.seilent.funekit.kit.JumpGrid
@@ -643,7 +644,7 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
     fun jumpAim(j: JumpScroll, u: Float) {
         aimJump = j
         aimU = u
-        aim = Math.round(j.to * u)
+        aim = roundHalfUp(j.to * u)
         aimAt++
     }
 

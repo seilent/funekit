@@ -1,6 +1,5 @@
 package net.seilent.funekit.screens.host
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -28,6 +27,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -744,7 +744,7 @@ fun rememberHomeState(
 
 @Composable
 fun HomeBack(state: HomeState, stack: PageStack<*>) {
-    BackHandler(enabled = state.front && !stack.canBack) {
+    Kit.host.Back(state.front && !stack.canBack) {
         stack.backed()
         state.back()
     }

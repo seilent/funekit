@@ -1,6 +1,5 @@
 package net.seilent.funekit.screens.saver
 
-import android.view.KeyEvent
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -19,6 +18,9 @@ import net.seilent.funekit.kit.saver.SaverZoom
 import net.seilent.funekit.kit.saver.t16Page
 import net.seilent.funekit.kit.saver.t16Parts
 import net.seilent.funekit.kit.saver.t16Scale
+import net.seilent.funekit.kit.stack.KeyAction
+import net.seilent.funekit.kit.stack.KeyCode
+import net.seilent.funekit.kit.stack.KeyPress
 import net.seilent.funekit.screens.music.nowplaying.NpBackdrop
 import net.seilent.funekit.screens.music.nowplaying.NpPicture
 
@@ -28,18 +30,18 @@ private const val NO_TAP = -1
 internal enum class SaverAct { Pass, WakePass, WakeEat, Skip, Seek }
 
 internal fun saverAct(code: Int, repeat: Int): SaverAct = when (code) {
-    KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE -> SaverAct.Pass
-    KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> if (repeat == 0) SaverAct.Skip else SaverAct.Seek
-    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_REWIND -> SaverAct.Seek
-    KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> SaverAct.WakePass
+    KeyCode.VOLUME_UP, KeyCode.VOLUME_DOWN, KeyCode.VOLUME_MUTE -> SaverAct.Pass
+    KeyCode.MEDIA_NEXT, KeyCode.MEDIA_PREVIOUS -> if (repeat == 0) SaverAct.Skip else SaverAct.Seek
+    KeyCode.MEDIA_FAST_FORWARD, KeyCode.MEDIA_REWIND -> SaverAct.Seek
+    KeyCode.MEDIA_PLAY, KeyCode.MEDIA_PAUSE, KeyCode.MEDIA_PLAY_PAUSE, KeyCode.HEADSETHOOK -> SaverAct.WakePass
     else -> SaverAct.WakeEat
 }
 
-internal fun padKey(code: Int): Boolean = code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN ||
-    code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_DPAD_CENTER ||
-    code == KeyEvent.KEYCODE_ENTER
+internal fun padKey(code: Int): Boolean = code == KeyCode.DPAD_UP || code == KeyCode.DPAD_DOWN ||
+    code == KeyCode.DPAD_LEFT || code == KeyCode.DPAD_RIGHT || code == KeyCode.DPAD_CENTER ||
+    code == KeyCode.ENTER
 
-internal fun keyDir(code: Int): Int = if (code == KeyEvent.KEYCODE_MEDIA_NEXT || code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) 1 else -1
+internal fun keyDir(code: Int): Int = if (code == KeyCode.MEDIA_NEXT || code == KeyCode.MEDIA_FAST_FORWARD) 1 else -1
 
 internal class SaverStarts {
     private var primed = false
@@ -241,21 +243,21 @@ internal class SaverRun {
         onSeek(keyDir(code)) { code in held }
     }
 
-    fun key(e: KeyEvent, now: Long, plate: Boolean, np: Boolean): Boolean {
-        val code = e.keyCode
-        if (e.action == KeyEvent.ACTION_UP) {
+    fun key(e: KeyPress, now: Long, plate: Boolean, np: Boolean): Boolean {
+        val code = e.code
+        if (e.action == KeyAction.UP) {
             held -= code
             if (code == tap) {
                 tap = NO_TAP
-                if (!e.isCanceled) {
+                if (!e.canceled) {
                     if (up && !hiding && !plate) scenes?.skip(now, Tok.motion_saverKeyWindow.toLong())
                     onSkip(keyDir(code))
                 }
             }
             return eaten.remove(code)
         }
-        if (e.action != KeyEvent.ACTION_DOWN) return false
-        if (e.repeatCount > 0) {
+        if (e.action != KeyAction.DOWN) return false
+        if (e.repeat > 0) {
             if (code == tap) {
                 tap = NO_TAP
                 seek(code)
@@ -263,14 +265,14 @@ internal class SaverRun {
             return code in eaten
         }
         eaten -= code
-        if (e.repeatCount == 0) wakeLand()
+        if (e.repeat == 0) wakeLand()
         if (!up) return false
         if (hiding) {
             land(now)
             return false
         }
         if (plate) return false
-        return when (saverAct(code, e.repeatCount)) {
+        return when (saverAct(code, e.repeat)) {
             SaverAct.Pass -> false
             SaverAct.WakePass -> {
                 if (!session) wake(now, np)

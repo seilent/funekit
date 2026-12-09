@@ -31,11 +31,9 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntOffset
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.currentStateAsState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,6 +51,7 @@ import net.seilent.funekit.kit.lock.lockPaint
 import net.seilent.funekit.kit.lock.rememberLockWord
 import net.seilent.funekit.kit.overlay.VolumeLayer
 import net.seilent.funekit.kit.pxSize
+import net.seilent.funekit.screens.Screens
 import net.seilent.funekit.screens.host.LEVEL
 import net.seilent.funekit.screens.host.NpFeeds
 import net.seilent.funekit.screens.host.VolumeLevel
@@ -133,8 +132,7 @@ fun LockScreen(
     hud.w = scale.w
     hud.h = scale.h
     SideEffect { state.size(scale.widthPx, scale.heightPx) }
-    val life by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    val started = life.isAtLeast(Lifecycle.State.STARTED)
+    val started = Screens.host.started()
     if (!started) {
         state.fresh = true
     } else if (state.fresh) {

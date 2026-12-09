@@ -1,6 +1,5 @@
 package net.seilent.funekit.screens.saver
 
-import android.view.Window
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -239,15 +238,6 @@ internal fun SaverLaneFeeds(
     }
 }
 
-@Composable
-internal fun SaverRate(window: Window?) {
-    DisposableEffect(window) {
-        val was = window?.attributes?.preferredRefreshRate
-        if (window != null) window.attributes = window.attributes.also { it.preferredRefreshRate = SAVER_HZ }
-        onDispose { if (window != null && was != null) window.attributes = window.attributes.also { it.preferredRefreshRate = was } }
-    }
-}
-
 internal fun SaverParts.frame(r: SaverRun, t: Long, backdrop: NpBackdrop, photo: NpPicture?, blur: Boolean, staged: Boolean, art: Boolean, current: (NpPicture) -> Boolean) {
     val shown = backdrop.shown
     ground.feed(e, t, backdrop, store.of(photo), blur, staged, e.startAt >= 0 && shown != null && !current(shown))
@@ -281,14 +271,14 @@ internal fun DrawScope.saverScene(p: SaverParts, paint: NpPaint, t: Long, layer:
 }
 
 @Composable
-fun SaverScreen(
+internal fun SaverShow(
     feeds: NpFeeds,
     accent: Color,
     accentOff: Boolean,
     blur: Boolean,
     lyricsScene: Boolean,
     status: () -> StatusInk?,
-    window: Window?,
+    rate: @Composable () -> Modifier,
     now: () -> Long,
     log: (String) -> Unit,
     current: (track: Long?, shown: NpPicture) -> Boolean = { _, _ -> true },
@@ -339,7 +329,7 @@ fun SaverScreen(
     val bands = rememberGraphicsLayer()
     Box(Modifier.fillMaxSize().hostGround()) {
         if (r.up) {
-            SaverRate(window)
+            val voted = rate()
             LaunchedEffect(p) {
                 val drawn = { q: NpPicture -> if (q.whole) np.artFor == np.shown.track && feeds.coverShown === np.artId else cur(np.shown.track, q) }
                 while (true) {
@@ -348,7 +338,7 @@ fun SaverScreen(
                     if (!p.settle(r, t, false)) break
                 }
             }
-            Canvas(Modifier.offset { IntOffset(s.left, 0) }.pxSize(s.widthPx, s.heightPx).graphicsLayer { alpha = p.e.progress(r.tick) }) {
+            Canvas(Modifier.offset { IntOffset(s.left, 0) }.pxSize(s.widthPx, s.heightPx).graphicsLayer { alpha = p.e.progress(r.tick) }.then(voted)) {
                 saverScene(p, paint, r.tick, bands)
             }
         }

@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import net.seilent.funekit.Scale
+import net.seilent.funekit.core.roundHalfUp
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Band
 import net.seilent.funekit.kit.Chrome
@@ -98,7 +99,7 @@ internal fun AimRunner(key: Any, aims: Int, aimed: Int, aim: Int, t: ListTouch, 
                 withFrameMillis { at ->
                     if (t0 < 0) t0 = at
                     e = (at - t0).toFloat()
-                    if (t.cuts == cuts && !t.pressed && t.aim === mine) t.toPx(Math.round(lerp(from, to, Curves.easeIn.at((e / d).coerceIn(0f, 1f)))))
+                    if (t.cuts == cuts && !t.pressed && t.aim === mine) t.toPx(roundHalfUp(lerp(from, to, Curves.easeIn.at((e / d).coerceIn(0f, 1f)))))
                 }
             }
         } finally {

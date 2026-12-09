@@ -1,19 +1,16 @@
 package net.seilent.funekit.screens.saver
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
+import net.seilent.funekit.Kit
 import net.seilent.funekit.api.ArtRef
-import net.seilent.funekit.kit.art.AndroidImages
+import net.seilent.funekit.core.Host
 import net.seilent.funekit.kit.art.KitImage
-import net.seilent.funekit.kit.art.decodeArt
-import net.seilent.funekit.kit.art.squareArt
 import net.seilent.funekit.kit.saver.SaverScenes
 import net.seilent.funekit.kit.saver.SaverSlot
 import net.seilent.funekit.screens.music.MusicSource
@@ -43,29 +40,31 @@ private class SlotHeld {
 
 private class SlotRead(val pixels: SlotPixels?, val why: String?, val same: Boolean = false)
 
-private fun pixelsOf(b: Bitmap): SlotPixels {
-    val n = b.width
+private fun pixelsOf(b: KitImage): SlotPixels {
+    val raster = Kit.host.raster
+    val n = raster.width(b)
     val px = IntArray(n * n)
-    b.getPixels(px, 0, n, 0, 0, n, n)
+    raster.pixels(b, px, 0, 0, n, n)
     for (i in px.indices) px[i] = px[i] or OPAQUE
     return SlotPixels(px, n)
 }
 
 internal fun slotArt(bytes: ByteArray, side: Int): SlotPixels? {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    val m = min(bounds.outWidth, bounds.outHeight)
+    val raster = Kit.host.raster
+    val bounds = raster.bounds(bytes)
+    val m = min(bounds.w, bounds.h)
     if (m <= 0) return null
-    val b = decodeArt(bytes, min(side, m)) ?: return null
-    return pixelsOf(b).also { b.recycle() }
+    val b = raster.decode(bytes, min(side, m)) ?: return null
+    return pixelsOf(b).also { raster.free(b) }
 }
 
-internal fun phoneSlot(b: Bitmap, side: Int): SlotPixels {
-    val soft = if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false) else b
-    val sq = squareArt(soft, min(side, min(soft.width, soft.height)))
+internal fun phoneSlot(b: KitImage, side: Int): SlotPixels {
+    val raster = Kit.host.raster
+    val soft = raster.soft(b)
+    val sq = raster.square(soft, min(side, min(raster.width(soft), raster.height(soft))))
     val s = pixelsOf(sq)
-    if (sq !== b && sq !== soft) sq.recycle()
-    if (soft !== b) soft.recycle()
+    if (sq !== b && sq !== soft) raster.free(sq)
+    if (soft !== b) raster.free(soft)
     return s
 }
 
@@ -103,13 +102,14 @@ internal fun SaverSlotFeed(
         val side = e.slotSide
         val s = src
         val old = held.pixels
-        val at = SystemClock.elapsedRealtime()
+        val at = Kit.host.elapsedMs()
         val read = try {
             withContext(Dispatchers.IO) {
                 when {
                     key is KitImage -> try {
-                        phoneSlot(AndroidImages.bitmap(key), side).let { SlotRead(it, null, it.same(old)) }
-                    } catch (x: OutOfMemoryError) {
+                        phoneSlot(key, side).let { SlotRead(it, null, it.same(old)) }
+                    } catch (x: Throwable) {
+                        if (!Host.sys.outOfMemory(x)) throw x
                         SlotRead(null, x.toString())
                     }
                     key is SlotKey && key.ref != null && s != null -> readSlot(s, key.ref, side, old)
@@ -126,7 +126,7 @@ internal fun SaverSlotFeed(
         when {
             got != null -> {
                 if (!read.same) held.set(e, r, got)
-                log("saver slot ${got.side} read in ${SystemClock.elapsedRealtime() - at} ms")
+                log("saver slot ${got.side} read in ${Kit.host.elapsedMs() - at} ms")
                 r.poke()
             }
             why != null -> {

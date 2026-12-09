@@ -21,6 +21,7 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -30,6 +31,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import net.seilent.funekit.Kit
 import net.seilent.funekit.Scale
 import net.seilent.funekit.core.Section
+import net.seilent.funekit.core.roundHalfUp
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Chrome
 import net.seilent.funekit.kit.PageChrome
@@ -208,7 +210,7 @@ fun AlbumColLayer(
             withFrameMillis { at ->
                 if (t0 < 0) t0 = at
                 e = (at - t0).toFloat()
-                if (t.cuts == cuts) t.toPx(Math.round(lerp(from, to, Curves.easeIn.at((e / d).coerceIn(0f, 1f)))))
+                if (t.cuts == cuts) t.toPx(roundHalfUp(lerp(from, to, Curves.easeIn.at((e / d).coerceIn(0f, 1f)))))
             }
         }
     }

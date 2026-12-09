@@ -1,12 +1,12 @@
 package net.seilent.funekit.screens.host
 
-import android.view.KeyEvent
-import android.view.MotionEvent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.stack.KeyAction
+import net.seilent.funekit.kit.stack.TouchAction
 
 private const val MS_PER_S = 1000f
 
@@ -33,8 +33,8 @@ class IdleClock(now0: Long) {
 
     fun touch(action: Int, now: Long) {
         when (action) {
-            MotionEvent.ACTION_DOWN -> finger = true
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> finger = false
+            TouchAction.DOWN -> finger = true
+            TouchAction.UP, TouchAction.CANCEL -> finger = false
         }
         hold()
         stamp(now)
@@ -42,8 +42,8 @@ class IdleClock(now0: Long) {
 
     fun key(action: Int, code: Int, now: Long) {
         when (action) {
-            KeyEvent.ACTION_DOWN -> keys += code
-            KeyEvent.ACTION_UP -> keys -= code
+            KeyAction.DOWN -> keys += code
+            KeyAction.UP -> keys -= code
         }
         hold()
         stamp(now)

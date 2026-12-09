@@ -1,10 +1,5 @@
 package net.seilent.funekit.screens.music.search
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -29,28 +24,22 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import net.seilent.funekit.Kit
 import net.seilent.funekit.kit.pxSize
+import net.seilent.funekit.screens.Screens
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 class ImeInsets(val now: () -> Int, val target: () -> Int)
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun rememberIme(): ImeInsets {
-    val d = LocalDensity.current
-    val ime = WindowInsets.ime
-    val target = WindowInsets.imeAnimationTarget
-    return remember(d, ime, target) { ImeInsets({ ime.getBottom(d) }, { target.getBottom(d) }) }
-}
+fun rememberIme(): ImeInsets = Screens.host.ime()
 
 class ImeBand(val ime: ImeInsets) {
     var below by mutableIntStateOf(0)
@@ -66,8 +55,8 @@ fun rememberImeBand(ime: ImeInsets): ImeBand = remember(ime) { ImeBand(ime) }
 
 @Composable
 fun Modifier.imeBand(band: ImeBand): Modifier {
-    val root = LocalView.current.rootView
-    return onGloballyPositioned { band.below = root.height - (it.positionInWindow().y.roundToInt() + it.size.height) }
+    val h = Screens.host.rootHeight()
+    return onGloballyPositioned { band.below = h() - (it.positionInWindow().y.roundToInt() + it.size.height) }
 }
 
 fun searchView(top: Int, bottom: Int, imeTop: Int): Int = max(0, min(bottom, imeTop) - top)
@@ -115,7 +104,7 @@ fun SearchField(q: SearchQuery, ime: ImeInsets, done: () -> Boolean, close: () -
             if (b > 0) q.armed = true else if (q.armed) closeNow.value()
         }
     }
-    BackHandler(enabled = q.open) { closeNow.value() }
+    Kit.host.Back(q.open) { closeNow.value() }
     BasicTextField(
         state,
         Modifier.pxSize(1, 1).graphicsLayer { alpha = 0f }.semantics { hideFromAccessibility() }.focusProperties { canFocus = q.open }.focusRequester(focus),

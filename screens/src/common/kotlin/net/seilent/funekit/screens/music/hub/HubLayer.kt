@@ -38,6 +38,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -51,6 +52,7 @@ import net.seilent.funekit.Kit
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
 import net.seilent.funekit.core.Section
+import net.seilent.funekit.core.roundHalfUp
 import net.seilent.funekit.fxMul
 import net.seilent.funekit.fxU
 import net.seilent.funekit.gen.Tok
@@ -194,7 +196,7 @@ fun hubTopRing(m: HubModel, geo: HubGeo, over: Float, focusShown: Boolean, now: 
     pn.focus.revision
     val c = m.cellAt(pn.focus.row, pn.col) ?: return null
     if (c.letter >= 0) return null
-    val y = geo.top + pn.track.topOf(pn.focus.row) - pn.track.q - Math.round(over)
+    val y = geo.top + pn.track.topOf(pn.focus.row) - pn.track.q - roundHalfUp(over)
     if (pn.focus.row != pn.track.drawFirst || y < geo.clipTop) return null
     return y to pn.col
 }
@@ -525,7 +527,7 @@ fun HubLayer(
         val cuts = tt.cuts
         val jump = m.aimJump
         val u = m.aimU
-        if (jump != null) tt.toPx(Math.round(jump.from * u))
+        if (jump != null) tt.toPx(roundHalfUp(jump.from * u))
         val from = m.pane.track.q.toFloat()
         val aim = ListAim(m.aim)
         val to = aim.to.toFloat()
@@ -540,7 +542,7 @@ fun HubLayer(
                     if (t0 < 0) t0 = at
                     e = (at - t0).toFloat()
                     val q = if (jump != null) jump.at(e.toLong()) * u else lerp(from, to, Curves.easeIn.at((e / d).coerceIn(0f, 1f)))
-                    if (m.aimCut == cut && tt.cuts == cuts && tt.aim === aim) tt.toPx(Math.round(q))
+                    if (m.aimCut == cut && tt.cuts == cuts && tt.aim === aim) tt.toPx(roundHalfUp(q))
                 }
             }
         } finally {
