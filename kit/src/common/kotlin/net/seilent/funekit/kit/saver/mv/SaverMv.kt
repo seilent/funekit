@@ -271,7 +271,11 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         if (effects == null) {
             val j = MvFx(frame)
             effects = j
-            worker.execute { j.build() }
+            worker.execute {
+                val at = Kit.host.elapsedMs()
+                j.build()
+                log?.invoke("saver mv fx ${frame.w}x${frame.h} built in ${Kit.host.elapsedMs() - at} ms")
+            }
         }
     }
 
