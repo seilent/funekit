@@ -115,12 +115,13 @@ data class ColLook(val focused: Boolean, val lit: Float, val ring: Float, val ri
 
 data class ColEntry(val letter: Int, val row: Row?, val tracks: List<String>, val accent: Boolean, val art: ImageBitmap?, val boxed: Boolean, val hidden: Boolean)
 
-class AlbumColModel(entry: Long, val letter: Int) : PageModel(entry, MusicPage.AlbumCol(letter)) {
+class AlbumColModel(entry: Long, val letter: Int, val books: Boolean = false) : PageModel(entry, MusicPage.AlbumCol(letter, books)) {
+    private val listing = if (books) Listing.Books else Listing.Albums
     var sections: ByteArray? by mutableStateOf(null)
         private set
     var map: HubMap? by mutableStateOf(null)
         private set
-    var paging by mutableStateOf(Paging(Listing.Albums))
+    var paging by mutableStateOf(Paging(listing))
         private set
     var gen = -1L
         private set
@@ -187,7 +188,7 @@ class AlbumColModel(entry: Long, val letter: Int) : PageModel(entry, MusicPage.A
     }
 
     suspend fun load(v: LibraryView) {
-        val s = v.sections(Listing.Albums)
+        val s = v.sections(listing)
         sections = s
         map = hubMap(s)
         gen = v.generation
@@ -307,13 +308,13 @@ class AlbumColModel(entry: Long, val letter: Int) : PageModel(entry, MusicPage.A
         val onLetter = map?.indexAt(first)?.let { it < 0 } == true
         val topKey = if (onLetter) null else (first until count).firstNotNullOfOrNull { row(it) }?.id
         val topSection = map?.sectionAt(first, 0, sections ?: ByteArray(0)) ?: -1
-        paging = Paging(Listing.Albums)
+        paging = Paging(listing)
         tracks.clear()
         load(v)
         val m = map ?: return
         press.reset()
         if (m.count == 0) return
-        val at = topKey?.let { v.indexOf(Listing.Albums, Kind.Album, it) }
+        val at = topKey?.let { v.indexOf(listing, Kind.Album, it) }
         if (at != null) {
             place(m.rowOfIndex(at), now)
             return

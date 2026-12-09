@@ -193,6 +193,7 @@ import net.seilent.funekit.screens.music.artist.ArtistModel
 import net.seilent.funekit.screens.music.artist.RING_ADD
 import net.seilent.funekit.screens.music.artist.artistPlay
 import net.seilent.funekit.screens.music.hub.HubModel
+import net.seilent.funekit.screens.music.hub.HubSet
 import net.seilent.funekit.screens.music.hub.LibraryMark
 import net.seilent.funekit.screens.music.hub.NOW_PLAYING
 import net.seilent.funekit.screens.music.hub.SEARCH_ALBUMS
@@ -434,15 +435,17 @@ internal val HEART: Set<KClass<out Exception>> = setOf(Disconnected::class, Busy
 
 private class OwedExit(val album: Long, val artist: Long?)
 
-private suspend fun albumListed(v: LibraryView, s: MusicSource, album: Long): Boolean =
-    if (s.library.caps.indexOf(Listing.Albums)) v.indexOf(Listing.Albums, ApiKind.Album, album) != null else v.page(Listing.AlbumTracks(album), 0, 0).total > 0
+private suspend fun albumListed(v: LibraryView, s: MusicSource, album: Long, book: Boolean = false): Boolean {
+    val l = if (book) Listing.Books else Listing.Albums
+    return if (s.library.caps.indexOf(l)) v.indexOf(l, ApiKind.Album, album) != null else v.page(Listing.AlbumTracks(album), 0, 0).total > 0
+}
 
 private suspend fun exitRead(e: OwedExit, s: MusicSource): List<Long>? = s.viewed { v ->
     if (albumListed(v, s, e.album)) null else listOfNotNull(e.artist?.takeIf { v.page(Listing.ArtistAlbums(it), 0, 0).total == 0 })
 }
 
 private suspend fun pageListed(v: LibraryView, s: MusicSource, p: MusicPage): Boolean = when (p) {
-    is MusicPage.Album -> albumListed(v, s, p.id)
+    is MusicPage.Album -> albumListed(v, s, p.id, v.page(Listing.AlbumTracks(p.id), 0, 1).rows.firstOrNull()?.book ?: p.book)
     is MusicPage.Artist -> v.artist(p.id) != null
     else -> true
 }
@@ -2100,7 +2103,7 @@ class MusicHost<S : Any> internal constructor(
         if (stack.phase != Phase.Rest || stack.overlay != null) return
         val k = albumPushKind(entryOf(stack.top), models, row, hubTile)
         env.poke()
-        stack.push(at(MusicPage.Album(row.id), k, at, row), k, at, row.id)
+        stack.push(at(MusicPage.Album(row.id, row.book), k, at, row), k, at, row.id)
     }
 
     private fun listHead(t: SheetTarget): Row = Row(t.id, ApiKind.Playlist, t.title, "", null, writable = t.writable || t.kind == SheetKind.Favorites)
@@ -2143,11 +2146,11 @@ class MusicHost<S : Any> internal constructor(
         searchAt = e
     }
 
-    private fun pushCol(letter: Int, pick: Boolean) {
+    private fun pushCol(letter: Int, pick: Boolean, books: Boolean) {
         if (stack.phase != Phase.Rest || stack.overlay != null) return
         val k = colPushKind(pick)
         env.poke()
-        stack.push(at(MusicPage.AlbumCol(letter), k), k)
+        stack.push(at(MusicPage.AlbumCol(letter, books), k), k)
     }
 
     private fun openQueue() {
@@ -2378,7 +2381,7 @@ class MusicHost<S : Any> internal constructor(
             colFireAt = null
             val h = hubOf(sc) ?: return@LaunchedEffect
             val l = colFire(h, stack.top == sc, stack.phase == Phase.Rest, stack.overlay != null)
-            if (l >= 0) pushCol(l, true)
+            if (l >= 0) pushCol(l, true, h.set == HubSet.Books)
         }
         LaunchedEffect(stack) {
             snapshotFlow { stack.overlay }.collect { o ->

@@ -5,7 +5,6 @@ import net.seilent.funekit.kit.listRowWord
 import net.seilent.funekit.kit.motion.MoveKind
 import net.seilent.funekit.kit.motion.NpForm
 import net.seilent.funekit.kit.stack.Turn
-import net.seilent.funekit.screens.music.ALBUMS
 import net.seilent.funekit.screens.music.HUB_ALBUMS
 import net.seilent.funekit.screens.music.MusicPage
 import net.seilent.funekit.screens.music.PageModel
@@ -34,7 +33,7 @@ fun albumPushKind(top: MusicEntry?, models: PageModels, head: Row, hubTile: Bool
     return when {
         src.page is MusicPage.Artist && under?.boxed(head) == true -> MoveKind.T3z
         (src.page is MusicPage.AlbumCol || src.page is MusicPage.Artist) && under?.cell(head.id) == true -> MoveKind.T3a
-        src.page == MusicPage.Hub && under?.pivot == HUB_ALBUMS && hubTile -> MoveKind.T3m
+        (src.page == MusicPage.Hub || src.page == MusicPage.Books) && under?.pivot == HUB_ALBUMS && hubTile -> MoveKind.T3m
         src.page is MusicPage.Search && under?.pivot == SEARCH_ALBUMS && hubTile -> MoveKind.T3m
         else -> MoveKind.T3
     }
@@ -68,7 +67,7 @@ fun musicPop(from: MusicEntry, to: MusicEntry, under: PageModel?, own: PageModel
     return when {
         p is MusicPage.Album && to.page is MusicPage.Artist && from.head != null && (own?.boxed(from.head) ?: under?.boxed(from.head)) == true -> MoveKind.T4z
         p is MusicPage.Album && from.tile && (to.page is MusicPage.AlbumCol || to.page is MusicPage.Artist) && under?.cell(p.id) == true -> MoveKind.T4a
-        p.albumHeader && src != null && src.entry == to.entry && src.pivot == under?.pivot && src.word == ALBUMS -> MoveKind.T4m
+        p.albumHeader && src != null && src.entry == to.entry && src.pivot == under?.pivot && src.word == p.headerWord -> MoveKind.T4m
         else -> MoveKind.T4
     }
 }

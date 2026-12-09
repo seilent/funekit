@@ -28,6 +28,7 @@ import net.seilent.funekit.screens.eq.EqModel
 import net.seilent.funekit.screens.eq.EqPaint
 import net.seilent.funekit.screens.eq.EqPane
 import net.seilent.funekit.screens.eq.eqDraw
+import net.seilent.funekit.screens.music.BOOKS
 import net.seilent.funekit.screens.music.MusicPage
 import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.PageModel
@@ -202,15 +203,19 @@ abstract class MusicPageType<M : PageModel, D : Any>(types: MusicTypes) : PageTy
     }
 }
 
-class HubType(types: MusicTypes, private val hub: Chrome, private val search: Chrome) : MusicPageType<HubModel, HubDraw>(types) {
+class HubType(types: MusicTypes, private val hub: Chrome, private val search: Chrome, private val books: Chrome) : MusicPageType<HubModel, HubDraw>(types) {
     override fun of(pm: PageModel?): HubModel? = pm as? HubModel
 
-    override fun chrome(m: HubModel): Chrome = if (m.set is HubSet.Search) search else hub
+    override fun chrome(m: HubModel): Chrome = when (m.set) {
+        is HubSet.Search -> search
+        HubSet.Books -> books
+        HubSet.Music -> hub
+    }
 
     override fun draw(m: HubModel): HubDraw = env.let { hubDraw(m, it.page, it.measurer, it.fonts, it.density, it.covers, it.accent, it.accentOff, chrome(m)) }
 
     override fun side(m: HubModel): PagePaint =
-        HubPaint(drawOf(m), chrome(m), if (m.set is HubSet.Search) -1 else types.homeItem(MusicPage.Hub.headerWord ?: ""), env.bands, env.accent)
+        HubPaint(drawOf(m), chrome(m), if (m.set is HubSet.Search) -1 else types.homeItem((if (m.set == HubSet.Books) MusicPage.Books else MusicPage.Hub).headerWord ?: ""), env.bands, env.accent)
 
     override fun thumb(m: HubModel): PageThumb = PageThumb(m.fade, hubThumbAt(m, drawOf(m).geo, m.pivot, m.pane.track.q) != null, m::poke)
 
@@ -226,7 +231,7 @@ class HubType(types: MusicTypes, private val hub: Chrome, private val search: Ch
             onJump = { letter ->
                 m.jumpPick = -1
                 m.colPick = -1
-                m.jump.open(m.avail(), letter, env.grid.stdContentBottom, env.grid)
+                m.jump.open(m.avail(), letter, env.grid.stdContentBottom, env.grid, m.set != HubSet.Books)
                 acts.jump(e)
             },
             onSheet = acts::sheet,
@@ -316,28 +321,29 @@ class AlbumType(types: MusicTypes, private val chrome: Chrome) : MusicPageType<A
     }
 }
 
-class AlbumColType(types: MusicTypes, private val chrome: Chrome) : MusicPageType<AlbumColModel, AlbumColDraw>(types) {
+class AlbumColType(types: MusicTypes, private val chrome: Chrome, private val books: Chrome) : MusicPageType<AlbumColModel, AlbumColDraw>(types) {
     private val header = env.let { albumHeaderSide(it.measurer, it.fonts, it.page, it.density, it.covers, chrome) }
+    private val bookHeader = env.let { albumHeaderSide(it.measurer, it.fonts, it.page, it.density, it.covers, books, BOOKS) }
 
     override fun of(pm: PageModel?): AlbumColModel? = pm as? AlbumColModel
 
-    override fun chrome(m: AlbumColModel): Chrome = chrome
+    override fun chrome(m: AlbumColModel): Chrome = if (m.books) books else chrome
 
-    override fun draw(m: AlbumColModel): AlbumColDraw = env.let { albumColDraw(m, it.page, it.measurer, it.fonts, it.density, it.covers, header, it.accent, it.accentOff) }
+    override fun draw(m: AlbumColModel): AlbumColDraw = env.let { albumColDraw(m, it.page, it.measurer, it.fonts, it.density, it.covers, if (m.books) bookHeader else header, it.accent, it.accentOff) }
 
-    override fun side(m: AlbumColModel): PagePaint = AlbumColPaint(drawOf(m), chrome, env.accent)
+    override fun side(m: AlbumColModel): PagePaint = AlbumColPaint(drawOf(m), chrome(m), env.accent)
 
     override fun thumb(m: AlbumColModel): PageThumb = PageThumb(m.fade, drawOf(m).geo.thumb(m.track) != null, m::poke)
 
     @Composable
     override fun Layer(e: MusicEntry, m: AlbumColModel, src: MusicSource?, at: PageAt, acts: MusicActs) {
         AlbumColLayer(
-            m, drawOf(m), chrome, src, env.a, env.now,
+            m, drawOf(m), chrome(m), src, env.a, env.now,
             live = at.live, visible = at.visible, frozen = at.frozen,
             hideFocus = at.hideFocus, snap = at.snap,
             onBack = acts::back,
             onJump = { letter ->
-                m.jumpGrid.open(m.avail(), letter, env.grid.stdContentBottom, env.grid)
+                m.jumpGrid.open(m.avail(), letter, env.grid.stdContentBottom, env.grid, !m.books)
                 acts.jump(e)
             },
             onAlbum = { row -> acts.album(row, -1, false) },
@@ -569,13 +575,13 @@ class ArtPickType(types: MusicTypes) : PageType<ArtPickModel, ArtPickDraw>(types
 }
 
 class MusicTypes(var env: MusicEnv, var homeItem: (String) -> Int, val chromes: MusicChromes) {
-    val hub = HubType(this, chromes.hub, chromes.search)
+    val hub = HubType(this, chromes.hub, chromes.search, chromes.books)
     val playlists = PlaylistsType(this, chromes.playlists)
     val music: List<MusicPageType<*, *>> = listOf(
         hub,
         QueueType(this, chromes.queue),
         AlbumType(this, chromes.album),
-        AlbumColType(this, chromes.album),
+        AlbumColType(this, chromes.album, chromes.bookAlbum),
         ArtistType(this, chromes.artist),
         playlists,
         ListViewType(this),
@@ -609,7 +615,17 @@ class MusicTypes(var env: MusicEnv, var homeItem: (String) -> Int, val chromes: 
     fun retain(models: PageModels) = all.forEach { it.retain(models) }
 }
 
-class MusicChromes(val hub: Chrome, val search: Chrome, val queue: Chrome, val album: Chrome, val artist: Chrome, val playlists: Chrome, val history: Chrome)
+class MusicChromes(
+    val hub: Chrome,
+    val search: Chrome,
+    val queue: Chrome,
+    val album: Chrome,
+    val artist: Chrome,
+    val playlists: Chrome,
+    val history: Chrome,
+    val books: Chrome,
+    val bookAlbum: Chrome,
+)
 
 @Composable
 fun rememberMusicTypes(env: MusicEnv, homeItem: (String) -> Int): MusicTypes {
@@ -622,8 +638,10 @@ fun rememberMusicTypes(env: MusicEnv, homeItem: (String) -> Int): MusicTypes {
         rememberArtistChrome(s),
         rememberChrome(s, MusicPage.Playlists.headerWord ?: "", MusicPage.Playlists.pivots),
         rememberChrome(s, MusicPage.History.headerWord ?: "", MusicPage.History.pivots),
+        rememberChrome(s, MusicPage.Books.headerWord ?: "", MusicPage.Books.pivots),
+        rememberAlbumChrome(s, BOOKS),
     )
-    val c = listOf(chromes.hub, chromes.search, chromes.queue, chromes.album, chromes.artist, chromes.playlists, chromes.history)
+    val c = listOf(chromes.hub, chromes.search, chromes.queue, chromes.album, chromes.artist, chromes.playlists, chromes.history, chromes.books, chromes.bookAlbum)
     val types = remember(s, env.density, env.fonts, env.covers, env.accent, env.accentOff, c) { MusicTypes(env, homeItem, chromes) }
     types.env = env
     types.homeItem = homeItem

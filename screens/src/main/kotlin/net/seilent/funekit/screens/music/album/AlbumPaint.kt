@@ -63,24 +63,24 @@ import net.seilent.funekit.kit.thumb as drawThumb
 
 private const val HALF = 2f
 
-fun albumChrome(m: TextMeasurer, fonts: FontFamily.Resolver, s: Scale, density: Density, covers: Covers?): Chrome =
-    Chrome(s, m.word(ALBUMS, Roles.albumHeader, roleStyle(Roles.albumHeader, s, density, Ink.header, ppu = s.stdPpu), fonts, density, covers, s.board.fontHanMinPx), emptyList()).also {
+fun albumChrome(m: TextMeasurer, fonts: FontFamily.Resolver, s: Scale, density: Density, covers: Covers?, word: String = ALBUMS): Chrome =
+    Chrome(s, m.word(word, Roles.albumHeader, roleStyle(Roles.albumHeader, s, density, Ink.header, ppu = s.stdPpu), fonts, density, covers, s.board.fontHanMinPx), emptyList()).also {
         it.headerPen = Tok.page_albumHeaderX
         it.headerAlpha = Roles.albumHeader.alpha
         it.headerRight = albumHeaderRight(s)
     }
 
 @Composable
-fun rememberAlbumChrome(s: Scale): Chrome {
+fun rememberAlbumChrome(s: Scale, word: String = ALBUMS): Chrome {
     val m = rememberTextMeasurer()
     val fonts = LocalFontFamilyResolver.current
     val density = LocalDensity.current
     val covers = rememberCovers()
-    return remember(s, density, fonts, covers) { albumChrome(m, fonts, s, density, covers) }
+    return remember(s, word, density, fonts, covers) { albumChrome(m, fonts, s, density, covers, word) }
 }
 
-fun albumHeaderSide(m: TextMeasurer, fonts: FontFamily.Resolver, s: Scale, density: Density, covers: Covers?, chrome: Chrome): WordSide =
-    morphSide(m, fonts, s, density, covers, ALBUMS, Roles.albumHeader, true, chrome.headerAlpha, chrome.headerRestX(), px(Tok.page_headerBaseline, s.stdPpu).toFloat(), -1)
+fun albumHeaderSide(m: TextMeasurer, fonts: FontFamily.Resolver, s: Scale, density: Density, covers: Covers?, chrome: Chrome, word: String = ALBUMS): WordSide =
+    morphSide(m, fonts, s, density, covers, word, Roles.albumHeader, true, chrome.headerAlpha, chrome.headerRestX(), px(Tok.page_headerBaseline, s.stdPpu).toFloat(), -1)
 
 fun DrawScope.albumTile(img: ImageBitmap?, side: Float, cx: Float, cy: Float, alpha: Float, rec: DrawRecord?) {
     val h = side / HALF

@@ -190,7 +190,7 @@ data class AlbumLook(val alpha: Float, val focused: Boolean, val glow: Float?, v
 
 data class AlbumBlock(val sideU: Long, val art: ImageBitmap?, val gone: Boolean)
 
-class AlbumModel(entry: Long, val id: Long) : PageModel(entry, MusicPage.Album(id)) {
+class AlbumModel(entry: Long, val id: Long, val book: Boolean = false) : PageModel(entry, MusicPage.Album(id, book)) {
     var head: Row? by mutableStateOf(null)
     var gone by mutableStateOf(false)
         private set

@@ -377,7 +377,7 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
     val path: List<String> get() = st.levels.map { it.name }
     var playing by mutableStateOf(HubPlaying())
     var scanning by mutableStateOf(false)
-    val carded: Boolean get() = set == HubSet.Music && cardLine(card).isNotEmpty()
+    val carded: Boolean get() = set !is HubSet.Search && cardLine(card).isNotEmpty()
     var found by mutableIntStateOf(0)
     var songs: Int
         get() = st.songs
@@ -1069,12 +1069,13 @@ fun musicModel(entry: Long, page: MusicPage, hub: HubState = HubState()): PageMo
         HubModel(entry, MusicPage.Hub, hub)
     }
     MusicPage.Queue -> QueueModel(entry)
-    is MusicPage.Album -> AlbumModel(entry, page.id)
-    is MusicPage.AlbumCol -> AlbumColModel(entry, page.letter)
+    is MusicPage.Album -> AlbumModel(entry, page.id, page.book)
+    is MusicPage.AlbumCol -> AlbumColModel(entry, page.letter, page.books)
     is MusicPage.Artist -> ArtistModel(entry, page.id)
     MusicPage.Playlists -> PlaylistsModel(entry)
     is MusicPage.ListView -> ListViewModel(entry, page.listing)
     is MusicPage.Search -> HubModel(entry, page, HubState(HubSet.Search(page.query)))
     MusicPage.History -> HistoryModel(entry)
     MusicPage.NowPlaying -> PageModel(entry, page)
+    MusicPage.Books -> HubModel(entry, page, HubState(HubSet.Books))
 }

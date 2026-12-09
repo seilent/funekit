@@ -4,6 +4,7 @@ import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.screens.music.HUB_ALBUMS
+import net.seilent.funekit.screens.music.BOOKS
 import net.seilent.funekit.screens.music.MusicPage
 import net.seilent.funekit.screens.music.overlay.SheetFrom
 import net.seilent.funekit.screens.music.pivots
@@ -65,11 +66,28 @@ sealed interface HubSet {
             else -> Kind.Song
         }
     }
+
+    data object Books : HubSet {
+        override val pivots: List<String> = MusicPage.Books.pivots
+        override val grid: Int = 0
+        override val from: SheetFrom = SheetFrom.Hub
+
+        override fun role(pivot: Int): Int = HUB_ALBUMS
+
+        override fun listing(pivot: Int, folder: Long): Listing = Listing.Books
+
+        override fun lead(pivot: Int, atRoot: Boolean): List<Int> = emptyList()
+    }
 }
 
-fun hubPick(set: HubSet, pivot: Int): HubPick = if (set == HubSet.Music && pivot == set.grid) HubPick.Defer else HubPick.Scroll
+fun hubPick(set: HubSet, pivot: Int): HubPick = if (set !is HubSet.Search && pivot == set.grid) HubPick.Defer else HubPick.Scroll
 
 fun hubLine(set: HubSet, pivot: Int, scanning: Boolean, found: Int, songs: Int, rows: Int, generation: Long): String = when (set) {
     HubSet.Music -> hubLine(pivot, scanning, found, songs, rows, generation)
     is HubSet.Search -> if (scanShown(scanning, scanSongs(generation, songs))) "scanning " + songsLabel(found) else ""
+    HubSet.Books -> when {
+        scanShown(scanning, scanSongs(generation, songs)) -> "scanning " + songsLabel(found)
+        songs < 0 || rows > 0 -> ""
+        else -> "no $BOOKS"
+    }
 }

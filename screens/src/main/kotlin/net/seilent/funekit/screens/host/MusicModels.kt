@@ -27,6 +27,7 @@ private const val PUSH_ROW = 3
 private const val ANCHOR_INDEX = 3
 private const val MUSIC_STATE = 3
 private const val MUSIC_HEAD = 4
+private const val PAGE_FLAG = 2
 private const val MUSIC = "music"
 
 class MusicModels {
@@ -103,8 +104,8 @@ private fun listingFrom(v: List<*>): Listing? {
 
 private fun pageOf(p: MusicPage): ArrayList<Any> = when (p) {
     MusicPage.Hub -> arrayListOf("hub")
-    is MusicPage.Album -> arrayListOf("album", p.id)
-    is MusicPage.AlbumCol -> arrayListOf("albumcol", p.letter)
+    is MusicPage.Album -> arrayListOf("album", p.id, p.book)
+    is MusicPage.AlbumCol -> arrayListOf("albumcol", p.letter, p.books)
     is MusicPage.Artist -> arrayListOf("artist", p.id)
     MusicPage.Queue -> arrayListOf("queue")
     MusicPage.Playlists -> arrayListOf("playlists")
@@ -112,14 +113,16 @@ private fun pageOf(p: MusicPage): ArrayList<Any> = when (p) {
     MusicPage.History -> arrayListOf("history")
     is MusicPage.Search -> arrayListOf("search", p.query)
     MusicPage.NowPlaying -> arrayListOf("nowplaying")
+    MusicPage.Books -> arrayListOf("books")
 }
 
 private fun pageFrom(v: List<*>): MusicPage? {
     val arg = v.getOrNull(1)
+    val book = v.getOrNull(PAGE_FLAG) == true
     return when (v.firstOrNull()) {
         "hub" -> MusicPage.Hub
-        "album" -> (arg as? Long)?.let { MusicPage.Album(it) }
-        "albumcol" -> (arg as? Int)?.let { MusicPage.AlbumCol(it) }
+        "album" -> (arg as? Long)?.let { MusicPage.Album(it, book) }
+        "albumcol" -> (arg as? Int)?.let { MusicPage.AlbumCol(it, book) }
         "artist" -> (arg as? Long)?.let { MusicPage.Artist(it) }
         "queue" -> MusicPage.Queue
         "playlists" -> MusicPage.Playlists
@@ -127,6 +130,7 @@ private fun pageFrom(v: List<*>): MusicPage? {
         "history" -> MusicPage.History
         "search" -> (arg as? String)?.let { MusicPage.Search(it) }
         "nowplaying" -> MusicPage.NowPlaying
+        "books" -> MusicPage.Books
         else -> null
     }
 }

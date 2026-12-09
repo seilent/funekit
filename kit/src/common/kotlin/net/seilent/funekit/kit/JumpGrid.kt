@@ -9,6 +9,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -118,6 +119,8 @@ class JumpGrid {
         private set
     var opens by mutableIntStateOf(0)
         private set
+    var search by mutableStateOf(true)
+        private set
     var aims by mutableIntStateOf(0)
         private set
     var offset = 0f
@@ -126,8 +129,9 @@ class JumpGrid {
     var dragging = false
     var moved = false
 
-    fun open(available: BooleanArray, section: Int, bottomU: Float, s: Scale? = null) {
+    fun open(available: BooleanArray, section: Int, bottomU: Float, s: Scale? = null, search: Boolean = true) {
         jump = Jump(s)
+        this.search = search
         available.copyInto(avail)
         press.reset()
         glow.clear()
@@ -156,15 +160,19 @@ class JumpGrid {
 
     fun has(i: Int): Boolean = i in 0 until Section.count && avail[i]
 
-    private fun takes(i: Int): Boolean = i == Jump.EXIT || i == Jump.SEARCH || avail[i]
+    private fun takes(i: Int): Boolean = i == Jump.EXIT || if (i == Jump.SEARCH) search else avail[i]
 
-    val searchRow: Boolean get() = !jump.searchCell
+    val searchRow: Boolean get() = rowOf(jump)
+
+    internal val searchShown: Boolean get() = search && jump.searchCell
+
+    private fun rowOf(j: Jump): Boolean = search && !j.searchCell
 
     fun limit(j: Jump = jump): Float = max(0f, j.content() - Tok.edge - bandEnd(j))
 
-    internal fun clip(j: Jump = jump): Float = if (!j.searchCell) bottom - Tok.edge - Tok.jumpSearchH - Tok.jumpGap else bottom
+    internal fun clip(j: Jump = jump): Float = if (rowOf(j)) bottom - Tok.edge - Tok.jumpSearchH - Tok.jumpGap else bottom
 
-    private fun bandEnd(j: Jump = jump): Float = if (!j.searchCell) clip(j) else bottom - Tok.edge
+    private fun bandEnd(j: Jump = jump): Float = if (rowOf(j)) clip(j) else bottom - Tok.edge
 
     fun offsetFor(i: Int, off: Float): Float {
         if (i == Jump.SEARCH && searchRow) return off
@@ -293,7 +301,7 @@ fun DrawScope.jumpGrid(g: JumpGrid, ink: JumpInk, cells: JumpCells, s: Scale, of
         val base = e.y0 + px(Tok.jumpExitTop - Tok.jumpTop, sp) + roundHalfUp(exitPx * Tok.capHeight)
         word(ink.exit, penPx(ex64), base.toFloat(), Ink.white, if (g.focus == Jump.EXIT) Tok.alpha_full else Roles.jumpExit.alpha)
     }
-    val st = if (j.searchCell) cells.at(j.slotOf(Jump.SEARCH), off) else null
+    val st = if (g.searchShown) cells.at(j.slotOf(Jump.SEARCH), off) else null
     if (st != null && st.y1 > 0) {
         val focused = g.focus == Jump.SEARCH
         val bw = px(if (focused) Tok.letterTileBorderFocused else Tok.letterTileBorder, sp)
@@ -495,7 +503,7 @@ internal fun JumpGridOverlay(
                     for (c in 0 until j.cols) {
                         val slot = r * j.cols + c
                         val i = if (slot < j.slotCount) j.itemOf(slot) else Jump.NONE
-                        if (i == Jump.EXIT || i == Jump.SEARCH || g.has(i)) {
+                        if (i == Jump.EXIT || (i == Jump.SEARCH && g.search) || g.has(i)) {
                             val x0 = px(j.left - j.gap / HALF + c * j.pitch, sp)
                             val y0 = px(j.top - j.gap / HALF + r * j.pitch, sp) - tops[r]
                             val tap = Tap(
@@ -520,7 +528,7 @@ internal fun JumpGridOverlay(
             }
             item { Box(Modifier.pxSize(s.widthPx, px(g.bottom, sp) + px(g.limit(j), sp) - end)) }
         }
-        if (!j.searchCell) {
+        if (!j.searchCell && g.search) {
             val rx = px(Tok.jumpLeft - Tok.jumpGap / HALF, sp)
             val searchTap = Tap(
                 onPress = { if (gate.down(overlay, now())) g.down(Jump.SEARCH, now()) },
