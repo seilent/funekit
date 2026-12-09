@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import net.seilent.funekit.api.Anchor
+import net.seilent.funekit.api.BookSpot
 import net.seilent.funekit.api.EngineEvent
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.PlayFails
@@ -41,7 +42,10 @@ class FakePlayer internal constructor(
     private var end: Job? = null
     private var origin: Listing? = null
     private var stopped = true
-    private var bookSpeed = PERCENT
+    private var idle = false
+    private var rep = Repeat.Off
+    private var kept = Repeat.Off
+    private val spots = HashMap<Long, Spot>()
     private var sleepAt: Long? = null
     private var sleepJob: Job? = null
     private var sleepEnd = false
@@ -55,7 +59,7 @@ class FakePlayer internal constructor(
 
     override val state: StateFlow<PlayerState> = _state.asStateFlow()
     override val events: SharedFlow<EngineEvent> = bus.asSharedFlow()
-    override val caps = PlayerCaps(sleep = true, endArm = true, speeds = SPEEDS)
+    override val caps = PlayerCaps(sleep = true, endArm = true, speeds = if (library.books) SPEEDS else emptyList())
 
     override suspend fun play(ids: List<Long>, index: Int, posMs: Long) = lock.withLock {
         library.present()
@@ -66,7 +70,10 @@ class FakePlayer internal constructor(
     override suspend fun play(listing: Listing, generation: Long, index: Int, posMs: Long, shuffle: Boolean) = lock.withLock {
         library.present()
         held = null
-        start(library.ids(listing, generation), index, posMs, listing, shuffle)
+        val ids = library.ids(listing, generation)
+        val book = (listing as? Listing.AlbumTracks)?.let { library.book(it.album) } ?: return@withLock start(ids, index, posMs, listing, shuffle)
+        val (at, ms) = bookStart(book, index, posMs)
+        start(ids, at, ms, listing, false, book = true)
     }
 
     override suspend fun request(tracks: TrackSet, index: Int, shuffle: Boolean): PlayRequest? = lock.withLock {
@@ -74,20 +81,27 @@ class FakePlayer internal constructor(
         held = null
         val ids = library.ids(tracks)
         if (ids.isEmpty()) return@withLock null
-        val at = when {
-            index in ids.indices -> index
-            shuffle || queue.shuffle -> picks.nextInt(ids.size)
-            else -> 0
+        val from = (tracks as? TrackSet.Listed)?.listing
+        val book = (from as? Listing.AlbumTracks)?.let { library.book(it.album) }
+        val h = if (book != null) {
+            val (at, ms) = bookStart(book, index, 0)
+            FakeRequest(++requests, ids, at, from, false, ms, true)
+        } else {
+            val at = when {
+                index in ids.indices -> index
+                shuffle || queue.shuffle -> picks.nextInt(ids.size)
+                else -> 0
+            }
+            FakeRequest(++requests, ids, at, from, shuffle)
         }
-        val h = FakeRequest(++requests, ids, at, (tracks as? TrackSet.Listed)?.listing, shuffle)
         held = h
-        PlayRequest(h.id, ids[at])
+        PlayRequest(h.id, ids[h.at])
     }
 
     override suspend fun commit(request: Long): Boolean = lock.withLock {
         val h = held?.takeIf { it.id == request } ?: return@withLock false
         held = null
-        start(h.ids, h.at, 0, h.from, h.shuffle)
+        start(h.ids, h.at, h.ms, h.from, h.shuffle, book = h.book)
         true
     }
 
@@ -105,6 +119,7 @@ class FakePlayer internal constructor(
         val s = _state.value
         val to = if (queue.slot + 1 < queue.size) queue.slot + 1 else if (s.repeat == Repeat.All && queue.size > 0) 0 else -1
         if (to >= 0) {
+            write(true)
             queue.select(to)
             load(0, stopped || s.playing)
         }
@@ -122,6 +137,7 @@ class FakePlayer internal constructor(
             seekTo(0)
             return@withLock
         }
+        write(true)
         queue.select(to)
         load(0, stopped || s.playing)
     }
@@ -132,6 +148,8 @@ class FakePlayer internal constructor(
         end?.cancel()
         val s = _state.value
         if (s.input == null || stopped) return@withLock
+        write(true)
+        idle = true
         publish(s.copy(playing = false, anchor = s.anchor.copy(frame = 0, elapsedNanos = clock(), running = false)))
     }
 
@@ -186,6 +204,7 @@ class FakePlayer internal constructor(
         fresh(revision)
         held = null
         if (index !in 0 until queue.size) return@withLock
+        write(true)
         queue.select(index)
         load(0, true)
     }
@@ -200,36 +219,68 @@ class FakePlayer internal constructor(
     override suspend fun clear() = lock.withLock { reset() }
 
     override suspend fun shuffle(on: Boolean) = lock.withLock {
+        if (queue.book) return@withLock
         val r = queue.revision
         queue.shuffle(on)
         publish(_state.value)
         if (queue.revision != r) emit(EngineEvent.QueueChanged)
     }
 
-    override suspend fun repeat(mode: Repeat) = lock.withLock { publish(_state.value.copy(repeat = mode)) }
+    override suspend fun repeat(mode: Repeat) = lock.withLock {
+        if (queue.book) return@withLock
+        rep = mode
+        publish(_state.value)
+    }
 
     override suspend fun skip(ms: Long) = lock.withLock {
+        served()
         require(ms in -MAX_SKIP..MAX_SKIP) { "skip $ms" }
         val s = _state.value
-        if (s.input == null || stopped || !s.book) throw Refused()
+        val t = chapter(queue.current)
+        if (s.input == null || stopped || t == null) throw Refused()
         val to = s.anchor.ms(clock()) + ms
-        when {
-            to < s.durationMs -> seekTo(to.coerceAtLeast(0))
-            queue.slot + 1 < queue.size -> {
-                queue.select(queue.slot + 1)
-                load(0, s.playing)
-            }
-            else -> throw Refused()
+        if (!queue.book) {
+            if (t.ms <= 0 || to < t.ms) return@withLock seekTo(to.coerceAtLeast(0))
+            val next = if (queue.slot + 1 < queue.size) queue.slot + 1 else if (s.repeat == Repeat.All) 0 else throw Refused()
+            write(false, t.ms)
+            queue.select(next)
+            return@withLock load(0, s.playing)
         }
+        val ids = queue.ids()
+        fun ours(i: Int) = chapter(ids.getOrNull(i))?.album == t.album
+        fun len(i: Int) = chapter(ids.getOrNull(i))?.ms ?: 0L
+        var slot = queue.slot
+        var at = to
+        while (at < 0 && slot > 0 && ours(slot - 1) && len(slot - 1) > 0) at += len(--slot)
+        at = at.coerceAtLeast(0)
+        while (len(slot) > 0 && at >= len(slot) && ours(slot + 1)) at -= len(slot++)
+        if (len(slot) > 0) at = at.coerceAtMost(len(slot))
+        if (slot == queue.slot) return@withLock seekTo(at)
+        queue.select(slot)
+        load(at, s.playing)
     }
 
     override suspend fun speed(pct: Int) = lock.withLock {
+        served()
         require(pct in SPEEDS) { "speed $pct" }
         val s = _state.value
-        if (s.input == null || stopped || !s.book) throw Refused()
-        bookSpeed = pct
+        val t = chapter(queue.current)
+        if (s.input == null || t == null || !stretches(t)) throw Refused()
+        val was = spots[t.album]
+        val base = was?.takeIf { stopped || idle } ?: Spot(t.id, s.anchor.ms(clock()), was?.speed ?: PERCENT, false, was?.paused)
+        spots[t.album] = base.copy(speed = pct)
         publish(s.copy(anchor = frozen(s).copy(running = s.anchor.running, speedPct = pct)))
         schedule()
+    }
+
+    override suspend fun spot(album: Long): BookSpot? = lock.withLock {
+        served()
+        val book = library.book(album) ?: return@withLock null
+        val s = _state.value
+        val t = chapter(queue.current)
+        val p = spots[album]
+        if (s.playing && queue.book && t?.album == album) return@withLock BookSpot(t.id, s.anchor.ms(clock()), p?.speed ?: PERCENT)
+        p?.takeIf { q -> !q.finished && book.tracks.any { it.id == q.track } }?.let { BookSpot(it.track, it.ms, it.speed) }
     }
 
     override suspend fun sleep(minutes: Int) = lock.withLock {
@@ -281,6 +332,7 @@ class FakePlayer internal constructor(
         val s = _state.value
         if (s.input == null) return@withLock
         end?.cancel()
+        write(true)
         publish(s.copy(playing = false, anchor = frozen(s), noOutput = true))
         emit(EngineEvent.OutputLost)
     }
@@ -289,7 +341,10 @@ class FakePlayer internal constructor(
         end?.cancel()
         val s = _state.value
         emit(EngineEvent.RouteTimeout)
-        if (s.input != null) publish(s.copy(playing = false, anchor = frozen(s)))
+        if (s.input != null) {
+            write(true)
+            publish(s.copy(playing = false, anchor = frozen(s)))
+        }
     }
 
     internal suspend fun xrun() = lock.withLock {
@@ -321,11 +376,16 @@ class FakePlayer internal constructor(
         if (revision != queue.revision) throw Stale(revision)
     }
 
-    private fun start(ids: List<Long>, index: Int, posMs: Long, from: Listing?, shuffle: Boolean, service: Long? = null, play: Boolean = true) {
+    private fun start(ids: List<Long>, index: Int, posMs: Long, from: Listing?, shuffle: Boolean, service: Long? = null, play: Boolean = true, book: Boolean = false) {
+        write(true)
+        val fromBook = queue.anyBook
+        if (book && !fromBook) kept = rep
+        if (book) rep = Repeat.Off else if (fromBook) rep = kept
         origin = from
         streamed = service
         sleepEnd = false
-        queue.set(ids, index, shuffle)
+        idle = false
+        queue.set(ids, index, shuffle, book)
         load(posMs, play)
         emit(EngineEvent.QueueChanged)
     }
@@ -334,7 +394,9 @@ class FakePlayer internal constructor(
         val s = _state.value
         if (s.input == null || stopped) return
         val at = ms.coerceIn(0, s.durationMs)
+        idle = false
         publish(s.copy(anchor = s.anchor.copy(frame = at * s.anchor.rate / 1000, elapsedNanos = clock(), running = s.playing)))
+        write(false, at)
         schedule()
     }
 
@@ -342,6 +404,7 @@ class FakePlayer internal constructor(
         end?.cancel()
         val s = _state.value
         if (s.input == null || stopped) return
+        write(true)
         publish(s.copy(playing = false, anchor = frozen(s)))
     }
 
@@ -350,7 +413,12 @@ class FakePlayer internal constructor(
         if (queue.current == null) return
         if (s.input == null || stopped || s.anchor.ms(clock()) >= s.durationMs) return load(0, true)
         stopped = false
-        publish(s.copy(playing = true, anchor = s.anchor.copy(elapsedNanos = clock(), running = true), noOutput = false))
+        idle = false
+        val pos = s.anchor.ms(clock())
+        val at = chapter(queue.current)?.takeUnless { s.playing }?.let { stepped(spots[it.album], pos) } ?: pos
+        val a = if (at == pos) s.anchor else s.anchor.copy(frame = at * s.anchor.rate / 1000)
+        publish(s.copy(playing = true, anchor = a.copy(elapsedNanos = clock(), running = true), noOutput = false))
+        if (at != pos) write(false, at)
         schedule()
     }
 
@@ -372,6 +440,8 @@ class FakePlayer internal constructor(
 
     private fun reset() {
         end?.cancel()
+        write(true)
+        if (queue.anyBook) rep = kept
         stopped = true
         origin = null
         sleepEnd = false
@@ -396,6 +466,7 @@ class FakePlayer internal constructor(
         if (store.queue.revision != queue.revision) store.queued(queue.ids(), queue.revision)
         val current = queue.current
         val service = current?.takeIf { it == streamed }
+        val t = chapter(current)
         _state.value = s.copy(
             queueSize = queue.size,
             queueRevision = queue.revision,
@@ -404,11 +475,14 @@ class FakePlayer internal constructor(
             track = current.takeIf { service == null },
             origin = origin,
             shuffle = queue.shuffle,
-            book = service == null && current?.let { library.track(it)?.book } == true,
+            repeat = rep,
+            book = t != null,
             sleepAtNanos = sleepAt,
             sleepEnd = sleepEnd,
             service = service,
             starts = starts,
+            stretch = t != null && stretches(t),
+            bookRestMs = t?.takeIf { queue.book }?.let(::rest),
         )
     }
 
@@ -444,6 +518,7 @@ class FakePlayer internal constructor(
 
     private fun load(posMs: Long, playing: Boolean) {
         end?.cancel()
+        val was = stopped
         val route = _state.value.route
         var t: Track? = null
         var out: Format? = null
@@ -468,12 +543,14 @@ class FakePlayer internal constructor(
             return
         }
         stopped = false
+        idle = false
         val input = inputOf(t)
         val resampled = out.rate != input.rate
         val at = posMs.coerceIn(0, t.ms)
-        val anchor = Anchor(at * input.rate / 1000, input.rate, clock(), playing, t.ms, if (t.book) bookSpeed else PERCENT)
+        val anchor = Anchor(at * input.rate / 1000, input.rate, clock(), playing, t.ms, speedOf(t))
         if (playing && t.id != streamed && at == 0L) starts++
         publish(s.copy(playing = playing, anchor = anchor, input = input, output = out, resampled = resampled, noOutput = s.noOutput && !playing))
+        if (playing || !was) write(false)
         emit(EngineEvent.FormatChanged(input, out))
         emit(EngineEvent.RouteChanged(s.route, resampled))
         if (playing) {
@@ -515,6 +592,7 @@ class FakePlayer internal constructor(
                 load(0, play)
             }
             else -> {
+                chapter(id)?.let(::bookEnd)
                 stopped = true
                 publish(s.copy(playing = false, anchor = s.anchor.copy(frame = 0, elapsedNanos = clock(), running = false)))
             }
@@ -522,6 +600,62 @@ class FakePlayer internal constructor(
     }
 
     private fun entry(id: Long): Track? = if (id == streamed) Fixture.SERVICE_TRACK else library.track(id)
+
+    private fun served() {
+        if (!library.books) throw UnsupportedOperationException()
+    }
+
+    private fun chapter(id: Long?): Track? = id?.takeIf { it != streamed }?.let(library::track)?.takeIf { it.book }
+
+    private fun stretches(t: Track): Boolean = t.codec != Codec.Dsf && t.format.rate in STRETCH_RATES && t.format.channels in 1..STEREO
+
+    private fun speedOf(t: Track): Int = if (t.book && stretches(t)) spots[t.album]?.speed ?: PERCENT else PERCENT
+
+    private fun rest(t: Track): Long {
+        val ids = queue.ids()
+        var sum = 0L
+        for (i in queue.slot until ids.size) sum += chapter(ids[i])?.takeIf { it.album == t.album }?.ms ?: break
+        return sum
+    }
+
+    private fun write(leave: Boolean, ms: Long? = null) {
+        val t = chapter(queue.current) ?: return
+        if (ms == null && (stopped || idle)) return
+        val s = _state.value
+        val was = spots[t.album]
+        val at = (ms ?: s.anchor.ms(clock())).coerceIn(0, t.ms)
+        spots[t.album] = Spot(t.id, at, was?.speed ?: PERCENT, false, if (leave && s.playing) clock() else was?.paused)
+    }
+
+    private fun stepped(p: Spot?, ms: Long): Long {
+        val paused = p?.paused
+        return if (paused == null || clock() - paused >= STEP_AFTER_MS * MILLI) (ms - STEP_BACK_MS).coerceAtLeast(0) else ms
+    }
+
+    private fun bookStart(book: Album, index: Int, posMs: Long): Pair<Int, Long> {
+        val all = book.tracks
+        if (index in all.indices) return index to posMs
+        val s = _state.value
+        val live = chapter(queue.current)?.takeIf { !stopped && !idle && it.album == book.id }
+        if (live != null && s.playing) write(false)
+        val p = spots[book.id]
+        if (p?.finished == true) return 0 to 0L
+        if (live != null) {
+            val at = all.indexOfFirst { it.id == live.id }
+            val pos = s.anchor.ms(clock())
+            return if (at < 0) 0 to 0L else at to (if (s.playing || p == null) pos else stepped(p, pos))
+        }
+        val at = p?.let { q -> all.indexOfFirst { it.id == q.track } } ?: -1
+        return if (p == null || at < 0) 0 to 0L else at to stepped(p, p.ms)
+    }
+
+    private fun bookEnd(t: Track) {
+        val chapters = library.book(t.album)?.tracks ?: return
+        val next = chapters.indexOfFirst { it.id == t.id } + 1
+        val last = next >= chapters.size
+        val to = chapters[if (last) 0 else next]
+        spots[t.album] = Spot(to.id, 0, spots[t.album]?.speed ?: PERCENT, last, clock())
+    }
 
     private fun slept() {
         sleepJob = null
@@ -550,7 +684,10 @@ class FakePlayer internal constructor(
         const val MINUTE = 60_000L
         const val MAX_SLEEP = 24 * 60
         const val MAX_SKIP = 24 * 60 * MINUTE
-        val SPEEDS = listOf(50, 100, 150, 200)
+        const val STEP_BACK_MS = 5000L
+        const val STEP_AFTER_MS = 600_000L
+        val STRETCH_RATES = 8000..96000
+        val SPEEDS = listOf(75, 100, 125, 150, 175, 200)
     }
 }
 
@@ -562,4 +699,6 @@ internal fun failTitle(title: String, file: String, card: Boolean): String {
     return if (dot > 0) name.substring(0, dot) else name
 }
 
-private class FakeRequest(val id: Long, val ids: List<Long>, val at: Int, val from: Listing?, val shuffle: Boolean)
+private class FakeRequest(val id: Long, val ids: List<Long>, val at: Int, val from: Listing?, val shuffle: Boolean, val ms: Long = 0, val book: Boolean = false)
+
+private data class Spot(val track: Long, val ms: Long, val speed: Int, val finished: Boolean, val paused: Long?)

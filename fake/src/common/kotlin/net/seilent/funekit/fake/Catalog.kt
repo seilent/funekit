@@ -46,8 +46,12 @@ internal class Catalog(set: FakeSet, private val roots: List<FakeRoot>, private 
     private val albumById = albums.associateBy { it.id }
     private val tracks = albums.flatMap { it.tracks }
     private val trackById = tracks.associateBy { it.id }
+    private val books = albums.filter(::isBook)
+    private val music = albums.filterNot(::isBook)
+    private val musicTracks = music.flatMap { it.tracks }
     private val artists = shelf.artists.filter { a -> tracks.any { a.id in it.artists } }
-    private val genres = shelf.genres.filter { g -> albums.any { it.genre == g.id } }
+    private val musicArtists = artists.filter { a -> musicTracks.any { a.id in it.artists } }
+    private val genres = shelf.genres.filter { g -> music.any { it.genre == g.id } }
     private val huge = set == FakeSet.Huge && roots.isNotEmpty()
     private val folderAt = shelf.folders.entries.associate { (k, v) -> v to k }
 
@@ -56,7 +60,7 @@ internal class Catalog(set: FakeSet, private val roots: List<FakeRoot>, private 
     private val heads: Map<Long, List<Long>> by lazy {
         if (!byAlbum) return@lazy emptyMap()
         val rows = artists.groupBy { ArtKey.fold(it.name) }.mapValues { (_, l) -> l.first().id }
-        albums.sortedWith(compareBy<Album> { it.year ?: 0 }.thenBy { it.id }).associate { a ->
+        music.sortedWith(compareBy<Album> { it.year ?: 0 }.thenBy { it.id }).associate { a ->
             val k = ArtKey.fold(a.credit)
             a.id to (rows[k]?.let { listOf(it) } ?: if (k == ArtKey.fold(various.name)) listOf(Fixture.VARIOUS) else a.tracks.flatMap { it.artists }.distinct())
         }
@@ -64,15 +68,16 @@ internal class Catalog(set: FakeSet, private val roots: List<FakeRoot>, private 
     private val listed: Map<Long, List<Album>> by lazy {
         heads.entries.flatMap { (a, l) -> l.map { it to albumById.getValue(a) } }.groupBy({ it.first }, { it.second })
     }
-    private val everyArtist by lazy { sorted(artists, true) { it.name }.map(::artistRow) }
+    private val everyArtist by lazy { sorted(musicArtists, true) { it.name }.map(::artistRow) }
     private val artistRows by lazy {
         if (byAlbum) sorted(artists.filter { it.id in listed } + listOfNotNull(various.takeIf { it.id in listed }), true) { it.name }.map(::artistRow) else everyArtist
     }
-    private val albumRows by lazy { sortedAlbums(albums).map(::albumRow) }
-    private val songRows by lazy { sorted(tracks, false) { it.title }.map(::songRow) }
+    private val albumRows by lazy { sortedAlbums(music).map(::albumRow) }
+    private val bookRows by lazy { sortedAlbums(books).map(::albumRow) }
+    private val songRows by lazy { sorted(musicTracks, false) { it.title }.map(::songRow) }
     private val genreRows by lazy { sorted(genres, false) { it.name }.map { Row(it.id, Kind.Genre, it.name, "", null) } }
     private val byArtist by lazy {
-        tracks.flatMap { t -> t.artists.map { it to t.album } }.distinct().groupBy({ it.first }, { albumById.getValue(it.second) })
+        musicTracks.flatMap { t -> t.artists.map { it to t.album } }.distinct().groupBy({ it.first }, { albumById.getValue(it.second) })
             .mapValues { (_, l) -> l.sortedWith(compareBy<Album> { it.year ?: 0 }.thenBy { it.id }) }
     }
     private val files by lazy {
@@ -99,21 +104,22 @@ internal class Catalog(set: FakeSet, private val roots: List<FakeRoot>, private 
         is Listing.ArtistAlbums -> Rows.of(artistAlbums(listing.artist).map(::albumRow))
         is Listing.ArtistTracks -> Rows.of(artistTracks(listing.artist).map(::songRow))
         is Listing.AlbumTracks -> Rows.of(albumById[listing.album]?.tracks.orEmpty().map(::songRow))
-        is Listing.GenreAlbums -> Rows.of(sortedAlbums(albums.filter { it.genre == listing.genre }).map(::albumRow))
+        is Listing.GenreAlbums -> Rows.of(sortedAlbums(music.filter { it.genre == listing.genre }).map(::albumRow))
         is Listing.GenreTracks -> Rows.of(songRows.filter { r -> trackById[r.id]?.genre == listing.genre })
         is Listing.PlaylistTracks -> Rows.of(store.playlists.firstOrNull { it.id == listing.playlist }?.tracks.orEmpty().mapNotNull { trackById[it] }.map(::songRow))
         is Listing.Folder -> folder(listing.folder)
         is Listing.FolderTracks -> Rows.of(folderTracks(listing.folder).map(::songRow))
         is Listing.Search -> search(listing.query, listing.kind)
         Listing.Pins -> Rows.of(store.pins.mapNotNull(::resolve))
-        Listing.History -> Rows.of(store.history.mapNotNull { if (store.services && it == Fixture.SERVICE) serviceRow else track(it)?.let(::songRow) })
+        Listing.History -> Rows.of(history(store))
         Listing.NewAlbums -> Rows.of(albums.sortedByDescending { it.mtime }.map(::albumRow))
         Listing.Queue -> queueRows(store.queue.ids, store.services)
         Listing.Favorites -> Rows.of(store.favorites.mapNotNull { trackById[it] }.map(::songRow))
+        Listing.Books -> Rows.of(bookRows)
     }
 
     fun sections(listing: Listing, store: Store): ByteArray = when (listing) {
-        Listing.Artists, Listing.Albums, Listing.Songs -> rows(listing, store).sections()
+        Listing.Artists, Listing.Albums, Listing.Songs, Listing.Books -> rows(listing, store).sections()
         is Listing.Search -> if (listing.kind != null) rows(listing, store).sections() else ByteArray(0)
         is Listing.Folder -> rows(listing, store).let { r -> r.sections().copyOf((0 until r.size).takeWhile { r.kind(it) == Kind.Folder }.size) }
         else -> ByteArray(0)
@@ -126,6 +132,10 @@ internal class Catalog(set: FakeSet, private val roots: List<FakeRoot>, private 
         Kind.Service -> serviceRow.takeIf { pin.id == Fixture.SERVICE }
         else -> null
     }
+
+    fun bookAlbum(id: Long): Album? = albumById[id]?.takeIf(::isBook)
+
+    fun bookListing(listing: Listing): Boolean = listing == Listing.Books || listing is Listing.AlbumTracks && bookAlbum(listing.album) != null
 
     fun artRef(id: Long): ArtRef? = track(id)?.let(::ref)
 
@@ -201,6 +211,18 @@ internal class Catalog(set: FakeSet, private val roots: List<FakeRoot>, private 
 
     private val serviceRow = Row(Fixture.SERVICE, Kind.Service, Fixture.SERVICE_TITLE, "", null, durationMs = Fixture.SERVICE_TRACK.ms)
 
+    private fun history(store: Store): List<Row> {
+        val seen = HashSet<Long>()
+        return store.history.mapNotNull { id ->
+            if (store.services && id == Fixture.SERVICE) return@mapNotNull serviceRow
+            val t = track(id) ?: return@mapNotNull null
+            val book = bookAlbum(t.album)?.takeIf { t.book } ?: return@mapNotNull songRow(t)
+            albumRow(book).takeIf { seen.add(book.id) }
+        }
+    }
+
+    private fun isBook(a: Album): Boolean = a.tracks.firstOrNull()?.book == true
+
     private fun folder(id: Long): Rows {
         if (id == 0L) return Rows.of(roots.map { Row(it.id, Kind.Folder, it.name, "", null, count = it.fixture?.let { f -> walk(f, "").size } ?: 0) })
         val (root, path) = place(id) ?: return Rows.of(emptyList())
@@ -261,14 +283,14 @@ internal class Catalog(set: FakeSet, private val roots: List<FakeRoot>, private 
         Row(a.id, Kind.Artist, a.name, "", null, count = artistAlbums(a.id).size, count2 = artistTracks(a.id).size)
 
     private fun albumRow(a: Album) = Row(
-        a.id, Kind.Album, a.title, a.credit, ref(a.tracks.firstOrNull()), year = a.year, count = a.tracks.size,
+        a.id, Kind.Album, a.title, a.credit, ref(a.tracks.firstOrNull()), year = a.year, count = a.tracks.size, book = isBook(a),
     )
 
     private fun songRow(t: Track): Row {
         val album = albumById[t.album]
         return Row(
             t.id, Kind.Song, t.title, t.credit, ref(t),
-            no = t.no, durationMs = t.ms, year = album?.year, album = album?.title,
+            no = t.no, durationMs = t.ms, year = album?.year, album = album?.title, book = t.book,
         )
     }
 

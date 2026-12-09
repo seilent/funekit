@@ -24,7 +24,7 @@ class FakeFavorites internal constructor(private val store: Store, private val l
     override suspend fun add(tracks: TrackSet): Int {
         delay(latencyMs)
         library.present()
-        val ids = library.ids(tracks)
+        val ids = library.ids(tracks, books = false)
         return store.updateFavorites { old ->
             val batch = ids.distinct().filter { it !in old }
             batch + old

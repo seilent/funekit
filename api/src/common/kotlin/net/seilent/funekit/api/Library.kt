@@ -27,6 +27,7 @@ data class Row(
     val count: Int? = null,
     val count2: Int? = null,
     val writable: Boolean = false,
+    val book: Boolean = false,
 )
 
 data class Page(val generation: Long, val offset: Int, val total: Int, val rows: List<Row>, val revision: Long = 0)
@@ -51,6 +52,7 @@ sealed interface Listing {
     data object History : Listing
     data object NewAlbums : Listing
     data object Queue : Listing
+    data object Books : Listing
 }
 
 sealed interface TrackSet {

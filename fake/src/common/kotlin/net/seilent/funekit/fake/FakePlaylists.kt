@@ -23,7 +23,7 @@ class FakePlaylists internal constructor(private val store: Store, private val l
 
     override suspend fun create(tracks: TrackSet): Long? = lock.withLock {
         library.present()
-        val ids = library.ids(tracks)
+        val ids = library.ids(tracks, books = false)
         if (ids.isEmpty()) return@withLock null
         val id = store.newPlaylist()
         store.updatePlaylists { docs, r ->
@@ -37,7 +37,7 @@ class FakePlaylists internal constructor(private val store: Store, private val l
     override suspend fun add(id: Long, tracks: TrackSet) = lock.withLock {
         library.present()
         writable(id)
-        val ids = library.ids(tracks)
+        val ids = library.ids(tracks, books = false)
         if (ids.isNotEmpty()) edit(id) { it + ids }
     }
 

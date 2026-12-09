@@ -5,6 +5,7 @@ import kotlin.random.Random
 internal class FakeQueue(private val random: Random) {
     private val entries = mutableListOf<Long>()
     private val order = mutableListOf<Int>()
+    private val books = mutableListOf<Boolean>()
 
     var slot = -1
         private set
@@ -17,12 +18,18 @@ internal class FakeQueue(private val random: Random) {
 
     val current: Long? get() = order.getOrNull(slot)?.let { entries[it] }
 
+    val book: Boolean get() = order.getOrNull(slot)?.let { books[it] } == true
+
+    val anyBook: Boolean get() = books.any { it }
+
     fun ids(): List<Long> = order.map { entries[it] }
 
-    fun set(ids: List<Long>, start: Int, shuffled: Boolean = false) {
-        if (shuffled) shuffle = true
+    fun set(ids: List<Long>, start: Int, shuffled: Boolean = false, book: Boolean = false) {
+        if (book) shuffle = false else if (shuffled) shuffle = true
         entries.clear()
         entries += ids
+        books.clear()
+        books += List(ids.size) { book }
         identity()
         when {
             ids.isEmpty() -> slot = -1
@@ -62,6 +69,7 @@ internal class FakeQueue(private val random: Random) {
         val empty = entries.isEmpty()
         val first = entries.size
         entries += ids
+        books += List(ids.size) { false }
         when {
             !shuffle -> identity()
             empty -> {
@@ -79,6 +87,7 @@ internal class FakeQueue(private val random: Random) {
         if (ids.isEmpty()) return
         val at = order[slot] + 1
         entries.addAll(at, ids)
+        books.addAll(at, List(ids.size) { false })
         for (i in order.indices) if (order[i] >= at) order[i] += ids.size
         order.addAll(slot + 1, (at until at + ids.size).toList())
         revision++
@@ -86,7 +95,12 @@ internal class FakeQueue(private val random: Random) {
 
     fun move(from: Int, to: Int): Boolean {
         if (from !in order.indices || to !in order.indices || from == to) return false
-        if (shuffle) order.add(to, order.removeAt(from)) else entries.add(to, entries.removeAt(from))
+        if (shuffle) {
+            order.add(to, order.removeAt(from))
+        } else {
+            entries.add(to, entries.removeAt(from))
+            books.add(to, books.removeAt(from))
+        }
         slot = when {
             from == slot -> to
             from < slot && to >= slot -> slot - 1
@@ -101,6 +115,7 @@ internal class FakeQueue(private val random: Random) {
         if (at !in order.indices) return false
         val row = order.removeAt(at)
         entries.removeAt(row)
+        books.removeAt(row)
         for (i in order.indices) if (order[i] > row) order[i]--
         if (at < slot) slot--
         slot = slot.coerceAtMost(order.lastIndex)
@@ -116,6 +131,7 @@ internal class FakeQueue(private val random: Random) {
 
     fun clear() {
         entries.clear()
+        books.clear()
         order.clear()
         slot = -1
         shuffle = false

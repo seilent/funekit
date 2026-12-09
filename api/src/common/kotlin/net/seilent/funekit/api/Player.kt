@@ -9,6 +9,8 @@ data class PlayerCaps(val sleep: Boolean = false, val endArm: Boolean = false, v
 
 data class PlayRequest(val id: Long, val track: Long)
 
+data class BookSpot(val track: Long, val ms: Long, val speed: Int)
+
 interface Player {
     val state: StateFlow<PlayerState>
     val events: SharedFlow<EngineEvent>
@@ -37,6 +39,7 @@ interface Player {
     suspend fun repeat(mode: Repeat)
     suspend fun skip(ms: Long): Unit = throw UnsupportedOperationException()
     suspend fun speed(pct: Int): Unit = throw UnsupportedOperationException()
+    suspend fun spot(album: Long): BookSpot? = throw UnsupportedOperationException()
     suspend fun sleep(minutes: Int): Unit = throw UnsupportedOperationException()
     suspend fun endOfTrack(): Unit = throw UnsupportedOperationException()
     suspend fun playService(id: Long): Unit = throw UnsupportedOperationException()

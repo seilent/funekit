@@ -5,7 +5,7 @@ import net.seilent.funekit.api.ArtRef
 import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.engine.Format
 
-enum class FakeSet { Main, Empty, Huge, Unavailable, Demo, DemoProps, DemoNoPlaylists }
+enum class FakeSet { Main, Empty, Huge, Unavailable, Demo, DemoProps, DemoNoPlaylists, Books }
 
 internal enum class Art { Embedded, Cover, None }
 
@@ -169,7 +169,6 @@ internal object Fixture {
     const val UNAVAILABLE_ROOT = 1
     const val BROKEN = "Worn Groove"
     const val REFUSED = "Room 12"
-    const val BOOK = "Umber"
     const val SERVICE = 3_000_000L
     const val SERVICE_TITLE = "Harbor Radio"
     const val VARIOUS = 2_000_000L
@@ -201,6 +200,10 @@ internal object Fixture {
     private const val VA = "Various Artists"
     private const val SAMPLER = "夜明けのサンプラー"
     private const val SAMPLER_YEAR = 2023
+    private const val CALDER = "Ines Calder"
+    private const val VALE = "Tomas Vale"
+    private const val QUILL = "Mara Quill"
+    private const val AUDIOBOOK = "Audiobook"
 
     private const val MS_BASE = 150_000L
     private const val MS_STEP = 37_000L
@@ -210,6 +213,10 @@ internal object Fixture {
     private const val YEAR_BASE = 1990
     private const val YEAR_STEP = 7
     private const val YEAR_SPAN = 33
+    private const val LEDGER_MS = 1_260_000L
+    private const val SALT_MS = 40_000L
+    private const val FERRY_MS = 720_000L
+    private const val ALMANAC_MS = 600_000L
 
     private class Spec(val title: String, val artist: String, val genre: String, val root: Int, val art: Art, val format: Format, val tracks: List<String>)
 
@@ -269,7 +276,7 @@ internal object Fixture {
         AlbumSpec(
             s.title, s.artist, s.genre, s.root, s.art, s.format, YEAR_BASE + i * YEAR_STEP % YEAR_SPAN, s.title,
             s.tracks.mapIndexed { n, t ->
-                TrackSpec(t, n + 1, "${(n + 1).toString().padStart(2, '0')} $t.flac", format = SURROUND.takeIf { t == REFUSED }, book = s.title == BOOK)
+                TrackSpec(t, n + 1, "${(n + 1).toString().padStart(2, '0')} $t.flac", format = SURROUND.takeIf { t == REFUSED })
             },
         )
     } + AlbumSpec(
@@ -280,7 +287,25 @@ internal object Fixture {
         VA,
     )
 
-    private val MAIN: Shelf = Shelf.build(ROOTS, MAIN_SPECS, { MTIME_BASE + (it * 7L % SPECS.size) * DAY }, { MS_BASE + it * MS_STEP % MS_SPAN }, BROKEN) { albums, artists ->
+    private val BOOK_SPECS = listOf(
+        book("Harbor Ledger", CALDER, 2019, Art.Embedded, CD, LEDGER_MS, 6, files = false),
+        book("Salt Road", CALDER, 2021, Art.Cover, CD, SALT_MS, 3, files = true),
+        book("Night Ferry", VALE, 2018, Art.None, CD, FERRY_MS, 1, files = false),
+        book("The Lighthouse Keeper's Long Winter Almanac, Volume Two", QUILL, 2020, Art.Embedded, MAX, ALMANAC_MS, 2, files = true),
+    )
+
+    private fun book(title: String, author: String, year: Int, art: Art, format: Format, ms: Long, chapters: Int, files: Boolean) = AlbumSpec(
+        title, author, AUDIOBOOK, 0, art, format, year, title,
+        (1..chapters).map { n ->
+            val name = "chapter ${n.toString().padStart(2, '0')}"
+            TrackSpec(name, n.takeIf { files }, if (files) "$name.flac" else "$title.flac", ms = ms, book = true)
+        },
+    )
+
+    private val MAIN: Shelf = mainShelf(MAIN_SPECS)
+    private val BOOKS: Shelf by lazy { mainShelf(MAIN_SPECS + BOOK_SPECS) }
+
+    private fun mainShelf(specs: List<AlbumSpec>): Shelf = Shelf.build(ROOTS, specs, { MTIME_BASE + (it * 7L % SPECS.size) * DAY }, { MS_BASE + it * MS_STEP % MS_SPAN }, BROKEN) { albums, artists ->
         val ids = albums.flatMap { it.tracks }.associate { it.title to it.id }
         Seed(
             playlists = listOf(
@@ -320,6 +345,7 @@ internal object Fixture {
         FakeSet.Demo -> DEMO
         FakeSet.DemoProps -> DEMO_PROPS
         FakeSet.DemoNoPlaylists -> DEMO_NO_PLAYLISTS
+        FakeSet.Books -> BOOKS
         else -> MAIN
     }
 

@@ -59,6 +59,7 @@ private fun listingOf(l: Listing): ArrayList<Any> = when (l) {
     Listing.History -> arrayListOf("history")
     Listing.NewAlbums -> arrayListOf("new")
     Listing.Queue -> arrayListOf("queue")
+    Listing.Books -> arrayListOf("books")
     is Listing.ArtistAlbums -> arrayListOf("artistalbums", l.artist)
     is Listing.ArtistTracks -> arrayListOf("artisttracks", l.artist)
     is Listing.AlbumTracks -> arrayListOf("albumtracks", l.album)
@@ -83,6 +84,7 @@ private fun listingFrom(v: List<*>): Listing? {
         "history" -> Listing.History
         "new" -> Listing.NewAlbums
         "queue" -> Listing.Queue
+        "books" -> Listing.Books
         "artistalbums" -> id?.let { Listing.ArtistAlbums(it) }
         "artisttracks" -> id?.let { Listing.ArtistTracks(it) }
         "albumtracks" -> id?.let { Listing.AlbumTracks(it) }

@@ -226,16 +226,20 @@ class FakeLibrary internal constructor(
         if (_state.value.card != Card.Present) throw NoCard()
     }
 
+    internal val books: Boolean = set == FakeSet.Books
+
     internal fun track(id: Long): Track? = current.catalog.track(id)
+
+    internal fun book(album: Long): Album? = current.catalog.bookAlbum(album)
 
     internal fun service(id: Long): Boolean = store.services && id == Fixture.SERVICE
 
     internal fun resolves(pin: Pin): Boolean = current.catalog.resolve(pin) != null
 
-    internal fun ids(listing: Listing, generation: Long): List<Long> {
+    internal fun ids(listing: Listing, generation: Long, books: Boolean = true): List<Long> {
         if (listing == Listing.Playlists) throw Refused()
         val snap = if (live(listing)) current else synchronized(guard) { snaps[generation] }?.takeUnless { expired(it) } ?: throw Expired(generation)
-        if (listing == Listing.Genres || listing == Listing.NewAlbums) throw Refused()
+        if (listing == Listing.Genres || listing == Listing.NewAlbums || !books && snap.catalog.bookListing(listing)) throw Refused()
         if (live(listing)) {
             val rows = snap.catalog.rows(listing, store)
             return (0 until rows.size).filter { rows.kind(it) == Kind.Song }.map(rows::id)
@@ -250,9 +254,9 @@ class FakeLibrary internal constructor(
         return (0 until rows.size).flatMap { snap.catalog.tracks(rows.kind(it), rows.id(it)) }
     }
 
-    internal fun ids(tracks: TrackSet): List<Long> = when (tracks) {
+    internal fun ids(tracks: TrackSet, books: Boolean = true): List<Long> = when (tracks) {
         is TrackSet.Ids -> tracks.ids.filter { track(it) != null }
-        is TrackSet.Listed -> ids(tracks.listing, tracks.generation)
+        is TrackSet.Listed -> ids(tracks.listing, tracks.generation, books)
     }
 
     private fun live(listing: Listing): Boolean = when (listing) {
