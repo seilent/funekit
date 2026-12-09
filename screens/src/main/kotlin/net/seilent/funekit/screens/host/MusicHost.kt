@@ -927,7 +927,7 @@ class MusicHost<S : Any> internal constructor(
             (h.holds(x, o.y) || h.ringHolds(x, o.y)) && h.g.backHit(h.ux(x), h.uy(o.y))
         }
         val c = types.chrome(m)
-        val b: Edges? = c?.headerBox()
+        val b: Edges? = c?.headerBox(if (m is AlbumColModel) null else c.headerRight)
         val d = c?.scale?.headerDrop ?: 0
         val y = o.y - d
         return b != null && o.x >= b.x0 && o.x < b.x1 && y >= b.y0 - d && y < b.y1

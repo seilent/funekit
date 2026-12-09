@@ -192,10 +192,10 @@ class Chrome(val scale: Scale, val header: Word, val pivots: List<PivotInk>) {
         return Edges(floor(x0).toInt(), px(scale.board.pivotTop, scale.ppu), floor(x0 + pivotW(i)).toInt(), px(scale.board.pivotBottom, scale.ppu))
     }
 
-    fun headerBox(): Edges {
+    fun headerBox(right: Int? = headerRight): Edges {
         val hx = headerRestX()
         val x1 = floor(hx + header.width).toInt()
-        return Edges(floor(hx).toInt(), 0, headerRight?.let { min(x1, it) } ?: x1, px(Tok.headerBand, scale.stdPpu))
+        return Edges(floor(hx).toInt(), 0, right?.let { min(x1, it) } ?: x1, px(Tok.headerBand, scale.stdPpu))
     }
 
     companion object {
@@ -286,6 +286,7 @@ fun PageChrome(
     headerWins: Boolean = false,
     leavesLit: () -> Boolean = { false },
     layer: Int = 0,
+    headerRight: Int? = c.headerRight,
 ) {
     val s = c.scale
     val scope = rememberCoroutineScope()
@@ -307,7 +308,7 @@ fun PageChrome(
                 loop[0] = scope.launch { while (c.pressed != null && c.lifted) withFrameMillis { c.tick(now(), leavesLit()) } }
             }
         })
-        if (onHeader != null) Box(Modifier.pxAt(c.headerBox()).tapTarget(a, tap(Chrome.HEADER, onHeader), layer, s.headerDrop, if (headerWins) Chrome.WINS else 0))
+        if (onHeader != null) Box(Modifier.pxAt(c.headerBox(headerRight)).tapTarget(a, tap(Chrome.HEADER, onHeader), layer, s.headerDrop, if (headerWins) Chrome.WINS else 0))
         for (i in 0 until c.count) Box(Modifier.pxAt(c.pivotBox(i)).tapTarget(a, tap(i) { onPivot(i) }, layer, rank = if (headerWins) 0 else Chrome.WINS))
     }
 }

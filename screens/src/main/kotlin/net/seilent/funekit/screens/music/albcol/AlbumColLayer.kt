@@ -296,6 +296,6 @@ fun AlbumColLayer(
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx).graphicsLayer { translationY = -t.over }) { lights.value?.let { tileLights(it, geo.bottom, s, null) } }
         val bar = thumbOf(s, geo.boxTop, geo.bottom, (geo.bottom - geo.boxTop).toLong(), m.track.topOf(m.track.count).toLong(), 0L)
         if (bar != null) key(m.count) { ThumbLayer(bar, covered, snap) { thumbProps(geo.thumb(m.track), m.fade.at(frame)) } }
-        PageChrome(chrome, a, { pivotChromeAt(chrome, frame) }, onPivot = {}, onHeader = if (live) onBack else null, leavesLit = leavesLit)
+        PageChrome(chrome, a, { pivotChromeAt(chrome, frame) }, onPivot = {}, onHeader = if (live) onBack else null, leavesLit = leavesLit, headerRight = null)
     }
 }
