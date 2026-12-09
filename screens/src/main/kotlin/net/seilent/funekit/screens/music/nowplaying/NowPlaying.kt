@@ -25,6 +25,7 @@ import net.seilent.funekit.api.ArtRef
 import net.seilent.funekit.api.PlayerState
 import net.seilent.funekit.api.Repeat
 import kotlin.coroutines.CoroutineContext
+import kotlin.math.abs
 
 class NpSlide {
     var touch = false
@@ -48,7 +49,15 @@ class NpSlide {
     var cap = 0L
 }
 
-enum class NpAct { None, Back, Queue, Favorite, Lyrics, LyricsSheet, Controls, Shuffle, Repeat, Toggle, Info, LyricsOther }
+enum class NpAct { None, Back, Queue, Favorite, Lyrics, LyricsSheet, Controls, Shuffle, Repeat, Toggle, Info, LyricsOther, SkipBack, Speed, SkipAhead }
+
+private const val PERCENT = 100
+
+fun speedFace(pct: Int): String {
+    val whole = pct / PERCENT
+    val part = pct % PERCENT
+    return if (part == 0) whole.toString() else "$whole." + (PERCENT + part).toString().drop(1).trimEnd('0')
+}
 
 private fun progress(e: Long, d: Long): Float = if (d > 0) (e.toFloat() / d).coerceIn(0f, 1f) else 1f
 
@@ -70,6 +79,9 @@ class NowPlayingModel {
     private var starts = 0L
     var state by mutableStateOf(PlayerState())
         private set
+    internal var speedsOf: () -> List<Int> = { emptyList() }
+    private var facesKey: List<Int>? = null
+    private var facesHeld: List<String> = emptyList()
     var phone: PhoneTrack? by mutableStateOf(null)
         private set
     var favorite by mutableStateOf(false)
@@ -373,16 +385,38 @@ class NowPlayingModel {
 
     fun ringAt(g: NpLayout, x: Float, y: Float): Int {
         val i = g.ringHit(x, y, rings(), bottomBand)
+        if (i >= 0 && !ringShown(i)) return -1
         return if (variant && ((i == 1 && !phoneShuffle) || (i > 1 && !phoneRepeat))) -1 else i
     }
 
-    fun heartShown(): Boolean = variant || (shown.track != null && state.service == null)
+    val speeds: List<Int> get() = speedsOf()
 
-    fun rings(): Int = if (heartShown()) NP_RINGS else NP_RINGS - 1
+    fun bookRings(): Boolean = !variant && shown.book && speeds.isNotEmpty()
+
+    fun ringShown(i: Int): Boolean = !bookRings() || i != 1 || (state.stretch && state.track == shown.track)
+
+    fun heartShown(): Boolean = !bookRings() && (variant || (shown.track != null && state.service == null))
+
+    fun rings(): Int = if (bookRings() || heartShown()) NP_RINGS else NP_RINGS - 1
+
+    fun face(i: Int): String? = if (!bookRings()) null else when (i) {
+        0 -> BACK_FACE
+        1 -> speedFace(speeds.minByOrNull { abs(it - state.anchor.speedPct) } ?: state.anchor.speedPct)
+        else -> AHEAD_FACE
+    }
+
+    fun faces(): List<String> {
+        val key = speeds.takeIf { bookRings() }
+        if (key == facesKey) return facesHeld
+        facesKey = key
+        facesHeld = key?.let { listOf(BACK_FACE, AHEAD_FACE) + it.map(::speedFace) }.orEmpty()
+        return facesHeld
+    }
 
     fun ringFocus(): Int = if (titleFocus) -1 else ring
 
     fun on(i: Int): Boolean {
+        if (bookRings()) return false
         val p = phone
         if (p != null) return when (i) {
             0 -> false
@@ -533,6 +567,7 @@ class NowPlayingModel {
             titleFocus = false
             bump()
             if (variant) return if (i == 0) NpAct.Toggle else if (i == 1) NpAct.Shuffle else NpAct.Repeat
+            if (bookRings()) return if (i == 0) NpAct.SkipBack else if (i == 1) NpAct.Speed else NpAct.SkipAhead
             if (i == NP_HEART) return NpAct.Favorite
             return if (i == 0) NpAct.Shuffle else NpAct.Repeat
         }
@@ -733,6 +768,8 @@ class NowPlayingModel {
         const val REPEAT = "repeat"
         const val REPEAT_ONE = "repeatOne"
         const val HEART = "heart"
+        const val BACK_FACE = "-30"
+        const val AHEAD_FACE = "+30"
         const val PLAY = "play"
         const val PAUSE = "pause"
     }

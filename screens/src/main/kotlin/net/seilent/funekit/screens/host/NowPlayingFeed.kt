@@ -46,6 +46,7 @@ import net.seilent.funekit.screens.music.overlay.listEdit
 
 const val FAV_ADDED = "added to favorites"
 const val FAV_REMOVED = "removed from favorites"
+private const val SKIP_MS = 30000L
 
 private val noState = MutableStateFlow(PlayerState())
 private val noLibrary = MutableStateFlow(LibraryState())
@@ -161,7 +162,10 @@ fun NowPlayingFeed(np: NowPlayingModel, g: NpLayout, src: MusicSource?, phone: P
     LaunchedEffect(feed, src) {
         last = feed
         when (feed) {
-            is NpFeed.Own -> np.feed(feed.state)
+            is NpFeed.Own -> {
+                np.speedsOf = { src?.player?.caps?.speeds.orEmpty() }
+                np.feed(feed.state)
+            }
             is NpFeed.Phone -> {
                 np.feed(feed.track)
                 val n = NpShown.of(feed.track)
@@ -296,6 +300,8 @@ suspend fun npAct(a: NpAct, np: NowPlayingModel, src: MusicSource?, phone: Phone
         }
         NpAct.Shuffle -> source.player.shuffle(!s.shuffle)
         NpAct.Repeat -> source.player.repeat(nextRepeat(s.repeat))
+        NpAct.SkipBack -> if (np.bookRings()) source.player.skip(-SKIP_MS)
+        NpAct.SkipAhead -> if (np.bookRings()) source.player.skip(SKIP_MS)
         else -> Unit
     }
 }

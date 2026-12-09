@@ -98,6 +98,8 @@ object Roles {
     fun npViewNext(b: TokBoard.Board) =
         role(b.type_npViewNext_size, Tok.type_npViewNext_style, Tok.type_npViewNext_case, Tok.type_npViewNext_alpha)
 
+    fun npRingText(b: TokBoard.Board) = mixed(b.type_npViewNext_size, Tok.type_npViewTime_style, Tok.alpha_full)
+
     fun saverFourth(b: TokBoard.Board) =
         role(b.type_saverFourth_size, Tok.type_saverFourth_style, Tok.type_saverFourth_case, Tok.type_saverFourth_alpha)
 }

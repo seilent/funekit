@@ -211,6 +211,7 @@ import net.seilent.funekit.screens.music.nowplaying.NowPlayingLayer
 import net.seilent.funekit.screens.music.nowplaying.NowPlayingModel
 import net.seilent.funekit.screens.music.nowplaying.NpAct
 import net.seilent.funekit.screens.music.nowplaying.NpBackdrop
+import net.seilent.funekit.screens.music.nowplaying.speedFace
 import net.seilent.funekit.screens.music.nowplaying.LyricsForm
 import net.seilent.funekit.screens.music.nowplaying.LyricsStyle
 import net.seilent.funekit.screens.music.nowplaying.NoSynced
@@ -326,6 +327,7 @@ import net.seilent.funekit.screens.settings.pivotNames
 import net.seilent.funekit.screens.settings.settingsChrome
 import net.seilent.funekit.screens.settings.valueSheet
 import kotlin.coroutines.ContinuationInterceptor
+import kotlin.math.abs
 import kotlin.reflect.KClass
 
 private const val OVER = 1
@@ -428,6 +430,10 @@ internal val SHEET: Set<KClass<out Exception>> = setOf(Disconnected::class, Busy
 
 private const val SCAN_FAILED = "scan failed"
 
+private const val SPEED = "speed"
+
+private const val SPEED_NOT_CHANGED = "speed not changed"
+
 internal val PICK: Set<KClass<out Exception>> = setOf(Disconnected::class, Busy::class, Stale::class, Expired::class)
 
 internal val DROP: Set<KClass<out Exception>> = setOf(Disconnected::class, Stale::class)
@@ -499,6 +505,7 @@ class MusicHost<S : Any> internal constructor(
     private var npPrimed: Long? = null
     internal var jumpOwner: S? by mutableStateOf(null)
     internal var colFireAt: S? by mutableStateOf(null)
+    private var speedOf: Pair<Overlay, Long>? by mutableStateOf(null)
     internal var searchAt: S? by mutableStateOf(null)
     private val fails = FailToast()
     private var scanSeen = -1L
@@ -2179,6 +2186,37 @@ class MusicHost<S : Any> internal constructor(
         stack.push(at(MusicPage.Queue, MoveKind.T3), MoveKind.T3)
     }
 
+    private fun openSpeed() {
+        val s = src ?: return
+        val st = np.state
+        val t = st.track ?: return
+        val steps = s.player.caps.speeds.sortedDescending()
+        if (!np.bookRings() || !st.stretch || steps.isEmpty()) return
+        val title = np.shown.album
+        scope.launch(FailFast) {
+            val book = act("speed", READ) { s.viewed { v -> v.trackIds(t)?.album } } ?: return@launch
+            val stored = act("speed", READ) { s.player.spot(book)?.speed ?: st.anchor.speedPct } ?: return@launch
+            if (stack.phase != Phase.Rest || stack.overlay != null || np.state.track != t) return@launch
+            val near = steps.indices.minByOrNull { abs(steps[it] - stored) } ?: 0
+            val o = openMenu(MenuForm.Sheet, SPEED, steps.map(::speedFace), false, -1, 0, false, { k ->
+                steps.getOrNull(k)?.let { pct ->
+                    scope.launch(FailFast) {
+                        if (act("speed", READ) { runCatchingRefused { s.player.speed(pct) } } == false) toast.show(now(), SPEED_NOT_CHANGED, title)
+                    }
+                }
+                true
+            }) { menu -> menu.value(near, steps.indexOf(stored), true, now()) }
+            speedOf = o?.let { it to book }
+        }
+    }
+
+    private suspend fun runCatchingRefused(block: suspend () -> Unit): Boolean = try {
+        block()
+        true
+    } catch (_: Refused) {
+        false
+    }
+
     private fun npInfo() {
         val track = npInfoTrack(np) ?: return
         openInfo(np.shown.title, SheetDone.Info(track, true, 0L), false)
@@ -2393,6 +2431,21 @@ class MusicHost<S : Any> internal constructor(
                 h.poke()
             }
             searchAt = null
+        }
+        LaunchedEffect(speedOf) {
+            val (o, book) = speedOf ?: return@LaunchedEffect
+            val s = src ?: return@LaunchedEffect
+            snapshotFlow { Triple(np.state.book, np.state.stretch, np.state.track) }.collect { (b, st, t) ->
+                if (stack.overlay !== o) {
+                    speedOf = null
+                    return@collect
+                }
+                val gone = !b || !st || t == null || (act("speed", READ) { s.viewed { v -> v.trackIds(t)?.album } } ?: book) != book
+                if (gone && stack.overlay === o) {
+                    stack.close()
+                    speedOf = null
+                }
+            }
         }
         LaunchedEffect(colFireAt) {
             val sc = colFireAt ?: return@LaunchedEffect
@@ -3075,6 +3128,7 @@ class MusicHost<S : Any> internal constructor(
             NpAct.Queue -> openQueue()
             NpAct.Info -> npInfo()
             NpAct.Controls -> openVolume(now())
+            NpAct.Speed -> openSpeed()
             else -> scope.launch(FailFast) { act("now playing", HEART) { npAct(a, np, src, phone, toast, env.now) } }
         }
     }
@@ -3114,6 +3168,7 @@ class MusicHost<S : Any> internal constructor(
                 KEY_QUEUE -> openQueue()
                 INFO -> npInfo()
                 LYRICS_OFFSET -> openOffset()
+                else -> if (w.startsWith(KEY_SPEED)) openSpeed()
             }
         }
         return false

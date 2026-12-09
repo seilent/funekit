@@ -27,6 +27,7 @@ data class NpShown(
     val art: ArtRef?,
     val from: String,
     val nextId: Long? = null,
+    val book: Boolean = false,
 ) {
     fun nextLine(i: Int): String = if (i == 0) next else later.getOrElse(i - 1) { "" }
 
@@ -37,7 +38,7 @@ data class NpShown(
             val r = rows.firstOrNull() ?: return None
             val next = rows.getOrNull(1)?.title ?: ""
             val later = rows.drop(LATER_FROM).map { it.title }
-            return NpShown(r.id, r.durationMs ?: 0L, r.sub, r.album ?: "", r.title, next, later, r.art, "", rows.getOrNull(1)?.id)
+            return NpShown(r.id, r.durationMs ?: 0L, r.sub, r.album ?: "", r.title, next, later, r.art, "", rows.getOrNull(1)?.id, r.book)
         }
 
         fun of(p: PhoneTrack): NpShown {

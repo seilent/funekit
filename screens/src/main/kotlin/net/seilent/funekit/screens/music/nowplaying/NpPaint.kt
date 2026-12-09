@@ -75,12 +75,12 @@ fun npNextRole(s: NpLayout, variant: Boolean): Role = if (variant) Roles.npCount
 
 fun npTimeRole(s: NpLayout): Role = Roles.npViewTime
 
-class NpInk(val shown: NpShown, val artist: Word, val album: Word, val title: Word, val next: List<Word>, val from: Word)
+class NpInk(val shown: NpShown, val artist: Word, val album: Word, val title: Word, val next: List<Word>, val from: Word, val faces: Map<String, Word> = emptyMap())
 
 class NpMeasure(val g: NpLayout, val measurer: TextMeasurer, val fonts: FontFamily.Resolver, val density: Density, val covers: Covers?) {
     fun word(t: String, r: Role): Word = measurer.word(t, r, roleStyle(r, g.s, density, Ink.white, ppu = g.p), fonts, density, covers, g.s.board.fontHanMinPx)
 
-    fun ink(n: NpShown, variant: Boolean): NpInk {
+    fun ink(n: NpShown, variant: Boolean, faces: List<String> = emptyList()): NpInk {
         val nr = npNextRole(g, variant)
         return NpInk(
             n,
@@ -89,6 +89,7 @@ class NpMeasure(val g: NpLayout, val measurer: TextMeasurer, val fonts: FontFami
             word(n.title, Roles.npViewTitle),
             (0 until g.nextLines).map { word(n.nextLine(it), nr) },
             word(n.from, npFromRole(g)),
+            faces.associateWith { word(it, Roles.npRingText(g.s.board)) },
         )
     }
 
@@ -131,7 +132,7 @@ private fun pen(w: Float): Int = (w * PEN).roundToInt()
 
 private const val PEN = 64f
 
-data class NpRingLook(val glyph: String, val lit: Boolean, val focused: Boolean, val press: Float)
+data class NpRingLook(val glyph: String, val lit: Boolean, val focused: Boolean, val press: Float, val face: String? = null, val shown: Boolean = true)
 
 data class NpRingsLook(val rings: List<NpRingLook>)
 
@@ -150,7 +151,7 @@ fun npRingsLook(m: NowPlayingModel, now: Long, hideFocus: Boolean): NpRingsLook 
             val dead = m.variant && ((i == 1 && !m.phoneShuffle) || (i > 1 && !m.phoneRepeat))
             val focused = !dead && !hideFocus && m.knobShown(now) && !m.titleFocus && m.ring == i
             val lit = if (dead) false else if (m.variant && i == 0) focused else m.on(i)
-            NpRingLook(m.glyph(i), lit, focused, m.press[i].at(now.toFloat()).lit)
+            NpRingLook(m.glyph(i), lit, focused, m.press[i].at(now.toFloat()).lit, m.face(i), m.ringShown(i))
         },
     )
 }
@@ -317,16 +318,17 @@ fun DrawScope.npTitle(g: NpLayout, ink: NpInk, variant: Boolean, alpha: Float, r
     }
 }
 
-fun DrawScope.npRings(g: NpLayout, l: NpRingsLook, alpha: Float, rec: DrawRecord?) {
+fun DrawScope.npRings(g: NpLayout, l: NpRingsLook, alpha: Float, rec: DrawRecord?, faces: Map<String, Word> = emptyMap()) {
     val d = g.ringD.toFloat()
     val cy = g.ringCy.toFloat()
     l.rings.forEachIndexed { i, r ->
+        if (!r.shown) return@forEachIndexed
         val c = Offset(g.ringCx(i).toFloat(), cy)
         val stroke = (if (r.focused) g.ringStrokeFocused else g.ringStroke).toFloat()
         val ringA = Tok.motion_idleAlpha * alpha
         val ga = (if (r.lit) Tok.alpha_full else Tok.alpha_mid) * alpha
         ringPress(g.ringD, stroke.toInt(), g.ringCx(i), g.ringCy, r.press, alpha)
-        val one = r.glyph == NowPlayingModel.REPEAT_ONE
+        val one = r.face == null && r.glyph == NowPlayingModel.REPEAT_ONE
         if (one) {
             arc(c, d, stroke, Tok.ringArcStart, Tok.npRepeatOneSweep, Ink.white, ringA)
             val ang = Tok.npRepeatOneAt * Math.PI / HALF_TURN
@@ -335,6 +337,12 @@ fun DrawScope.npRings(g: NpLayout, l: NpRingsLook, alpha: Float, rec: DrawRecord
             glyph(Glyphs.one, oc, g.repeatOne.toFloat(), Ink.white, ga)
         } else {
             ring(c, d, stroke, Ink.white, ringA)
+        }
+        val w = r.face?.let { faces[it] }
+        if (w != null) {
+            word(w, c.x - (w.inkLeft + w.inkRight) / HALF, c.y - (w.inkTop + w.inkBottom) / HALF, Ink.white, ringA)
+            rec?.ring("np.ring$i", c, d, ringA)
+            return@forEachIndexed
         }
         val gs = (d.toInt() / HALF).toFloat()
         glyph(glyphOf(r.glyph), c, gs, Ink.white, ga)
@@ -392,7 +400,7 @@ fun DrawScope.npParts(
     if (NpPart.Mark in parts && on(NpRole.Plane)) npMark(g, f.mark, 1f, rec)
     if (NpPart.Times in parts && on(NpRole.Sub)) npTimeBand(g, time, f.text.shown.durationMs, accent, 1f, rec)
     if (NpPart.Title in parts) npTitle(g, ink, variant, 1f, rec, f.glow, f.mark.shown, role)
-    if (NpPart.Rings in parts && on(NpRole.Row)) npRings(g, f.rings, 1f, rec)
+    if (NpPart.Rings in parts && on(NpRole.Row)) npRings(g, f.rings, 1f, rec, ink.faces)
     if (status != null && NpPart.Status in parts && on(NpRole.Plane)) statusRow(status, accent, accentOff, f.status)
 }
 
@@ -451,10 +459,11 @@ private fun roleBoxes(g: NpLayout, f: NpFrame, ink: NpInk, time: NpTimeInk, art:
     if (NpPart.Rings in parts) {
         val halo = ringHalo(g.ringD)
         f.rings.rings.forEachIndexed { i, r ->
+            if (!r.shown) return@forEachIndexed
             val cx = g.ringCx(i)
             disc(NpRole.Row, cx, g.ringCy, g.ringD)
             if (r.press > 0f) slot(NpRole.Row, cx, g.ringCy, g.ringD + HALF * halo)
-            if (r.glyph == NowPlayingModel.REPEAT_ONE) {
+            if (r.face == null && r.glyph == NowPlayingModel.REPEAT_ONE) {
                 val ang = Tok.npRepeatOneAt * Math.PI / HALF_TURN
                 val rr = Tok.npRepeatOneR * g.p
                 slot(NpRole.Row, cx + Math.round(rr * sin(ang)).toInt(), g.ringCy - Math.round(rr * cos(ang)).toInt(), g.repeatOne)
@@ -471,6 +480,7 @@ private data class NpViewKey(val shown: NpShown, val playing: Boolean, val varia
 class NpInks(private val measure: NpMeasure, private val m: NowPlayingModel, private val lyricHalf: Boolean = true) {
     private var key: NpShown? = null
     private var keyVariant = false
+    private var keyFaces: List<String> = emptyList()
     private var held: NpInk? = null
     private var times: NpTimes? = null
     private var timeInk: NpTimeInk? = null
@@ -493,8 +503,10 @@ class NpInks(private val measure: NpMeasure, private val m: NowPlayingModel, pri
     fun ink(now: Long): NpInk {
         val n = m.shownAt(now)
         val h = held
-        if (h != null && key == n && keyVariant == m.variant) return h
-        return measure.ink(n, m.variant).also {
+        val f = m.faces()
+        if (h != null && key == n && keyVariant == m.variant && keyFaces == f) return h
+        return measure.ink(n, m.variant, f).also {
+            keyFaces = f
             key = n
             keyVariant = m.variant
             held = it

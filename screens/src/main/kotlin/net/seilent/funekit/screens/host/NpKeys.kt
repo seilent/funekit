@@ -7,6 +7,7 @@ import net.seilent.funekit.screens.music.overlay.INFO
 
 const val KEY_REPEAT = "repeat "
 const val KEY_SHUFFLE = "shuffle "
+const val KEY_SPEED = "speed "
 const val FAV_ADD = "add to favorites"
 const val FAV_REMOVE = "remove from favorites"
 const val KEY_QUEUE = "queue"
@@ -34,7 +35,11 @@ fun npKeyWords(np: NowPlayingModel, local: Boolean, lyrics: Boolean, art: List<S
     val p = np.phone
     val repeat = if (p != null) phoneRepeatWord(p.repeat) else repeatWord(np.state.repeat)
     val shuffle = if (p?.shuffle ?: np.state.shuffle) ON else OFF
-    val words = mutableListOf(KEY_REPEAT + repeat, KEY_SHUFFLE + shuffle)
+    val words = when {
+        !np.bookRings() -> mutableListOf(KEY_REPEAT + repeat, KEY_SHUFFLE + shuffle)
+        np.state.stretch -> mutableListOf(KEY_SPEED + np.face(1).orEmpty())
+        else -> mutableListOf()
+    }
     if (np.variant) return words
     if (np.heartShown()) words += if (np.favorite) FAV_REMOVE else FAV_ADD
     words += KEY_QUEUE

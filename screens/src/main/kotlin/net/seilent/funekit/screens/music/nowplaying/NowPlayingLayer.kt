@@ -175,7 +175,8 @@ fun NowPlayingLayer(
     }
     val shown by remember(m) { derivedStateOf { m.shownAt(frame) } }
     val variant = m.variant
-    val inks = remember(shown, variant, measures) { measures.map { it.ink(shown, variant) } }
+    val faces = m.faces()
+    val inks = remember(shown, variant, measures, faces) { measures.map { it.ink(shown, variant, faces) } }
     val times by remember(m, halves) { derivedStateOf { halves.map { npTimes(it.g, m, frame, npNanosAt(frame)) } } }
     val time = remember(times, measures) { measures.zip(times) { me, t -> me.time(t) } }
     val act by rememberUpdatedState(onAct)
@@ -274,7 +275,7 @@ fun NowPlayingLayer(
                     }
                 }
             }
-            Canvas(full) { halves.forEach { h -> if (NpPart.Rings in h.parts) npHalf(h) { npRings(h.g, rings.value, k, null) } } }
+            Canvas(full) { halves.forEachIndexed { i, h -> if (NpPart.Rings in h.parts) npHalf(h) { npRings(h.g, rings.value, k, null, inks[i].faces) } } }
             if (status != null) Canvas(full) { halves.forEach { h -> if (NpPart.Status in h.parts) npHalf(h) { statusRow(status, accent, accentOff, statusAlpha.value * k) } } }
             Box(
                 full.tapTarget(
