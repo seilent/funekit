@@ -2,6 +2,7 @@ package net.seilent.funekit.screens.music.queue
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.channels.Channel
@@ -14,6 +15,7 @@ import net.seilent.funekit.kit.ThumbFade
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.kit.touch.RowTrack
+import net.seilent.funekit.api.Anchor
 import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.LibraryView
 import net.seilent.funekit.api.Listing
@@ -38,6 +40,10 @@ import kotlin.math.max
 
 const val QUEUE_EMPTY = "nothing here"
 private const val OF = " of "
+private const val MINUTE = 60000L
+private const val ROUND_UP = 59999L
+private const val HOUR = 60L
+private const val PERCENT = 100L
 
 class QueueModel(entry: Long) : PageModel(entry, MusicPage.Queue) {
     val paging = Paging(Listing.Queue)
@@ -66,6 +72,9 @@ class QueueModel(entry: Long) : PageModel(entry, MusicPage.Queue) {
     private var stated = false
     private var untracked = false
     private var shown by mutableStateOf<String?>(null)
+    private var rest: Long? = null
+    private var at: Anchor = Anchor.NONE
+    private var minutes by mutableLongStateOf(-1L)
     var opened = false
         private set
     val pitch: Int get() = pane.pitch
@@ -102,7 +111,33 @@ class QueueModel(entry: Long) : PageModel(entry, MusicPage.Queue) {
     fun countLine(): String? {
         if (cardLine(card).isNotEmpty()) return null
         val c = count() ?: return null
-        return shown ?: c
+        return (shown ?: c) + bookLeft()
+    }
+
+    private fun bookLeft(): String {
+        val m = minutes
+        if (m < 0) return ""
+        val words = if (m < HOUR || m % HOUR != 0L) "${m % HOUR} min left" else "left"
+        return ", " + (if (m >= HOUR) "${m / HOUR} h " else "") + words
+    }
+
+    internal fun book(st: PlayerState, nanos: Long, served: Boolean): Long? {
+        rest = st.bookRestMs.takeIf { served }
+        at = st.anchor
+        return left(nanos)
+    }
+
+    internal fun left(nanos: Long): Long? {
+        val r = rest
+        if (r == null) {
+            minutes = -1L
+            return null
+        }
+        val l = r - at.ms(nanos).coerceIn(0, r)
+        val m = (l + ROUND_UP) / MINUTE
+        minutes = m
+        if (!at.running || l <= 0) return null
+        return ((l - (m - 1) * MINUTE) * PERCENT + at.speedPct - 1) / at.speedPct
     }
 
     fun empty(): Boolean = loaded && size == 0
