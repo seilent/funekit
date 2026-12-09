@@ -279,11 +279,15 @@ class QueueType(types: MusicTypes, private val chrome: Chrome) : MusicPageType<Q
 class AlbumType(types: MusicTypes, private val chrome: Chrome) : MusicPageType<AlbumModel, AlbumDraw>(types) {
     override fun of(pm: PageModel?): AlbumModel? = pm as? AlbumModel
 
-    override fun chrome(m: AlbumModel): Chrome = chrome
+    override fun chrome(m: AlbumModel): Chrome = if (m.isBook) types.chromes.bookAlbum else chrome
 
-    override fun draw(m: AlbumModel): AlbumDraw = env.let { albumDraw(m, it.page, it.measurer, it.fonts, it.density, it.covers, chrome, it.accent, it.accentOff) }
+    override fun draw(m: AlbumModel): AlbumDraw = env.let {
+        albumDraw(m, it.page, it.measurer, it.fonts, it.density, it.covers, chrome, it.accent, it.accentOff).also { d ->
+            d.bookSide = albumHeaderSide(it.measurer, it.fonts, it.page, it.density, it.covers, types.chromes.bookAlbum, BOOKS)
+        }
+    }
 
-    override fun side(m: AlbumModel): PagePaint = AlbumPaint(drawOf(m), chrome, env.accent) { _, side -> m.tileArt(Kit.host.art, m.head?.art, side.toInt()) }
+    override fun side(m: AlbumModel): PagePaint = AlbumPaint(drawOf(m), chrome(m), env.accent) { _, side -> m.tileArt(Kit.host.art, m.head?.art, side.toInt()) }
 
     override fun thumb(m: AlbumModel): PageThumb = PageThumb(m.fade, drawOf(m).geo.thumb(m.track) != null, m::poke)
 
@@ -294,7 +298,7 @@ class AlbumType(types: MusicTypes, private val chrome: Chrome) : MusicPageType<A
     @Composable
     override fun Layer(e: MusicEntry, m: AlbumModel, src: MusicSource?, at: PageAt, acts: MusicActs) {
         AlbumLayer(
-            m, drawOf(m), chrome, src, env.a, env.now,
+            m, drawOf(m), chrome(m), src, env.a, env.now,
             live = at.live, visible = at.visible, frozen = at.frozen,
             hideFocus = at.hideFocus, snap = at.snap,
             onBack = acts::back,

@@ -111,6 +111,7 @@ class AlbumDraw(
     val accent: Color,
     val accentOff: Boolean,
 ) {
+    internal var bookSide: WordSide? = null
     private val bare = AlbumGeo(full.s, rings = false)
     val geo: AlbumGeo get() = if (m.total == 0) bare else full
     val s: Scale get() = full.s
@@ -270,7 +271,7 @@ class AlbumPaint(
         with(d) { rings(m.ringLooks(now, false), lift, scroll, rec, name) }
     }
 
-    override fun wordSide(pivot: Boolean): WordSide? = d.headerSide
+    override fun wordSide(pivot: Boolean): WordSide? = (if (d.m.isBook) d.bookSide else null) ?: d.headerSide
 
     override fun tileRect(album: Long): Edges? = if (album == m.id) geo.artRect(lift) else null
 

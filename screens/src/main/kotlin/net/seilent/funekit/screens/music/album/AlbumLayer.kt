@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -63,8 +64,6 @@ import net.seilent.funekit.kit.touch.rememberCoast
 import net.seilent.funekit.kit.touch.tapTarget
 import net.seilent.funekit.kit.word
 import net.seilent.funekit.api.FailFast
-import net.seilent.funekit.api.Kind as ApiKind
-import net.seilent.funekit.api.Listing
 import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.accentShown
 import net.seilent.funekit.screens.music.lists.quiet
@@ -169,10 +168,7 @@ fun AlbumLayer(
         } else {
             quiet {
                 src.viewed { v ->
-                    if (m.head == null) {
-                        val at = v.indexOf(Listing.Albums, ApiKind.Album, m.id)
-                        if (at != null) v.page(Listing.Albums, at, 1).rows.firstOrNull()?.let { m.head = it }
-                    }
+                    if (m.head == null) m.readHead(v)
                     m.load(v)
                 }
             }
@@ -205,6 +201,10 @@ fun AlbumLayer(
     LaunchedEffect(m, source) {
         val src = source ?: return@LaunchedEffect
         src.player.state.collect { st -> m.play(st) }
+    }
+    LaunchedEffect(m, source, m.loads) {
+        val src = source ?: return@LaunchedEffect
+        src.player.state.collectLatest { st -> m.follow(src.player, st) }
     }
     LaunchedEffect(m, m.aims) {
         if (m.aims == 0) return@LaunchedEffect

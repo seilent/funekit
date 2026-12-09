@@ -12,6 +12,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
 import net.seilent.funekit.fx
@@ -47,9 +48,13 @@ import net.seilent.funekit.narrowed
 import net.seilent.funekit.px
 import net.seilent.funekit.px64
 import net.seilent.funekit.api.ArtRef
+import net.seilent.funekit.api.BookSpot
+import net.seilent.funekit.api.Busy
+import net.seilent.funekit.api.Disconnected
 import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.LibraryView
 import net.seilent.funekit.api.Listing
+import net.seilent.funekit.api.Player
 import net.seilent.funekit.api.PlayerState
 import net.seilent.funekit.api.Row
 import net.seilent.funekit.screens.music.overlay.SheetFrom
@@ -70,6 +75,8 @@ const val ALBUM_SHUFFLE = 2
 private const val A256 = 256
 private const val SAVED_RINGS = 2
 private const val SAVED_RING = 3
+private const val SECOND = 1000L
+private const val BOOK_RINGS = 2
 private val ALBUM_RING_X = listOf(Tok.albumRingCx0, Tok.albumRingCx1, Tok.albumRingCx2)
 
 internal fun albumHeaderRight(s: Scale): Int? = s.landscape?.let { px(it.albumTextXLand - Tok.statusGap, s.stdPpu) }
@@ -163,11 +170,13 @@ class AlbumGeo(val s: Scale, val rings: Boolean = true) {
 
     fun ringAlpha(liftPx: Int): Int = if (!rings) 0 else (A256 * (fade - (liftU(liftPx) - fadeStart).coerceIn(0L, fade)) / fade).toInt()
 
-    fun ringAt(x: Float, y: Float, liftPx: Int, q: Int): Int {
+    fun ringAt(x: Float, y: Float, liftPx: Int, q: Int): Int = ringAt(x, y, liftPx, q, ALBUM_RING_X.size)
+
+    internal fun ringAt(x: Float, y: Float, liftPx: Int, q: Int, n: Int): Int {
         if (ringAlpha(liftPx) <= 0 || y < rowsTopPx(liftPx) || y >= min(top - q, bottom)) return -1
         val half = (Tok.detailBlockRing + Tok.detailRingGap) / ArtistGeo.RING_HALF
         val sx = x / s.stdPpu
-        return ALBUM_RING_X.indices.lastOrNull { sx >= ALBUM_RING_X[it] + rowsX - half && sx < ALBUM_RING_X[it] + rowsX + half } ?: -1
+        return (0 until n).lastOrNull { sx >= ALBUM_RING_X[it] + rowsX - half && sx < ALBUM_RING_X[it] + rowsX + half } ?: -1
     }
 
     fun artAt(x: Float, y: Float, liftPx: Int): Boolean {
@@ -213,6 +222,8 @@ class AlbumModel(entry: Long, val id: Long, val book: Boolean = false) : PageMod
     var ring by mutableIntStateOf(ALBUM_PLAY)
     val rings = PressSlots()
     var playing by mutableStateOf<Long?>(null)
+    internal var spot by mutableStateOf<BookSpot?>(null)
+        private set
     var hidden by mutableStateOf(false)
     val art = mutableStateMapOf<ArtKey, HeldArt?>()
     var arts by mutableIntStateOf(0)
@@ -240,6 +251,17 @@ class AlbumModel(entry: Long, val id: Long, val book: Boolean = false) : PageMod
 
     fun row(i: Int): Row? = paging.window?.row(i)
 
+    internal val isBook: Boolean get() = paging.window?.rows?.firstOrNull()?.book ?: book
+
+    internal val ringCount: Int get() = if (isBook) BOOK_RINGS else ALBUM_RING_X.size
+
+    private suspend fun headOf(v: LibraryView): Row? {
+        val b = v.page(Listing.AlbumTracks(id), 0, 1).rows.firstOrNull()?.book ?: book
+        val l = if (b) Listing.Books else Listing.Albums
+        val at = v.indexOf(l, Kind.Album, id) ?: return null
+        return v.page(l, at, 1).rows.firstOrNull()
+    }
+
     val count: Int get() = if (gone) 0 else max(0, total)
 
     override val ready: Boolean
@@ -263,7 +285,15 @@ class AlbumModel(entry: Long, val id: Long, val book: Boolean = false) : PageMod
 
     fun rowModel(i: Int): RowModel? {
         val r = row(i) ?: return null
-        return RowModel(primary = r.title, number = (r.no?.takeIf { it > 0 } ?: (i + 1)).toString(), trailing = r.durationMs?.takeIf { it > 0 }?.let(::npTime).orEmpty(), accent = playing == r.id)
+        val d = r.durationMs?.takeIf { it > 0 }
+        val at = spot?.takeIf { r.book && it.track == r.id }
+        val time = when {
+            d == null -> ""
+            at != null -> "-" + npTime(d - min(at.ms, d))
+            else -> npTime(d)
+        }
+        val no = if (r.book) i + 1 else r.no?.takeIf { it > 0 } ?: (i + 1)
+        return RowModel(primary = r.title, number = no.toString(), trailing = time, accent = playing == r.id)
     }
 
     fun look(i: Int, now: Long, focusShown: Boolean): AlbumLook {
@@ -276,12 +306,12 @@ class AlbumModel(entry: Long, val id: Long, val book: Boolean = false) : PageMod
 
     fun ringLooks(now: Long, hideFocus: Boolean): List<RingLook> {
         rings.revision
-        return List(ALBUM_RING_X.size) { RingLook(onRings && ring == it && !hideFocus, rings.lit(it, now)) }
+        return List(ringCount) { RingLook(onRings && ring == it && !hideFocus, rings.lit(it, now)) }
     }
 
     fun ringA(liftPx: Int): Float = if (count == 0) 0f else (geo?.ringAlpha(liftPx) ?: 0) / A256.toFloat()
 
-    fun ringAt(x: Float, y: Float): Int = if (count == 0) -1 else geo?.ringAt(x, y, track.lift, track.q) ?: -1
+    fun ringAt(x: Float, y: Float): Int = if (count == 0) -1 else geo?.ringAt(x, y, track.lift, track.q, ringCount) ?: -1
 
     fun headAt(x: Float, y: Float): Boolean = geo?.headAt(x, y, track.lift) == true
 
@@ -368,8 +398,8 @@ class AlbumModel(entry: Long, val id: Long, val book: Boolean = false) : PageMod
     }
 
     suspend fun migrate(v: LibraryView, now: Long): Boolean {
-        val at = v.indexOf(Listing.Albums, Kind.Album, id)
-        if (at == null) {
+        val h = headOf(v)
+        if (h == null) {
             gone = true
             total = 0
             gen = v.generation
@@ -382,7 +412,7 @@ class AlbumModel(entry: Long, val id: Long, val book: Boolean = false) : PageMod
             loads++
             return false
         }
-        v.page(Listing.Albums, at, 1).rows.firstOrNull()?.let { head = it }
+        head = h
         gone = false
         val key = row(focus.row)?.id
         val off = track.topOf(focus.row) - track.q
@@ -432,6 +462,37 @@ class AlbumModel(entry: Long, val id: Long, val book: Boolean = false) : PageMod
         playing = state.track
     }
 
+    internal suspend fun readHead(v: LibraryView) {
+        headOf(v)?.let { head = it }
+    }
+
+    internal suspend fun follow(player: Player, state: PlayerState) {
+        if (player.caps.speeds.isEmpty()) return
+        while (isBook) {
+            val s = try {
+                player.spot(id)
+            } catch (_: Disconnected) {
+                return
+            } catch (_: Busy) {
+                return
+            }
+            if (!sameSpot(s, spot)) spot = s
+            val t = state.track
+            if (!state.playing || t == null || paging.window?.rows?.any { it.id == t } == false) return
+            delay(SECOND)
+        }
+    }
+
+    private fun sameSpot(a: BookSpot?, b: BookSpot?): Boolean {
+        if (a == null || b == null) return a == b
+        return a.track == b.track && a.speed == b.speed && secondsLeft(a) == secondsLeft(b)
+    }
+
+    private fun secondsLeft(s: BookSpot): Long {
+        val d = paging.window?.rows?.firstOrNull { it.id == s.track }?.durationMs ?: return s.ms / SECOND
+        return (d - min(s.ms, d)) / SECOND
+    }
+
     fun afterScroll(now: Long) {
         if (count == 0) return
         val r = focusAfterScroll(focus.row, track)
@@ -472,7 +533,7 @@ class AlbumModel(entry: Long, val id: Long, val book: Boolean = false) : PageMod
         lists.firstOrNull()?.toPx(px(off, ppu)) ?: track.at(px(off, ppu))
         focus.set(row.coerceIn(0, count - 1), count, now, false)
         (v.getOrNull(SAVED_RINGS) as? Boolean)?.let { onRings = it }
-        (v.getOrNull(SAVED_RING) as? Int)?.let { ring = it.coerceIn(ALBUM_PLAY, ALBUM_SHUFFLE) }
+        (v.getOrNull(SAVED_RING) as? Int)?.let { ring = it.coerceIn(ALBUM_PLAY, ringCount - 1) }
         fadeFocus()
     }
 

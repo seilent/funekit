@@ -54,6 +54,8 @@ net/seilent/funekit/screens/music/album/AlbumModel.kt ALBUM_SHUFFLE 2 fos player
 net/seilent/funekit/screens/music/album/AlbumModel.kt A256 256 fos player/ui/detail.cpp:1450 the album ring row alpha runs in 256ths as funeOS AlbumPage::ring_alpha, so the row drops out at the last 256th of albumRingFade (ring_hit :1453-1459, draw_rings :1479-1496)
 net/seilent/funekit/screens/music/album/AlbumModel.kt SAVED_RINGS 2 FB FB-stack-fields a saved album page is the focus row, the offset, the ring focus flag and the focused ring
 net/seilent/funekit/screens/music/album/AlbumModel.kt SAVED_RING 3 FB FB-stack-fields a saved album page is the focus row, the offset, the ring focus flag and the focused ring
+net/seilent/funekit/screens/music/album/AlbumModel.kt SECOND 1000L fos player/ui/detail.cpp:1159 the book spot row is read again when its time left moves by a whole second (funeOS AlbumPage::spot_left, find_spot :1135)
+net/seilent/funekit/screens/music/album/AlbumModel.kt BOOK_RINGS 2 fos player/ui/detail.cpp:1121 a book page has two rings, play and plus, where an album page has three (funeOS AlbumPage::load)
 net/seilent/funekit/screens/music/albcol/AlbumColPaint.kt RING_SLOT 2f fx the play glyph slot is half the ring diameter, as the kit list row ring (Rows.kt listRow d / HALF)
 net/seilent/funekit/screens/music/albcol/AlbumColLayer.kt AHEAD_ROWS 2 fos player/ui/tiles.h:22 the column page asks the art of two rows past the shown ones (funeOS ui/albcol.cpp draw_content kAheadRows)
 net/seilent/funekit/screens/music/artist/ArtistModel.kt RING_SHUFFLE 2 fos player/ui/detail.cpp:24 the third artist ring is shuffle (funeOS kArtistRingGlyphs play, plus, shuffle)
