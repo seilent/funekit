@@ -26,7 +26,6 @@ interface KitFonts {
     val cjk: FontFamily
     val hangul: FontFamily
     val serif: FontFamily
-    fun selawikBytes(w: Weight): ByteArray
 }
 
 internal interface KitParts {

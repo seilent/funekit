@@ -38,7 +38,7 @@ private fun budget(memoryClassMb: Int, lowRam: Boolean): Int = memoryClassMb * M
 
 private class AndroidHost(app: Application) : KitHost {
     override val text: KitText by lazy { AndroidText() }
-    override val fonts: KitFonts by lazy { AndroidFonts(app) }
+    override val fonts: KitFonts by lazy { AndroidFonts() }
     override val raster: Raster by lazy { AndroidRaster() }
     override val art: Art by lazy { app.getSystemService(ActivityManager::class.java).let { Art(budget(it.memoryClass, it.isLowRamDevice)) } }
 
