@@ -15,8 +15,10 @@ import net.seilent.funekit.kit.art.Raster
 import net.seilent.funekit.kit.overlay.AndroidTilt
 import net.seilent.funekit.kit.overlay.Tilt
 import net.seilent.funekit.kit.saver.AndroidSaverPainter
+import net.seilent.funekit.kit.saver.AndroidSaverRandom
 import net.seilent.funekit.kit.saver.SaverGlyphs
 import net.seilent.funekit.kit.saver.SaverPainter
+import net.seilent.funekit.kit.saver.SaverRandom
 import net.seilent.funekit.kit.saver.SaverText
 import net.seilent.funekit.kit.saver.mv.AndroidMvPainter
 import net.seilent.funekit.kit.saver.mv.MvPainter
@@ -55,6 +57,8 @@ private class AndroidParts : KitParts {
     override fun mvPainter(smooth: Boolean): MvPainter = AndroidMvPainter(smooth)
 
     override fun saverPainter(): SaverPainter = AndroidSaverPainter()
+
+    override fun saverRandom(seed: Int): SaverRandom = AndroidSaverRandom(seed)
 
     override fun tilt(values: FloatArray): Tilt = AndroidTilt(values)
 }

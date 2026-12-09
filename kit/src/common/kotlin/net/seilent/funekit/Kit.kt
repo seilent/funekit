@@ -7,6 +7,7 @@ import net.seilent.funekit.kit.art.Raster
 import net.seilent.funekit.kit.overlay.Tilt
 import net.seilent.funekit.kit.saver.SaverGlyphs
 import net.seilent.funekit.kit.saver.SaverPainter
+import net.seilent.funekit.kit.saver.SaverRandom
 import net.seilent.funekit.kit.saver.mv.MvPainter
 import kotlin.concurrent.Volatile
 
@@ -32,6 +33,7 @@ internal interface KitParts {
     fun words(): WordMetrics
     fun mvPainter(smooth: Boolean): MvPainter
     fun saverPainter(): SaverPainter
+    fun saverRandom(seed: Int): SaverRandom
     fun tilt(values: FloatArray): Tilt
 }
 

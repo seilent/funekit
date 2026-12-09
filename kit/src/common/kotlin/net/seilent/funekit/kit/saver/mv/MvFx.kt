@@ -10,7 +10,6 @@ import net.seilent.funekit.kit.art.KitImage
 import net.seilent.funekit.kit.motion.Curves
 import net.seilent.funekit.kit.saver.A256
 import net.seilent.funekit.kit.saver.BITS
-import net.seilent.funekit.kit.saver.Mt19937
 import net.seilent.funekit.kit.saver.ONE
 import net.seilent.funekit.kit.saver.alpha256
 import net.seilent.funekit.kit.saver.ms
@@ -109,7 +108,7 @@ internal class MvFx(private val f: MvFrame) {
             val r = sqrt(dx * dx + dy * dy)
             if (r < 1) ((1 - r) * (1 - r) * BYTE_TOP).roundToInt() else 0
         }
-        val rng = Mt19937().also { it.seed(SEED) }
+        val rng = Kit.parts.saverRandom(SEED)
         grain = mask(gw, gh) { _, _ -> if (rng.next() % grainEvery == 0L) (grainLo + rng.next() % (full - grainLo)).toInt() else 0 }
         done = true
     }

@@ -7,6 +7,7 @@ object Fence {
         "net.seilent.funekit", "kotlin", "kotlinx.coroutines", "java", "android",
         "androidx.compose.runtime", "androidx.compose.ui", "androidx.compose.foundation", "androidx.compose.animation",
         "androidx.activity", "androidx.core", "androidx.lifecycle", "androidx.window",
+        "org.hipparchus.random.MersenneTwister", "org.apache.commons.rng.UniformRandomProvider",
     )
     val commonAllowed = listOf(
         "net.seilent.funekit", "kotlin", "kotlinx.coroutines", "kotlinx.atomicfu.locks", "kotlinx.io",

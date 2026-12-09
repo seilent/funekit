@@ -139,7 +139,7 @@ class SaverScenes(
     internal var swaps = 0
     val slotSide: Int = (px(fx(board.saverTileK3)) * SLOT_OVER + SLOT_ROUND) / SLOT_UNDER
     internal var seed = 1
-    internal var rng = Mt19937()
+    internal var rng = Kit.parts.saverRandom(DEFAULT_SEED)
     internal var scene = SaverScene.E
     internal var pin = -1
     internal var sceneAt = 0L

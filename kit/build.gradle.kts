@@ -55,5 +55,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core:1.18.0")
     implementation("androidx.window:window:1.5.1")
+    implementation("org.hipparchus:hipparchus-core:4.1")
+    implementation("org.apache.commons:commons-rng-client-api:1.7")
     add("funePsi", "org.jetbrains.kotlin:kotlin-compiler-embeddable:2.4.10")
 }
