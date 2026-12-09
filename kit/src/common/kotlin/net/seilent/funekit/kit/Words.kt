@@ -417,7 +417,7 @@ fun TextMeasurer.word(
     return Word(t, out, width, b.left, b.right, b.top, b.bottom)
 }
 
-internal fun glyphInks(text: String, role: Role, style: TextStyle, fonts: FontFamily.Resolver, density: Density, hanMinPx: Float): List<Rect> {
+fun glyphInks(text: String, role: Role, style: TextStyle, fonts: FontFamily.Resolver, density: Density, hanMinPx: Float): List<Rect> {
     val t = cased(text, role)
     val m = Kit.parts.words()
     val paint = m.face(style, fonts, density)
