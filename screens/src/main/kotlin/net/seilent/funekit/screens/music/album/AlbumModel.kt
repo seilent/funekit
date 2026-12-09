@@ -274,13 +274,14 @@ class AlbumModel(entry: Long, val id: Long, val book: Boolean = false) : PageMod
 
     fun target(i: Int): SheetTarget? {
         val r = row(i) ?: return null
+        if (r.book) return SheetTarget(SheetKind.Chapter, r.title, Listing.AlbumTracks(id), gen, i, r.id, Kind.Album, id, from = SheetFrom.Album)
         return SheetTarget(SheetKind.Song, r.title, Listing.AlbumTracks(id), gen, i, r.id, Kind.Song, r.id, from = SheetFrom.Album)
     }
 
     fun albumTarget(): SheetTarget? {
         val h = head ?: return null
         if (gone || gen < 0) return null
-        return SheetTarget(SheetKind.Album, h.title, Listing.AlbumTracks(id), gen, pin = Kind.Album, id = id, from = SheetFrom.Album)
+        return SheetTarget(if (isBook) SheetKind.Book else SheetKind.Album, h.title, Listing.AlbumTracks(id), gen, pin = Kind.Album, id = id, from = SheetFrom.Album)
     }
 
     fun rowModel(i: Int): RowModel? {

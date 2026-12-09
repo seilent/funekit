@@ -723,15 +723,15 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         if (k == HUB_PLAYLISTS && v == FAVS_CELL) return favsTarget(pn.favorites, g, from)
         val r = pn.row(v) ?: return null
         return when (k) {
-            HUB_ALBUMS -> SheetTarget(SheetKind.Album, r.title, Listing.AlbumTracks(r.id), g, pin = Kind.Album, id = r.id, from = from)
+            HUB_ALBUMS -> SheetTarget(if (r.book) SheetKind.Book else SheetKind.Album, r.title, Listing.AlbumTracks(r.id), g, pin = Kind.Album, id = r.id, from = from)
             HUB_ARTISTS -> SheetTarget(SheetKind.Artist, r.title, Listing.ArtistTracks(r.id), g, pin = Kind.Artist, id = r.id, from = from)
-            HUB_SONGS -> SheetTarget(SheetKind.Song, r.title, pn.listing, g, v, r.id, Kind.Song, r.id, from = from)
+            HUB_SONGS -> SheetTarget(if (r.book) SheetKind.Chapter else SheetKind.Song, r.title, pn.listing, g, v, r.id, Kind.Song, r.id, from = from)
             HUB_GENRES -> SheetTarget(SheetKind.Genre, r.title, Listing.GenreTracks(r.id), g, id = r.id, from = SheetFrom.Hub)
             HUB_PLAYLISTS -> listTarget(r, g, SheetFrom.Hub)
             else -> if (r.kind == Kind.Folder) {
                 SheetTarget(SheetKind.Folder, r.title, Listing.FolderTracks(r.id), g, id = r.id, from = SheetFrom.Hub)
             } else {
-                SheetTarget(SheetKind.Song, r.title, Listing.FolderTracks(folder), g, folderStart(pn, v), r.id, Kind.Song, r.id, from = SheetFrom.Hub)
+                SheetTarget(if (r.book) SheetKind.Chapter else SheetKind.Song, r.title, Listing.FolderTracks(folder), g, folderStart(pn, v), r.id, Kind.Song, r.id, from = SheetFrom.Hub)
             }
         }
     }

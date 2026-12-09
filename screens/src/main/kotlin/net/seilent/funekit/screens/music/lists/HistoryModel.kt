@@ -83,7 +83,7 @@ class HistoryModel(entry: Long) : PivotPage(entry, MusicPage.History) {
 
     fun rowModel(p: Int, i: Int): RowModel? {
         val r = rows(p)?.getOrNull(i) ?: return null
-        val accent = if (p == HISTORY_RECENT) current != null && r.id == current else playing?.album == r.id
+        val accent = if (p == HISTORY_RECENT && r.kind != Kind.Album) current != null && r.id == current else playing?.album == r.id
         return RowModel(primary = r.title, secondary = r.sub, accent = accent)
     }
 
@@ -124,15 +124,15 @@ class HistoryModel(entry: Long) : PivotPage(entry, MusicPage.History) {
     fun act(i: Int): HistoryAct {
         val r = rows(pivot)?.getOrNull(i) ?: return HistoryAct.None
         if (r.kind == Kind.Service) return HistoryAct.Service(r.id)
-        return if (pivot == HISTORY_RECENT) HistoryAct.Song(r.id) else HistoryAct.Album(Listing.AlbumTracks(r.id), -1)
+        return if (pivot == HISTORY_RECENT && r.kind != Kind.Album) HistoryAct.Song(r.id) else HistoryAct.Album(Listing.AlbumTracks(r.id), -1)
     }
 
     fun target(i: Int): SheetTarget? {
         val r = rows(pivot)?.getOrNull(i)?.takeIf { it.kind != Kind.Service } ?: return null
-        return if (pivot == HISTORY_RECENT) {
-            SheetTarget(SheetKind.Song, r.title, null, generation, 0, r.id, Kind.Song, r.id, from = SheetFrom.History)
+        return if (pivot == HISTORY_RECENT && r.kind != Kind.Album) {
+            SheetTarget(if (r.book) SheetKind.Chapter else SheetKind.Song, r.title, null, generation, 0, r.id, Kind.Song, r.id, from = SheetFrom.History)
         } else {
-            SheetTarget(SheetKind.Album, r.title, Listing.AlbumTracks(r.id), generation, pin = Kind.Album, id = r.id, from = SheetFrom.History)
+            SheetTarget(if (r.book) SheetKind.Book else SheetKind.Album, r.title, Listing.AlbumTracks(r.id), generation, pin = Kind.Album, id = r.id, from = SheetFrom.History)
         }
     }
 

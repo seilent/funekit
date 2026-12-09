@@ -169,7 +169,7 @@ class AlbumColModel(entry: Long, val letter: Int, val books: Boolean = false) : 
     fun target(r: Int): SheetTarget? {
         if (letterAt(r) >= 0) return null
         val a = row(r) ?: return null
-        return SheetTarget(SheetKind.Album, a.title, Listing.AlbumTracks(a.id), gen, pin = Kind.Album, id = a.id, from = SheetFrom.AlbumCol)
+        return SheetTarget(if (a.book) SheetKind.Book else SheetKind.Album, a.title, Listing.AlbumTracks(a.id), gen, pin = Kind.Album, id = a.id, from = SheetFrom.AlbumCol)
     }
 
     override val ready: Boolean

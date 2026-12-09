@@ -332,7 +332,7 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
         return if (p == ARTIST_ALBUMS) {
             SheetTarget(SheetKind.Album, r.title, Listing.AlbumTracks(r.id), gen, pin = Kind.Album, id = r.id, from = SheetFrom.Artist)
         } else {
-            SheetTarget(SheetKind.Song, r.title, Listing.ArtistTracks(id), gen, i, r.id, Kind.Song, r.id, from = SheetFrom.Artist)
+            SheetTarget(if (r.book) SheetKind.Chapter else SheetKind.Song, r.title, Listing.ArtistTracks(id), gen, i, r.id, Kind.Song, r.id, from = SheetFrom.Artist)
         }
     }
 

@@ -22,6 +22,8 @@ const val ADDED_TO = "added to "
 const val NOT_READABLE = "playlist not readable"
 const val SONG_NOT_DELETED = "song not deleted"
 const val ALBUM_NOT_DELETED = "album not deleted"
+const val BOOK_NOT_DELETED = "book not deleted"
+const val FILE_NOT_DELETED = "file not deleted"
 const val READ_ONLY = "card is read only"
 const val CUE_PART = "part of a cue image"
 const val CARD_GONE = "card not available"
@@ -40,7 +42,7 @@ sealed interface SheetDone {
     data class Confirm(val playlist: Long) : SheetDone
 }
 
-class SheetDelete(val songs: Int, val artist: Long?, val delete: suspend (Long) -> DeleteDone)
+class SheetDelete(val songs: Int, val artist: Long?, val files: Int = 0, val file: String? = null, val chapters: Int = 0, val delete: suspend (Long) -> DeleteDone)
 
 sealed interface DeleteDone {
     data object Done : DeleteDone
@@ -64,7 +66,17 @@ sealed interface DeleteDone {
 
 class DeleteAsk(val title: String, val items: List<String>, val lead: Int, val focus: Int, val yes: String)
 
-fun deleteAsk(t: SheetTarget, songs: Int): DeleteAsk {
+fun deleteAsk(t: SheetTarget, songs: Int, files: Int = 0, file: String? = null, chapters: Int = 0): DeleteAsk {
+    if (t.kind == SheetKind.Book) {
+        val lead = listOfNotNull(t.title, files.takeIf { it > 0 }?.let { if (it == 1) "1 file" else "$it files" })
+        val items = lead + listOf(DELETE_BOOK, KEEP_BOOK)
+        return DeleteAsk(DELETE_BOOK_ASK, items, lead.size, items.lastIndex, DELETE_BOOK)
+    }
+    if (t.kind == SheetKind.Chapter) {
+        val lead = listOfNotNull(file ?: t.title, chapters.takeIf { it > 1 }?.let { "$it chapters" })
+        val items = lead + listOf(DELETE_FILE, KEEP_FILE)
+        return DeleteAsk(DELETE_FILE_ASK, items, lead.size, items.lastIndex, DELETE_FILE)
+    }
     val album = t.kind == SheetKind.Album
     val yes = if (album) DELETE_ALBUM else DELETE_SONG
     val lead = if (album) listOf(t.title, if (songs == 1) "1 song" else "$songs songs") else listOf(t.title)
@@ -73,11 +85,18 @@ fun deleteAsk(t: SheetTarget, songs: Int): DeleteAsk {
 }
 
 fun deleteToast(t: SheetTarget, d: DeleteDone): SheetDone.Toast? {
-    val album = t.kind == SheetKind.Album
-    val what = if (album) ALBUM_NOT_DELETED else SONG_NOT_DELETED
+    val book = t.kind == SheetKind.Book
+    val album = t.kind == SheetKind.Album || book
+    val what = when (t.kind) {
+        SheetKind.Book -> BOOK_NOT_DELETED
+        SheetKind.Album -> ALBUM_NOT_DELETED
+        SheetKind.Chapter -> FILE_NOT_DELETED
+        else -> SONG_NOT_DELETED
+    }
+    val unit = if (book) "file" else "song"
     return when (d) {
         DeleteDone.Done -> null
-        is DeleteDone.Partly -> SheetDone.Toast(if (!album) what else if (d.kept == 1) "1 $SONG_NOT_DELETED" else "${d.kept} songs not deleted", t.title)
+        is DeleteDone.Partly -> SheetDone.Toast(if (!album) what else if (d.kept == 1) "1 $unit not deleted" else "${d.kept} ${unit}s not deleted", t.title)
         DeleteDone.Refused -> SheetDone.Toast(what, t.title)
         DeleteDone.ReadOnly -> SheetDone.Toast(what, READ_ONLY)
         DeleteDone.Cue -> SheetDone.Toast(what, CUE_PART)
@@ -161,12 +180,13 @@ suspend fun runSheet(word: String, t: SheetTarget, src: MusicSource): SheetDone 
     when (word) {
         PLAY -> {
             val track = t.track
-            val start = if (t.kind == SheetKind.Song || t.kind == SheetKind.Entry) t.start else -1
+            val start = if (t.kind == SheetKind.Song || t.kind == SheetKind.Entry || t.kind == SheetKind.Chapter) t.start else -1
             if (listing != null) p.play(listing, t.generation, start, 0L) else if (track != null) p.play(listOf(track), 0, 0L)
         }
+        START_OVER -> if (listing != null) p.play(listing, t.generation, 0, 0L)
         SHUFFLE -> if (listing != null) p.play(listing, t.generation, -1, 0L, shuffle = true)
         PLAY_NEXT, ADD -> {
-            val one = t.kind == SheetKind.Song || t.kind == SheetKind.Entry || t.kind == SheetKind.Tile && t.pin == Kind.Song
+            val one = t.kind == SheetKind.Song || t.kind == SheetKind.Entry || t.kind == SheetKind.Chapter || t.kind == SheetKind.Tile && t.pin == Kind.Song
             val next = word == PLAY_NEXT
             val n = try {
                 when {

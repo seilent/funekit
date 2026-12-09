@@ -30,13 +30,21 @@ const val RENAME_PLAYLIST = "rename playlist"
 const val GO_TO_ALBUM = "go to album"
 const val GO_TO_ARTIST = "go to artist"
 const val OPEN_ALBUM = "open album"
+const val START_OVER = "start over"
+const val OPEN_BOOK = "open book"
+const val DELETE_BOOK_ASK = "delete book?"
+const val DELETE_BOOK = "delete book"
+const val KEEP_BOOK = "keep book"
+const val DELETE_FILE_ASK = "delete file?"
+const val DELETE_FILE = "delete file"
+const val KEEP_FILE = "keep file"
 
 private val kitWords = setOf(
     PLAY, PLAY_NEXT, ADD, SHUFFLE, PIN, UNPIN_QP, UNPIN, INFO, DELETE_PLAYLIST, REMOVE, MOVE_UP, MOVE_DOWN, ADD_TO_PLAYLIST,
-    OPEN_PLAYLIST, GO_TO_ALBUM, GO_TO_ARTIST, DELETE, RENAME_PLAYLIST, OPEN_ALBUM,
+    OPEN_PLAYLIST, GO_TO_ALBUM, GO_TO_ARTIST, DELETE, RENAME_PLAYLIST, OPEN_ALBUM, START_OVER, OPEN_BOOK,
 )
 
-enum class SheetKind { Song, Album, Artist, Genre, Folder, Playlist, Favorites, Tile, Queue, Entry }
+enum class SheetKind { Song, Album, Artist, Genre, Folder, Playlist, Favorites, Tile, Queue, Entry, Book, Chapter }
 
 enum class SheetFrom { Other, Hub, Playlists, View, History, Queue, Tile, NowPlaying, Album, Artist, AlbumCol, Search }
 
@@ -75,7 +83,7 @@ fun sheetWords(
     goAlbum: Boolean = true,
 ): List<String> {
     for (e in extras) require(e.word !in kitWords) { "an extra takes a word no kit sheet shows: ${e.word}" }
-    val del = delete && (t.kind == SheetKind.Song || t.kind == SheetKind.Album)
+    val del = delete && (t.kind == SheetKind.Song || t.kind == SheetKind.Album || t.kind == SheetKind.Book || t.kind == SheetKind.Chapter)
     return sheetItems(t, pinned, pins, renames, goArtist, goAlbum) + listOfNotNull(DELETE.takeIf { del }) + extras.map { it.word }
 }
 
@@ -125,5 +133,7 @@ fun sheetItems(
             if (goAlbum) add(GO_TO_ALBUM)
             add(GO_TO_ARTIST)
         }
+        SheetKind.Book -> listOfNotNull(PLAY, START_OVER, PLAY_NEXT, ADD, OPEN_BOOK.takeIf { t.from == SheetFrom.History }, pin)
+        SheetKind.Chapter -> listOfNotNull(PLAY, PLAY_NEXT, ADD, pin)
     }
 }

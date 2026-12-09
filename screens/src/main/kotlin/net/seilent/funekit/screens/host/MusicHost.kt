@@ -246,6 +246,7 @@ import net.seilent.funekit.screens.music.overlay.NAME_NOT_ALLOWED
 import net.seilent.funekit.screens.music.overlay.NAME_TAKEN
 import net.seilent.funekit.screens.music.overlay.NOT_RENAMED
 import net.seilent.funekit.screens.music.overlay.OPEN_ALBUM
+import net.seilent.funekit.screens.music.overlay.OPEN_BOOK
 import net.seilent.funekit.screens.music.overlay.OPEN_PLAYLIST
 import net.seilent.funekit.screens.music.overlay.PLAY
 import net.seilent.funekit.screens.music.overlay.REMOVE
@@ -433,7 +434,7 @@ internal val DROP: Set<KClass<out Exception>> = setOf(Disconnected::class, Stale
 
 internal val HEART: Set<KClass<out Exception>> = setOf(Disconnected::class, Busy::class, Refused::class, NoCard::class, Stale::class)
 
-private class OwedExit(val album: Long, val artist: Long?)
+private class OwedExit(val album: Long, val artist: Long?, val book: Boolean = false)
 
 private suspend fun albumListed(v: LibraryView, s: MusicSource, album: Long, book: Boolean = false): Boolean {
     val l = if (book) Listing.Books else Listing.Albums
@@ -441,7 +442,7 @@ private suspend fun albumListed(v: LibraryView, s: MusicSource, album: Long, boo
 }
 
 private suspend fun exitRead(e: OwedExit, s: MusicSource): List<Long>? = s.viewed { v ->
-    if (albumListed(v, s, e.album)) null else listOfNotNull(e.artist?.takeIf { v.page(Listing.ArtistAlbums(it), 0, 0).total == 0 })
+    if (albumListed(v, s, e.album, e.book)) null else listOfNotNull(e.artist?.takeIf { v.page(Listing.ArtistAlbums(it), 0, 0).total == 0 })
 }
 
 private suspend fun pageListed(v: LibraryView, s: MusicSource, p: MusicPage): Boolean = when (p) {
@@ -1768,18 +1769,19 @@ class MusicHost<S : Any> internal constructor(
 
     private var searchCarry: Pair<Long, Int>? = null
 
-    private fun goAlbum(generation: Long, s: MusicSource, song: Long?, album: suspend (LibraryView) -> Long?) {
+    private fun goAlbum(generation: Long, s: MusicSource, song: Long?, book: Boolean = false, album: suspend (LibraryView) -> Long?) {
         val over = stack.overlay
+        val l = if (book) Listing.Books else Listing.Albums
         scope.launch(FailFast) {
             val row = act("album", READ_AT) {
                 val v = s.library.view(generation)
                 val a = album(v) ?: return@act null
-                val at = v.indexOf(Listing.Albums, ApiKind.Album, a) ?: return@act null
-                v.page(Listing.Albums, at, 1).rows.firstOrNull()
+                val at = v.indexOf(l, ApiKind.Album, a) ?: return@act null
+                v.page(l, at, 1).rows.firstOrNull()
             }
             if (stack.overlay !== over || over?.closing == true) return@launch
             if (row == null) return@launch refuse(over)
-            sheetPush(MusicPage.Album(row.id), albumPushKind(entryOf(stack.top), models, row, false), -1, row.id, row, over, song)
+            sheetPush(MusicPage.Album(row.id, row.book), albumPushKind(entryOf(stack.top), models, row, false), -1, row.id, row, over, song)
         }
     }
 
@@ -1842,13 +1844,17 @@ class MusicHost<S : Any> internal constructor(
             goAlbum(t.generation, s, null) { t.id }
             return false
         }
+        if (word == OPEN_BOOK) {
+            goAlbum(t.generation, s, null, book = true) { t.id }
+            return false
+        }
         if (word == GO_TO_ARTIST) {
             goArtist(t, s)
             return false
         }
         if (word == DELETE) {
             val d = del ?: return true
-            val a = deleteAsk(t, d.songs)
+            val a = deleteAsk(t, d.songs, d.files, d.file, d.chapters)
             openMenu(MenuForm.Dlg, a.title, a.items, false, 0, a.lead, true, { k ->
                 if (a.items[k] == a.yes) deleteYes(t, d, sheetSrc)
                 true
@@ -1961,13 +1967,13 @@ class MusicHost<S : Any> internal constructor(
         scope.launch(FailFast) {
             val done = deleteDone { d.delete(now()) }
             deleteToast(t, done)?.let { toast.show(now(), it.line, it.title) }
-            if (done == DeleteDone.Done && t.kind == SheetKind.Album) owe(t.id, d.artist, s)
+            if (done == DeleteDone.Done && (t.kind == SheetKind.Album || t.kind == SheetKind.Book)) owe(t.id, d.artist, s, t.kind == SheetKind.Book)
         }
     }
 
-    private fun owe(album: Long, artist: Long?, s: MusicSource) {
+    private fun owe(album: Long, artist: Long?, s: MusicSource, book: Boolean = false) {
         if (src !== s) return
-        exits += OwedExit(album, artist)
+        exits += OwedExit(album, artist, book)
         readExits(s)
     }
 
@@ -2070,8 +2076,21 @@ class MusicHost<S : Any> internal constructor(
     fun openMusic(t: SheetTarget): Boolean {
         val s = src ?: return false
         if (stack.phase != Phase.Rest || stack.overlay != null || sheetItems(t, false).isEmpty()) return false
+        if (t.kind == SheetKind.Chapter && t.listing !is Listing.AlbumTracks) {
+            val track = t.track ?: return false
+            scope.launch(FailFast) {
+                val c = act("chapter", READ_AT) {
+                    val v = s.library.view(t.generation)
+                    val album = v.trackIds(track)?.album ?: return@act null
+                    val at = v.indexOf(Listing.AlbumTracks(album), ApiKind.Song, track) ?: return@act null
+                    t.copy(listing = Listing.AlbumTracks(album), start = at, pin = ApiKind.Album, id = album)
+                }
+                if (c == null) app.log("chapter $track: no book place, no sheet") else openMusic(c)
+            }
+            return true
+        }
         val pins = s.quickplay.available.value
-        val offers = t.kind == SheetKind.Song || t.kind == SheetKind.Album
+        val offers = t.kind == SheetKind.Song || t.kind == SheetKind.Album || t.kind == SheetKind.Book || t.kind == SheetKind.Chapter
         fun open(pinned: Boolean, del: SheetDelete?, goArtist: Boolean = false, goAlbum: Boolean = true) {
             val extras = app.sheetExtras(t)
             val words = sheetWords(t, pinned, del != null, extras, pins, s.playlists.renames, goArtist, goAlbum)
