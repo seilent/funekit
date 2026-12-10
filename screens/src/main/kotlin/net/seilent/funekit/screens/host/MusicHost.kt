@@ -39,6 +39,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -3333,11 +3334,12 @@ class MusicHost<S : Any> internal constructor(
         val top = stack.top
         val npTop = top?.let(::isNp) == true
         val ring = top != null && !npTop && stack.phase == Phase.Rest && app.rescan(top) == null && rowsOf(top)?.editing == null
+        val clip = Modifier.clipToBounds()
         ToastStrip(
             toast, box, env.now,
             { toastPlace(stack.overlay?.kind, stack.overlay?.closing == true, npTop) },
             toastSurface(box, box.navOn),
-            modifier = if (hidden) Modifier.graphicsLayer { alpha = 0f } else Modifier,
+            modifier = if (hidden) clip.graphicsLayer { alpha = 0f } else clip,
             a = if (hidden || stack.overlay != null) null else env.a,
             layer = OVER,
             hole = if (ring) Edges(0, 0, px(Tok.backRingX + Tok.backRing, page.stdPpu), page.headerDrop + px(Tok.backRingY + Tok.backRing, page.stdPpu)) else null,
@@ -3600,10 +3602,11 @@ class MusicHost<S : Any> internal constructor(
                 l.offered = on
             }
         }
-        val win = LocalWindowInfo.current.containerSize
+        val b = LocalBleed.current
+        val box = env.box
         val sp = split
         val s = env.np
-        val f = remember(win, sp, s) { mvFrame(win.width, win.height, sp, s) }
+        val f = remember(b, box, sp, s) { mvFrame(b.left, b.top, box, sp, s) }
         val work = np.workContext
         val worker = remember(work) {
             val d = work[ContinuationInterceptor] ?: scope.coroutineContext[ContinuationInterceptor]
@@ -3653,9 +3656,10 @@ class MusicHost<S : Any> internal constructor(
     @Composable
     private fun Modifier.windowBox(): Modifier {
         val win = LocalWindowInfo.current.containerSize
+        val b = LocalBleed.current
         return layout { m, c ->
             val p = m.measure(Constraints.fixed(win.width, win.height))
-            layout(c.constrainWidth(p.width), c.constrainHeight(p.height)) { p.placeWithLayer(-env.page.left, 0) }
+            layout(c.constrainWidth(p.width), c.constrainHeight(p.height)) { p.placeWithLayer(-b.left, -b.top) }
         }
     }
 
@@ -3667,20 +3671,22 @@ class MusicHost<S : Any> internal constructor(
         ) {
             val t = r.tick
             val m = e.mv ?: return@Canvas
+            val f = m.frame
             if (r.zoom != null && m.resting) {
                 drawRect(Ink.bg)
-                saverMvRest(m, t)
+                clipRect(f.x.toFloat(), f.y.toFloat(), (f.x + f.w).toFloat(), (f.y + f.h).toFloat()) { saverMvRest(m, t) }
                 return@Canvas
             }
             if (!e.mvOn) return@Canvas
             drawRect(Ink.bg)
-            saverMvGround(m, t, e.progress(t))
+            clipRect(f.x.toFloat(), f.y.toFloat(), (f.x + f.w).toFloat(), (f.y + f.h).toFloat()) { saverMvGround(m, t, e.progress(t)) }
         }
         Canvas(box) {
             val t = r.tick
             val m = e.mv ?: return@Canvas
             if (!e.mvOn || (r.zoom != null && m.resting)) return@Canvas
-            saverMv(m, t, e.progress(t))
+            val f = m.frame
+            clipRect(f.x.toFloat(), f.y.toFloat(), (f.x + f.w).toFloat(), (f.y + f.h).toFloat()) { saverMv(m, t, e.progress(t)) }
         }
     }
 
@@ -3916,10 +3922,8 @@ class MusicHost<S : Any> internal constructor(
             }
         }
         if ((!r.up || r.hiding) && !r.waking && !eats) return
-        val s = env.np
-        val whole = Modifier.windowBox()
+        val box = Modifier.windowBox()
         val solo = remember { Tap({}, {}, {}, solo = true) }
-        val box = if (r.session) whole else Modifier.offset { IntOffset(env.npX, 0) }.pxSize(s.widthPx, s.heightPx)
         Box(
             box.pointerInput(r) {
                 awaitEachGesture {
@@ -4053,7 +4057,7 @@ private class AdjustDown {
     var number = -1
 }
 
-private fun mvFrame(w: Int, h: Int, split: NpSplit?, np: Scale): MvFrame {
-    val u = split?.upper?.g?.s ?: return MvFrame(0, 0, w, h, np.stdPpu, np.board)
-    return MvFrame(0, 0, w, u.heightPx, u.stdPpu, u.board)
+private fun mvFrame(x: Int, y: Int, box: Scale, split: NpSplit?, np: Scale): MvFrame {
+    val u = split?.upper?.g?.s ?: return MvFrame(x, y, box.widthPx, box.heightPx, np.stdPpu, np.board)
+    return MvFrame(x, y, box.widthPx, u.heightPx, u.stdPpu, u.board)
 }
