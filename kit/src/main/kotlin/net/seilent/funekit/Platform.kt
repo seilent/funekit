@@ -21,8 +21,12 @@ import androidx.core.graphics.Insets as PlatformInsets
 object Platform {
     private const val EXCLUSION_DP = 200
 
-    fun edgeToEdge(activity: ComponentActivity) {
+    fun hostWindow(activity: ComponentActivity) {
         activity.enableEdgeToEdge(SystemBarStyle.dark(TRANSPARENT), SystemBarStyle.dark(TRANSPARENT))
+    }
+
+    fun edgeToEdge(activity: ComponentActivity) {
+        hostWindow(activity)
         shortEdges(activity.window)
     }
 
