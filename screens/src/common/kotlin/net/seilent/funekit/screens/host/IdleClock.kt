@@ -1,8 +1,11 @@
 package net.seilent.funekit.screens.host
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.stack.KeyAction
@@ -27,6 +30,7 @@ class IdleClock(now0: Long) {
         private set
     private var finger = false
     private val keys = HashSet<Int>()
+    private val holds = HashSet<HostHold>()
     private var live = false
     private var focused = true
     private var lit = true
@@ -36,7 +40,7 @@ class IdleClock(now0: Long) {
             TouchAction.DOWN -> finger = true
             TouchAction.UP, TouchAction.CANCEL -> finger = false
         }
-        hold()
+        fold()
         stamp(now)
     }
 
@@ -45,7 +49,7 @@ class IdleClock(now0: Long) {
             KeyAction.DOWN -> keys += code
             KeyAction.UP -> keys -= code
         }
-        hold()
+        fold()
         stamp(now)
     }
 
@@ -76,18 +80,42 @@ class IdleClock(now0: Long) {
         spent = true
     }
 
+    internal fun hold(): HostHold {
+        val h = HostHold()
+        holds += h
+        fold()
+        return h
+    }
+
     private fun turn(on: Boolean, now: Long) {
         away = !live || !focused || !lit
         shown = live && lit
         if (away) {
             finger = false
             keys.clear()
-            hold()
+            fold()
         }
         if (on) stamp(now)
     }
 
-    private fun hold() {
-        held = finger || keys.isNotEmpty()
+    private fun fold() {
+        held = finger || keys.isNotEmpty() || holds.isNotEmpty()
+    }
+
+    internal inner class HostHold {
+        internal fun release(now: Long) {
+            if (!holds.remove(this)) return
+            stamp(now)
+            fold()
+        }
+    }
+}
+
+@Composable
+fun IdleHold(clock: IdleClock?, on: Boolean, now: () -> Long) {
+    val at = rememberUpdatedState(now)
+    DisposableEffect(clock, on) {
+        val h = if (on) clock?.hold() else null
+        onDispose { h?.release(at.value()) }
     }
 }
