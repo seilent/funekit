@@ -144,6 +144,7 @@ internal fun MenuOverlay(
     val gate = remember(menu, overlay) { OverlayGate() }
     val none = remember(gate, overlay) { Tap({ gate.down(overlay, now()) }, {}, {}) }
     val pitch by rememberUpdatedState(plan.pitch)
+    val panelH by rememberUpdatedState(plan.panelH)
     val close by rememberUpdatedState(onClose)
     val slop by rememberUpdatedState(a.slop)
     val moves = remember(overlay) { intArrayOf(0) }
@@ -165,7 +166,19 @@ internal fun MenuOverlay(
     Box(modifier.pxSize(s.widthPx, s.heightPx).pointerInput(menu, overlay) { sheetDrag(menu, overlay, { slop }, now, { pitch }, { close() }) }) {
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx).bled(bleed).graphicsLayer(), onDraw = draw)
         val shut = Tap({ gate.down(overlay, now()) }, {}, { if (gate.passes(overlay, false) && !onScrim()) onClose() })
-        Box(Modifier.pxAt(Edges(0, 0, s.widthPx, if (band != null) navBand(s).y0 else s.heightPx)).bled(bleed).tapTarget(a, shut, layer))
+        Box(Modifier.pxAt(Edges(0, 0, s.widthPx, if (band != null) navBand(s).y0 else s.heightPx)).tapTarget(a, shut, layer))
+        if (bleed.left > 0 || bleed.top > 0 || bleed.right > 0 || bleed.bottom > 0) {
+            val shutNow by rememberUpdatedState(shut)
+            val inBox = Rect(bleed.left.toFloat(), bleed.top.toFloat(), (bleed.left + s.widthPx).toFloat(), (bleed.top + s.heightPx).toFloat())
+            Box(
+                Modifier.pxSize(s.widthPx, s.heightPx).bled(bleed).pointerInput(overlay, inBox) {
+                    val panel = {
+                        if (menu.form != MenuForm.Sheet) null else Rect(0f, inBox.top + menu.bottomPx - panelH, size.width.toFloat(), inBox.top + menu.bottomPx)
+                    }
+                    bandTap(inBox, panel, { slop }, { shutNow })
+                },
+            )
+        }
         if (menu.form == MenuForm.Sheet) {
             Box(Modifier.pxAt(Edges(0, menu.bottomPx - plan.panelH, s.widthPx, menu.bottomPx)).tapTarget(a, none, layer))
         } else {
@@ -184,6 +197,35 @@ internal fun MenuOverlay(
                     onLong = onHold?.let { h -> { gate.live(overlay) && !overlay.closing && !overlay.moving(now()) && h(i) } },
                 )
                 Box(Modifier.pxAt(e).tapTarget(a, tap, layer))
+            }
+        }
+    }
+}
+
+private suspend fun PointerInputScope.bandTap(box: Rect, eats: () -> Rect?, slop: () -> Slop, tap: () -> Tap) {
+    awaitEachGesture {
+        val d = awaitFirstDown(requireUnconsumed = false)
+        val p = d.position
+        if (box.contains(p)) return@awaitEachGesture
+        d.consume()
+        if (eats()?.contains(p) == true) return@awaitEachGesture
+        val t = tap()
+        t.onPress()
+        while (true) {
+            val c = awaitPointerEvent().changes.firstOrNull { it.id == d.id }
+            if (c == null) {
+                t.onCancel()
+                return@awaitEachGesture
+            }
+            c.consume()
+            val near = slop().tap(p.x, p.y, c.position.x, c.position.y)
+            if (!c.pressed) {
+                if (near) t.onTap() else t.onCancel()
+                return@awaitEachGesture
+            }
+            if (!near) {
+                t.onCancel()
+                return@awaitEachGesture
             }
         }
     }
