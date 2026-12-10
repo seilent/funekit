@@ -2,6 +2,7 @@ package net.seilent.funekit.screens.music.nowplaying
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +19,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -39,6 +41,8 @@ import net.seilent.funekit.kit.statusRow
 import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.kit.touch.Tap
 import net.seilent.funekit.kit.touch.tapTarget
+import net.seilent.funekit.screens.host.Bleed
+import net.seilent.funekit.screens.host.bleed
 
 private const val HIDDEN = -1
 
@@ -140,6 +144,8 @@ fun NowPlayingLayer(
     asleep: Boolean = false,
     variantFade: Boolean = false,
     bandX: Int = 0,
+    grow: Bleed = Bleed(),
+    clipped: () -> Boolean = { true },
     halfInks: List<NpInks>,
 ) {
     val s = g.s
@@ -185,7 +191,9 @@ fun NowPlayingLayer(
     DisposableEffect(m, owner) { onDispose { m.band(owner, null) } }
     PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx)) { covered ->
         if (backdrop != null) {
-            NpBackdropLayer(backdrop, now, dim = { t -> fxU(m.lyrics.dim(t)) }, dimming = { t -> m.lyrics.dimming(t) }, watch = { m.lyrics.revision })
+            Box(Modifier.fillMaxSize().drawWithContent { if (clipped()) clipRect { this@drawWithContent.drawContent() } else drawContent() }.bleed(grow)) {
+                NpBackdropLayer(backdrop, now, dim = { t -> fxU(m.lyrics.dim(t)) }, dimming = { t -> m.lyrics.dimming(t) }, watch = { m.lyrics.revision })
+            }
         }
         val lyr = m.lyricsView
         val fade = remember(m) { derivedStateOf { if (m.lyricsView) m.lyrics.fade(frame) else null } }.value

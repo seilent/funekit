@@ -13,6 +13,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
 import net.seilent.funekit.Case
+import net.seilent.funekit.Insets
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
@@ -530,11 +531,11 @@ fun menuInk(m: TextMeasurer, fonts: FontFamily.Resolver, menu: Menu, s: Scale, d
     )
 }
 
-fun DrawScope.menu(menu: Menu, ink: MenuInk, plan: MenuPlan, s: Scale, now: Long, accent: Color, accentOff: Boolean) {
+fun DrawScope.menu(menu: Menu, ink: MenuInk, plan: MenuPlan, s: Scale, now: Long, accent: Color, accentOff: Boolean, bleed: Insets = NO_BLEED) {
     val w = size.width
     if (menu.form == MenuForm.Sheet) {
         val y0 = (menu.bottomPx - plan.panelH).toFloat()
-        drawRect(Ink.elevated, Offset(0f, y0), Size(w, menu.bottomPx - y0))
+        drawRect(Ink.elevated, Offset(-bleed.left.toFloat(), y0), Size(w + bleed.left + bleed.right, menu.bottomPx - y0))
     }
     if (plan.titleRect != null) {
         clipRect(0f, 0f, ink.titleClip.toFloat(), size.height) {

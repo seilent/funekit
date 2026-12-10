@@ -6,6 +6,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
@@ -61,14 +63,19 @@ internal fun DrawScope.entryPanel(
     bare: Boolean,
     paint: Paint,
     rec: DrawRecord? = null,
+    b: Bleed = Bleed(),
 ) {
     drawRect(Ink.bg, alpha = look.alpha * Tok.motion_sheetScrim)
-    layer(rec, look.alpha, paint) {
-        shifted(rec, 0f, px(look.dyU, k.ppu).toFloat()) {
-            drawRect(Ink.elevated)
-            val f = entryField(k, dx)
-            Rows.letterBorder(f, px(Tok.kb_fieldBorder, k.ppu)).forEach { fill(it, Ink.border) }
-            if (rec == null) entryText(ink, k, dx, f, accent, bare, null) else rec.on(Ink.elevated) { entryText(ink, k, dx, f, accent, bare, rec) }
+    clipRect(0f, b.top.toFloat(), size.width, size.height - b.bottom) {
+        layer(rec, look.alpha, paint) {
+            shifted(rec, 0f, px(look.dyU, k.ppu).toFloat()) {
+                drawRect(Ink.elevated, Offset(0f, b.top.toFloat()), Size(size.width, size.height - b.top - b.bottom))
+                inset(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat()) {
+                    val f = entryField(k, dx)
+                    Rows.letterBorder(f, px(Tok.kb_fieldBorder, k.ppu)).forEach { fill(it, Ink.border) }
+                    if (rec == null) entryText(ink, k, dx, f, accent, bare, null) else rec.on(Ink.elevated) { entryText(ink, k, dx, f, accent, bare, rec) }
+                }
+            }
         }
     }
 }

@@ -43,8 +43,11 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -85,6 +88,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import net.seilent.funekit.Case
+import net.seilent.funekit.Insets
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
@@ -481,6 +485,7 @@ class MusicHost<S : Any> internal constructor(
     private var npCoverShown: Any? = null
     private var navGround by mutableStateOf(navGround0)
     private var split by mutableStateOf(split0)
+    private var grow by mutableStateOf(Bleed())
     private var scaleAt: List<Any> = scaleKey(env.page)
     private var splitAt: NpSplit? = split
     private var phone: PhoneSession? = null
@@ -586,7 +591,9 @@ class MusicHost<S : Any> internal constructor(
         view: View,
         settingsRead: Map<SettingsId, List<SettingPivot>>,
         eqRead: Map<EqId, List<RowPivot<EqLine>>>,
+        grow: Bleed,
     ) {
+        this.grow = grow
         this.app = app
         lyricsStyle = app.lyricsStyle
         noSynced = app.noSynced
@@ -2626,6 +2633,7 @@ class MusicHost<S : Any> internal constructor(
         val npStatusInk = rememberStatusInk(shownStatus, npStatusScale, npStatus(npStatusScale))
         SideEffect { npStatusShown = npStatusInk }
         val rest = stack.phase == Phase.Rest
+        val origin = remember(env.np, grow) { sceneOrigin(env.np, grow) }
         for ((sc, sh) in pages) {
             val e = entryOf(sc) ?: continue
             if (e.page == MusicPage.NowPlaying) {
@@ -2635,6 +2643,7 @@ class MusicHost<S : Any> internal constructor(
                             val k = saverPageZoom()
                             scaleX = k
                             scaleY = k
+                            transformOrigin = origin
                         },
                     ) {
                         NowPlayingLayer(
@@ -2649,6 +2658,8 @@ class MusicHost<S : Any> internal constructor(
                             asleep = npCovered,
                             variantFade = rest && stack.top == sc && stack.overlay == null && !saver.up && idle?.away != true,
                             bandX = npX,
+                            grow = grow,
+                            clipped = { !saverShown },
                             halfInks = npHalfInks,
                         )
                     }
@@ -2742,6 +2753,8 @@ class MusicHost<S : Any> internal constructor(
                 choiceBack(f)
             }
         }
+        val bl = LocalBleed.current
+        val ins = remember(bl) { Insets(bl.left, bl.top, bl.right, bl.bottom) }
         MenuOverlay(
             menuHost.menu, over, env.box, env.a, env.now,
             onPick = { i ->
@@ -2763,6 +2776,7 @@ class MusicHost<S : Any> internal constructor(
             band = if (env.page.navOn) navGround else null,
             onHold = menuHost.hold,
             onScrim = menuHost.scrim,
+            bleed = ins,
         )
     }
 
@@ -2841,11 +2855,13 @@ class MusicHost<S : Any> internal constructor(
         val ink = remember(r, text, k, env.density, env.fonts, env.covers) { entryInk(env.measurer, r.ask, text, k, env.fonts, env.density, env.covers) }
         val dx = k.left - s.left
         val field = entryField(k, dx)
+        val b = LocalBleed.current
+        val ins = remember(b) { Insets(b.left, b.top, b.right, b.bottom) }
         Box(Modifier.pxSize(s.widthPx, s.heightPx)) {
-            Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) {
+            Canvas(Modifier.pxSize(s.widthPx, s.heightPx).bleed(b)) {
                 clipRect {
                     val t = frame.value
-                    entryPanel(ink, k, dx, o.panelLook(t), env.accent, r.asking || toast.visible(t), paint)
+                    entryPanel(ink, k, dx, o.panelLook(t), env.accent, r.asking || toast.visible(t), paint, b = b)
                 }
             }
             Box(Modifier.pxAt(field).tapTarget(env.a, Tap({}, {}, { if (r.live) r.shows++ }), ENTRY))
@@ -2876,6 +2892,7 @@ class MusicHost<S : Any> internal constructor(
                         entryDismiss(r)
                         true
                     },
+                    bleed = ins,
                 )
             }
         }
@@ -2912,7 +2929,7 @@ class MusicHost<S : Any> internal constructor(
     @Composable
     private fun NpBackdropFeed() {
         val cover = np.lyricsView && np.lyrics.shown(np.variant) || (saver.up && saver.scenes?.mvOn != true && !app.backdropWanted(np.shown.track))
-        NpGround(backdrop, cover, np.art?.takeIf { !np.artPhone }, np.artId, app.backdrop, npGeo.s, np.workContext, ::now, { same -> same || saver.up }) { id, same ->
+        NpGround(backdrop, cover, np.art?.takeIf { !np.artPhone }, np.artId, app.backdrop, npGeo.s, np.workContext, ::now, { same -> same || saver.up }, grow) { id, same ->
             npSongArt = id != null
             npCoverShown = id
             if (id != null && !same) app.npSongArtShown()
@@ -3606,7 +3623,8 @@ class MusicHost<S : Any> internal constructor(
         val box = env.box
         val sp = split
         val s = env.np
-        val f = remember(b, box, sp, s) { mvFrame(b.left, b.top, box, sp, s) }
+        val g = grow
+        val f = remember(b, g, box, sp, s) { mvFrame(b, g, box, sp, s) }
         val work = np.workContext
         val worker = remember(work) {
             val d = work[ContinuationInterceptor] ?: scope.coroutineContext[ContinuationInterceptor]
@@ -3789,7 +3807,7 @@ class MusicHost<S : Any> internal constructor(
                     saver.soon = t >= from
                     saver.groundSoon = t >= soonAt
                     if (t >= from) saver.lay?.ahead(t, due)
-                    if (t >= soonAt) saverGround(saver, env.np, np.workContext, true)
+                    if (t >= soonAt) saverGround(saver, env.np, np.workContext, true, grow)
                     val p = saverPhoto()
                     val lead = if (g.blur && p != null && saver.store?.of(p) == null) soonAt else due
                     val at = if (t < from) from else due
@@ -3814,7 +3832,7 @@ class MusicHost<S : Any> internal constructor(
         val e = parts.e
         val ground = parts.ground
         val phone by app.phone.collectAsState()
-        SaverFeeds(r, parts, gate, np, backdrop, src, phone?.track?.art, s, app::log, ::now, ::mvDue, ::mvKnown)
+        SaverFeeds(r, parts, gate, np, backdrop, src, phone?.track?.art, s, app::log, ::now, ::mvDue, ::mvKnown, grow)
         MvPieces(r, parts, false)
         LaunchedEffect(this) {
             var was: Boolean? = null
@@ -3887,8 +3905,9 @@ class MusicHost<S : Any> internal constructor(
             snapshotFlow { r.zoom }.collect { if (it == null) paint.dropBands() }
         }
         MvCanvas(r, e)
+        val g = grow
         Canvas(
-            Modifier.offset { IntOffset(env.npX, 0) }.pxSize(s.widthPx, s.heightPx)
+            Modifier.offset { IntOffset(env.npX, 0) }.pxSize(s.widthPx, s.heightPx).bleed(g)
                 .graphicsLayer { alpha = if (r.zoom != null || r.t16At >= 0) 1f else e.progress(r.tick) },
         ) {
             val t = r.tick
@@ -3899,16 +3918,16 @@ class MusicHost<S : Any> internal constructor(
                     drawRect(Ink.bg)
                     with(ground) { wake(e, b, t, r.wakeGround, z.alpha(NpWakeBand.Art, t)) }
                 }
-                wakeOps(paint, z, t, bands)
+                inset(g.left.toFloat(), g.top.toFloat(), g.right.toFloat(), g.bottom.toFloat()) { wakeOps(paint, z, t, bands) }
                 return@Canvas
             }
             if (t16 >= 0) {
                 with(ground) { staged(b, t, t16, gate.value.blur && saverPhoto() != null, r.t16Photo) }
-                npZoomOps(paint, t16Parts(t - t16), t - t16, t)
+                inset(g.left.toFloat(), g.top.toFloat(), g.right.toFloat(), g.bottom.toFloat()) { npZoomOps(paint, t16Parts(t - t16), t - t16, t) }
                 return@Canvas
             }
             if (e.mvOn) return@Canvas
-            saverScene(parts, paint, t, bands)
+            saverScene(parts, paint, t, bands, g)
         }
     }
 
@@ -4026,7 +4045,7 @@ fun <S : Any> rememberMusicHost(
         np.lyrics.held = held
         onDispose { if (np.lyrics.held === held) np.lyrics.held = { null } }
     }
-    host.update(app, env, src, volume, types, phone, feed, npGeo, npHalves, npHalfInks, navGround, npSplit, view, settings.mapValues { it.value.first }, eq.mapValues { it.value.first })
+    host.update(app, env, src, volume, types, phone, feed, npGeo, npHalves, npHalfInks, navGround, npSplit, view, settings.mapValues { it.value.first }, eq.mapValues { it.value.first }, LocalScene.current)
     return host
 }
 
@@ -4057,7 +4076,15 @@ private class AdjustDown {
     var number = -1
 }
 
-private fun mvFrame(x: Int, y: Int, box: Scale, split: NpSplit?, np: Scale): MvFrame {
-    val u = split?.upper?.g?.s ?: return MvFrame(x, y, box.widthPx, box.heightPx, np.stdPpu, np.board)
-    return MvFrame(x, y, box.widthPx, u.heightPx, u.stdPpu, u.board)
+private fun mvFrame(b: Bleed, g: Bleed, box: Scale, split: NpSplit?, np: Scale): MvFrame {
+    val x = b.left - g.left
+    val y = b.top - g.top
+    val w = box.widthPx + g.left + g.right
+    val u = split?.upper?.g?.s ?: return MvFrame(x, y, w, box.heightPx + g.top + g.bottom, np.stdPpu, np.board)
+    return MvFrame(x, y, w, u.heightPx + g.top, u.stdPpu, u.board)
+}
+
+private fun sceneOrigin(s: Scale, g: Bleed): TransformOrigin {
+    val c = Rect(-g.left.toFloat(), -g.top.toFloat(), (s.widthPx + g.right).toFloat(), (s.heightPx + g.bottom).toFloat()).center
+    return TransformOrigin(c.x / s.widthPx, c.y / s.heightPx)
 }

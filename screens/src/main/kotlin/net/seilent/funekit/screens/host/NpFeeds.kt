@@ -38,17 +38,18 @@ fun NpGround(
     work: CoroutineContext,
     now: () -> Long,
     cut: (same: Boolean) -> Boolean,
+    grow: Bleed = Bleed(),
     onShown: (id: Any?, same: Boolean) -> Unit = { _, _ -> },
 ) {
     val pic by backdrop.collectAsState()
     var blurred by remember { mutableStateOf<Blurred?>(null) }
     var showing by remember { mutableStateOf<Any?>(null) }
-    LaunchedEffect(art, cover, scale) {
-        if (!cover || art == null || blurred?.of(art, scale) == true) return@LaunchedEffect
-        val img = withContext(work) { CoverBlur.image(art, scale.widthPx, scale.heightPx, scale) }
-        blurred = Blurred(art, scale, img?.let { NpPicture(it, whole = true) }, artId)
+    LaunchedEffect(art, cover, scale, grow) {
+        if (!cover || art == null || blurred?.of(art, scale, grow) == true) return@LaunchedEffect
+        val img = withContext(work) { CoverBlur.image(art, scale.widthPx + grow.left + grow.right, scale.heightPx + grow.top + grow.bottom, scale) }
+        blurred = Blurred(art, scale, grow, img?.let { NpPicture(it, whole = true) }, artId)
     }
-    val done = blurred?.takeIf { it.of(art, scale) }
+    val done = blurred?.takeIf { it.of(art, scale, grow) }
     val wait = cover && art != null && done == null
     val want = (if (cover) done?.picture else null) ?: pic
     LaunchedEffect(want, wait) {
@@ -89,6 +90,6 @@ fun rememberNpFeeds(
     return feeds
 }
 
-private class Blurred(val art: ImageBitmap, val scale: Scale, val picture: NpPicture?, val artId: Any?) {
-    fun of(a: ImageBitmap?, s: Scale): Boolean = art === a && scale == s
+private class Blurred(val art: ImageBitmap, val scale: Scale, val grow: Bleed, val picture: NpPicture?, val artId: Any?) {
+    fun of(a: ImageBitmap?, s: Scale, g: Bleed): Boolean = art === a && scale == s && grow == g
 }

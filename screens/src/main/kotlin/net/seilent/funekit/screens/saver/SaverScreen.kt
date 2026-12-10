@@ -22,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -47,6 +49,7 @@ import net.seilent.funekit.kit.saver.SaverScenes
 import net.seilent.funekit.kit.saver.SaverTiles
 import net.seilent.funekit.kit.saver.Worker
 import net.seilent.funekit.kit.saver.saverLanes
+import net.seilent.funekit.screens.host.Bleed
 import net.seilent.funekit.screens.host.NpFeeds
 import net.seilent.funekit.screens.host.npHasTrack
 import net.seilent.funekit.screens.music.MusicSource
@@ -121,12 +124,12 @@ internal fun rememberSaverParts(
     return remember(e, text, tiles, ground, store, lay) { SaverParts(e, text, tiles, ground, store, lay) }
 }
 
-internal fun saverGround(r: SaverRun, s: Scale, work: CoroutineContext, soon: Boolean) {
+internal fun saverGround(r: SaverRun, s: Scale, work: CoroutineContext, soon: Boolean, grow: Bleed = Bleed()) {
     val f = r.store ?: return
     val g = r.gate?.value
     val shown = r.up && !r.hiding
     val live = shown || (g != null && g.mode != SaverMode.Off)
-    f.tick(r.photo()?.takeIf { g?.blur == true && live && !r.mvDue }, s.widthPx, s.heightPx, shown || soon, s, work)
+    f.tick(r.photo()?.takeIf { g?.blur == true && live && !r.mvDue }, s.widthPx + grow.left + grow.right, s.heightPx + grow.top + grow.bottom, shown || soon, s, work)
 }
 
 @Composable
@@ -143,9 +146,10 @@ internal fun SaverFeeds(
     now: () -> Long,
     mvDue: () -> Boolean = { false },
     mvKnown: () -> Boolean = { true },
+    grow: Bleed = Bleed(),
 ) {
     SaverTrackFeeds(r, p, gate, np, now, mvDue, mvKnown)
-    SaverLaneFeeds(r, p, gate, np, backdrop, src, phoneArt, s, log)
+    SaverLaneFeeds(r, p, gate, np, backdrop, src, phoneArt, s, log, grow)
 }
 
 @Composable
@@ -210,6 +214,7 @@ internal fun SaverLaneFeeds(
     phoneArt: KitImage?,
     s: Scale,
     log: (String) -> Unit,
+    grow: Bleed = Bleed(),
 ) {
     val e = p.e
     var generation by remember(src) { mutableLongStateOf(0L) }
@@ -222,9 +227,10 @@ internal fun SaverLaneFeeds(
         snapshotFlow { backdrop.revision }.collect { r.poke() }
     }
     val scale = rememberUpdatedState(s)
+    val grown = rememberUpdatedState(grow)
     LaunchedEffect(r) {
-        snapshotFlow { listOf(gate.value, backdrop.revision, r.up, r.hiding, r.groundSoon, scale.value) }.collect {
-            saverGround(r, scale.value, np.workContext, r.groundSoon)
+        snapshotFlow { listOf(gate.value, backdrop.revision, r.up, r.hiding, r.groundSoon, scale.value, grown.value) }.collect {
+            saverGround(r, scale.value, np.workContext, r.groundSoon, grown.value)
             r.poke()
         }
     }
@@ -263,9 +269,15 @@ internal suspend fun SaverParts.settle(r: SaverRun, t: Long, staged: Boolean): B
     return true
 }
 
-internal fun DrawScope.saverScene(p: SaverParts, paint: NpPaint, t: Long, layer: GraphicsLayer) {
+internal fun DrawScope.saverScene(p: SaverParts, paint: NpPaint, t: Long, layer: GraphicsLayer, grow: Bleed? = null) {
     with(p.ground) { ground(p.e, t) }
-    if (!iludeOps(paint, p.e, p.e.stage(t), t, null, layer)) saverLanes(p.e, t, null)
+    if (grow == null) {
+        if (!iludeOps(paint, p.e, p.e.stage(t), t, null, layer)) saverLanes(p.e, t, null)
+        return
+    }
+    inset(grow.left.toFloat(), grow.top.toFloat(), grow.right.toFloat(), grow.bottom.toFloat()) {
+        if (!iludeOps(paint, p.e, p.e.stage(t), t, null, layer)) clipRect { saverLanes(p.e, t, null) }
+    }
 }
 
 @Composable
