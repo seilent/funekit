@@ -20,8 +20,6 @@ import net.seilent.funekit.gen.Tok
 
 private class Touch(base: ViewConfiguration, override val touchSlop: Float) : ViewConfiguration by base {
     override val longPressTimeoutMillis: Long get() = Tok.input_keyHoldMs.toLong()
-    override val doubleTapTimeoutMillis: Long get() = 0
-    override val doubleTapMinTimeMillis: Long get() = 0
     override val minimumTouchTargetSize: DpSize get() = DpSize.Zero
 }
 
