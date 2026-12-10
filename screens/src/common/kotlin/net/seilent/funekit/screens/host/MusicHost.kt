@@ -3613,6 +3613,8 @@ class MusicHost<S : Any> internal constructor(
 
     val sceneShown: Boolean get() = sceneNow.value
 
+    fun mvEntries(track: Long): LongArray? = saver.scenes?.takeIf { saver.words.track(it) == track }?.mv?.entries()
+
     internal val npCovered: Boolean get() = saver.full
 
     internal fun npStripShown(): Boolean = stack.top?.let(::isNp) == true && !saverShown

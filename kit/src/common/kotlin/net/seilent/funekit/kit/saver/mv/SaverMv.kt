@@ -330,6 +330,12 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
 
     fun position(now: Long): Long = clock.pos(pos, now)
 
+    fun entries(): LongArray? {
+        val p = plan ?: return null
+        if (job != null || words == null || words !== wantWords) return null
+        return p.lines.filter(::mvKeyed).map(MvLine::ms).toLongArray()
+    }
+
     internal fun takes(p: MvPlan): List<MvTake> {
         for (e in takes) if (e.plan === p && e.walk === walk && e.landed == walk.landed) return e.shots
         val e = takes[if (takes[0].plan === p) 0 else if (takes[1].plan === p || takes[0].plan === plan) 1 else 0]

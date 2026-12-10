@@ -43,6 +43,8 @@ internal class SaverWordsFeed {
         return e.setMv(mv, known, now)
     }
 
+    fun track(e: SaverScenes): Long? = key?.takeIf { it.on && e === fed }?.track
+
     fun drop(e: SaverScenes) {
         if (fed === e) fed = null
     }

@@ -83,6 +83,8 @@ private val mixMs = max(1L, ms(fx(Tok.motion_mvShotMix)).toLong())
 private val inEMs = ms(fx(Tok.motion_mvShotInE)).toLong()
 private val inSMs = ms(fx(Tok.motion_mvShotInS)).toLong()
 
+internal fun mvKeyed(l: MvLine): Boolean = l.entry && l.ms >= upMs + holdMs
+
 class MvExpo {
     var gain = A256.toInt()
     var lift = 0
@@ -106,7 +108,7 @@ private inline fun events(p: MvPlan, from: Long, to: Long, visit: (Int, Long) ->
     val ahead = max(holdMs, mvSwapMs)
     while (i < p.lines.size && p.lines[i].ms - ahead <= to + before) {
         val l = p.lines[i]
-        if (l.entry && l.ms >= upMs + holdMs) visit(ENTRY, l.ms - holdMs)
+        if (mvKeyed(l)) visit(ENTRY, l.ms - holdMs)
         if (l.cut) {
             var end = false
             for (k in 0 until p.gaps.size) end = end || (p.gaps[k].b == l.ms && p.gaps[k].b < p.end)
