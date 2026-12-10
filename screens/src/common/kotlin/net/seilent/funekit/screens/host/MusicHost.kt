@@ -512,6 +512,7 @@ class MusicHost<S : Any> internal constructor(
     private var opens = 0
     private var resumeFrom: PlayerState? = null
     private var returnAsked = false
+    private var returnStarts = false
     private var owed by mutableLongStateOf(0L)
     internal val saver = SaverRun()
     val hud = VolumeHud(env.np.board, env.np.w, env.np.h, env.np.canvasW)
@@ -864,10 +865,10 @@ class MusicHost<S : Any> internal constructor(
     }
 
     fun started(t: Turn<S>) {
-        if (returnAsked) {
+        if (returnStarts) {
+            returnStarts = false
             returnAsked = false
-            val c = idle
-            if (c != null && t.to?.let(::isNp) == true) c.returnedAt(now())
+            idle?.returnedAt(now())
         }
         npHides = t.kind == MoveKind.T7 || t.kind == MoveKind.T8
         if (t.popping) entryOf(t.to)?.let { shown(it, true) }
@@ -1370,16 +1371,23 @@ class MusicHost<S : Any> internal constructor(
     }
 
     fun openNp(form: NpForm) {
-        if (!npHasTrack(np) || stack.phase != Phase.Rest || stack.overlay != null) return
-        if (stack.pages.any(::isNp)) return
-        if (homeBusy(now())) return
-        val t = now()
+        if (!npPushes()) return
+        npPushed(form, now())
+        stack.push(at(MusicPage.NowPlaying, MoveKind.T7), MoveKind.T7)
+    }
+
+    private fun npPushes(): Boolean {
+        if (!npHasTrack(np) || stack.phase != Phase.Rest || stack.overlay != null) return false
+        if (stack.pages.any(::isNp)) return false
+        return !homeBusy(now())
+    }
+
+    private fun npPushed(form: NpForm, t: Long) {
         opens++
         movePaint.npForm = form
         np.sync(np.shown, t)
         np.resetFocus(t)
         env.poke()
-        stack.push(at(MusicPage.NowPlaying, MoveKind.T7), MoveKind.T7)
     }
 
     internal fun openNp(form: NpForm, resume: suspend () -> Unit) {
@@ -1580,23 +1588,53 @@ class MusicHost<S : Any> internal constructor(
     }
 
     fun goNp() {
-        val top = stack.top
-        if (!npHasTrack(np) || stack.phase != Phase.Rest || stack.overlay != null || (top != null && isNp(top))) return
-        val form = npOpenForm(top == null, app.homeFront())
+        val form = npGoes() ?: return
         val kept = stack.pages.lastOrNull(::isNp)
         if (kept == null) {
             openNp(form)
             return
         }
         val t = now()
+        npKept(form, t)
+        val h = stack.popToNp(kept, t, NowPlayingModel.HOLD_CAP)
+        opened = h
+        h.done()
+    }
+
+    private fun npGoes(): NpForm? {
+        val top = stack.top
+        if (!npHasTrack(np) || stack.phase != Phase.Rest || stack.overlay != null || (top != null && isNp(top))) return null
+        return npOpenForm(top == null, app.homeFront())
+    }
+
+    private fun npKept(form: NpForm, t: Long) {
         opens++
         movePaint.npForm = form
         np.resetFocus(t)
         np.lyrics.open(np.shown.track, np.variant, paused())
         env.poke()
-        val h = stack.popToNp(kept, t, NowPlayingModel.HOLD_CAP)
+    }
+
+    private fun returnNp(ok: () -> Boolean): Boolean {
+        val form = npGoes() ?: return false
+        val kept = stack.pages.lastOrNull(::isNp)
+        if (kept == null) {
+            if (!npPushes()) return false
+            stack.push(at(MusicPage.NowPlaying, MoveKind.T7), MoveKind.T7, ok = {
+                returnStarts = ok()
+                if (returnStarts) npPushed(form, now())
+                returnStarts
+            })
+            return true
+        }
+        val h = stack.popToNp(kept, now(), NowPlayingModel.HOLD_CAP, ok = {
+            returnStarts = ok()
+            if (returnStarts) npKept(form, now())
+            returnStarts
+        })
         opened = h
         h.done()
+        return true
     }
 
     private fun returnArmed(c: IdleClock): Boolean {
@@ -1626,9 +1664,11 @@ class MusicHost<S : Any> internal constructor(
             if (!returnArmed(c) || now() - c.last < RETURN_MS) continue
             val seen = returnInputs(c)
             returnAsked = true
-            goNp()
+            val asked = returnNp { !homeBusy(now()) && returnArmed(c) && now() - c.last >= RETURN_MS }
             while (returnAsked && stack.moving) withFrameMillis { }
+            val refused = asked && returnAsked
             returnAsked = false
+            if (refused) continue
             if (!c.spent) snapshotFlow { returnInputs(c) }.first { it != seen }
         }
     }
