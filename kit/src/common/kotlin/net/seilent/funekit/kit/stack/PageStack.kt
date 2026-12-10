@@ -172,10 +172,10 @@ class PageStack<P : Any>(
         ask(a)
     }
 
-    fun push(page: P, kind: MoveKind, row: Int = -1, album: Long = NO_ALBUM) {
+    fun push(page: P, kind: MoveKind, row: Int = -1, album: Long = NO_ALBUM, ok: () -> Boolean = { true }) {
         val r = armed(kind, row)
         ask { now ->
-            if (phase != Phase.Rest || overlay != null) return@ask
+            if (phase != Phase.Rest || overlay != null || !ok()) return@ask
             start(Turn(kind, top, page, popping = false, row = r, album = album), now, retarget = false)
         }
     }
@@ -756,19 +756,19 @@ class PageStack<P : Any>(
 
     fun cutThenPush(page: P, tapAt: Long, boundMs: Long): PlayOpen = playOpen(OpenForm.Cut, page, tapAt, boundMs)
 
-    fun popToNp(np: P, tapAt: Long, boundMs: Long): PlayOpen = playOpen(OpenForm.Keep, np, tapAt, boundMs)
+    fun popToNp(np: P, tapAt: Long, boundMs: Long, ok: () -> Boolean = { true }): PlayOpen = playOpen(OpenForm.Keep, np, tapAt, boundMs, ok)
 
-    private fun playOpen(form: OpenForm, page: P, tapAt: Long, boundMs: Long): PlayOpen {
+    private fun playOpen(form: OpenForm, page: P, tapAt: Long, boundMs: Long, ok: () -> Boolean = { true }): PlayOpen {
         onMain("a play open")
         checkNotNull(gate) { "a play open needs the stack's InputGate" }
         val h = PlayOpen(tapAt, boundMs, ::openDone, ::openFail)
         pending++
         gateNow()
-        ask { now -> arm(h, form, page, now) }
+        ask { now -> arm(h, form, page, now, ok) }
         return h
     }
 
-    private fun arm(h: PlayOpen, form: OpenForm, page: P, now: Long) {
+    private fun arm(h: PlayOpen, form: OpenForm, page: P, now: Long, ok: () -> Boolean) {
         pending--
         val back = gate?.backOwed == true
         gate?.backOwed = false
@@ -777,7 +777,7 @@ class PageStack<P : Any>(
             gateNow()
             return
         }
-        if (phase != Phase.Rest || (form != OpenForm.Cut && overlay != null)) {
+        if (phase != Phase.Rest || (form != OpenForm.Cut && overlay != null) || !ok()) {
             h.state = PlayOpen.State.Local
             gateNow()
             return
