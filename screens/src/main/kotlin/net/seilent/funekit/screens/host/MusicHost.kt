@@ -496,6 +496,9 @@ class MusicHost<S : Any> internal constructor(
     private var navGround by mutableStateOf(navGround0)
     private var split by mutableStateOf(split0)
     private var grow by mutableStateOf(Bleed())
+    private var sceneTail by mutableStateOf(false)
+    private var groundSeen by mutableStateOf(false to false)
+    private val sceneNow = derivedStateOf { saverShown || sceneTail }
     private var scaleAt: List<Any> = scaleKey(env.page)
     private var splitAt: NpSplit? = split
     private var phone: PhoneSession? = null
@@ -2734,7 +2737,7 @@ class MusicHost<S : Any> internal constructor(
                             variantFade = rest && stack.top == sc && stack.overlay == null && !saver.up && idle?.away != true,
                             bandX = npX,
                             grow = grow,
-                            clipped = { !saverShown },
+                            clipped = { !sceneShown },
                             halfInks = npHalfInks,
                         )
                     }
@@ -3003,11 +3006,29 @@ class MusicHost<S : Any> internal constructor(
 
     @Composable
     private fun NpBackdropFeed() {
+        val shown = saverShown
         val cover = np.lyricsView && np.lyrics.shown(np.variant) || (saver.up && saver.scenes?.mvOn != true && !app.backdropWanted(np.shown.track))
-        NpGround(backdrop, cover, np.art?.takeIf { !np.artPhone }, np.artId, app.backdrop, npGeo.s, np.workContext, ::now, { same -> same || saver.up }, grow) { id, same ->
+        val pending = NpGround(backdrop, cover, np.art?.takeIf { !np.artPhone }, np.artId, app.backdrop, npGeo.s, np.workContext, ::now, { same -> same || saver.up }, grow) { id, same ->
             npSongArt = id != null
             npCoverShown = id
             if (id != null && !same) app.npSongArtShown()
+        }
+        SideEffect { groundSeen = shown to pending }
+        LaunchedEffect(backdrop) {
+            try {
+                snapshotFlow { saverShown to groundSeen }.collect { (scene, seen) ->
+                    if (scene) {
+                        sceneTail = true
+                        return@collect
+                    }
+                    if (seen.first || seen.second) return@collect
+                    if (!sceneTail) return@collect
+                    while (!saverShown && backdrop.fading(now())) withFrameMillis { }
+                    if (!saverShown) sceneTail = false
+                }
+            } finally {
+                sceneTail = false
+            }
         }
     }
 
@@ -3570,6 +3591,8 @@ class MusicHost<S : Any> internal constructor(
     }
 
     val saverShown: Boolean get() = saver.up || saver.zoom != null
+
+    val sceneShown: Boolean get() = sceneNow.value
 
     internal val npCovered: Boolean get() = saver.full
 

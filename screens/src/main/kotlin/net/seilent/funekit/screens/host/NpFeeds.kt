@@ -40,10 +40,11 @@ fun NpGround(
     cut: (same: Boolean) -> Boolean,
     grow: Bleed = Bleed(),
     onShown: (id: Any?, same: Boolean) -> Unit = { _, _ -> },
-) {
+): Boolean {
     val pic by backdrop.collectAsState()
     var blurred by remember { mutableStateOf<Blurred?>(null) }
     var showing by remember { mutableStateOf<Any?>(null) }
+    var applied by remember { mutableStateOf<NpPicture?>(null) }
     LaunchedEffect(art, cover, scale, grow) {
         if (!cover || art == null || blurred?.of(art, scale, grow) == true) return@LaunchedEffect
         val img = withContext(work) { CoverBlur.image(art, scale.widthPx + grow.left + grow.right, scale.heightPx + grow.top + grow.bottom, scale) }
@@ -59,8 +60,10 @@ fun NpGround(
         val same = id != null && id === showing
         if (same && b.fading(t)) b.swap(want) else b.set(want, t, cut = cut(same))
         showing = id
+        applied = want
         onShown(id, same)
     }
+    return wait || want != applied
 }
 
 @Composable
@@ -85,9 +88,25 @@ fun rememberNpFeeds(
     val feed = NowPlayingFeed(np, g, src, p, null, log, now)
     val pic by backdrop.collectAsState()
     val feeds = remember(g, src) { NpFeeds(np, g, b, src) }
-    NpGround(b, cover(pic), np.art?.takeIf { !np.artPhone }, np.artId, backdrop, g.s, work, now, cut) { id, _ -> feeds.coverShown = id }
+    NpGroundFeed(b, cover(pic), np.art?.takeIf { !np.artPhone }, np.artId, backdrop, g.s, work, now, cut) { id, _ -> feeds.coverShown = id }
     feeds.feed = feed
     return feeds
+}
+
+@Composable
+private fun NpGroundFeed(
+    b: NpBackdrop,
+    cover: Boolean,
+    art: ImageBitmap?,
+    artId: Any?,
+    backdrop: StateFlow<NpPicture?>,
+    scale: Scale,
+    work: CoroutineContext,
+    now: () -> Long,
+    cut: (same: Boolean) -> Boolean,
+    onShown: (id: Any?, same: Boolean) -> Unit,
+) {
+    NpGround(b, cover, art, artId, backdrop, scale, work, now, cut, onShown = onShown)
 }
 
 private class Blurred(val art: ImageBitmap, val scale: Scale, val grow: Bleed, val picture: NpPicture?, val artId: Any?) {
