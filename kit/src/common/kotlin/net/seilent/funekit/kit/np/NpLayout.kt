@@ -6,6 +6,7 @@ import net.seilent.funekit.Landscape
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.gen.TokBoard
 import net.seilent.funekit.gen.TokLandscape
 import net.seilent.funekit.kit.Metrics
 import net.seilent.funekit.kit.motion.Part
@@ -40,6 +41,7 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar) {
     private val ls = s.landscape
     val landscape: Boolean = ls != null
     private val dy: Float = if (ls != null) ls.npArtTopLand + Tok.capHeight * Roles.npViewArtist.size - ls.npArtistYLand else 0f
+    private val lift: Float = if (b.canvasH > TokBoard.a105.canvasH) max(0f, (TokBoard.a105.npAlbumY - TokBoard.a105.npArtistY) - (b.npAlbumY - b.npArtistY)) else 0f
     private val textXU: Float = ls?.npTextXLand ?: Tok.npTextX
     private val artU: Float = ls?.npArtLand ?: b.npArt
     private val artXU: Float = ls?.npArtXLand ?: Tok.npArtX
@@ -62,9 +64,9 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar) {
 
     val textX64: Int = pen64(textXU, p)
     val textClip: NpRect = NpRect(px(textXU, p), 0, px(if (ls != null) s.canvasW - Tok.edge else Tok.npTextRight, p), s.heightPx)
-    val artistY: Int = px(if (ls != null) ls.npArtistYLand + dy else b.npArtistY, p)
+    val artistY: Int = px(if (ls != null) ls.npArtistYLand + dy else b.npArtistY - lift, p)
     val albumY: Int = px(if (ls != null) ls.npAlbumYLand + dy else b.npAlbumY, p)
-    val fromY: Int = px(if (ls != null) ls.npFromBaselineLand + dy else b.npFromBaseline, p)
+    val fromY: Int = px(if (ls != null) ls.npFromBaselineLand + dy else b.npFromBaseline - lift, p)
 
     val artSide: Int = px(artU, p)
     val artX: Int = px(artXU, p)
