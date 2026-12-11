@@ -75,6 +75,13 @@ fun nextPhoneRepeat(r: PhoneRepeat): PhoneRepeat = when (r) {
 
 fun npHasTrack(np: NowPlayingModel): Boolean = np.shown.track != null
 
+internal fun npShowsTrack(np: NowPlayingModel): Boolean {
+    val s = np.shown
+    if (s.track == null) return false
+    val art = np.phone?.let { it.art != null } ?: (s.art != null)
+    return art || s.title.isNotBlank() || s.artist.isNotBlank() || s.album.isNotBlank()
+}
+
 internal fun npInfoTrack(np: NowPlayingModel): Long? = if (np.state.service != null) null else np.shown.track
 
 fun npReadIn(np: NowPlayingModel, src: MusicSource): Boolean {

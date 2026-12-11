@@ -70,6 +70,8 @@ interface MusicApp<S : Any> {
 
     val noSynced: NoSynced get() = NoSynced.Saver
 
+    val idleReturn: Boolean get() = true
+
     fun npArtHold(): Boolean = false
 
     fun npSongArtShown() {}

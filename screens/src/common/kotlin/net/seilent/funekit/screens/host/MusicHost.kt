@@ -472,6 +472,7 @@ class MusicHost<S : Any> internal constructor(
     private var lyricsStyle by mutableStateOf(app0.lyricsStyle)
     private var noSynced by mutableStateOf(app0.noSynced)
     private var mvOffered by mutableStateOf(app0.mvOffered)
+    private var idleReturn by mutableStateOf(app0.idleReturn)
     private var env by mutableStateOf(env0)
     private var src by mutableStateOf(src0)
     private var volume by mutableStateOf(volume0)
@@ -602,6 +603,7 @@ class MusicHost<S : Any> internal constructor(
         lyricsStyle = app.lyricsStyle
         noSynced = app.noSynced
         mvOffered = app.mvOffered
+        idleReturn = app.idleReturn
         this.env = env
         if (src !== this.src) dropExits()
         this.src = src
@@ -1640,13 +1642,13 @@ class MusicHost<S : Any> internal constructor(
     private fun returnArmed(c: IdleClock): Boolean {
         val top = stack.top
         return !c.away && !c.held && !c.spent && !stack.backing && hubOf(top)?.search?.open != true && browseOf(top)?.query?.open != true && fieldRun == null &&
-            !stack.armed && !stack.taken && npHasTrack(np) && stack.phase == Phase.Rest && stack.overlay == null && top?.let(::isNp) != true &&
-            top?.let(app::rescan) == null && top?.let(app::artPick) == null
+            !stack.armed && !stack.taken && idleReturn && npHasTrack(np) && (saver.playing || npShowsTrack(np)) && stack.phase == Phase.Rest &&
+            stack.overlay == null && top?.let(::isNp) != true && top?.let(app::rescan) == null && top?.let(app::artPick) == null
     }
 
     private fun returnInputs(c: IdleClock): List<Any?> {
         val top = stack.top
-        return listOf(c.away, c.held, c.spent, stack.backing, hubOf(top)?.search?.open, browseOf(top)?.query?.open, fieldRun, stack.armed, stack.taken, np.shown.track, stack.phase, stack.overlay, top)
+        return listOf(c.away, c.held, c.spent, stack.backing, hubOf(top)?.search?.open, browseOf(top)?.query?.open, fieldRun, stack.armed, stack.taken, idleReturn, np.shown.track, saver.playing, npShowsTrack(np), stack.phase, stack.overlay, top)
     }
 
     private suspend fun npReturn(c: IdleClock) {
