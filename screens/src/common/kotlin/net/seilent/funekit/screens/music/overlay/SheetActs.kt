@@ -19,15 +19,15 @@ const val PIN_TOAST = "Pinned to Quickplay."
 const val UNPIN_TOAST = "Unpinned from Quickplay."
 const val NEW_PLAYLIST = "new playlist"
 const val ADDED_TO = "added to "
-const val NOT_READABLE = "playlist not readable"
+const val NOT_READABLE = "playlist not changed"
 const val SONG_NOT_DELETED = "song not deleted"
 const val ALBUM_NOT_DELETED = "album not deleted"
 const val BOOK_NOT_DELETED = "book not deleted"
 const val FILE_NOT_DELETED = "file not deleted"
-const val READ_ONLY = "card is read only"
+const val READ_ONLY = "card read only"
 const val CUE_PART = "part of a cue image"
 const val CARD_GONE = "card not available"
-const val FAVS_UNREADABLE = "favorites not readable"
+const val FAVS_UNREADABLE = "favorites not changed"
 const val NOT_RENAMED = "playlist not renamed"
 const val NAME_TAKEN = "name taken"
 const val NAME_NOT_ALLOWED = "name not allowed"
@@ -64,24 +64,23 @@ sealed interface DeleteDone {
     }
 }
 
-class DeleteAsk(val title: String, val items: List<String>, val lead: Int, val focus: Int, val yes: String)
+class DeleteAsk(val title: String, val items: List<String>, val lead: Int, val focus: Int)
 
 fun deleteAsk(t: SheetTarget, songs: Int, files: Int = 0, file: String? = null, chapters: Int = 0): DeleteAsk {
     if (t.kind == SheetKind.Book) {
         val lead = listOfNotNull(t.title, files.takeIf { it > 0 }?.let { if (it == 1) "1 file" else "$it files" })
-        val items = lead + listOf(DELETE_BOOK, KEEP_BOOK)
-        return DeleteAsk(DELETE_BOOK_ASK, items, lead.size, items.lastIndex, DELETE_BOOK)
+        val items = lead + listOf(YES, NO)
+        return DeleteAsk(DELETE_BOOK_ASK, items, lead.size, items.lastIndex)
     }
     if (t.kind == SheetKind.Chapter) {
         val lead = listOfNotNull(file ?: t.title, chapters.takeIf { it > 1 }?.let { "$it chapters" })
-        val items = lead + listOf(DELETE_FILE, KEEP_FILE)
-        return DeleteAsk(DELETE_FILE_ASK, items, lead.size, items.lastIndex, DELETE_FILE)
+        val items = lead + listOf(YES, NO)
+        return DeleteAsk(DELETE_FILE_ASK, items, lead.size, items.lastIndex)
     }
     val album = t.kind == SheetKind.Album
-    val yes = if (album) DELETE_ALBUM else DELETE_SONG
     val lead = if (album) listOf(t.title, if (songs == 1) "1 song" else "$songs songs") else listOf(t.title)
-    val items = lead + listOf(yes, if (album) KEEP_ALBUM else KEEP_SONG)
-    return DeleteAsk(if (album) DELETE_ALBUM_ASK else DELETE_SONG_ASK, items, lead.size, items.lastIndex, yes)
+    val items = lead + listOf(YES, NO)
+    return DeleteAsk(if (album) DELETE_ALBUM_ASK else DELETE_SONG_ASK, items, lead.size, items.lastIndex)
 }
 
 fun deleteToast(t: SheetTarget, d: DeleteDone): SheetDone.Toast? {

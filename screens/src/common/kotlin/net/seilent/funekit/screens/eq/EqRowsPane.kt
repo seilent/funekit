@@ -55,14 +55,14 @@ private const val GRAPHIC = "graphic"
 private const val TYPE_VALUE = "type value"
 private const val DELETE_ASK = "delete preset?"
 private const val DELETE = "delete preset"
-private const val KEEP = "keep preset"
 private const val UPDATE_ASK = "update preset?"
 private const val UPDATE = "update preset"
 private const val RENAME = "rename preset"
 private const val TOO_MANY = "too many presets"
 private const val RESET_ASK = "reset custom?"
 private const val RESET = "reset custom"
-private const val KEEP_CUSTOM = "keep custom"
+private const val YES = "yes"
+private const val NO = "no"
 private const val NAME_TAKEN = "name taken"
 private const val NAME_NOT_ALLOWED = "name not allowed"
 private const val NOT_SAVED = "preset not saved"
@@ -487,7 +487,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
 
     private fun delete(p: EqPivot, acts: EqActs): Boolean {
         val (key, name) = presetOf(p) ?: return false
-        return showSheet(p, acts, SettingSheet(MenuForm.Dlg, DELETE_ASK, listOf(DELETE, KEEP), focus = 1, confirm = true), { i ->
+        return showSheet(p, acts, SettingSheet(MenuForm.Dlg, DELETE_ASK, listOf(YES, NO), focus = 1, confirm = true), { i ->
             if (i == 0) {
                 send(acts, p.name, false, { rows.delete(p.slot, key) }) { r -> if (r == EqOutcome.Failed) acts.toast(NOT_DELETED, name) }
             }
@@ -496,7 +496,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
     }
 
     private fun update(p: EqPivot, name: String, acts: EqActs): Boolean {
-        val items = listOf(name, UPDATE, KEEP)
+        val items = listOf(name, YES, NO)
         return showSheet(p, acts, SettingSheet(MenuForm.Dlg, UPDATE_ASK, items, lead = 1, mixedRow = 0, focus = items.lastIndex, confirm = true, wrapLead = true), { i ->
             if (i == 1) {
                 send(acts, p.name, false, { rows.update(p.slot, name) }) { r -> if (r == EqOutcome.Refused || r == EqOutcome.Failed) acts.toast(NOT_SAVED, name) }
@@ -506,7 +506,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
     }
 
     private fun reset(p: EqPivot, acts: EqActs): Boolean =
-        showSheet(p, acts, SettingSheet(MenuForm.Dlg, RESET_ASK, listOf(RESET, KEEP_CUSTOM), focus = 1, confirm = true), { i ->
+        showSheet(p, acts, SettingSheet(MenuForm.Dlg, RESET_ASK, listOf(YES, NO), focus = 1, confirm = true), { i ->
             if (i == 0) send(acts, p.name, false, { rows.resetCustom(p.slot) })
             true
         }) {}

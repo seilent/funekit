@@ -86,7 +86,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 const val LOADING = "loading"
-const val NO_IMAGES = "no images"
+const val NO_IMAGES = "no photos"
 private const val HEAD_BASELINE = 35f
 private const val TILE_DROP = 5f
 private const val HIDDEN = -1

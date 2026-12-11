@@ -229,11 +229,11 @@ import net.seilent.funekit.screens.music.overlay.DeleteDone
 import net.seilent.funekit.screens.music.overlay.GO_TO_ALBUM
 import net.seilent.funekit.screens.music.overlay.GO_TO_ARTIST
 import net.seilent.funekit.screens.music.overlay.INFO
-import net.seilent.funekit.screens.music.overlay.KEEP_PLAYLIST
 import net.seilent.funekit.screens.music.overlay.MOVE_DOWN
 import net.seilent.funekit.screens.music.overlay.MOVE_UP
 import net.seilent.funekit.screens.music.overlay.NAME_NOT_ALLOWED
 import net.seilent.funekit.screens.music.overlay.NAME_TAKEN
+import net.seilent.funekit.screens.music.overlay.NO
 import net.seilent.funekit.screens.music.overlay.NOT_RENAMED
 import net.seilent.funekit.screens.music.overlay.OPEN_ALBUM
 import net.seilent.funekit.screens.music.overlay.OPEN_BOOK
@@ -248,6 +248,7 @@ import net.seilent.funekit.screens.music.overlay.SheetExtra
 import net.seilent.funekit.screens.music.overlay.SheetFrom
 import net.seilent.funekit.screens.music.overlay.SheetKind
 import net.seilent.funekit.screens.music.overlay.SheetTarget
+import net.seilent.funekit.screens.music.overlay.YES
 import net.seilent.funekit.screens.music.overlay.artistRows
 import net.seilent.funekit.screens.music.overlay.confirmDelete
 import net.seilent.funekit.screens.music.overlay.deleteAsk
@@ -323,12 +324,10 @@ private const val OVER = 1
 private const val ENTRY = OVER + 1
 private const val SAVER_OVER = 3
 private const val DISCARD_ASK = "discard text?"
-private const val DISCARD = "discard"
-private const val KEEP_TEXT = "keep"
 private const val LEAD_MS = 17L
 private const val MS_PER_S = 1000f
-private const val MODE_ON = "lyrics mode on"
-private const val MODE_OFF = "lyrics mode off"
+private const val MODE_ON = "lyrics on"
+private const val MODE_OFF = "lyrics off"
 
 data class Shown(val visible: Boolean, val frozen: Boolean)
 
@@ -1187,7 +1186,7 @@ class MusicHost<S : Any> internal constructor(
         val t = now()
         r.asking = true
         r.hides++
-        r.menu.open(MenuForm.Dlg, DISCARD_ASK, listOf(DISCARD, KEEP_TEXT), t, confirm = true)
+        r.menu.open(MenuForm.Dlg, DISCARD_ASK, listOf(YES, NO), t, confirm = true)
         r.menu.value(1, -1, false, t)
         frameMenu(r.menu, env.box)
         r.dlg.open(t)
@@ -1897,7 +1896,7 @@ class MusicHost<S : Any> internal constructor(
             val d = del ?: return true
             val a = deleteAsk(t, d.songs, d.files, d.file, d.chapters)
             openMenu(MenuForm.Dlg, a.title, a.items, false, 0, a.lead, true, { k ->
-                if (a.items[k] == a.yes) deleteYes(t, d, sheetSrc)
+                if (k == a.lead) deleteYes(t, d, sheetSrc)
                 true
             }) { menu -> menu.focus.set(a.focus, a.items.size, now(), false) }?.let(::libraryOver)
             return false
@@ -1928,16 +1927,16 @@ class MusicHost<S : Any> internal constructor(
             return false
         }
         if (word == DELETE_PLAYLIST) {
-            val ask = listOf(DELETE_PLAYLIST, KEEP_PLAYLIST)
+            val ask = listOf(YES, NO)
             openMenu(MenuForm.Dlg, DELETE_ASK, ask, false, -1, 0, true, { k ->
-                if (ask[k] == DELETE_PLAYLIST) scope.launch(FailFast) {
+                if (k == 0) scope.launch(FailFast) {
                     when (val d = act("delete playlist", DROP) { confirmDelete(DELETE_PLAYLIST, t.id, s) }) {
                         is SheetDone.Toast -> toast.show(now(), d.line, d.title, typed = d.typed)
                         else -> Unit
                     }
                 }
                 true
-            }) { menu -> menu.focus.set(ask.indexOf(KEEP_PLAYLIST), ask.size, now(), false) }?.let(::libraryOver)
+            }) { menu -> menu.focus.set(ask.lastIndex, ask.size, now(), false) }?.let(::libraryOver)
             return false
         }
         if (word == INFO) {

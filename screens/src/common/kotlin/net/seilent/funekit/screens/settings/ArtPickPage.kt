@@ -57,7 +57,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 const val PICK = "pick"
-const val NEXT_IMAGE = "next image"
+const val NEXT_IMAGE = "next photo"
 const val RESET = "reset"
 private const val PICK_X = 75f
 private const val HALF = 2
