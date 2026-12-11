@@ -31,9 +31,9 @@ object PickLink {
     data object Unsupported : Link
 
     const val UNSUPPORTED = "unsupported link"
-    const val UNREACHABLE = "link not reachable"
-    const val NOT_IMAGE = "not an image"
-    const val TOO_SMALL = "image too small"
+    const val UNREACHABLE = "link not loaded"
+    const val NOT_IMAGE = "not a photo"
+    const val TOO_SMALL = "photo too small"
     const val NOT_FOUND = "artist not found"
 
     private val MB_HOSTS = setOf("musicbrainz.org", "beta.musicbrainz.org")

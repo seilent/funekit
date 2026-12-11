@@ -53,7 +53,7 @@ data class Sources(
         const val GALLERY = "gallery"
 
         private val LABELS = mapOf(
-            Wikimedia.SOURCE to "commons",
+            Wikimedia.SOURCE to "wikimedia",
             THE_AUDIO_DB to "theaudiodb",
             DISCOGS to "discogs",
             FANART_TV to "fanart.tv",

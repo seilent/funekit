@@ -64,12 +64,12 @@ enum class Sent { OK, RETRY, REAUTH, SKIP, HOLD, KEY, YIELD }
 
 enum class SignIn(val row: String) {
     OFFLINE("no network"),
-    TRY_AGAIN("try again"),
+    TRY_AGAIN("server busy"),
     NOT_APPROVED("not approved"),
-    KEY("app key refused"),
+    KEY("unavailable"),
     FAILED("sign in failed"),
-    BUSY("busy"),
-    CHECK_FAILED("check failed"),
+    BUSY("server busy"),
+    CHECK_FAILED("not checked"),
     ;
 
     val keeps: Boolean get() = this == OFFLINE || this == TRY_AGAIN || this == BUSY || this == CHECK_FAILED || this == NOT_APPROVED
