@@ -206,15 +206,16 @@ fun NowPlayingFeed(np: NowPlayingModel, g: NpLayout, src: MusicSource?, phone: P
     }
     val ref = np.shown.art
     val phoneArt = phone?.track?.art
-    LaunchedEffect(track, ref, g.artSide, phoneArt, np.variant) {
+    val variant = np.variant
+    LaunchedEffect(track, ref, g.artSide, phoneArt, variant) {
         np.artSide = g.artSide
-        val key = listOf(track, ref, g.artSide, phoneArt, np.variant)
+        val key = listOf(track, ref, g.artSide, phoneArt, variant)
         if (np.artKey == key) return@LaunchedEffect
         val source = src
         var pic = 0L
         val warm = np.warm?.takeIf { it.track == track && it.ref == ref && it.side == g.artSide }
         val img = when {
-            np.variant -> phoneArt?.let { Kit.host.raster.compose(it) }
+            variant -> phoneArt?.let { p -> withContext(Dispatchers.Default) { Kit.host.raster.let { it.compose(it.square(p, g.artSide)) } } }
             ref == null || source == null -> null
             warm != null -> {
                 np.warm = null
@@ -235,7 +236,7 @@ fun NowPlayingFeed(np: NowPlayingModel, g: NpLayout, src: MusicSource?, phone: P
                 got?.single()?.let { Kit.host.raster.compose(it) }
             }
         }
-        if (np.variant) {
+        if (variant) {
             np.artPhone = true
             np.art = img
             np.artKey = key
