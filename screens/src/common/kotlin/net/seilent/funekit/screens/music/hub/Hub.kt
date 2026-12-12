@@ -276,6 +276,15 @@ class HubPane(val pivot: Int, first: Listing = hubListing(pivot, 0L)) {
 
     fun row(index: Int): Row? = if (index < 0) null else whole?.getOrNull(index) ?: paging.window?.row(index)
 
+    fun drawn(generation: Long): Boolean {
+        val m = map ?: return false
+        if (gen != generation || counted !== m) return false
+        if (whole != null) return true
+        val r = m.indices(track.drawFirst, track.rowAt(track.q + track.view - 1)) ?: return true
+        val w = paging.window ?: return false
+        return w.generation == generation && w.has(r.first, r.last)
+    }
+
     fun cell(row: Int, col: Int): Int = map?.at(row, col) ?: NO_CELL
 
     fun into(l: Listing, bump: Boolean = true) {

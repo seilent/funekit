@@ -219,6 +219,7 @@ internal fun describeReply(c: Call, b: Bound): String {
         name("overlay").value(m?.overlay)
         name("searchOpen").value(m?.searchOpen == true)
         name("player").value(m?.player)
+        name("library").value(m?.library)
         name("sheet")
         if (sheet == null) {
             nullValue()

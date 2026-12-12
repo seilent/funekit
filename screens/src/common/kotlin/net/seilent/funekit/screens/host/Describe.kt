@@ -1,6 +1,7 @@
 package net.seilent.funekit.screens.host
 
 import androidx.compose.ui.geometry.Rect
+import net.seilent.funekit.api.Card
 import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.Row
@@ -45,6 +46,10 @@ const val LYRICS_SYNCED = "synced"
 const val LYRICS_PLAIN = "plain"
 const val LYRICS_NONE = "none"
 const val OVERLAY_NONE = "none"
+const val LIBRARY_NONE = "none"
+const val LIBRARY_SWITCHING = "switching"
+const val LIBRARY_SCANNING = "scanning"
+const val LIBRARY_READY = "ready"
 
 class RowRead(
     val id: String,
@@ -69,6 +74,7 @@ class MusicRead(
     val overlay: String,
     val searchOpen: Boolean,
     val player: String,
+    val library: String,
     val toast: List<String>,
     val toastTrack: Boolean,
 )
@@ -173,6 +179,7 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
             st.playing -> PLAYER_PLAYING
             else -> PLAYER_PAUSED
         },
+        library = libraryWord(hubOf(top)),
         toast = if (shown && !toast.isTrack) listOf(toast.artist, toast.title).filter { it.isNotEmpty() } else emptyList(),
         toastTrack = shown && toast.isTrack,
     )
@@ -193,6 +200,18 @@ private fun npLyricsWord(np: NowPlayingModel): String {
         l.lines.isNotEmpty() -> LYRICS_SYNCED
         l.plain.isNotEmpty() -> LYRICS_PLAIN
         else -> LYRICS_NONE
+    }
+}
+
+private fun <S : Any> MusicHost<S>.libraryWord(hub: HubModel?): String {
+    val l = src?.library ?: return LIBRARY_NONE
+    val st = l.state.value
+    if (st.card != Card.Present) return LIBRARY_NONE
+    val g = l.generation.value
+    return when {
+        st.switching || g <= 0 || (hub != null && !hub.pane.drawn(g)) -> LIBRARY_SWITCHING
+        l.scan.value.running -> LIBRARY_SCANNING
+        else -> LIBRARY_READY
     }
 }
 
