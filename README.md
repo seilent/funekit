@@ -2,7 +2,8 @@
 
 The UI kit funeplayer and funeCOMP share: scale, tokens, touch, motion, page stack, rows, overlays, Quickplay and the
 now playing layout, in the form funeOS draws them; the player and library seam (`:api`), a made up library for debug
-builds (`:fake`) and the music screens (`:screens`).
+builds (`:fake`), the music screens (`:screens`) and a control for debug builds that device checks use over adb
+(`:drive`).
 
 Each app takes it as a submodule at `kit/` and pins one commit in `kit.pin` (`tools/kitset.sh`, `funekit.pin`).
 
