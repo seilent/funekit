@@ -55,10 +55,11 @@ private val FORMS = setOf(TAP, LONG, PRESS, SWIPE, FLING, SHOW)
 
 private class Pt(val ms: Long, val action: String, val x: Float, val y: Float)
 
-private class Plan(val p: Offset, val expect: String, val by: Offset = Offset.Zero)
+private class Plan(val p: Offset, val expect: String, val by: Offset = Offset.Zero, val ok: Set<String> = emptySet(), val quiet: Boolean = false)
 
 internal object Aims {
     private var seq = 0
+    private var back: String? = null
 
     suspend fun aim(c: Call, b: Bound, words: String): String {
         val t = words.split(' ').filter { it.isNotEmpty() }
@@ -75,6 +76,7 @@ internal object Aims {
             }
         }
         if (form !in FORMS) throw Refusal("$UNKNOWN $form")
+        if (form != SHOW) back = null
         val edge = where.startsWith(EDGE)
         val free = where == FREE || where.startsWith("$FREE:")
         if (form == SHOW && (edge || free)) throw Refusal("$UNKNOWN $form")
@@ -95,13 +97,16 @@ internal object Aims {
         val ns = nodes(b)
         val a = arbiterOf(b)
         val off = a?.rootOnScreen ?: Offset.Zero
+        val wins = ownCounts(b)
+        val hosted = b.host.ownTop() || b.host.hostOverlay()
+        kitOver(b)?.let { throw Refusal("$NOT_HIT $where $COVERED $it") }
         val plan = when {
-            free -> free(a, f, off, ns, where.substringAfter(':', "").ifEmpty { null })
-            edge -> edge(a, f, off, where.removePrefix(EDGE))
-            form == SHOW -> show(b, a, f, off, ns, where)
-            else -> target(a, f, off, ns, where)
+            free -> free(a, wins, f, off, ns, where.substringAfter(':', "").ifEmpty { null })
+            edge -> edge(a, hosted, f, off, ns, where.removePrefix(EDGE))
+            form == SHOW -> if (wins) ownShow(f, ns, where) else show(b, a, f, off, ns, where)
+            else -> target(a, wins, f, off, ns, where)
         }
-        fun ppu(): Float = a?.scale?.touchPpu ?: throw Refusal(NOT_SHOWN)
+        fun ppu(): Float = (a ?: b.host.arbiter?.takeIf { hosted })?.scale?.touchPpu ?: throw Refusal(NOT_SHOWN)
         val pts = when (form) {
             TAP -> press(plan.p, TAP_MS)
             LONG -> press(plan.p, Tok.input_keyHoldMs.toLong() + LONG_PAD_MS)
@@ -121,7 +126,7 @@ internal object Aims {
         }
         seq += 1
         val n = seq
-        Watch.arm(n, plan.p - off, plan.expect)
+        Watch.arm(n, if (wins) plan.p else plan.p - off, plan.expect, plan.ok, plan.quiet)
         Trace.add("aim", "$n $where $form ${plan.expect}", rest)
         return json {
             name("seq").value(n)
@@ -149,7 +154,7 @@ internal object Aims {
         }
     }
 
-    private fun target(a: Arbiter?, f: Frame, off: Offset, ns: List<Node>, where: String): Plan {
+    private fun target(a: Arbiter?, wins: Boolean, f: Frame, off: Offset, ns: List<Node>, where: String): Plan {
         val same = ns.filter { it.id == where }
         val n = same.firstOrNull { it.hit } ?: same.firstOrNull() ?: throw Refusal(NOT_SHOWN)
         val r = n.rect.intersect(f.bounds)
@@ -158,9 +163,10 @@ internal object Aims {
         f.check(p)
         val rp = p - off
         if (n.kind == OWN) {
-            a?.resolve(rp)?.let { throw Refusal("$NOT_HIT $where $COVERED ${hitId(it)}") }
-            return Plan(p, "hit $where")
+            if (!wins) throw Refusal("$NOT_HIT $where $COVERED ${a?.resolve(rp)?.let(::hitId) ?: a?.listName(rp) ?: NONE}")
+            return Plan(p, hitWord(hitOf(where), null), ok = chain(over(ns, p, n), where))
         }
+        if (wins) throw Refusal("$NOT_HIT $where $COVERED ${ownAt(ns, p)?.id ?: NONE}")
         a ?: throw Refusal(NOT_SHOWN)
         val h = a.resolve(rp)
         val list = if (h == null) a.listName(rp) else null
@@ -187,8 +193,16 @@ internal object Aims {
         return out
     }
 
-    private fun free(a: Arbiter?, f: Frame, off: Offset, ns: List<Node>, list: String?): Plan {
-        a ?: throw Refusal(NO_FREE)
+    private fun over(ns: List<Node>, p: Offset, n: Node): Node {
+        val top = ownAt(ns, p)
+        if (top == null || !holds(n, top)) throw Refusal("$NOT_HIT ${n.id} $COVERED ${top?.id ?: NONE}")
+        return top
+    }
+
+    private fun chain(top: Node, up: String): Set<String> = if (top.id == up) setOf(up) else (listOf(top.id) + top.under.takeWhile { it != up } + up).toSet()
+
+    private fun free(a: Arbiter?, wins: Boolean, f: Frame, off: Offset, ns: List<Node>, list: String?): Plan {
+        if (wins || a == null) throw Refusal(NO_FREE)
         val step = px(STEP_U, a.scale.touchPpu).coerceAtLeast(1).toFloat()
         val c = list?.let { l -> ns.firstOrNull { it.kind == Target.LIST && it.id == l }?.rect?.center ?: throw Refusal(NOT_SHOWN) } ?: f.bounds.center
         val w = f.bounds.width.toInt()
@@ -206,7 +220,7 @@ internal object Aims {
         throw Refusal(NO_FREE)
     }
 
-    private fun edge(a: Arbiter?, f: Frame, off: Offset, side: String): Plan {
+    private fun edge(a: Arbiter?, hosted: Boolean, f: Frame, off: Offset, ns: List<Node>, side: String): Plan {
         val zone = when (side) {
             Frame.LEFT -> f.gestures.left
             Frame.RIGHT -> f.gestures.right
@@ -225,6 +239,10 @@ internal object Aims {
         for (yy in ys.sortedBy { abs(it - mid) }) {
             val p = Offset(x, yy)
             if (f.excluded(p) || f.mandatory(p) || f.inIme(p) || f.inBars(p)) continue
+            if (hosted) {
+                val t = ownAt(ns, p)
+                return Plan(p, t?.let { hitWord(hitOf(it.id), null) } ?: HIT_NONE, ok = t?.let { it.under.toSet() + it.id }.orEmpty(), quiet = true)
+            }
             val rp = p - off
             val h = a?.resolve(rp)
             return Plan(p, hitWord(h, if (h == null) a?.listName(rp) else null))
@@ -260,6 +278,26 @@ internal object Aims {
         val rp = start - off
         val h = a.resolve(rp)
         return Plan(start, hitWord(h, if (h == null) a.listName(rp) else null), Offset(0f, endY - start.y))
+    }
+
+    private fun ownShow(f: Frame, ns: List<Node>, where: String): Plan {
+        ns.firstOrNull { it.id == where && it.kind != OWN }?.let { throw Refusal("$NOT_HIT $where $COVERED ${ownAt(ns, it.rect.intersect(f.bounds).center)?.id ?: NONE}") }
+        val page = where.substringBefore('/')
+        val lists = ns.filter { it.kind == OWN && it.list && it.id.substringBefore('/') == page }
+        val n = ns.firstOrNull { it.id == where && it.kind == OWN && !it.list && !it.rect.isEmpty }
+        val list = if (n == null) lists.singleOrNull() else lists.lastOrNull { it.rect.inflate(INSIDE).contains(n.rect.center) }
+        list ?: throw Refusal(NOT_SHOWN)
+        if (n == null && list.scroll == SCROLL_FITS) throw Refusal(NOT_SHOWN)
+        if (n != null || list.scroll == SCROLL_START) back = null else if (list.scroll == SCROLL_END) back = where
+        val up = if (n == null) back != where else n.rect.center.y > list.rect.center.y
+        val box = list.rect.intersect(f.bounds)
+        if (box.height < INSIDE * HALF) throw Refusal(NOT_SHOWN)
+        val start = box.center
+        f.check(start)
+        val top = over(ns, start, list)
+        val d = box.height * SHOW_SPAN
+        val endY = (start.y + if (up) -d else d).coerceIn(box.top + INSIDE, box.bottom - INSIDE)
+        return Plan(start, hitWord(hitOf(list.id), null), Offset(0f, endY - start.y), chain(top, list.id))
     }
 
     private fun inward(where: String): String = when (where.removePrefix(EDGE)) {

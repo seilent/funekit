@@ -10,6 +10,7 @@ import androidx.core.view.WindowInsetsCompat
 import net.seilent.funekit.kit.Menu
 import net.seilent.funekit.kit.sheetItemId
 import net.seilent.funekit.kit.touch.Arbiter
+import net.seilent.funekit.kit.touch.Hit
 import net.seilent.funekit.kit.touch.Target
 import net.seilent.funekit.screens.host.MusicHost
 import net.seilent.funekit.screens.host.MusicRead
@@ -19,8 +20,26 @@ import androidx.core.graphics.Insets as SysInsets
 internal const val PAGE_CHARS = 96 * 1024
 private const val NODE_CHARS = 160
 private const val SHEET_ITEM = "sheet/item/"
+private const val NO_ROW = -1
+internal const val SCROLL = "scroll"
+internal const val SCROLL_END = "end"
+internal const val SCROLL_START = "start"
+internal const val SCROLL_FITS = "fits"
 
-internal class Node(val id: String, val kind: String, val layer: Int, val rank: Int, val rect: Rect, val hit: Boolean, val modal: Boolean)
+internal class Node(
+    val id: String,
+    val kind: String,
+    val layer: Int,
+    val rank: Int,
+    val rect: Rect,
+    var hit: Boolean,
+    val modal: Boolean,
+    val list: Boolean = false,
+    val scroll: String? = null,
+    val pass: Boolean = false,
+    val under: List<String> = emptyList(),
+    var drawn: Boolean = hit,
+)
 
 internal class SheetRead(
     val title: String,
@@ -101,28 +120,52 @@ internal fun read(m: MusicHost<*>): MusicRead = (m as MusicHost<Any>).describe()
 
 internal fun nodes(b: Bound): List<Node> {
     val out = ArrayList<Node>()
-    val a = b.host.arbiter
+    val a = arbiterOf(b)
     val at = a?.rootOnScreen
+    val over = b.host.hostOverlay()
     if (a != null && at != null) {
         val modal = a.modal
-        for (t in a.targets()) out += Node(t.name, t.kind, t.layer, t.rank, t.rect.translate(at), t.hit, t.layer < modal)
+        for (t in a.targets()) out += Node(t.name, t.kind, t.layer, t.rank, t.rect.translate(at), t.hit, over || t.layer < modal)
         b.host.music?.let { m ->
             val r = read(m)
             for (p in r.np + r.volume) {
                 val h = a.resolve(p.rect.center)
-                out += Node(p.name, Target.PART, h?.layer ?: 0, h?.rank ?: 0, p.rect.translate(at), h?.let(::hitId) == p.name, false)
+                out += Node(p.name, Target.PART, h?.layer ?: 0, h?.rank ?: 0, p.rect.translate(at), h?.let(::hitId) == p.name, over)
             }
         }
     }
-    for (n in b.host.own()) {
-        val r = n.rect ?: continue
-        out += Node(n.id, OWN, 0, 0, r, a?.rootOnScreen == null, false)
+    val kit = kitOver(b)
+    val root = b.host.arbiter?.rootOnScreen
+    if (kit != null && root != null) {
+        b.host.music?.let { m ->
+            for (p in read(m).volume) out += Node(p.name, Target.PART, 0, 0, p.rect.translate(root), false, false)
+        }
+    }
+    val wins = ownCounts(b)
+    val passes = b.host.passes()
+    val own = b.own().mapNotNull { n -> n.rect?.let { Node(n.id, OWN, 0, 0, it, false, false, n.list, n.state[SCROLL], passing(n, passes), n.under) } }
+    for (n in own) {
+        n.hit = wins && kit == null && !n.pass && ownAt(own, n.rect.center)?.let { holds(n, it) } == true
+        n.drawn = n.hit || n.pass && wins && kit == null && ownAt(own, n.rect.center, true)?.let { holds(n, it) } == true
+        out += n
     }
     return out
 }
 
+internal fun ownAt(ns: List<Node>, p: Offset, all: Boolean = false): Node? = ns.lastOrNull { it.kind == OWN && (all || !it.pass) && it.rect.contains(p) }
+
+internal fun passing(n: DriveNode, p: Set<String>): Boolean = n.tag in p || n.layer in p
+
+internal fun ownCounts(b: Bound): Boolean = arbiterOf(b) == null || b.host.hostOverlay()
+
+internal fun kitOver(b: Bound): String? = b.host.stack?.overlay?.kind?.name?.lowercase()?.takeIf { b.host.ownTop() && !b.host.hostOverlay() }
+
+internal fun hitOf(id: String): Hit = Hit(id, NO_ROW, null, 0, 0)
+
+internal fun holds(n: Node, top: Node): Boolean = top.id == n.id || n.id in top.under
+
 internal fun shown(f: Frame, ns: List<Node>, id: String): Boolean =
-    ns.any { it.id == id && it.hit && !it.modal && it.rect.intersect(f.bounds).let { r -> !r.isEmpty && f.aimable(r.center) } }
+    ns.any { it.id == id && it.drawn && !it.modal && it.rect.intersect(f.bounds).let { r -> !r.isEmpty && f.aimable(r.center) } }
 
 internal fun marks(b: Bound): List<Pair<String, Rect>> = nodes(b).map { it.id to it.rect }
 
@@ -281,7 +324,7 @@ internal fun describeReply(c: Call, b: Bound): String {
         }
         name("own")
         beginArray()
-        for (n in h.own()) {
+        for (n in b.own()) {
             beginObject()
             name("id").value(n.id)
             name("text").value(n.text)
@@ -298,4 +341,4 @@ internal fun describeReply(c: Call, b: Bound): String {
     }
 }
 
-internal fun arbiterOf(b: Bound): Arbiter? = b.host.arbiter?.takeIf { it.rootOnScreen != null }
+internal fun arbiterOf(b: Bound): Arbiter? = b.host.arbiter?.takeIf { !b.host.ownTop() && it.rootOnScreen != null }

@@ -23,6 +23,7 @@ private const val HIDDEN = "hidden"
 
 internal suspend fun tick() {
     withTimeoutOrNull(TICK_MS) { withFrameMillis { } }
+    Drive.nextStep()
 }
 
 internal fun calm(b: Bound, after: Int?): Boolean {
@@ -118,7 +119,7 @@ private fun valueOf(b: Bound, l: WaitLook, c: Cond, rest: Boolean): Pair<Boolean
         k == "last>" -> h.idle?.last.let { r -> (r != null && v.toLongOrNull()?.let { r > it } == true) to r?.toString() }
         k.startsWith(VALUE) -> {
             val id = k.removePrefix(VALUE)
-            eq(l.music?.rows?.firstOrNull { it.id == id }?.value ?: h.own().firstOrNull { it.id == id }?.value)
+            eq(l.music?.rows?.firstOrNull { it.id == id }?.value ?: b.own().firstOrNull { it.id == id }?.value)
         }
         k.startsWith(SETTING) -> eq(l.settings[k.removePrefix(SETTING)])
         else -> throw Refusal("$UNKNOWN $k")

@@ -88,6 +88,7 @@ object Entry {
         val b = Drive.bound
         val c = Call(uid, b)
         if (b == null) return err(c, NO_HOST)
+        Drive.nextStep()
         return try {
             Watch.hook(b.host.arbiter)
             val r = coroutineScope {

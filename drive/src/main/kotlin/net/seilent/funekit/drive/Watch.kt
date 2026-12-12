@@ -14,12 +14,13 @@ import kotlin.math.abs
 private const val KEEP = 64
 private const val NEAR_PX = 2f
 private const val MISSED = "missed"
+private const val DOWN = "down"
 private const val UP = "up"
 private const val CANCEL = "cancel"
 
 internal class Seen(val held: Boolean, val last: Long, val returned: Long)
 
-internal class Aimed(val seq: Int, val at: Offset, val expect: String) {
+internal class Aimed(val seq: Int, val at: Offset, val expect: String, val ok: Set<String>, val quiet: Boolean) {
     var down: String? = null
     var downAt = 0L
     var end: String? = null
@@ -36,7 +37,12 @@ internal object Watch : TouchWatch {
         private set
     private var armed: Aimed? = null
     private val aims = LinkedHashMap<Int, Aimed>()
-    private val live = HashMap<Long, Aimed>()
+    private val live = LinkedHashMap<Long, Aimed>()
+    private val owned = LinkedHashMap<Pair<Long, Long>, Took>()
+
+    private class Took(val r: Aimed?, val t: Long) {
+        var hit: Hit? = null
+    }
 
     fun hook(a: Arbiter?) {
         if (a != null && a.watch !== this) a.watch = this
@@ -46,9 +52,16 @@ internal object Watch : TouchWatch {
         if (a?.watch === this) a.watch = null
     }
 
-    fun arm(seq: Int, at: Offset, expect: String) {
+    fun clear() {
         armed?.done?.complete(Unit)
-        val r = Aimed(seq, at, expect)
+        armed = null
+        live.clear()
+        owned.clear()
+    }
+
+    fun arm(seq: Int, at: Offset, expect: String, ok: Set<String>, quiet: Boolean) {
+        armed?.done?.complete(Unit)
+        val r = Aimed(seq, at, expect, ok, quiet)
         armed = r
         aims[seq] = r
         lastSeq = seq
@@ -59,28 +72,62 @@ internal object Watch : TouchWatch {
 
     override fun seen(phase: TouchPhase, hit: Hit?, at: Offset, downAt: Long, uptime: Long) {
         val list = if (hit == null) Drive.bound?.host?.arbiter?.listName(at) else null
-        Trace.add(phase.name.lowercase(), hitWord(hit, list), uptime)
+        val s = hitWord(hit, list)
+        Trace.add(phase.name.lowercase(), s, uptime)
         when (phase) {
-            TouchPhase.Down -> {
-                downs++
-                val r = armed ?: return
-                if (abs(at.x - r.at.x) > NEAR_PX || abs(at.y - r.at.y) > NEAR_PX) return
-                armed = null
-                val s = hitWord(hit, list)
+            TouchPhase.Down -> down(at, downAt)?.let { r ->
                 r.down = if (s == r.expect || hit == null) s else "$MISSED ${hitId(hit)}"
-                r.downAt = downAt
                 live[downAt] = r
-                later { r.atDown = seen() }
+                while (live.size > KEEP) live.remove(live.keys.first())
             }
-            TouchPhase.Up, TouchPhase.Cancel -> {
-                val r = live.remove(downAt) ?: return
-                r.end = if (phase == TouchPhase.Up) UP else CANCEL
-                r.endAt = uptime
-                later {
-                    r.atEnd = seen()
-                    r.done.complete(Unit)
-                }
-            }
+            TouchPhase.Up, TouchPhase.Cancel -> live.remove(downAt)?.let { end(it, phase, uptime) }
+        }
+    }
+
+    fun own(phase: TouchPhase, at: Offset, downAt: Long, pointer: Long, uptime: Long) {
+        val k = downAt to pointer
+        if (phase == TouchPhase.Down) {
+            val b = Drive.bound ?: return
+            if (!ownCounts(b)) return
+            owned[k] = Took(down(at, downAt), uptime)
+            while (owned.size > KEEP) owned.remove(owned.keys.first())
+            return
+        }
+        val o = owned.remove(k) ?: return
+        if (o.hit == null) {
+            Trace.add(DOWN, HIT_NONE, o.t)
+            o.r?.let { it.down = if (it.quiet) it.expect else HIT_NONE }
+        }
+        Trace.add(phase.name.lowercase(), o.hit?.let { hitWord(it, null) } ?: HIT_NONE, uptime)
+        o.r?.let { end(it, phase, uptime) }
+    }
+
+    fun took(tag: String, downAt: Long?, pointer: Long?) {
+        val o = owned.entries.lastOrNull { (k, _) -> (downAt == null || k.first == downAt) && (pointer == null || k.second == pointer) }?.value
+        if (o == null || o.hit != null) return
+        val h = hitOf(tagId(tag))
+        val s = hitWord(h, null)
+        o.hit = h
+        Trace.add(DOWN, s, o.t)
+        o.r?.let { it.down = if (s == it.expect || h.target in it.ok) it.expect else "$MISSED ${hitId(h)}" }
+    }
+
+    private fun down(at: Offset, downAt: Long): Aimed? {
+        downs++
+        val r = armed ?: return null
+        if (abs(at.x - r.at.x) > NEAR_PX || abs(at.y - r.at.y) > NEAR_PX) return null
+        armed = null
+        r.downAt = downAt
+        later { r.atDown = seen() }
+        return r
+    }
+
+    private fun end(r: Aimed, phase: TouchPhase, uptime: Long) {
+        r.end = if (phase == TouchPhase.Up) UP else CANCEL
+        r.endAt = uptime
+        later {
+            r.atEnd = seen()
+            r.done.complete(Unit)
         }
     }
 
