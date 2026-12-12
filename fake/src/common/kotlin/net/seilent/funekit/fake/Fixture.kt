@@ -200,6 +200,9 @@ internal object Fixture {
     private const val VA = "Various Artists"
     private const val SAMPLER = "夜明けのサンプラー"
     private const val SAMPLER_YEAR = 2023
+    private const val BIRDS = "港の鳥"
+    private const val BIRDS_YEAR = 2024
+    private const val BIRDS_SONG = "鳥たち"
     private const val CALDER = "Ines Calder"
     private const val VALE = "Tomas Vale"
     private const val QUILL = "Mara Quill"
@@ -287,6 +290,11 @@ internal object Fixture {
         VA,
     )
 
+    private val BIRDS_SPEC = AlbumSpec(
+        BIRDS, KANATA, "ポップ", 1, Art.Embedded, CD, BIRDS_YEAR, BIRDS,
+        listOf(TrackSpec(BIRDS_SONG, 1, "01 $BIRDS_SONG.flac")),
+    )
+
     private val BOOK_SPECS = listOf(
         book("Harbor Ledger", CALDER, 2019, Art.Embedded, CD, LEDGER_MS, 6, files = false),
         book("Salt Road", CALDER, 2021, Art.Cover, CD, SALT_MS, 3, files = true),
@@ -302,8 +310,8 @@ internal object Fixture {
         },
     )
 
-    private val MAIN: Shelf = mainShelf(MAIN_SPECS)
-    private val BOOKS: Shelf by lazy { mainShelf(MAIN_SPECS + BOOK_SPECS) }
+    private val MAIN: Shelf = mainShelf(MAIN_SPECS + BIRDS_SPEC)
+    private val BOOKS: Shelf by lazy { mainShelf(MAIN_SPECS + BOOK_SPECS + BIRDS_SPEC) }
 
     private fun mainShelf(specs: List<AlbumSpec>): Shelf = Shelf.build(ROOTS, specs, { MTIME_BASE + (it * 7L % SPECS.size) * DAY }, { MS_BASE + it * MS_STEP % MS_SPAN }, BROKEN) { albums, artists ->
         val ids = albums.flatMap { it.tracks }.associate { it.title to it.id }
@@ -326,6 +334,23 @@ internal object Fixture {
                 "Slow Comet" to "[00:12.00]the comet takes its time\n[00:18.50]and so do I\n[00:25.00]porch light on, nobody home",
                 "ひこうき雲" to "[00:05.00]しろいせんが そらをわける\n[00:11.00]きみのてを ふった\n[00:17.00]夏のおわりに",
                 "Umbrella" to "one umbrella\ntwo shoulders\nrain on the left side",
+                BIRDS_SONG to listOf(
+                    "[00:08.00]salt on the ferry rail",
+                    "[00:12.00]a gull keeps time with the engine",
+                    "[00:16.00]nobody here is in a hurry",
+                    "[00:20.00]the town is still asleep",
+                    "[00:24.00]birds over the water",
+                    "[00:28.00]white wings in the gray",
+                    "[00:32.00]stay until the tide turns",
+                    "[00:39.00]the harbor clock is running slow",
+                    "[00:43.00]nets drying on the wall",
+                    "[00:47.00]somebody whistles by the crane",
+                    "[00:51.00]and the bells say half past nine",
+                    "[00:55.00]birds over the water",
+                    "[00:59.00]white wings in the gray",
+                    "[01:03.00]stay until the tide turns",
+                    "[01:10.00]and the birds go out to sea",
+                ).joinToString("\n"),
             ).mapKeys { ids.getValue(it.key) },
             shapes = emptyMap(),
         )
