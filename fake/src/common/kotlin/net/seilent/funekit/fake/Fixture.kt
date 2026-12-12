@@ -259,7 +259,7 @@ internal object Fixture {
         Spec("Xylem", NOA, "Ambient", 0, Art.Embedded, HI, listOf("Xylem", "Phloem", "Sap Rising")),
         Spec("Yellow Kiosk", COBALT, "Jazz", 0, Art.None, CD, listOf("Yellow Kiosk", "Newspaper Morning", "Small Change")),
         Spec("Zero Gravity Picnic", OSTEN, "Electronic", 0, Art.Embedded, CD, listOf("Zero Gravity", "Picnic Blanket", "Orbital Sandwich")),
-        Spec("あおぞら日記", ASAHI, "ポップ", 0, Art.Embedded, VIDEO, listOf("あおぞら", "日記帳", "ひこうき雲")),
+        Spec("あおぞら日記", ASAHI, "ポップ", 0, Art.Embedded, VIDEO, listOf("あおぞら", "日記帳", "ひとすじ雲")),
         Spec("カセットの夏", KANATA, "ポップ", 0, Art.Embedded, CD, listOf("カセット", "なつやすみ", "テープの終わり")),
         Spec("さよならの駅", ASAHI, "ポップ", 1, Art.Cover, CD, listOf("さよなら", "駅のホーム", "終電")),
         Spec("ターミナル", KANATA, "ポップ", 0, Art.Embedded, CD, listOf("ターミナル", "出発ロビー", "とうちゃく")),
@@ -319,11 +319,11 @@ internal object Fixture {
             playlists = listOf(
                 "Late Night" to listOf("Night Bus", "Four in the Morning", "まよなか", "Noise Floor", "寝台", "Paper Lanterns"),
                 "Commute" to listOf("Window Seat", "Last Stop", "ターミナル", "Kitchen Radio"),
-                "お気に入り" to listOf("Slow Comet", "ひこうき雲", "Hayfever Waltz", "北へ"),
+                "お気に入り" to listOf("Slow Comet", "ひとすじ雲", "Hayfever Waltz", "北へ"),
             ).mapIndexed { i, (name, titles) ->
                 PlaylistDoc(i + 1L, name, titles.map { ids.getValue(it) }, i < 2, 0, "Music/Playlists/$name.${if (i < 2) "m3u8" else "m3u"}")
             },
-            history = listOf("Slow Comet", "ひこうき雲", "Night Bus", "Moth Radio", "夜行列車", "Umbrella").map { ids.getValue(it) },
+            history = listOf("Slow Comet", "ひとすじ雲", "Night Bus", "Moth Radio", "夜行列車", "Umbrella").map { ids.getValue(it) },
             pins = listOf(
                 Pin(Kind.Album, albums.first { it.title == "夜行列車" }.id),
                 Pin(Kind.Artist, artists.first { it.name == MIKA }.id),
@@ -332,7 +332,7 @@ internal object Fixture {
             favorites = listOf("Hayfever Waltz", "Night Bus", "あおぞら").map { ids.getValue(it) },
             lyrics = mapOf(
                 "Slow Comet" to "[00:12.00]the comet takes its time\n[00:18.50]and so do I\n[00:25.00]porch light on, nobody home",
-                "ひこうき雲" to "[00:05.00]しろいせんが そらをわける\n[00:11.00]きみのてを ふった\n[00:17.00]夏のおわりに",
+                "ひとすじ雲" to "[00:05.00]しろいせんが そらをわける\n[00:11.00]きみのてを ふった\n[00:17.00]夏のおわりに",
                 "Umbrella" to "one umbrella\ntwo shoulders\nrain on the left side",
                 BIRDS_SONG to listOf(
                     "[00:08.00]salt on the ferry rail",
