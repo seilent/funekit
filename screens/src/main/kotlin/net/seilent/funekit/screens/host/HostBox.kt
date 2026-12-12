@@ -4,12 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -18,9 +13,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.offset
 import net.seilent.funekit.Dpi
 import net.seilent.funekit.FuneTheme
 import net.seilent.funekit.Insets
@@ -68,17 +64,22 @@ fun rememberFits(widthPx: Int, heightPx: Int, headerDrop: Int): Fits {
 @Composable
 fun HostBox(
     modifier: Modifier = Modifier,
-    insets: WindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
-    scene: WindowInsets = insets,
+    edges: () -> Bleed,
+    scene: () -> Bleed = edges,
     headerDrop: Int = 0,
     content: @Composable (fits: Fits, bleed: Bleed, split: NpSplit?) -> Unit,
 ) {
-    val density = LocalDensity.current
-    val dir = LocalLayoutDirection.current
-    val bleed = Bleed(insets.getLeft(density, dir), insets.getTop(density), insets.getRight(density, dir), insets.getBottom(density))
-    val kept = Bleed(scene.getLeft(density, dir), scene.getTop(density), scene.getRight(density, dir), scene.getBottom(density))
     val fold = (LocalActivity.current as? ComponentActivity)?.let { rememberPosture(it).value }
-    BoxWithConstraints(Modifier.fillMaxSize().then(modifier).hostGround().windowInsetsPadding(insets)) {
+    val inset = Modifier.layout { m, c ->
+        val e = edges()
+        val x = e.left + e.right
+        val y = e.top + e.bottom
+        val p = m.measure(c.offset(-x, -y))
+        layout(c.constrainWidth(p.width + x), c.constrainHeight(p.height + y)) { p.place(e.left, e.top) }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().then(modifier).hostGround().then(inset)) {
+        val bleed = edges()
+        val kept = scene()
         val w = constraints.maxWidth
         val h = constraints.maxHeight
         val fits = rememberFits(w, h, headerDrop)

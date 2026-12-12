@@ -1,16 +1,22 @@
 package net.seilent.funekit
 
 import android.app.Activity
+import android.content.Context
 import android.graphics.Color.TRANSPARENT
 import android.graphics.Point
 import android.os.Build
 import android.util.DisplayMetrics
+import android.util.Log
 import android.view.Display
+import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -20,9 +26,59 @@ import androidx.core.graphics.Insets as PlatformInsets
 
 object Platform {
     private const val EXCLUSION_DP = 200
+    private const val TAG = "funekit"
 
     fun hostWindow(activity: ComponentActivity) {
         activity.enableEdgeToEdge(SystemBarStyle.dark(TRANSPARENT), SystemBarStyle.dark(TRANSPARENT))
+        listen(activity.window)
+    }
+
+    private fun listen(window: PlatformWindow) {
+        val name = named(window.context)
+        ViewCompat.setOnApplyWindowInsetsListener(window.findViewById<View>(android.R.id.content)) { v, insets ->
+            val s = v.getTag(R.id.funekit_host_insets) as? Settled
+            if (s == null) {
+                settle(v, name, insets)
+            } else {
+                logEdges(v, name, s.insets.value, insets)
+                s.insets.value = insets
+            }
+            Snapshot.sendApplyNotifications()
+            ViewCompat.onApplyWindowInsets(v, insets)
+        }
+    }
+
+    fun hostInsets(view: View): WindowInsetsCompat? {
+        val content = view.rootView.findViewById<View>(android.R.id.content) ?: return null
+        val s = content.getTag(R.id.funekit_host_insets) as? Settled ?: settle(content, named(view.context), ViewCompat.getRootWindowInsets(content))
+        return s.insets.value
+    }
+
+    private fun named(c: Context): String = if (c is Activity) c.localClassName else c.javaClass.name.removePrefix("${c.packageName}.")
+
+    private fun settle(content: View, name: String, first: WindowInsetsCompat?): Settled {
+        logEdges(content, name, null, first)
+        return Settled(first).also { content.setTag(R.id.funekit_host_insets, it) }
+    }
+
+    private fun logEdges(content: View, name: String, was: WindowInsetsCompat?, now: WindowInsetsCompat?) {
+        val parts = now?.let { edges(it) } ?: return
+        if (was != null && edges(was) == parts) return
+        val id = Integer.toHexString(System.identityHashCode(content))
+        Log.i(TAG, "host edges $name $id display ${content.display?.displayId ?: Display.INVALID_DISPLAY} $parts")
+    }
+
+    private fun edges(i: WindowInsetsCompat): String {
+        val cutout = i.getInsets(WindowInsetsCompat.Type.displayCutout())
+        val caption = i.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.captionBar())
+        val nav = i.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars())
+        return "cutout ${sides(cutout)} caption ${sides(caption)} nav ${sides(nav)}"
+    }
+
+    private fun sides(i: PlatformInsets) = "${i.left} ${i.top} ${i.right} ${i.bottom}"
+
+    private class Settled(first: WindowInsetsCompat?) {
+        val insets = mutableStateOf(first)
     }
 
     fun edgeToEdge(activity: ComponentActivity) {
@@ -32,6 +88,7 @@ object Platform {
 
     fun edgeToEdge(window: PlatformWindow) {
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        listen(window)
         shortEdges(window)
     }
 
