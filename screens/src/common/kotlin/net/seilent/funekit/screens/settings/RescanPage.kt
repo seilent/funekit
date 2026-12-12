@@ -51,6 +51,7 @@ import net.seilent.funekit.kit.word
 import net.seilent.funekit.px
 import net.seilent.funekit.px64
 import net.seilent.funekit.screens.music.PageId
+import net.seilent.funekit.screens.host.pagePivotId
 import net.seilent.funekit.screens.music.PageModel
 import net.seilent.funekit.screens.music.headerSide
 import net.seilent.funekit.screens.music.hub.songsLabel
@@ -181,11 +182,11 @@ fun RescanLayer(
     val taken = remember { Tap(onPress = {}, onCancel = {}, onTap = {}) }
     val layer = if (live) 0 else HIDDEN
     PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx), drop = s.headerDrop) {
-        Canvas(Modifier.pxSize(s.widthPx, s.heightPx).tapTarget(a, taken, layer)) {
+        Canvas(Modifier.pxSize(s.widthPx, s.heightPx).tapTarget(a, taken, layer, name = { "rescan/page" })) {
             pageGround(bands, draw.accent)
             rescanContent(draw, m.step, m.dots)
             if (live && !m.drawn) m.drawn = true
         }
-        PageChrome(chrome, a, now, onPivot = {}, onHeader = if (live) onBack else null, leavesLit = leavesLit)
+        PageChrome(chrome, a, now, onPivot = {}, onHeader = if (live) onBack else null, leavesLit = leavesLit, pivotName = { pagePivotId(m, it) })
     }
 }

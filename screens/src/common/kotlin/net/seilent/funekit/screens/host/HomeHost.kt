@@ -223,13 +223,13 @@ fun HomeLayer(
     }
     PageLayer(visible, !visible) { covered ->
         val rest = rememberLook(menu, geo, ink, covered = covered) { menu.restAt(frame(), ringLit) }
-        FuneList(a, touch, Modifier.pxSize(s.widthPx, s.heightPx), if (live) 0 else HIDDEN) {
+        FuneList(a, touch, Modifier.pxSize(s.widthPx, s.heightPx), if (live) 0 else HIDDEN, name = { HOME_LIST }) {
             item {
                 Box(Modifier.pxSize(s.widthPx, geo.contentPx)) {
                     Canvas(Modifier.pxSize(s.widthPx, geo.contentPx)) { homeMenu(ink, menu, geo, rest.value, null, menu.shift(geo) { touch.state.firstVisibleItemScrollOffset }) }
                     if (live) {
-                        Box(Modifier.pxAt(geo.ringHit()).tapTarget(a, ringTap))
-                        for (i in ink.keys.indices) Box(Modifier.pxAt(geo.itemHit(i)).tapTarget(a, itemTap(i)))
+                        Box(Modifier.pxAt(geo.ringHit()).tapTarget(a, ringTap, name = { HOME_RING }))
+                        for (i in ink.keys.indices) Box(Modifier.pxAt(geo.itemHit(i)).tapTarget(a, itemTap(i), name = { homeItemId(ink.keys[i]) }))
                     }
                 }
             }
@@ -863,7 +863,7 @@ fun <S : Any> HomeLayer(
         onSelect = onEntry,
         onDown = { if (landscape) state.focus(false) },
     )
-    if (homeLive && !landscape) Box(Modifier.pxAt(peekHit(scale)).tapTarget(a, Tap(onPress = {}, onCancel = {}, onTap = { state.show(true) }), PEEK))
+    if (homeLive && !landscape) Box(Modifier.pxAt(peekHit(scale)).tapTarget(a, Tap(onPress = {}, onCancel = {}, onTap = { state.show(true) }), PEEK, name = { HOME_PEEK }))
     if (shown.pan) {
         Canvas(Modifier.pxSize(page.widthPx, page.heightPx)) {
             panFrame(ink, menu, geo, pan, state.frame, ringLit, state.off(), qpLayout, qpWords, qp, qpBox, qpOff(qpTouch, qp, qpLayout))

@@ -1,0 +1,198 @@
+package net.seilent.funekit.screens.host
+
+import androidx.compose.ui.geometry.Rect
+import net.seilent.funekit.api.Kind
+import net.seilent.funekit.api.Listing
+import net.seilent.funekit.api.Row
+import net.seilent.funekit.kit.pivotId
+import net.seilent.funekit.kit.home.HomeEntry
+import net.seilent.funekit.kit.np.NP_RINGS
+import net.seilent.funekit.kit.touch.Part
+import net.seilent.funekit.kit.touch.idWord
+import net.seilent.funekit.screens.eq.EqId
+import net.seilent.funekit.screens.music.MusicPage
+import net.seilent.funekit.screens.music.PageId
+import net.seilent.funekit.screens.music.PageModel
+import net.seilent.funekit.screens.music.hub.HubModel
+import net.seilent.funekit.screens.music.nowplaying.NP_ID
+import net.seilent.funekit.screens.music.nowplaying.NpSpot
+import net.seilent.funekit.screens.music.nowplaying.at
+import net.seilent.funekit.screens.music.pivots
+import net.seilent.funekit.screens.settings.ArtBrowseId
+import net.seilent.funekit.screens.settings.ArtPickId
+import net.seilent.funekit.screens.settings.RescanId
+import net.seilent.funekit.screens.settings.RowsPage
+import net.seilent.funekit.screens.settings.SETTINGS
+import net.seilent.funekit.screens.settings.SettingFlag
+import net.seilent.funekit.screens.settings.SettingRow
+import net.seilent.funekit.screens.settings.SettingsId
+
+const val HOME_LIST = "home/list"
+const val HOME_RING = "home/ring"
+const val HOME_PEEK = "home/peek"
+const val ENTRY_FIELD = "entry/field"
+const val ADJUST = "adjust"
+const val VOLUME = "volume"
+const val SAVER = "saver"
+const val PLAYER_PLAYING = "playing"
+const val PLAYER_PAUSED = "paused"
+const val PLAYER_NONE = "none"
+
+class RowRead(
+    val id: String,
+    val text: String?,
+    val sub: String?,
+    val value: String?,
+    val kind: String?,
+    val focused: Boolean,
+    val lit: Boolean,
+    val dimmed: Boolean,
+)
+
+class MusicRead(
+    val page: String?,
+    val pivot: String?,
+    val rows: List<RowRead>,
+    val np: List<Part>,
+    val npHasTrack: Boolean,
+    val searchOpen: Boolean,
+    val player: String,
+    val toast: List<String>,
+    val toastTrack: Boolean,
+)
+
+class HomeRead(val items: List<RowRead>, val front: Boolean)
+
+fun screenId(p: PageId?): String? = when (p) {
+    MusicPage.Hub -> "music.hub"
+    is MusicPage.Search -> "music.search"
+    is MusicPage.Album -> "music.album:${p.id}"
+    is MusicPage.AlbumCol -> (if (p.books) "music.bookcol:" else "music.albcol:") + p.letter
+    is MusicPage.Artist -> "music.artist:${p.id}"
+    MusicPage.Queue -> "music.queue"
+    MusicPage.Playlists -> "music.playlists"
+    is MusicPage.ListView -> "music.list:${listingKey(p.listing)}"
+    MusicPage.History -> "music.history"
+    MusicPage.NowPlaying -> NP_ID
+    MusicPage.Books -> "music.books"
+    is SettingsId -> if (p.header == SETTINGS) SETTINGS else "$SETTINGS.${idWord(p.header)}"
+    is EqId -> "eq.${idWord(p.header)}"
+    is ArtBrowseId -> "art.browse"
+    ArtPickId -> "art.pick"
+    is RescanId -> "rescan"
+    else -> null
+}
+
+fun listingKey(l: Listing): String = when (l) {
+    Listing.Artists -> "artists"
+    Listing.Albums -> "albums"
+    Listing.Songs -> "songs"
+    Listing.Genres -> "genres"
+    Listing.Playlists -> "playlists"
+    is Listing.ArtistAlbums -> "artist.albums:${l.artist}"
+    is Listing.ArtistTracks -> "artist.songs:${l.artist}"
+    is Listing.AlbumTracks -> "album.songs:${l.album}"
+    is Listing.GenreAlbums -> "genre.albums:${l.genre}"
+    is Listing.GenreTracks -> "genre.songs:${l.genre}"
+    is Listing.PlaylistTracks -> "playlist.songs:${l.playlist}"
+    is Listing.Folder -> "folder:${l.folder}"
+    is Listing.FolderTracks -> "folder.songs:${l.folder}"
+    is Listing.Search -> "search"
+    Listing.Favorites -> "favorites"
+    Listing.Pins -> "pins"
+    Listing.History -> "history"
+    Listing.NewAlbums -> "new"
+    Listing.Queue -> "queue"
+    Listing.Books -> "books"
+}
+
+fun kindWord(k: Kind): String = when (k) {
+    Kind.Artist -> "artists"
+    Kind.Album -> "albums"
+    Kind.Song -> "songs"
+    Kind.Genre -> "genres"
+    Kind.Folder -> "folders"
+    Kind.Playlist -> "playlists"
+    Kind.Service -> "services"
+}
+
+fun rowKey(r: Row): String = "${kindWord(r.kind)}:${r.id}"
+
+fun rowId(page: PageId?, r: Row): String = "${screenId(page).orEmpty()}/row/${rowKey(r)}"
+
+fun listId(page: PageId?): String = "${screenId(page).orEmpty()}/list"
+
+fun homeItemId(e: HomeEntry): String = "home/item/${idWord(e.word)}"
+
+fun <R : Any> settingRowId(m: RowsPage<R>, r: R): String = "${screenId(m.page).orEmpty()}/row/${idWord(m.keyOf(r))}"
+
+fun pivotWords(m: PageModel): List<String> = when (m) {
+    is RowsPage<*> -> m.names
+    is HubModel -> m.set.pivots
+    else -> (m.page as? MusicPage)?.pivots.orEmpty()
+}
+
+fun pagePivotId(m: PageModel, i: Int): String = pivotId(screenId(m.page).orEmpty(), pivotWords(m).getOrElse(i) { "" })
+
+fun pagePivotId(page: PageId?, i: Int): String = pivotId(screenId(page).orEmpty(), (page as? MusicPage)?.pivots?.getOrNull(i).orEmpty())
+
+fun <S : Any> MusicHost<S>.describe(): MusicRead {
+    val top = if (stackSet) stack.top else null
+    val pm = modelOf(top)
+    val page = pm?.page ?: entryOf(top)?.page
+    val t = now()
+    val st = src?.player?.state?.value
+    val shown = toast.visible(t)
+    return MusicRead(
+        page = screenId(page),
+        pivot = pivotWord(pm),
+        rows = (pm as? RowsPage<*>)?.let { rowsRead(it, t) }.orEmpty(),
+        np = if (page == MusicPage.NowPlaying) npSpots(t) else emptyList(),
+        npHasTrack = npHasTrack(np),
+        searchOpen = hubOf(top)?.search?.open == true || browseOf(top)?.query?.open == true,
+        player = when {
+            st == null || st.track == null -> PLAYER_NONE
+            st.playing -> PLAYER_PLAYING
+            else -> PLAYER_PAUSED
+        },
+        toast = if (shown && !toast.isTrack) listOf(toast.artist, toast.title).filter { it.isNotEmpty() } else emptyList(),
+        toastTrack = shown && toast.isTrack,
+    )
+}
+
+fun HomeState.describe(): HomeRead {
+    val t = now()
+    val m = menu
+    return HomeRead(inks.keys.mapIndexed { i, e -> RowRead(homeItemId(e), null, null, null, null, m.focus.row == i, m.lit.on(i, t), false) }, front)
+}
+
+private fun pivotWord(m: PageModel?): String? = m?.let { pivotWords(it).getOrNull(it.pivot) }?.takeIf { it.isNotEmpty() }?.let(::idWord)
+
+private fun <R : Any> rowsRead(m: RowsPage<R>, now: Long): List<RowRead> = m.rows(m.pivot).mapIndexed { i, r ->
+    val s = r as? SettingRow
+    RowRead(settingRowId(m, r), s?.title, s?.sub, s?.value, s?.kind?.name?.lowercase(), m.pane.focus.row == i, m.lit.on(i, now), s != null && SettingFlag.ReadOnly in s.flags)
+}
+
+private fun <S : Any> MusicHost<S>.npSpots(now: Long): List<Part> {
+    val m = np
+    val halves = npHalves
+    val dx = npX
+    val out = ArrayList<Part>()
+    for (h in halves) {
+        val g = h.g
+        val p = g.p
+        val y0 = h.y - h.dy
+        val bounds = Rect((h.x + dx).toFloat(), maxOf(h.y.toFloat(), y0 + h.from * p), (h.x + g.s.widthPx + dx).toFloat(), minOf((h.y + h.clip).toFloat(), y0 + h.to * p))
+        val spots = listOf(NpSpot.Seek to g.seekRect, NpSpot.Back to g.backRect, NpSpot.Mark to g.markRect) +
+            (0 until NP_RINGS).map { NpSpot.Ring(it) to g.ringRect(it, m.bottomBand) } +
+            listOf(NpSpot.Title to g.titleRect, NpSpot.Art to g.artRect)
+        for ((spot, u) in spots) {
+            if (u.isEmpty) continue
+            val c = u.center
+            if (halves.at(h.x + c.x * p, y0 + c.y * p) !== h || m.partAt(g, c.x, c.y, now) != spot) continue
+            val e = bounds.intersect(Rect(h.x + u.left * p + dx, y0 + u.top * p, h.x + u.right * p + dx, y0 + u.bottom * p))
+            if (!e.isEmpty) out += Part("$NP_ID/${spot.id}", e)
+        }
+    }
+    return out
+}

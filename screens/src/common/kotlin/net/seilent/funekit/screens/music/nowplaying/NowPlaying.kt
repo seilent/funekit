@@ -52,6 +52,34 @@ class NpSlide {
 
 enum class NpAct { None, Back, Queue, Favorite, Lyrics, LyricsSheet, Controls, Shuffle, Repeat, Toggle, Info, LyricsOther, SkipBack, Speed, SkipAhead }
 
+sealed interface NpSpot {
+    val id: String
+
+    data object Seek : NpSpot {
+        override val id: String get() = "seek"
+    }
+
+    data object Back : NpSpot {
+        override val id: String get() = "back"
+    }
+
+    data object Mark : NpSpot {
+        override val id: String get() = "mark"
+    }
+
+    data class Ring(val i: Int) : NpSpot {
+        override val id: String get() = "ring/$i"
+    }
+
+    data object Title : NpSpot {
+        override val id: String get() = "title"
+    }
+
+    data object Art : NpSpot {
+        override val id: String get() = "art"
+    }
+}
+
 private const val PERCENT = 100
 
 fun speedFace(pct: Int): String {
@@ -472,7 +500,8 @@ class NowPlayingModel {
             slide = NpSlide()
         }
         val lyr = lyricsShown()
-        if (!lyr && seekable(g, x, y)) {
+        val part = partAt(g, x, y, now)
+        if (part == NpSpot.Seek) {
             seeking = true
             seekX = x
             seekTrack = shown.track
@@ -486,23 +515,34 @@ class NowPlayingModel {
         slide.armed = !lyr && !holding && !variant && shown.track != null && (!bottomBand || y < g.s.stdH - Tok.gesture_bottom)
         slide.touch = slide.armed
         if (!holding) slide.start = if (slide.armed) shown.track else null
-        markDown = markLive(now) && g.markHit(x, y)
+        markDown = part == NpSpot.Mark
         val t = now.toFloat()
-        when {
-            g.backHit(x, y) -> press[NP_BACK].down(t)
-            markDown -> press[NP_MARK].down(t)
-            else -> {
-                val i = ringAt(g, x, y)
-                if (i >= 0) {
-                    press[i].down(t)
-                    ring = i
-                    titleFocus = false
-                }
+        when (part) {
+            NpSpot.Back -> press[NP_BACK].down(t)
+            NpSpot.Mark -> press[NP_MARK].down(t)
+            is NpSpot.Ring -> {
+                press[part.i].down(t)
+                ring = part.i
+                titleFocus = false
             }
+            else -> {}
         }
         if (!lyr && g.titleHit(x, y) && !titleFocus) titleFocus = true
         if (titleHeld(g)) titleGlow.down(0, now)
         bump()
+    }
+
+    fun partAt(g: NpLayout, x: Float, y: Float, now: Long): NpSpot? {
+        val lyr = lyricsShown()
+        if (!lyr && seekable(g, x, y)) return NpSpot.Seek
+        if (g.backHit(x, y)) return NpSpot.Back
+        if (markLive(now) && g.markHit(x, y)) return NpSpot.Mark
+        val i = ringAt(g, x, y)
+        if (i >= 0) return NpSpot.Ring(i)
+        if (lyr) return null
+        if (g.titleHit(x, y)) return NpSpot.Title
+        if (g.artHit(x, y)) return NpSpot.Art
+        return null
     }
 
     private fun titleHeld(g: NpLayout): Boolean = touchDown && !seeking && !variant && !lyricsShown() && shown.track != null && g.titleHit(downX, downY)

@@ -66,6 +66,14 @@ private fun seekEdges(h: NpHalf, bandX: Int): Edges {
     return Edges(x + r.x0, maxOf(h.y, top + r.y0), x + r.x1, minOf(h.y + h.clip, top + r.y1))
 }
 
+const val NP_ID = "np"
+const val NP_LYRICS = "np/lyrics"
+
+fun npPartAt(m: NowPlayingModel, halves: List<NpHalf>, x: Float, y: Float, now: Long): String? {
+    val h = halves.at(x, y) ?: return null
+    return m.partAt(h.g, h.ux(x), h.uy(y), now)?.id
+}
+
 class NpTouch(private val m: NowPlayingModel, private val halves: List<NpHalf>, private val act: (NpAct) -> Unit, private val seek: (Long) -> Unit, private val artHold: () -> Boolean = { false }) {
     private var fresh = false
     private var cur: NpHalf? = null
@@ -288,6 +296,8 @@ fun NowPlayingLayer(
                         onAt = { o -> touch.at(o.x - bandX, o.y, now()) },
                     ),
                     if (live) 0 else HIDDEN,
+                    name = { NP_ID },
+                    part = { o -> npPartAt(m, halves, o.x - bandX, o.y, now()) },
                 ),
             )
         }

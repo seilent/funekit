@@ -57,6 +57,10 @@ import net.seilent.funekit.kit.touch.rememberCoast
 import net.seilent.funekit.kit.touch.tapTarget
 import net.seilent.funekit.px
 import net.seilent.funekit.api.Row
+import net.seilent.funekit.screens.host.listId
+import net.seilent.funekit.screens.host.pagePivotId
+import net.seilent.funekit.screens.host.rowId
+import net.seilent.funekit.screens.host.screenId
 import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.hub.tileLights
 import net.seilent.funekit.screens.music.lists.AimRunner
@@ -342,7 +346,7 @@ fun ArtistLayer(
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) {
             with(draw) { block(block.value.second, null, "artist") }
         }
-        if (live && !geo.landscape) Box(Modifier.pxAt(ringBand).tapTarget(a, ringTap()))
+        if (live && !geo.landscape) Box(Modifier.pxAt(ringBand).tapTarget(a, ringTap(), name = { "${screenId(m.page)}/rings" }))
         Column(
             (if (geo.landscape) Modifier.pxAt(Edges(geo.listLeft, 0, s.widthPx, s.heightPx)) else Modifier).graphicsLayer {
                 alpha = if (switching) 0f else 1f
@@ -350,7 +354,11 @@ fun ArtistLayer(
         ) {
             Box(Modifier.pxSize(s.widthPx - geo.listLeft, geo.boxTop))
             key(p) {
-                FuneList(a, t, Modifier.pxSize(s.widthPx - geo.listLeft, geo.view), if (live) 0 else HIDDEN, rowTap) {
+                FuneList(
+                    a, t, Modifier.pxSize(s.widthPx - geo.listLeft, geo.view), if (live) 0 else HIDDEN, rowTap,
+                    name = { listId(m.page) },
+                    rowName = { r -> pn.row(r)?.let { rowId(m.page, it) } },
+                ) {
                     items(pn.count) { r ->
                         val look = rememberLook(p, r, m, hideFocus, pageCovered, snap, covered = covered) { m.look(p, r, frame, hideFocus) }
                         val data = rememberLook(p, r, m, covered = covered) {
@@ -369,7 +377,7 @@ fun ArtistLayer(
                 }
             }
         }
-        if (live && geo.landscape) Box(Modifier.pxAt(ringBand).tapTarget(a, ringTap()))
+        if (live && geo.landscape) Box(Modifier.pxAt(ringBand).tapTarget(a, ringTap(), name = { "${screenId(m.page)}/rings" }))
         if (p == ARTIST_ALBUMS) {
             val lights = rememberLook(m, draw, hideFocus, covered = covered) { draw.restGlows(frame, hideFocus) }
             Canvas(
@@ -396,6 +404,6 @@ fun ArtistLayer(
         }
         val bar = listThumbOf(s, geo.boxTop, geo.bottom, m.panes[side].count, m.panes[side].track.pitch, 0L)
         if (bar != null) key(side, m.panes[side].count) { ThumbLayer(bar, covered, snap) { thumbProps(geo.thumb(m.panes[side].track), m.thumbAlpha(frame)) } }
-        PageChrome(chrome, a, { pivotChromeAt(chrome, frame) }, onPivot = { artistSwitch(m, chrome, it, now()) }, onHeader = if (live) onBack else null, leavesLit = leavesLit)
+        PageChrome(chrome, a, { pivotChromeAt(chrome, frame) }, onPivot = { artistSwitch(m, chrome, it, now()) }, onHeader = if (live) onBack else null, leavesLit = leavesLit, pivotName = { pagePivotId(m, it) })
     }
 }

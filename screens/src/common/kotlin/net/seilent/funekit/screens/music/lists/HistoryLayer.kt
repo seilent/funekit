@@ -39,6 +39,9 @@ import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.kit.touch.FuneList
 import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.api.FailFast
+import net.seilent.funekit.screens.host.listId
+import net.seilent.funekit.screens.host.pagePivotId
+import net.seilent.funekit.screens.host.rowId
 import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.accentShown
 import net.seilent.funekit.screens.music.overlay.SheetTarget
@@ -178,7 +181,7 @@ fun HistoryLayer(
             Column {
                 Box(Modifier.pxSize(s.widthPx, geo.top))
                 key(p) {
-                    FuneList(a, t, Modifier.pxSize(s.widthPx, geo.view), if (live) 0 else HIDDEN, rowTap) {
+                    FuneList(a, t, Modifier.pxSize(s.widthPx, geo.view), if (live) 0 else HIDDEN, rowTap, name = { listId(m.page) }, rowName = { r -> m.rows(p)?.getOrNull(r)?.let { rowId(m.page, it) } }) {
                         items(size) { r ->
                             val look = rememberLook(p, r, m, pageCovered, snap, covered = covered) { m.look(p, r, frame) }
                             val data = rememberLook(p, r, m, covered = covered) { m.loads to m.rowModel(p, r) }
@@ -206,6 +209,6 @@ fun HistoryLayer(
         }
         val bar = geo.thumb(m.count(side), 0)
         if (bar != null) key(side, m.count(side)) { ThumbLayer(bar, covered, snap) { thumbProps(geo.thumb(m.count(side), m.panes[side].track.q), m.thumbAlpha(frame)) } }
-        PageChrome(chrome, a, { pivotChromeAt(chrome, frame) }, onPivot = { pivotSwitch(m, chrome, it, now()) }, onHeader = if (live) onBack else null, leavesLit = leavesLit)
+        PageChrome(chrome, a, { pivotChromeAt(chrome, frame) }, onPivot = { pivotSwitch(m, chrome, it, now()) }, onHeader = if (live) onBack else null, leavesLit = leavesLit, pivotName = { pagePivotId(m, it) })
     }
 }

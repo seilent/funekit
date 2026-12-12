@@ -54,6 +54,9 @@ import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.kit.touch.Tap
 import net.seilent.funekit.kit.touch.rememberCoast
 import net.seilent.funekit.api.Row
+import net.seilent.funekit.screens.host.listId
+import net.seilent.funekit.screens.host.pagePivotId
+import net.seilent.funekit.screens.host.rowId
 import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.hub.tileLights
 import net.seilent.funekit.screens.music.lists.quiet
@@ -284,7 +287,7 @@ fun AlbumColLayer(
             Box(Modifier.pxSize(s.widthPx, geo.boxTop))
             val list = Modifier.pxSize(s.widthPx, geo.view)
             Box(if (scrubs) list.edgeScrub(s, buckets, a) { m.jump(it, now()) } else list) {
-                FuneList(a, t, Modifier.pxSize(s.widthPx, geo.view), if (live) 0 else HIDDEN, rowTap) {
+                FuneList(a, t, Modifier.pxSize(s.widthPx, geo.view), if (live) 0 else HIDDEN, rowTap, name = { listId(m.page) }, rowName = { r -> m.row(r)?.let { rowId(m.page, it) } }) {
                     items(m.count) { r ->
                         val look = rememberLook(r, m, hideFocus, snap, covered = covered) { m.look(r, frame, focusShown) }
                         val data = rememberLook(r, m, covered = covered) { m.entry(r) }
@@ -298,6 +301,6 @@ fun AlbumColLayer(
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx).graphicsLayer { translationY = -t.over }) { lights.value?.let { tileLights(it, geo.bottom, s, null) } }
         val bar = thumbOf(s, geo.boxTop, geo.bottom, (geo.bottom - geo.boxTop).toLong(), m.track.topOf(m.track.count).toLong(), 0L)
         if (bar != null) key(m.count) { ThumbLayer(bar, covered, snap) { thumbProps(geo.thumb(m.track), m.fade.at(frame)) } }
-        PageChrome(chrome, a, { pivotChromeAt(chrome, frame) }, onPivot = {}, onHeader = if (live) onBack else null, leavesLit = leavesLit, headerRight = null)
+        PageChrome(chrome, a, { pivotChromeAt(chrome, frame) }, onPivot = {}, onHeader = if (live) onBack else null, leavesLit = leavesLit, headerRight = null, pivotName = { pagePivotId(m, it) })
     }
 }

@@ -114,5 +114,6 @@ fun QueueLayer(
             val ink = remember(data.value, draw) { data.value?.let(draw::ink) }
             Canvas(Modifier.pxSize(s.widthPx, geo.pitch)) { with(draw) { row(look.value, ink, null, "", titleShown) } }
         },
+        page = m.page,
     )
 }

@@ -26,7 +26,7 @@ class IdleClock(now0: Long) {
         private set
     var shown by mutableStateOf(false)
         private set
-    internal var spent by mutableStateOf(false)
+    var spent by mutableStateOf(false)
         private set
     private var finger = false
     private val keys = HashSet<Int>()

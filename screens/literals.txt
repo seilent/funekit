@@ -1,5 +1,6 @@
 net/seilent/funekit/screens/music/Paging.kt WINDOW 64 FB FB-paging rows asked on each side of the shown rows per window fill, the kit's own value (funeOS reads its index in process and pages nothing)
 net/seilent/funekit/screens/music/hub/HubLayer.kt AHEAD_ROWS 2 fos player/ui/tiles.h:22 the ALBUMS grid asks the art of two rows past the shown ones (funeOS ui/tiles.h:22 kAheadRows, hub.cpp:1219-1226)
+net/seilent/funekit/screens/music/hub/HubLayer.kt HALF 2f fx a hub row's play ring hit box spans half the ring each side of rowPlayRingX, the row's own hit test (abs(x / ppu - rowPlayRingX) * 2 <= rowPlayRing) taken as a rect that the hit test and the part read share
 net/seilent/funekit/screens/music/queue/QueueLayer.kt AHEAD_ROWS 2 fos player/ui/tiles.h:22 the queue loads two rows past the shown ones, as the hub panes (HubLayer.kt AHEAD_ROWS, funeOS ui/tiles.h:22 kAheadRows)
 net/seilent/funekit/screens/music/queue/QueueModel.kt MINUTE 60000L fos player/ui/detail.cpp:1952 the queue count gives a book's time left in minutes (funeOS QueuePage::count_text)
 net/seilent/funekit/screens/music/queue/QueueModel.kt ROUND_UP 59999L fos player/ui/detail.cpp:1952 the minutes left round up, so a time left of 0 reads 0 min left (funeOS QueuePage::count_text)

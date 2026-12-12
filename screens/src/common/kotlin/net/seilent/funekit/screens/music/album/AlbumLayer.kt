@@ -66,6 +66,10 @@ import net.seilent.funekit.kit.touch.rememberCoast
 import net.seilent.funekit.kit.touch.tapTarget
 import net.seilent.funekit.kit.word
 import net.seilent.funekit.api.FailFast
+import net.seilent.funekit.screens.host.listId
+import net.seilent.funekit.screens.host.pagePivotId
+import net.seilent.funekit.screens.host.rowId
+import net.seilent.funekit.screens.host.screenId
 import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.accentShown
 import net.seilent.funekit.screens.music.lists.quiet
@@ -393,7 +397,11 @@ fun AlbumLayer(
         }
         Column(if (geo.landscape) Modifier.pxAt(Edges(geo.rowsLeft, 0, s.widthPx, s.heightPx)) else Modifier) {
             Box(Modifier.pxSize(s.widthPx - geo.rowsLeft, geo.top - geo.above))
-            FuneList(a, t, Modifier.pxSize(s.widthPx - geo.rowsLeft, geo.view + geo.above), if (live) 0 else HIDDEN, rowTap) {
+            FuneList(
+                a, t, Modifier.pxSize(s.widthPx - geo.rowsLeft, geo.view + geo.above), if (live) 0 else HIDDEN, rowTap,
+                name = { listId(m.page) },
+                rowName = { r -> m.row(r)?.let { rowId(m.page, it) } },
+            ) {
                 items(m.count) { r ->
                     val look = rememberLook(r, m, hideFocus, pageCovered, snap, covered = covered) { m.look(r, frame, focusShown) }
                     val data = rememberLook(r, m, covered = covered) { m.rowModel(r) }
@@ -407,16 +415,16 @@ fun AlbumLayer(
             val (looks, lift, q) = ringRow.value
             with(draw) { rings(looks, lift, q, null, "album") }
         }
-        if (live) Box(Modifier.pxAt(geo.headBand).tapTarget(a, headTap()))
+        if (live) Box(Modifier.pxAt(geo.headBand).tapTarget(a, headTap(), name = { "${screenId(m.page)}/head" }))
         val ab = geo.artBand
-        if (live && ab != null) Box(Modifier.pxAt(ab).tapTarget(a, headTap()))
+        if (live && ab != null) Box(Modifier.pxAt(ab).tapTarget(a, headTap(), name = { "${screenId(m.page)}/head/art" }))
         val tb = geo.textBand
-        if (live && tb != null) Box(Modifier.pxAt(tb).tapTarget(a, headTap()))
+        if (live && tb != null) Box(Modifier.pxAt(tb).tapTarget(a, headTap(), name = { "${screenId(m.page)}/head/text" }))
         val count = m.count
         val bar = listThumbOf(geo.s, geo.top - geo.above, geo.bottom, count, geo.pitch, 0L)
         val len by remember(geo, m, count) { derivedStateOf { geo.thumb(m.track)?.let { it.y1 - it.y0 } } }
         val n = len
         if (bar != null && n != null) key(count, n) { ThumbLayer(ThumbRect(bar.x0, 0, bar.x1, n), covered, snap) { thumbProps(geo.thumb(m.track), m.fade.at(frame)) } }
-        PageChrome(chrome, a, { pivotChromeAt(chrome, frame) }, onPivot = {}, onHeader = if (live) onBack else null, leavesLit = leavesLit)
+        PageChrome(chrome, a, { pivotChromeAt(chrome, frame) }, onPivot = {}, onHeader = if (live) onBack else null, leavesLit = leavesLit, pivotName = { pagePivotId(m, it) })
     }
 }

@@ -46,6 +46,10 @@ import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.kit.touch.RowTrack
 import net.seilent.funekit.kit.touch.Tap
 import net.seilent.funekit.kit.touch.rememberCoast
+import net.seilent.funekit.screens.host.listId
+import net.seilent.funekit.screens.host.pagePivotId
+import net.seilent.funekit.screens.host.rowId
+import net.seilent.funekit.screens.music.PageId
 import net.seilent.funekit.screens.music.pivotChromeAt
 
 private const val HIDDEN = -1
@@ -186,6 +190,7 @@ fun ListPaneLayer(
     effects: @Composable () -> Unit,
     lines: @Composable (() -> Long, Boolean) -> Unit,
     item: @Composable (Int, () -> Long, Boolean) -> Unit,
+    page: PageId? = null,
 ) {
     val s = geo.s
     var frame by remember { mutableLongStateOf(0L) }
@@ -239,12 +244,12 @@ fun ListPaneLayer(
         lines(clock, covered)
         Column {
             Box(Modifier.pxSize(s.widthPx, geo.top))
-            FuneList(a, t, Modifier.pxSize(s.widthPx, geo.view), if (live) 0 else HIDDEN, rowTap) {
+            FuneList(a, t, Modifier.pxSize(s.widthPx, geo.view), if (live) 0 else HIDDEN, rowTap, name = { listId(page) }, rowName = { r -> p.row(r)?.let { rowId(page, it) } }) {
                 items(n) { r -> item(r, clock, covered) }
             }
         }
         val bar = geo.thumb(n, 0)
         if (bar != null) key(n) { ThumbLayer(bar, covered, snap) { thumbProps(geo.thumb(n, p.track.q), p.fade.at(frame)) } }
-        PageChrome(chrome, a, { pivotChromeAt(chrome, frame) }, onPivot = {}, onHeader = if (live) onBack else null, leavesLit = leavesLit)
+        PageChrome(chrome, a, { pivotChromeAt(chrome, frame) }, onPivot = {}, onHeader = if (live) onBack else null, leavesLit = leavesLit, pivotName = { pagePivotId(page, it) })
     }
 }

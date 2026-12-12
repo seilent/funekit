@@ -448,7 +448,7 @@ private suspend fun pageListed(v: LibraryView, s: MusicSource, p: MusicPage): Bo
 class MusicHost<S : Any> internal constructor(
     private val music: MusicModels,
     private val models: PageModels,
-    private val toast: Toast,
+    internal val toast: Toast,
     private val jump: Overlay,
     private val menuHost: MenuHost,
     private val movePaint: MovePaint,
@@ -473,12 +473,14 @@ class MusicHost<S : Any> internal constructor(
     private var mvOffered by mutableStateOf(app0.mvOffered)
     private var idleReturn by mutableStateOf(app0.idleReturn)
     private var env by mutableStateOf(env0)
-    private var src by mutableStateOf(src0)
+    internal var src by mutableStateOf(src0)
+        private set
     private var volume by mutableStateOf(volume0)
     internal var types by mutableStateOf(types0)
         private set
     private var npGeo by mutableStateOf(npGeo0)
-    private var npHalves by mutableStateOf(npHalves0)
+    internal var npHalves by mutableStateOf(npHalves0)
+        private set
     private var npHalfInks by mutableStateOf(npHalfInks0)
     private var npSongArt = false
     private var npCoverShown: Any? = null
@@ -572,12 +574,12 @@ class MusicHost<S : Any> internal constructor(
 
     val eqChromes: Map<EqId, Chrome> get() = types.eq.chromes
 
-    private val np: NowPlayingModel get() = music.np
+    internal val np: NowPlayingModel get() = music.np
 
     private val npArtHalf: NpHalf get() = npHalves.holding(NpPart.Art)
 
     private val npSeekHalf: NpHalf get() = npHalves.holding(NpPart.Times)
-    private val npX: Int get() = env.npX
+    internal val npX: Int get() = env.npX
 
     internal fun update(
         app: MusicApp<S>,
@@ -671,13 +673,13 @@ class MusicHost<S : Any> internal constructor(
         }
     }
 
-    private fun now(): Long = env.now()
+    internal fun now(): Long = env.now()
 
-    private fun entryOf(s: S?): MusicEntry? = s?.let(app::music)
+    internal fun entryOf(s: S?): MusicEntry? = s?.let(app::music)
 
     private fun pageEntry(s: S?): Long? = s?.let { entryOf(it)?.entry ?: app.settings(it)?.entry ?: app.eq(it)?.entry ?: app.rescan(it)?.entry ?: app.artBrowse(it)?.entry ?: app.artPick(it)?.entry }
 
-    private fun modelOf(s: S?): PageModel? = pageEntry(s)?.let { models[it] }
+    internal fun modelOf(s: S?): PageModel? = pageEntry(s)?.let { models[it] }
 
     private fun pageArtist(): Long? = (modelOf(stack.top) as? ArtistModel)?.id
 
@@ -692,7 +694,7 @@ class MusicHost<S : Any> internal constructor(
 
     private fun rescanOf(s: S?): RescanModel? = s?.let(app::rescan)?.let { models[it.entry] as? RescanModel }
 
-    private fun browseOf(s: S?): ArtBrowseModel? = s?.let(app::artBrowse)?.let { models[it.entry] as? ArtBrowseModel }
+    internal fun browseOf(s: S?): ArtBrowseModel? = s?.let(app::artBrowse)?.let { models[it.entry] as? ArtBrowseModel }
 
     private fun pickOf(s: S?): ArtPickModel? = s?.let(app::artPick)?.let { models[it.entry] as? ArtPickModel }
 
@@ -706,7 +708,7 @@ class MusicHost<S : Any> internal constructor(
 
     private fun eqPage(id: EqId): EqPage = requireNotNull(app.eqPages.firstOrNull { it.id == id }) { "an eq screen names a listed page" }
 
-    private fun hubOf(s: S?): HubModel? = modelOf(s) as? HubModel
+    internal fun hubOf(s: S?): HubModel? = modelOf(s) as? HubModel
 
     private fun queueOf(s: S?): QueueModel? = modelOf(s) as? QueueModel
 
@@ -1064,6 +1066,11 @@ class MusicHost<S : Any> internal constructor(
         stack.open(o, onOpen = { opened(true) })
         return o
     }
+
+    internal val stackSet: Boolean get() = ::stack.isInitialized
+
+    val menuOpen: MenuForm?
+        get() = if (!stackSet) null else stack.overlay?.takeIf { o -> !o.closing && menuOvers.any { it === o } }?.let { menuHost.menu.form }
 
     fun openSheet(sheet: SettingSheet, pick: (Int) -> Boolean): Overlay? {
         val o = openMenu(sheet.form, sheet.title, sheet.items, sheet.readOnly, sheet.mixedRow, sheet.lead, sheet.confirm, pick, mixedTitle = sheet.mixedTitle) { menu ->
@@ -2962,7 +2969,7 @@ class MusicHost<S : Any> internal constructor(
                     entryPanel(ink, k, dx, o.panelLook(t), env.accent, r.asking || toast.visible(t), paint, b = b)
                 }
             }
-            Box(Modifier.pxAt(field).tapTarget(env.a, Tap({}, {}, { if (r.live) r.shows++ }), ENTRY))
+            Box(Modifier.pxAt(field).tapTarget(env.a, Tap({}, {}, { if (r.live) r.shows++ }), ENTRY, name = { ENTRY_FIELD }))
             InterceptPlatformTextInput(form) {
                 BasicTextField(
                     r.state,
@@ -3020,7 +3027,7 @@ class MusicHost<S : Any> internal constructor(
                     }
                 },
             )
-            Box(Modifier.pxSize(s.widthPx, s.heightPx).tapTarget(env.a, tap, OVER))
+            Box(Modifier.pxSize(s.widthPx, s.heightPx).tapTarget(env.a, tap, OVER, name = { ADJUST }))
         }
     }
 
@@ -3606,7 +3613,7 @@ class MusicHost<S : Any> internal constructor(
                 val strip = npStatusShown
                 if (strip != null && npStripShown()) NpStrip(strip)
             }
-            if (blocks) Box(Modifier.pxAt(Edges(0, 0, bw, px(s.h - Tok.gesture_bottom, s.ppu))).tapTarget(env.a, solo, OVER + 1))
+            if (blocks) Box(Modifier.pxAt(Edges(0, 0, bw, px(s.h - Tok.gesture_bottom, s.ppu))).tapTarget(env.a, solo, OVER + 1, name = { VOLUME }))
         }
     }
 
@@ -4074,7 +4081,7 @@ class MusicHost<S : Any> internal constructor(
             },
         ) {
             if ((r.up && !r.hiding) || eats) {
-                Box(Modifier.fillMaxSize().tapTarget(env.a, solo, SAVER_OVER))
+                Box(Modifier.fillMaxSize().tapTarget(env.a, solo, SAVER_OVER, name = { SAVER }))
                 BlockBelow(env.a, SAVER_OVER)
             }
         }

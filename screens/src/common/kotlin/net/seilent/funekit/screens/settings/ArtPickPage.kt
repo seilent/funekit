@@ -284,14 +284,14 @@ fun ArtPickLayer(
             Box(Kit.host.excludeGestures(Modifier.pxAt(Edges(mid, y0, s.widthPx, y0 + band))))
         }
         val pickTap = Tap(onPress = {}, onCancel = {}, onTap = { if (live) m.pick(still())?.let { onPick(it.n, it.window) } })
-        Box(Modifier.pxAt(draw.hit(draw.pick, draw.x)).tapTarget(a, pickTap, layer))
+        Box(Modifier.pxAt(draw.hit(draw.pick, draw.x)).tapTarget(a, pickTap, layer, name = { "art.pick/pick" }))
         if (two) {
             val nextTap = Tap(onPress = {}, onCancel = {}, onTap = { if (live && !still()) m.next() })
-            Box(Modifier.pxAt(draw.hit(draw.next, draw.nextX())).tapTarget(a, nextTap, layer))
+            Box(Modifier.pxAt(draw.hit(draw.next, draw.nextX())).tapTarget(a, nextTap, layer, name = { "art.pick/next" }))
         }
         if (m.moved()) {
             val resetTap = Tap(onPress = {}, onCancel = {}, onTap = { if (live && !still()) m.reset() })
-            Box(Modifier.pxAt(draw.hit(draw.reset, draw.resetX(two))).tapTarget(a, resetTap, layer))
+            Box(Modifier.pxAt(draw.hit(draw.reset, draw.resetX(two))).tapTarget(a, resetTap, layer, name = { "art.pick/reset" }))
         }
     }
 }

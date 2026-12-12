@@ -66,6 +66,7 @@ import net.seilent.funekit.kit.touch.tapTarget
 import net.seilent.funekit.kit.word
 import net.seilent.funekit.px
 import net.seilent.funekit.screens.music.PageId
+import net.seilent.funekit.screens.host.pagePivotId
 import net.seilent.funekit.screens.music.PageModel
 import net.seilent.funekit.screens.music.hub.GridCell
 import net.seilent.funekit.screens.music.hub.GridInk
@@ -444,13 +445,13 @@ fun ArtBrowseLayer(
             Column {
                 Box(Modifier.pxSize(s.widthPx, draw.top))
                 Box(Modifier.pxSize(s.widthPx, listH).graphicsLayer { clip = true }) {
-                    FuneList(a, t, Modifier.pxSize(s.widthPx, listH), layer) {
+                    FuneList(a, t, Modifier.pxSize(s.widthPx, listH), layer, name = { "art.browse/list" }) {
                         items(rows.size, key = { rows[it].key }) { i ->
                             val item = rows[i]
                             val h = draw.height(item)
                             Box(Modifier.pxSize(s.widthPx, h)) {
                                 Canvas(Modifier.pxSize(s.widthPx, h)) { browseItem(draw, m, view, item, frame, null, "") }
-                                if (item is BrowseItem.Tiles) item.tiles.forEachIndexed { c, k -> Box(Modifier.pxAt(draw.hit(c)).tapTarget(a, tileTap(k), layer)) }
+                                if (item is BrowseItem.Tiles) item.tiles.forEachIndexed { c, k -> Box(Modifier.pxAt(draw.hit(c)).tapTarget(a, tileTap(k), layer, name = { "art.browse/tile/$k" })) }
                             }
                         }
                     }
@@ -460,8 +461,8 @@ fun ArtBrowseLayer(
             }
         }
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { browseField(draw, m.shownQuery()) }
-        Box(Modifier.pxAt(draw.field).tapTarget(a, fieldTap, layer, rank = Chrome.WINS))
-        PageChrome(draw.chrome, a, now, onPivot = {}, onHeader = if (live) onBack else null, leavesLit = leavesLit)
+        Box(Modifier.pxAt(draw.field).tapTarget(a, fieldTap, layer, rank = Chrome.WINS, name = { "art.browse/field" }))
+        PageChrome(draw.chrome, a, now, onPivot = {}, onHeader = if (live) onBack else null, leavesLit = leavesLit, pivotName = { pagePivotId(m, it) })
         SearchField(m.query, ime, done = { m.done()?.also(onSearch) != null }, close = { m.blur() }, typed = { m.typed(it) })
     }
 }

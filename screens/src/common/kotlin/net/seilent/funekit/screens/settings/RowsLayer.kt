@@ -44,6 +44,9 @@ import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.Tap
 import net.seilent.funekit.kit.touch.rememberCoast
 import net.seilent.funekit.kit.touch.tapTarget
+import net.seilent.funekit.screens.host.listId
+import net.seilent.funekit.screens.host.pagePivotId
+import net.seilent.funekit.screens.host.settingRowId
 import net.seilent.funekit.screens.music.PageSideOf
 import net.seilent.funekit.screens.music.pivotChromeAt
 import net.seilent.funekit.screens.music.pivotWatch
@@ -223,11 +226,11 @@ fun <R : Any, L> RowsLayer(
             Box(Modifier.pxSize(s.widthPx, draw.top))
             key(m.names.getOrNull(p)) {
                 Box(Modifier.pxSize(s.widthPx, draw.view).graphicsLayer { clip = true }) {
-                    FuneList(a, t, Modifier.pxSize(s.widthPx, m.listHeight(p)), layer) {
+                    FuneList(a, t, Modifier.pxSize(s.widthPx, m.listHeight(p)), layer, name = { listId(m.page) }) {
                         items(rows.size) { i ->
                             val row = rows[i]
                             val look = rememberLook(p, m.keyOf(row), m, covered = covered) { draw.look(p, i, frame) }
-                            Canvas(Modifier.pxSize(s.widthPx, m.heightOf(row)).tapTarget(a, rowTap(i), layer)) { with(draw) { row(row, look.value, null, "") } }
+                            Canvas(Modifier.pxSize(s.widthPx, m.heightOf(row)).tapTarget(a, rowTap(i), layer, name = { settingRowId(m, row) })) { with(draw) { row(row, look.value, null, "") } }
                         }
                         val pad = m.pad(p)
                         if (pad > 0) item { Box(Modifier.pxSize(s.widthPx, pad)) }
@@ -254,6 +257,6 @@ fun <R : Any, L> RowsLayer(
         if (bar != null) {
             key(side, m.content(side)) { ThumbLayer(bar, covered && m.aimKind != AimKind.Lift, snap, follow = m.aimKind == AimKind.Drop || m.aimKind == AimKind.Into) { thumbProps(draw.thumbAt(side, m.pane(side).px), switchThumb(m, frame)) } }
         }
-        PageChrome(chrome, a, { chromeAt }, onPivot = { if (live) settingsSwitch(m, chrome, it, now()) }, onHeader = if (live) onBack else null, headerWins = headerWins, leavesLit = leavesLit)
+        PageChrome(chrome, a, { chromeAt }, onPivot = { if (live) settingsSwitch(m, chrome, it, now()) }, onHeader = if (live) onBack else null, headerWins = headerWins, leavesLit = leavesLit, pivotName = { pagePivotId(m, it) })
     }
 }

@@ -298,7 +298,7 @@ fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, ink: LyricsInk, a
                 }
             }
         }
-        if (view == LyricView.Plain) Box(Modifier.pxAt(lyricTarget(half, plain)).listTarget(a, touch))
+        if (view == LyricView.Plain) Box(Modifier.pxAt(lyricTarget(half, plain)).listTarget(a, touch, name = { NP_LYRICS }))
     }
 }
 

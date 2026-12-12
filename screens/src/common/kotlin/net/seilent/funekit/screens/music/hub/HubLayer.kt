@@ -24,6 +24,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -87,8 +88,10 @@ import net.seilent.funekit.kit.touch.FuneList
 import net.seilent.funekit.kit.touch.Kind
 import net.seilent.funekit.kit.touch.ListAim
 import net.seilent.funekit.kit.touch.ListTouch
+import net.seilent.funekit.kit.touch.Part
 import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.kit.touch.Tap
+import net.seilent.funekit.kit.touch.idWord
 import net.seilent.funekit.kit.touch.rememberCoast
 import net.seilent.funekit.kit.word
 import net.seilent.funekit.px
@@ -96,6 +99,10 @@ import net.seilent.funekit.api.FailFast
 import net.seilent.funekit.api.LibraryView
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.Row
+import net.seilent.funekit.screens.host.listId
+import net.seilent.funekit.screens.host.pagePivotId
+import net.seilent.funekit.screens.host.rowKey
+import net.seilent.funekit.screens.host.screenId
 import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.accentShown
 import net.seilent.funekit.screens.music.lists.quiet
@@ -112,11 +119,45 @@ import net.seilent.funekit.screens.music.search.rememberIme
 import net.seilent.funekit.screens.music.search.rememberImeBand
 import net.seilent.funekit.screens.music.search.searchView
 import net.seilent.funekit.api.Kind as ApiKind
-import kotlin.math.abs
 import kotlin.math.max
 
 private const val HIDDEN = -1
 private const val AHEAD_ROWS = 2
+private const val HALF = 2f
+
+internal fun hubCellRect(g: HubGrid, c: Int): Rect = Rect(g.x(c).toFloat(), 0f, (g.x(c) + g.tile).toFloat(), g.cellH.toFloat())
+
+internal fun hubCellAt(g: HubGrid, at: Offset): Int = (0 until g.cols).firstOrNull { hubCellRect(g, it).contains(at) } ?: -1
+
+internal fun hubRingRect(s: Scale, h: Int): Rect = Rect((Tok.rowPlayRingX - Tok.rowPlayRing / HALF) * s.ppu, 0f, (Tok.rowPlayRingX + Tok.rowPlayRing / HALF) * s.ppu, h.toFloat())
+
+internal fun hubFieldRect(geo: HubGeo): Rect = Rect(geo.box.x0.toFloat(), geo.box.y0.toFloat(), geo.box.x1.toFloat(), geo.box.y1.toFloat())
+
+internal fun hubParts(m: HubModel, p: Int, r: Int, geo: HubGeo, s: Scale, h: Int): List<Part> {
+    val pn = m.panes[p]
+    if (m.gridRow(p, r)) return (0 until (pn.map?.cells(r) ?: 0)).map { Part("cell/$it", hubCellRect(geo.grid, it)) }
+    if (pn.cell(r, 0) == QUERY_CELL) return listOf(Part(HUB_FIELD, hubFieldRect(geo)))
+    if (hubCollection(m.role(p)) && m.rowModel(p, r)?.ring == true) return listOf(Part("ring", hubRingRect(s, h)))
+    return emptyList()
+}
+
+fun hubRowId(m: HubModel, p: Int, r: Int): String? {
+    val pn = m.panes[p]
+    val page = screenId(m.page) ?: return null
+    val v = pn.cell(r, 0)
+    val l = letterOf(v)
+    return when {
+        l >= 0 -> "$page/row/letter:${idWord(Section.letter(l))}"
+        v == QUERY_CELL -> "$page/search"
+        v == NOW_CELL -> "$page/row/now"
+        v == FAVS_CELL -> "$page/row/favorites"
+        v == LABEL_CELL -> "$page/row/label"
+        v == NO_CELL -> null
+        else -> pn.row(v)?.let { "$page/row/${rowKey(it)}" }
+    }
+}
+
+const val HUB_FIELD = "field"
 
 fun hubDraw(m: HubModel, s: Scale, measurer: TextMeasurer, fonts: FontFamily.Resolver, density: Density, covers: Covers?, accent: Color, accentOff: Boolean, chrome: Chrome? = null): HubDraw {
     val geo = HubGeo(s)
@@ -618,15 +659,14 @@ fun HubLayer(
                         val map = pn.map
                         val y = o.y - s.headerDrop - geo.top + t.over + t.px - t.topOf(r)
                         val gridRow = m.gridRow(p, r)
-                        val c = if (gridRow) g.colAt(o.x) else 0
-                        val b = geo.box
-                        val inside = map != null && c >= 0 && c < map.cells(r) && (!gridRow || y < g.cellH) && (pn.cell(r, 0) != QUERY_CELL || (o.x >= b.x0 && o.x < b.x1 && y < b.y1))
+                        val pt = Offset(o.x, y)
+                        val c = if (gridRow) hubCellAt(g, pt) else 0
+                        val inside = map != null && c >= 0 && c < map.cells(r) && (pn.cell(r, 0) != QUERY_CELL || hubFieldRect(geo).contains(pt))
                         if (inside && !m.onLabel(p, r)) {
                             valid = true
                             pn.focusDown(r, c, at)
                             val model = if (gridRow) null else m.rowModel(p, r)
-                            val d = abs(o.x / s.ppu - Tok.rowPlayRingX)
-                            pn.ring = hubCollection(m.role(p)) && model?.ring == true && d + d <= Tok.rowPlayRing
+                            pn.ring = hubCollection(m.role(p)) && model?.ring == true && hubRingRect(s, t.rowHeight(r)).contains(pt)
                             if (gridRow || model?.kind == RowKind.Item) {
                                 pn.press.down(pn.item(r, c), at)
                                 if (model?.kind == RowKind.Item && !pn.ring) pn.glow.arm(r, at)
@@ -661,7 +701,7 @@ fun HubLayer(
     PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx), drop = s.headerDrop, watch = watch) { covered ->
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { pageGround(bands, draw.accent) }
         if (band != null) Box(Modifier.pxSize(s.widthPx, s.heightPx).imeBand(band))
-        PageChrome(chrome, a, { chromeAt }, onPivot = { hubSwitch(m, chrome, it, now()) }, onHeader = if (live) onBack else null, leavesLit = leavesLit)
+        PageChrome(chrome, a, { chromeAt }, onPivot = { hubSwitch(m, chrome, it, now()) }, onHeader = if (live) onBack else null, leavesLit = leavesLit, pivotName = { pagePivotId(m, it) })
         Column(
             Modifier.graphicsLayer {
                 alpha = if (switching) 0f else 1f
@@ -671,7 +711,12 @@ fun HubLayer(
             val list = Modifier.pxSize(s.widthPx, view)
             Box(if (scrubs) list.edgeScrub(s, buckets, a) { hubJump(m, it, now()) } else list) {
                 key(p) {
-                    FuneList(a, t, Modifier.pxSize(s.widthPx, view), if (live) 0 else HIDDEN, rowTap) {
+                    FuneList(
+                        a, t, Modifier.pxSize(s.widthPx, view), if (live) 0 else HIDDEN, rowTap,
+                        name = { listId(m.page) },
+                        rowName = { hubRowId(m, p, it) },
+                        rowParts = { hubParts(m, p, it, geo, s, t.rowHeight(it)) },
+                    ) {
                         items(count) { r ->
                             val look = rememberLook(p, r, m, hideFocus, pageCovered, snap, covered = covered) { m.look(p, r, frame, focusShown) }
                             val data = rememberLook(p, r, m, draw, covered = covered) { draw.data(p, r) }
