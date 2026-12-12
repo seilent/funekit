@@ -9,7 +9,7 @@ import net.seilent.funekit.screens.host.MusicRead
 import net.seilent.funekit.screens.music.nowplaying.NP_ID
 
 internal const val MAX_WAIT = 120_000L
-private const val TICK_MS = 50L
+internal const val TICK_MS = 50L
 private const val STILL = 2
 private const val REST = "rest"
 private const val VALUE = "value "

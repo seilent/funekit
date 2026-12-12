@@ -4,10 +4,14 @@ import android.content.Context
 import android.os.Binder
 import android.os.Bundle
 import android.os.SystemClock
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -25,6 +29,7 @@ object Entry {
 
     fun call(context: Context, method: String, arg: String?, extras: Bundle?): Bundle? {
         val uid = Binder.getCallingUid()
+        val pid = Binder.getCallingPid()
         if (uid != SHELL_UID) return reply(json { name("err").value("drive: uid $uid refused") })
         val main = Drive.main
         if (main == null || Drive.bound == null) return reply(err(Call(uid, null), NO_HOST))
@@ -32,18 +37,39 @@ object Entry {
         try {
             val words = arg.orEmpty().trim()
             val job = main.async { answer(uid, method, words) }
+            var gone = false
             val r = try {
-                runBlocking { withTimeoutOrNull(boundOf(method, words) + LATE_MS) { job.await() } }
+                runBlocking {
+                    withTimeoutOrNull(boundOf(method, words) + LATE_MS) {
+                        val watch = launch {
+                            while (alive(pid)) delay(TICK_MS)
+                            gone = true
+                            job.cancel()
+                        }
+                        try {
+                            job.await()
+                        } finally {
+                            watch.cancel()
+                        }
+                    }
+                }
             } catch (e: CancellationException) {
                 null
             } catch (e: Throwable) {
                 err(Call(uid, null), "$FAULT ${e.javaClass.simpleName}")
             }
             if (r == null) job.cancel()
-            return reply(r ?: err(Call(uid, null), LATE))
+            return reply(r ?: err(Call(uid, null), if (gone) GONE else LATE))
         } finally {
             busy.set(false)
         }
+    }
+
+    private fun alive(pid: Int): Boolean = try {
+        Os.kill(pid, 0)
+        true
+    } catch (e: ErrnoException) {
+        e.errno != OsConstants.ESRCH
     }
 
     private fun reply(r: String): Bundle = Bundle().apply { putString(REPLY, r) }
