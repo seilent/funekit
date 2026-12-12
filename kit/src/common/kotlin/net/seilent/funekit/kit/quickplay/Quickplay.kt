@@ -97,6 +97,8 @@ private const val HIDDEN = -1
 
 class QpTile(val section: Int, val item: QpItem)
 
+fun qpTileId(t: QpTile): String = "quickplay/tile/" + (QP_HEADERS.getOrNull(t.section) ?: QP_NOW).lowercase() + "." + t.item.kind.name.lowercase() + ":" + t.item.id
+
 class QpTiles(val tiles: List<QpTile>, val counts: IntArray, val paused: Boolean = false)
 
 fun qpTiles(d: QpData): QpTiles {
@@ -793,13 +795,13 @@ fun QuickplayFront(
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) {
             if (visible) qpFront(l, ink, st, boxes, touch, look.value)
         }
-        FuneList(a, touch, Modifier.pxSize(lw, s.heightPx), if (live) 0 else HIDDEN) {
+        FuneList(a, touch, Modifier.pxSize(lw, s.heightPx), if (live) 0 else HIDDEN, name = { "quickplay/list" }) {
             item {
                 Box(Modifier.pxSize(lw, l.contentPx)) {
-                    if (live && !st.waiting) for (i in 0 until l.count) Box(Modifier.pxAt(l.rect(i, 0L)).tapTarget(a, tap(i)))
+                    if (live && !st.waiting) for (i in 0 until l.count) Box(Modifier.pxAt(l.rect(i, 0L)).tapTarget(a, tap(i), name = { qpTileId(l.tiles[i]) }))
                 }
             }
         }
-        if (live && !l.lay.landscape) Box(Modifier.pxAt(menuPeek(s, l.panelPx)).tapTarget(a, back))
+        if (live && !l.lay.landscape) Box(Modifier.pxAt(menuPeek(s, l.panelPx)).tapTarget(a, back, name = { "quickplay/back" }))
     }
 }

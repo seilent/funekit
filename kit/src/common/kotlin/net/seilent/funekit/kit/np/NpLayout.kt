@@ -1,5 +1,7 @@
 package net.seilent.funekit.kit.np
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import net.seilent.funekit.Landscape
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
@@ -125,7 +127,9 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar) {
 
     fun backHit(x: Float, y: Float): Boolean = x < Tok.npBackRingX + Tok.npBackRing && y < Tok.npBackRingY + Tok.npBackRing
 
-    fun ringHit(x: Float, y: Float, rings: Int, bottomBand: Boolean = true): Int {
+    val backRect: Rect get() = Rect(0f, 0f, Tok.npBackRingX + Tok.npBackRing, Tok.npBackRingY + Tok.npBackRing)
+
+    fun ringRect(i: Int, bottomBand: Boolean = true): Rect {
         val c0 = ringCxU(0)
         val c1 = ringCxU(1)
         val c2 = ringCxU(NP_HEART)
@@ -133,21 +137,44 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar) {
         val hi = c2 + (c2 - c1) / HALF
         val top = titleBottomU
         val bottom = if (bottomBand) min(HALF * ringYU - top, s.stdH - Tok.gesture_bottom) else HALF * ringYU - top
-        if (x < lo || x >= hi || y < top || y >= bottom) return -1
-        val i = if (x < (c0 + c1) / HALF) 0 else if (x < (c1 + c2) / HALF) 1 else NP_HEART
+        val x0 = when (i) {
+            0 -> lo
+            1 -> max(lo, (c0 + c1) / HALF)
+            else -> max(lo, (c1 + c2) / HALF)
+        }
+        val x1 = when (i) {
+            0 -> (c0 + c1) / HALF
+            1 -> (c1 + c2) / HALF
+            else -> hi
+        }
+        return Rect(x0, top, x1, bottom)
+    }
+
+    fun ringHit(x: Float, y: Float, rings: Int, bottomBand: Boolean = true): Int {
+        val o = Offset(x, y)
+        val i = (0 until NP_RINGS).firstOrNull { ringRect(it, bottomBand).contains(o) } ?: return -1
         return if (i < rings) i else -1
     }
 
-    fun markHit(x: Float, y: Float): Boolean {
-        val half = Tok.npMarkHit / HALF
-        return x >= max(markXU - half, artXU + artU) && x < min(markXU + half, s.w) && y >= markYU - half && y < markYU + half
-    }
+    val markRect: Rect
+        get() {
+            val half = Tok.npMarkHit / HALF
+            return Rect(max(markXU - half, artXU + artU), markYU - half, min(markXU + half, s.w), markYU + half)
+        }
 
-    fun titleHit(x: Float, y: Float): Boolean = x >= textXU && x < s.w - Tok.edge && y >= titleTopU && y < titleBottomU
+    fun markHit(x: Float, y: Float): Boolean = markRect.contains(Offset(x, y))
 
-    fun artHit(x: Float, y: Float): Boolean = x >= artXU && x < artXU + artU && y >= artTopU && y < artTopU + artU
+    val titleRect: Rect get() = Rect(textXU, titleTopU, s.w - Tok.edge, titleBottomU)
 
-    fun seekHit(x: Float, y: Float): Boolean = x >= seekX0U && x < seekX1U && y >= progressU && y < seekBottomU
+    fun titleHit(x: Float, y: Float): Boolean = titleRect.contains(Offset(x, y))
+
+    val artRect: Rect get() = Rect(artXU, artTopU, artXU + artU, artTopU + artU)
+
+    fun artHit(x: Float, y: Float): Boolean = artRect.contains(Offset(x, y))
+
+    val seekRect: Rect get() = Rect(seekX0U, progressU, seekX1U, seekBottomU)
+
+    fun seekHit(x: Float, y: Float): Boolean = seekRect.contains(Offset(x, y))
 
     fun seekAt(x: Float, durationMs: Long): Long {
         val c = x.coerceIn(artXU, artXU + artU)

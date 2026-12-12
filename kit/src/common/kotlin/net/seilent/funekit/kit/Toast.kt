@@ -39,6 +39,8 @@ import kotlin.math.roundToInt
 private const val BISECT = 17
 private const val HALF = 2
 
+const val TOAST = "toast"
+
 enum class ToastPlace { Top, Bottom }
 
 fun toastPlace(over: OverKind?, closing: Boolean, nowPlaying: Boolean, holdUp: Boolean = false): ToastPlace {
@@ -374,7 +376,7 @@ fun ToastStrip(
                     pokes++
                 },
             )
-            for (e in box.around(hole)) Box(Modifier.pxAt(e).tapTarget(a, tap, layer))
+            for (e in box.around(hole)) Box(Modifier.pxAt(e).tapTarget(a, tap, layer, name = { TOAST }))
         }
     }
 }

@@ -13,19 +13,33 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 
 @Composable
-fun FuneList(a: Arbiter, touch: ListTouch, modifier: Modifier = Modifier, layer: Int = 0, rowTap: (Int) -> Tap? = { null }, content: LazyListScope.() -> Unit) {
+fun FuneList(
+    a: Arbiter,
+    touch: ListTouch,
+    modifier: Modifier = Modifier,
+    layer: Int = 0,
+    rowTap: (Int) -> Tap? = { null },
+    name: () -> String = { "" },
+    rowName: (Int) -> String? = { null },
+    rowParts: (Int) -> List<Part> = { emptyList() },
+    content: LazyListScope.() -> Unit,
+) {
     if (touch.rows == null) {
         LazyColumn(
-            modifier.listTarget(a, touch, layer).graphicsLayer { translationY = -touch.over },
+            modifier.listTarget(a, touch, layer, name).graphicsLayer { translationY = -touch.over },
             state = touch.state,
             userScrollEnabled = false,
             content = content,
         )
         return
     }
-    SideEffect { touch.rowTap = rowTap }
+    SideEffect {
+        touch.rowTap = rowTap
+        touch.rowName = rowName
+        touch.rowParts = rowParts
+    }
     val d = LocalDensity.current
-    Box(modifier.listTarget(a, touch, layer)) {
+    Box(modifier.listTarget(a, touch, layer, name)) {
         Box(
             Modifier.layout { m, c ->
                 val up = if (touch.rows?.collapse == true) 0 else touch.above

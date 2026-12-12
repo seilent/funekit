@@ -156,7 +156,7 @@ class PageStack<P : Any>(
     val armed: Boolean
         get() = opened.let { it != null && (it.state == PlayOpen.State.Armed || it.state == PlayOpen.State.Released) }
 
-    internal val due: Boolean get() = replayDue
+    val due: Boolean get() = replayDue
 
     val replaying: Boolean get() = replayDue || gate?.queued == true
 

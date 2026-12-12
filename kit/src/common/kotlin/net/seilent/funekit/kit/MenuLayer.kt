@@ -40,11 +40,18 @@ import net.seilent.funekit.kit.touch.BlockBelow
 import net.seilent.funekit.kit.touch.Slop
 import net.seilent.funekit.kit.touch.Swipe
 import net.seilent.funekit.kit.touch.Tap
+import net.seilent.funekit.kit.touch.idWord
 import net.seilent.funekit.kit.touch.tapTarget
 import kotlin.math.roundToInt
 
 private const val HALF = 2
 private const val PX_CENTRE = 0.5f
+
+const val SHEET_SCRIM = "sheet/scrim"
+const val SHEET_PANEL = "sheet/panel"
+const val SHEET_TITLE = "sheet/title"
+
+fun sheetItemId(menu: Menu, i: Int): String = "sheet/item/" + if (menu.valueSheet || menu.confirm) idWord(menu.items.getOrElse(i) { "$i" }) else "$i"
 
 fun dialogPivot(w: Int, h: Int): Offset = Offset(w / HALF + PX_CENTRE, h / HALF + PX_CENTRE)
 
@@ -166,7 +173,7 @@ internal fun MenuOverlay(
     Box(modifier.pxSize(s.widthPx, s.heightPx).pointerInput(menu, overlay) { sheetDrag(menu, overlay, { slop }, now, { pitch }, { close() }) }) {
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx).bled(bleed).graphicsLayer(), onDraw = draw)
         val shut = Tap({ gate.down(overlay, now()) }, {}, { if (gate.passes(overlay, false) && !onScrim()) onClose() })
-        Box(Modifier.pxAt(Edges(0, 0, s.widthPx, if (band != null) navBand(s).y0 else s.heightPx)).tapTarget(a, shut, layer))
+        Box(Modifier.pxAt(Edges(0, 0, s.widthPx, if (band != null) navBand(s).y0 else s.heightPx)).tapTarget(a, shut, layer, name = { SHEET_SCRIM }))
         if (bleed.left > 0 || bleed.top > 0 || bleed.right > 0 || bleed.bottom > 0) {
             val shutNow by rememberUpdatedState(shut)
             val inBox = Rect(bleed.left.toFloat(), bleed.top.toFloat(), (bleed.left + s.widthPx).toFloat(), (bleed.top + s.heightPx).toFloat())
@@ -180,15 +187,15 @@ internal fun MenuOverlay(
             )
         }
         if (menu.form == MenuForm.Sheet) {
-            Box(Modifier.pxAt(Edges(0, menu.bottomPx - plan.panelH, s.widthPx, menu.bottomPx)).tapTarget(a, none, layer))
+            Box(Modifier.pxAt(Edges(0, menu.bottomPx - plan.panelH, s.widthPx, menu.bottomPx)).tapTarget(a, none, layer, name = { SHEET_PANEL }))
         } else {
-            plan.titleRect?.let { Box(Modifier.pxAt(it).tapTarget(a, none, layer)) }
+            plan.titleRect?.let { Box(Modifier.pxAt(it).tapTarget(a, none, layer, name = { SHEET_TITLE })) }
         }
         if (!menu.readOnly) for (slot in plan.rows) {
             val i = slot.i
             val e = Edges(0, slot.top, s.widthPx, slot.top + slot.h)
             if (i < menu.lead) {
-                if (menu.form == MenuForm.Dlg) Box(Modifier.pxAt(e).tapTarget(a, none, layer))
+                if (menu.form == MenuForm.Dlg) Box(Modifier.pxAt(e).tapTarget(a, none, layer, name = { "sheet/lead/$i" }))
             } else {
                 val tap = Tap(
                     onPress = { if (gate.down(overlay, now(), a.downAt)) menu.press(i, now()) },
@@ -196,7 +203,7 @@ internal fun MenuOverlay(
                     onTap = { if (!gate.passes(overlay, menu.confirm) || !onPick(i)) menu.press(-1, now()) },
                     onLong = onHold?.let { h -> { gate.live(overlay) && !overlay.closing && !overlay.moving(now()) && h(i) } },
                 )
-                Box(Modifier.pxAt(e).tapTarget(a, tap, layer))
+                Box(Modifier.pxAt(e).tapTarget(a, tap, layer, name = { sheetItemId(menu, i) }))
             }
         }
     }

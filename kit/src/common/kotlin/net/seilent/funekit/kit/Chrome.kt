@@ -36,11 +36,16 @@ import net.seilent.funekit.kit.motion.Curves
 import net.seilent.funekit.kit.motion.lerp
 import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.kit.touch.Tap
+import net.seilent.funekit.kit.touch.idWord
 import net.seilent.funekit.kit.touch.tapTarget
 import net.seilent.funekit.px
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+
+const val CHROME_HEADER = "chrome/header"
+
+fun pivotId(page: String, word: String): String = "$page/pivot/${idWord(word)}"
 
 class PivotInk(val rest: Word, val active: Word, val stdRest: Word, val stdActive: Word)
 
@@ -287,6 +292,7 @@ fun PageChrome(
     leavesLit: () -> Boolean = { false },
     layer: Int = 0,
     headerRight: Int? = c.headerRight,
+    pivotName: (Int) -> String = { "" },
 ) {
     val s = c.scale
     val scope = rememberCoroutineScope()
@@ -308,7 +314,7 @@ fun PageChrome(
                 loop[0] = scope.launch { while (c.pressed != null && c.lifted) withFrameMillis { c.tick(now(), leavesLit()) } }
             }
         })
-        if (onHeader != null) Box(Modifier.pxAt(c.headerBox(headerRight)).tapTarget(a, tap(Chrome.HEADER, onHeader), layer, s.headerDrop, if (headerWins) Chrome.WINS else 0))
-        for (i in 0 until c.count) Box(Modifier.pxAt(c.pivotBox(i)).tapTarget(a, tap(i) { onPivot(i) }, layer, rank = if (headerWins) 0 else Chrome.WINS))
+        if (onHeader != null) Box(Modifier.pxAt(c.headerBox(headerRight)).tapTarget(a, tap(Chrome.HEADER, onHeader), layer, s.headerDrop, if (headerWins) Chrome.WINS else 0, name = { CHROME_HEADER }))
+        for (i in 0 until c.count) Box(Modifier.pxAt(c.pivotBox(i)).tapTarget(a, tap(i) { onPivot(i) }, layer, rank = if (headerWins) 0 else Chrome.WINS, name = { pivotName(i) }))
     }
 }

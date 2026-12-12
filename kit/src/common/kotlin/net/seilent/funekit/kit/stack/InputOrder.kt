@@ -17,6 +17,8 @@ abstract class InputOrder internal constructor() {
     internal abstract val queued: Boolean
     internal abstract var backOwed: Boolean
 
+    val drained: Boolean get() = !holding && !queued
+
     internal abstract fun replayHeld(downAt: Long, tap: Boolean): Boolean
     internal abstract fun tapped(downAt: Long): Boolean
     internal abstract fun hold()

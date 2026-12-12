@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -27,6 +28,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import kotlinx.coroutines.CoroutineScope
@@ -37,6 +39,8 @@ import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.motion.motionSeq
 import net.seilent.funekit.kit.stack.onMain
 import net.seilent.funekit.px
+import kotlin.math.max
+import kotlin.math.min
 
 class Tap(
     val onPress: () -> Unit,
@@ -99,6 +103,10 @@ class ListTouch(
     var box: LayoutCoordinates? = null
         internal set
     var rowTap: (Int) -> Tap? = { null }
+        internal set
+    var rowName: (Int) -> String? = { null }
+        internal set
+    var rowParts: (Int) -> List<Part> = { emptyList() }
         internal set
     private var lift: ((Long) -> Unit)? = null
     private var clock: Job? = null
@@ -291,13 +299,23 @@ class Arbiter(val scale: Scale) {
     val slop = Slop(px(Tok.touchSlop, scale.touchPpu).toFloat(), px(Tok.gesture_swipe, scale.touchPpu).toFloat())
     val gesture = Gesture(slop)
     private var root: LayoutCoordinates? = null
-    private class Spot(val c: LayoutCoordinates, val layer: Int, val up: Int = 0, val cut: ListTouch? = null, val view: Int = 0, val rank: Int = 0)
+    private class Spot(val c: LayoutCoordinates, val layer: Int, val name: () -> String, val up: Int = 0, val cut: ListTouch? = null, val view: Int = 0, val rank: Int = 0, val part: ((Offset) -> String?)? = null)
+
+    internal class Pick(val tap: Tap?, val key: Any, val row: Int, private val layer: Int, private val rank: Int, private val name: () -> String, private val part: () -> String?) {
+        fun hit(): Hit = Hit(name(), row, part(), layer, rank)
+    }
+
+    var watch: TouchWatch? = null
+
+    val rootOnScreen: Offset? get() = root?.takeIf { it.isAttached }?.positionOnScreen()
 
     private val lists = LinkedHashMap<ListTouch, Spot>()
     private val taps = LinkedHashMap<TapSlot, Spot>()
     private val blocks = LinkedHashMap<Any, Int>()
 
     val modal: Int get() = blocks.values.maxOrNull() ?: 0
+
+    val listsIdle: Boolean get() = lists.keys.none { it.moving || it.dragging || it.aim != null }
 
     var downAt = 0L
         internal set
@@ -363,12 +381,12 @@ class Arbiter(val scale: Scale) {
         root = c
     }
 
-    internal fun place(t: ListTouch, c: LayoutCoordinates, layer: Int) {
-        lists[t] = Spot(c, layer)
+    internal fun place(t: ListTouch, c: LayoutCoordinates, layer: Int, name: () -> String) {
+        lists[t] = Spot(c, layer, name)
     }
 
-    internal fun place(s: TapSlot, c: LayoutCoordinates, layer: Int, up: Int = 0, cut: ListTouch? = null, view: Int = 0, rank: Int = 0) {
-        taps[s] = Spot(c, layer, up, cut, view, rank)
+    internal fun place(s: TapSlot, c: LayoutCoordinates, layer: Int, up: Int, cut: ListTouch?, view: Int, rank: Int, name: () -> String, part: ((Offset) -> String?)?) {
+        taps[s] = Spot(c, layer, name, up, cut, view, rank, part)
     }
 
     internal fun block(key: Any, layer: Int) {
@@ -408,14 +426,74 @@ class Arbiter(val scale: Scale) {
         return hit.last { it.value.layer == top }.key
     }
 
-    internal fun tapAt(o: Offset): Tap? {
-        val hit: List<Pair<Spot, Tap?>> = taps.entries.filter { hits(it.value, o, it.value.up) && inView(it.value, o) }.map { it.value to it.key.tap } +
-            lists.entries.filter { hits(it.key, it.value, o) }.mapNotNull { e -> rowTapAt(e.key, e.value, o)?.let { e.value to it } }
-        val top = hit.maxOfOrNull { it.first.layer } ?: return null
-        val on = hit.filter { it.first.layer == top }
-        val rank = on.maxOf { it.first.rank }
-        return on.last { it.first.rank == rank }.second
+    fun listName(o: Offset): String? = listAt(o)?.let { lists[it]?.name?.invoke() }
+
+    fun resolve(o: Offset): Hit? = pick(o)?.hit()
+
+    internal fun pick(o: Offset): Pick? {
+        var best: Spot? = null
+        var key: Any? = null
+        var tap: Tap? = null
+        var list: ListTouch? = null
+        var row = -1
+        for ((s, spot) in taps) {
+            if (hits(spot, o, spot.up) && inView(spot, o) && wins(spot, best)) {
+                best = spot
+                key = s
+                tap = s.tap
+            }
+        }
+        for ((t, spot) in lists) {
+            if (!hits(t, spot, o)) continue
+            val i = rowAt(t, spot, o)
+            val rt = if (i >= 0) t.rowTap(i) else null
+            if (rt != null && wins(spot, best)) {
+                best = spot
+                key = t
+                tap = rt
+                list = t
+                row = i
+            }
+        }
+        val b = best ?: return null
+        val k = key ?: return null
+        val l = list ?: return Pick(tap, k, -1, b.layer, b.rank, b.name) { b.part?.invoke(o) }
+        val i = row
+        return Pick(tap, k, i, b.layer, b.rank, { rowId(l, b, i) }) { rowPart(l, b, i, o) }
     }
+
+    fun targets(): List<Target> {
+        val r = root?.takeIf { it.isAttached } ?: return emptyList()
+        val out = ArrayList<Target>()
+        for ((s, spot) in taps) {
+            val box = tapBox(r, spot) ?: continue
+            out += Target(spot.name(), Target.TAP, spot.layer, spot.rank, box, pick(box.center)?.let { it.key === s && it.row < 0 } == true)
+        }
+        for ((t, spot) in lists) {
+            val box = listBox(r, t, spot) ?: continue
+            out += Target(spot.name(), Target.LIST, spot.layer, spot.rank, box, listAt(box.center) === t)
+            val rows = t.rows ?: continue
+            val lead = if (rows.collapse) rows.above else 0
+            val y0 = r.localPositionOf(spot.c, Offset.Zero).y - t.over + lead
+            val span = box.intersect(Rect(box.left, y0 - rows.lift, box.right, y0 + rows.view))
+            for (i in max(0, rows.tapRow(-rows.lift.toFloat()))..min(rows.count - 1, rows.tapRow(rows.view - 1f))) {
+                val at = rowOrigin(t, spot, i) ?: continue
+                val e = span.intersect(Rect(box.left, at.y, box.right, at.y + t.rowHeight(i)))
+                if (e.isEmpty) continue
+                val id = rowId(t, spot, i)
+                out += Target(id, Target.ROW, spot.layer, spot.rank, e, pick(e.center)?.let { it.key === t && it.row == i } == true)
+                for (p in t.rowParts(i)) {
+                    val pe = e.intersect(p.rect.translate(at))
+                    if (pe.isEmpty) continue
+                    val c = pe.center
+                    out += Target("$id/${p.name}", Target.PART, spot.layer, spot.rank, pe, pick(c)?.let { it.key === t && it.row == i } == true && rowPart(t, spot, i, c) == p.name)
+                }
+            }
+        }
+        return out
+    }
+
+    private fun wins(s: Spot, over: Spot?): Boolean = over == null || s.layer > over.layer || s.layer == over.layer && s.rank >= over.rank
 
     private fun inView(spot: Spot, o: Offset): Boolean {
         val t = spot.cut ?: return true
@@ -425,13 +503,45 @@ class Arbiter(val scale: Scale) {
         return o.y - r.localPositionOf(box, Offset.Zero).y < spot.view
     }
 
-    private fun rowTapAt(t: ListTouch, spot: Spot, o: Offset): Tap? {
-        val r = t.rows ?: return null
+    private fun rowAt(t: ListTouch, spot: Spot, o: Offset): Int {
+        val r = t.rows ?: return -1
         val lead = if (r.collapse) r.above else 0
-        val y = o.y - (root ?: return null).localPositionOf(spot.c, Offset.Zero).y + t.over - lead
-        if (y < -r.lift || y >= r.view) return null
+        val y = o.y - (root ?: return -1).localPositionOf(spot.c, Offset.Zero).y + t.over - lead
+        if (y < -r.lift || y >= r.view) return -1
         val i = r.tapRow(y)
-        return if (i in 0 until r.count) t.rowTap(i) else null
+        return if (i in 0 until r.count) i else -1
+    }
+
+    private fun rowOrigin(t: ListTouch, spot: Spot, i: Int): Offset? {
+        val r = t.rows ?: return null
+        val at = (root ?: return null).localPositionOf(spot.c, Offset.Zero)
+        val lead = if (r.collapse) r.above else 0
+        return Offset(at.x, at.y - t.over + lead - r.q + r.topOf(i))
+    }
+
+    private fun rowId(t: ListTouch, spot: Spot, i: Int): String = t.rowName(i) ?: "${spot.name()}/row/$i"
+
+    private fun rowPart(t: ListTouch, spot: Spot, i: Int, o: Offset): String? {
+        val at = rowOrigin(t, spot, i) ?: return null
+        val p = o - at
+        return t.rowParts(i).firstOrNull { it.rect.contains(p) }?.name
+    }
+
+    private fun tapBox(r: LayoutCoordinates, spot: Spot): Rect? {
+        if (!spot.c.isAttached) return null
+        val b = r.localBoundingBoxOf(spot.c)
+        val box = b.copy(top = b.top - spot.up)
+        val t = spot.cut ?: return box
+        val c = t.box?.takeIf { it.isAttached } ?: return null
+        return box.copy(bottom = min(box.bottom, r.localPositionOf(c, Offset.Zero).y + spot.view))
+    }
+
+    private fun listBox(r: LayoutCoordinates, t: ListTouch, spot: Spot): Rect? {
+        if (!spot.c.isAttached) return null
+        val b = r.localBoundingBoxOf(spot.c)
+        val rows = t.rows
+        if (rows == null || !rows.collapse) return b
+        return b.copy(top = max(b.top, r.localPositionOf(spot.c, Offset.Zero).y + rows.above - rows.lift - t.band()))
     }
 
     fun edgeAt(x: Float, width: Int): Gesture.Edge = when {
@@ -442,10 +552,10 @@ class Arbiter(val scale: Scale) {
 }
 
 @Composable
-fun Modifier.listTarget(a: Arbiter, t: ListTouch, layer: Int = 0): Modifier {
+fun Modifier.listTarget(a: Arbiter, t: ListTouch, layer: Int = 0, name: () -> String = { "" }): Modifier {
     DisposableEffect(a, t) { onDispose { a.drop(t) } }
     return onGloballyPositioned {
-        a.place(t, it, layer)
+        a.place(t, it, layer, name)
         t.box = it
     }
 }
@@ -460,14 +570,15 @@ fun BlockBelow(a: Arbiter, layer: Int) {
 }
 
 @Composable
-fun Modifier.tapTarget(a: Arbiter, tap: Tap, layer: Int = 0, up: Int = 0, rank: Int = 0): Modifier = tapTarget(a, tap, layer, up, null, 0, rank)
+fun Modifier.tapTarget(a: Arbiter, tap: Tap, layer: Int = 0, up: Int = 0, rank: Int = 0, name: () -> String = { "" }, part: ((Offset) -> String?)? = null): Modifier =
+    tapTarget(a, tap, layer, up, null, 0, rank, name, part)
 
 @Composable
-internal fun Modifier.tapTarget(a: Arbiter, tap: Tap, layer: Int, up: Int, cut: ListTouch?, view: Int, rank: Int = 0): Modifier {
+internal fun Modifier.tapTarget(a: Arbiter, tap: Tap, layer: Int, up: Int, cut: ListTouch?, view: Int, rank: Int = 0, name: () -> String = { "" }, part: ((Offset) -> String?)? = null): Modifier {
     val slot = remember(a) { TapSlot() }
     SideEffect { slot.tap = tap }
     DisposableEffect(a, slot) { onDispose { a.drop(slot) } }
-    return onGloballyPositioned { a.place(slot, it, layer, up, cut, view, rank) }
+    return onGloballyPositioned { a.place(slot, it, layer, up, cut, view, rank, name, part) }
 }
 
 interface Pan {
@@ -502,7 +613,8 @@ fun Modifier.arbiter(a: Arbiter, swipes: Swipes): Modifier {
             val vel = Velocity(Tok.motion_flingWindow.toLong())
             vel.add(t0, y0)
             if (!down.isConsumed) a.listAt(down.position)?.landAim()
-            val hit = a.tapAt(down.position)
+            val pick = a.pick(down.position)
+            val hit = pick?.tap
             var list = if (hit?.solo == true) null else a.listAt(down.position)
             val tracker = if (list?.fling is Fling.Platform) VelocityTracker() else null
             tracker?.addPointerInputChange(down)
@@ -643,6 +755,10 @@ fun Modifier.arbiter(a: Arbiter, swipes: Swipes): Modifier {
             }
 
             var change: PointerInputChange = down
+            val w = a.watch
+            val seen = if (w != null) pick?.hit() else null
+            var upped = false
+            w?.seen(TouchPhase.Down, seen, down.position, t0, t0)
             try {
                 while (true) {
                     val e = if (long) {
@@ -720,6 +836,8 @@ fun Modifier.arbiter(a: Arbiter, swipes: Swipes): Modifier {
                         } else if (s != Swipe.None && (if (open) a.modal == 0 else a.modal != 0 && a.gesture.backs(s)) && page.acts(s)) {
                             page.onSwipe(s, a.gesture.edge)
                         }
+                        upped = true
+                        w?.seen(TouchPhase.Up, seen, c.position, t0, t)
                         break
                     }
                     step(x, y, t)
@@ -736,7 +854,10 @@ fun Modifier.arbiter(a: Arbiter, swipes: Swipes): Modifier {
                     }
                 }
                 panned?.cancel()
+                if (!upped) w?.seen(TouchPhase.Cancel, seen, change.position, t0, change.uptimeMillis)
             }
         }
     }
 }
+
+fun idWord(w: String): String = w.replace(' ', '-')

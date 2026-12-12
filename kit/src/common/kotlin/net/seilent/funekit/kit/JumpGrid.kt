@@ -45,6 +45,7 @@ import net.seilent.funekit.kit.touch.BlockBelow
 import net.seilent.funekit.kit.touch.FuneList
 import net.seilent.funekit.kit.touch.Kind
 import net.seilent.funekit.kit.touch.Tap
+import net.seilent.funekit.kit.touch.idWord
 import net.seilent.funekit.kit.touch.rememberListTouch
 import net.seilent.funekit.kit.touch.tapTarget
 import net.seilent.funekit.px
@@ -56,6 +57,12 @@ private const val LATIN = 27
 private const val HALF = 2
 private const val LAND_EXIT_CELLS = 2
 private const val SPLIT = 2f
+
+fun jumpCellId(i: Int): String = "jump/cell/" + when (i) {
+    Jump.EXIT -> "exit"
+    Jump.SEARCH -> "search"
+    else -> idWord(Section.letter(i))
+}
 
 class Jump(s: Scale?) {
     private val l = s?.landscape
@@ -496,7 +503,7 @@ internal fun JumpGridOverlay(
     }
     Box(modifier.pxSize(s.widthPx, s.heightPx).then(drag)) {
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx).graphicsLayer(), onDraw = draw)
-        FuneList(a, touch, Modifier.pxSize(s.widthPx, px(g.bottom, sp)), layer) {
+        FuneList(a, touch, Modifier.pxSize(s.widthPx, px(g.bottom, sp)), layer, name = { "jump/list" }) {
             item { Box(Modifier.pxSize(s.widthPx, tops[0])) }
             items(j.rows) { r ->
                 Box(Modifier.pxSize(s.widthPx, (if (r == j.rows - 1) end else tops[r + 1]) - tops[r])) {
@@ -521,7 +528,7 @@ internal fun JumpGridOverlay(
                                     }
                                 },
                             )
-                            Box(Modifier.pxAt(Edges(x0, y0, x0 + px(j.pitch, sp), y0 + px(j.pitch, sp))).tapTarget(a, tap, layer, 0, touch, px(g.clip(j), sp)))
+                            Box(Modifier.pxAt(Edges(x0, y0, x0 + px(j.pitch, sp), y0 + px(j.pitch, sp))).tapTarget(a, tap, layer, 0, touch, px(g.clip(j), sp), name = { jumpCellId(i) }))
                         }
                     }
                 }
@@ -541,7 +548,7 @@ internal fun JumpGridOverlay(
                     }
                 },
             )
-            Box(Modifier.pxAt(Edges(rx, px(g.clip(j), sp), rx + px(j.cols * Tok.jumpPitch, sp), px(g.bottom, sp))).tapTarget(a, searchTap, layer))
+            Box(Modifier.pxAt(Edges(rx, px(g.clip(j), sp), rx + px(j.cols * Tok.jumpPitch, sp), px(g.bottom, sp))).tapTarget(a, searchTap, layer, name = { "jump/search" }))
         }
     }
 }
