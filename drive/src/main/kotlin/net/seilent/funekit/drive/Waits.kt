@@ -31,6 +31,7 @@ internal fun calm(b: Bound, after: Int?): Boolean {
     if (s != null && (s.phase != Phase.Rest || s.moving || s.due || s.armed)) return false
     if (h.gate?.drained == false) return false
     if (h.arbiter?.finger == true || h.arbiter?.listsIdle == false) return false
+    if (h.music?.pivotMoving == true) return false
     return after == null || Watch.ended(after)
 }
 

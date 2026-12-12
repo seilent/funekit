@@ -1072,6 +1072,9 @@ class MusicHost<S : Any> internal constructor(
     val menuOpen: MenuForm?
         get() = if (!stackSet) null else stack.overlay?.takeIf { o -> !o.closing && menuOvers.any { it === o } }?.let { menuHost.menu.form }
 
+    val pivotMoving: Boolean
+        get() = stackSet && (modelOf(stack.top) as? PivotPage)?.motionActive(now()) == true
+
     fun openSheet(sheet: SettingSheet, pick: (Int) -> Boolean): Overlay? {
         val o = openMenu(sheet.form, sheet.title, sheet.items, sheet.readOnly, sheet.mixedRow, sheet.lead, sheet.confirm, pick, mixedTitle = sheet.mixedTitle) { menu ->
             if (sheet.focus >= 0) menu.value(sheet.focus, sheet.mark, sheet.wrap, now())
