@@ -22,7 +22,14 @@ private const val SHEET_ITEM = "sheet/item/"
 
 internal class Node(val id: String, val kind: String, val layer: Int, val rank: Int, val rect: Rect, val hit: Boolean, val modal: Boolean)
 
-internal class SheetRead(val title: String, val items: List<String>, val mark: String?)
+internal class SheetRead(
+    val title: String,
+    val items: List<String>,
+    val mark: String?,
+    val lines: List<DriveLine> = emptyList(),
+    val values: List<String> = emptyList(),
+    val focus: Int? = null,
+)
 
 internal class Frame(root: View) {
     private val excluded = ArrayList<Rect>()
@@ -126,7 +133,7 @@ internal fun menuShown(b: Bound): Menu? {
 }
 
 internal fun sheetOf(b: Bound): SheetRead? {
-    b.host.sheet()?.let { s -> return if (s.shown) SheetRead(s.title, s.items, null) else null }
+    b.host.sheet()?.let { s -> return if (s.shown) SheetRead(s.title, s.items, null, s.lines, s.values, s.focus.takeIf { it >= 0 }) else null }
     val m = menuShown(b) ?: return null
     val keys = m.items.indices.map { sheetItemId(m, it).removePrefix(SHEET_ITEM) }
     return SheetRead(m.title, keys, keys.getOrNull(m.mark))
@@ -231,6 +238,22 @@ internal fun describeReply(c: Call, b: Bound): String {
             for (i in sheet.items) value(i)
             endArray()
             name("mark").value(sheet.mark)
+            name("lines")
+            beginArray()
+            for (l in sheet.lines) {
+                beginObject()
+                name("text").value(l.text)
+                name("mixed").value(l.mixed)
+                name("value").value(l.value)
+                endObject()
+            }
+            endArray()
+            name("values")
+            beginArray()
+            for (v in sheet.values) value(v)
+            endArray()
+            name("focus")
+            sheet.focus?.let { value(it) } ?: nullValue()
             endObject()
         }
         name("toast")

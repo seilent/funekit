@@ -4,7 +4,7 @@ import androidx.compose.ui.geometry.Rect
 
 class DriveNode(val id: String, val text: String, val value: String?, val state: Map<String, String>, val rect: Rect?)
 
-class DriveLine(val text: String, val mixed: Boolean)
+class DriveLine(val text: String, val mixed: Boolean, val value: String = "")
 
 class DriveSheet(
     val shown: Boolean,
