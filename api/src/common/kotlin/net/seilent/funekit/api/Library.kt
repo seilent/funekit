@@ -91,7 +91,7 @@ class NoSpace : Exception("no space")
 
 enum class Card { Present, Out, Error, Held }
 
-data class LibraryState(val card: Card = Card.Present, val first: Boolean = false)
+data class LibraryState(val card: Card = Card.Present, val first: Boolean = false, val switching: Boolean = false)
 
 private val present: StateFlow<LibraryState> = MutableStateFlow(LibraryState()).asStateFlow()
 
