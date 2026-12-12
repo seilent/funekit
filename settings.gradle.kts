@@ -22,4 +22,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "funekit"
-include(":tokens", ":core", ":artist", ":kit", ":api", ":fake", ":screens")
+include(":tokens", ":core", ":artist", ":kit", ":api", ":fake", ":screens", ":drive")

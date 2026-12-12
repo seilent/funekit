@@ -1,0 +1,273 @@
+package net.seilent.funekit.drive
+
+import android.util.JsonWriter
+import android.view.View
+import android.view.ViewGroup
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import net.seilent.funekit.kit.Menu
+import net.seilent.funekit.kit.sheetItemId
+import net.seilent.funekit.kit.touch.Arbiter
+import net.seilent.funekit.kit.touch.Target
+import net.seilent.funekit.screens.host.MusicHost
+import net.seilent.funekit.screens.host.MusicRead
+import net.seilent.funekit.screens.host.describe
+import androidx.core.graphics.Insets as SysInsets
+
+internal const val PAGE_CHARS = 96 * 1024
+private const val NODE_CHARS = 160
+private const val SHEET_ITEM = "sheet/item/"
+
+internal class Node(val id: String, val kind: String, val layer: Int, val rank: Int, val rect: Rect, val hit: Boolean, val modal: Boolean)
+
+internal class SheetRead(val title: String, val items: List<String>, val mark: String?)
+
+internal class Frame(root: View) {
+    private val excluded = ArrayList<Rect>()
+    val bounds: Rect
+    private val bars: SysInsets
+    val gestures: SysInsets
+    private val mandatory: SysInsets
+    private val ime: SysInsets
+    val imeShown: Boolean
+
+    init {
+        val at = IntArray(2)
+        root.getLocationOnScreen(at)
+        bounds = Rect(at[0].toFloat(), at[1].toFloat(), (at[0] + root.width).toFloat(), (at[1] + root.height).toFloat())
+        val w = ViewCompat.getRootWindowInsets(root)
+        bars = w?.getInsets(WindowInsetsCompat.Type.systemBars()) ?: SysInsets.NONE
+        gestures = w?.getInsets(WindowInsetsCompat.Type.systemGestures()) ?: SysInsets.NONE
+        mandatory = w?.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures()) ?: SysInsets.NONE
+        ime = w?.getInsets(WindowInsetsCompat.Type.ime()) ?: SysInsets.NONE
+        imeShown = w?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        exclusions(root)
+    }
+
+    private fun exclusions(v: View) {
+        val at = IntArray(2)
+        v.getLocationOnScreen(at)
+        for (r in ViewCompat.getSystemGestureExclusionRects(v)) {
+            excluded += Rect((at[0] + r.left).toFloat(), (at[1] + r.top).toFloat(), (at[0] + r.right).toFloat(), (at[1] + r.bottom).toFloat())
+        }
+        if (v is ViewGroup) for (i in 0 until v.childCount) exclusions(v.getChildAt(i))
+    }
+
+    private fun side(p: Offset, i: SysInsets): String? = when {
+        p.x < bounds.left + i.left -> LEFT
+        p.x >= bounds.right - i.right -> RIGHT
+        p.y < bounds.top + i.top -> TOP
+        p.y >= bounds.bottom - i.bottom -> BOTTOM
+        else -> null
+    }
+
+    fun excluded(p: Offset): Boolean = excluded.any { it.contains(p) }
+
+    fun mandatory(p: Offset): Boolean = side(p, mandatory) != null
+
+    fun system(p: Offset): String? = side(p, mandatory) ?: side(p, gestures)?.takeIf { !excluded(p) }
+
+    fun inIme(p: Offset): Boolean = imeShown && p.y >= bounds.bottom - ime.bottom
+
+    fun inBars(p: Offset): Boolean = side(p, bars) != null
+
+    fun check(p: Offset) {
+        if (!bounds.contains(p)) throw Refusal(NOT_SHOWN)
+        system(p)?.let { throw Refusal("$SYSTEM_GESTURE $it") }
+        if (inIme(p)) throw Refusal(IME)
+    }
+
+    fun aimable(p: Offset): Boolean = bounds.contains(p) && system(p) == null && !inIme(p) && !inBars(p)
+
+    companion object {
+        const val LEFT = "left"
+        const val RIGHT = "right"
+        const val TOP = "top"
+        const val BOTTOM = "bottom"
+    }
+}
+
+@Suppress("UNCHECKED_CAST")
+internal fun read(m: MusicHost<*>): MusicRead = (m as MusicHost<Any>).describe()
+
+internal fun nodes(b: Bound): List<Node> {
+    val out = ArrayList<Node>()
+    val a = b.host.arbiter
+    val at = a?.rootOnScreen
+    if (a != null && at != null) {
+        val modal = a.modal
+        for (t in a.targets()) out += Node(t.name, t.kind, t.layer, t.rank, t.rect.translate(at), t.hit, t.layer < modal)
+        b.host.music?.let { m ->
+            for (p in read(m).np) {
+                val h = a.resolve(p.rect.center)
+                out += Node(p.name, Target.PART, h?.layer ?: 0, h?.rank ?: 0, p.rect.translate(at), h?.let(::hitId) == p.name, false)
+            }
+        }
+    }
+    for (n in b.host.own()) {
+        val r = n.rect ?: continue
+        out += Node(n.id, OWN, 0, 0, r, a?.rootOnScreen == null, false)
+    }
+    return out
+}
+
+internal fun shown(f: Frame, ns: List<Node>, id: String): Boolean =
+    ns.any { it.id == id && it.hit && !it.modal && it.rect.intersect(f.bounds).let { r -> !r.isEmpty && f.aimable(r.center) } }
+
+internal fun marks(b: Bound): List<Pair<String, Rect>> = nodes(b).map { it.id to it.rect }
+
+internal fun menuShown(b: Bound): Menu? {
+    val menu = b.host.menu ?: return null
+    val form = b.host.music?.menuOpen ?: return null
+    return menu.takeIf { it.form == form }
+}
+
+internal fun sheetOf(b: Bound): SheetRead? {
+    b.host.sheet()?.let { s -> return if (s.shown) SheetRead(s.title, s.items, null) else null }
+    val m = menuShown(b) ?: return null
+    val keys = m.items.indices.map { sheetItemId(m, it).removePrefix(SHEET_ITEM) }
+    return SheetRead(m.title, keys, keys.getOrNull(m.mark))
+}
+
+internal fun <T> paged(items: List<T>, size: (T) -> Int): List<List<T>> {
+    val out = ArrayList<List<T>>()
+    var cur = ArrayList<T>()
+    var n = 0
+    for (x in items) {
+        val s = size(x)
+        if (cur.isNotEmpty() && n + s > PAGE_CHARS) {
+            out += cur
+            cur = ArrayList()
+            n = 0
+        }
+        cur += x
+        n += s
+    }
+    out += cur
+    return out
+}
+
+internal fun JsonWriter.rect(r: Rect) {
+    beginArray()
+    value(r.left.toDouble())
+    value(r.top.toDouble())
+    value(r.right.toDouble())
+    value(r.bottom.toDouble())
+    endArray()
+}
+
+internal fun pageOf(words: String): Int = words.trim().ifEmpty { "0" }.toIntOrNull()?.takeIf { it >= 0 } ?: throw Refusal("$UNKNOWN $words")
+
+internal fun tree(c: Call, b: Bound, words: String): String {
+    val page = pageOf(words)
+    val all = paged(nodes(b)) { NODE_CHARS + it.id.length }
+    val nodes = all.getOrNull(page) ?: throw Refusal("$UNKNOWN page $page")
+    return json {
+        epoch(c)
+        name("page").value(page)
+        name("pages").value(all.size)
+        name("nodes")
+        beginArray()
+        for (n in nodes) {
+            beginObject()
+            name("id").value(n.id)
+            name("kind").value(n.kind)
+            name("layer").value(n.layer)
+            name("rank").value(n.rank)
+            name("rect")
+            rect(n.rect)
+            name("hit").value(n.hit)
+            name("modal").value(n.modal)
+            endObject()
+        }
+        endArray()
+    }
+}
+
+internal fun describeReply(c: Call, b: Bound): String {
+    val h = b.host
+    val m = h.music?.let(::read)
+    val home = h.home?.describe()
+    val sheet = sheetOf(b)
+    val toast = h.toast().ifEmpty { m?.toast.orEmpty() }
+    return json {
+        epoch(c)
+        name("screen").value(h.screen(h.stack?.top))
+        name("page").value(m?.page)
+        name("pivot").value(m?.pivot)
+        name("rows")
+        beginArray()
+        for (r in m?.rows.orEmpty()) {
+            beginObject()
+            name("id").value(r.id)
+            name("text").value(r.text)
+            name("sub").value(r.sub)
+            name("value").value(r.value)
+            name("kind").value(r.kind)
+            name("focused").value(r.focused)
+            name("lit").value(r.lit)
+            name("dimmed").value(r.dimmed)
+            endObject()
+        }
+        endArray()
+        name("npHasTrack").value(m?.npHasTrack == true)
+        name("searchOpen").value(m?.searchOpen == true)
+        name("player").value(m?.player)
+        name("sheet")
+        if (sheet == null) {
+            nullValue()
+        } else {
+            beginObject()
+            name("title").value(sheet.title)
+            name("items")
+            beginArray()
+            for (i in sheet.items) value(i)
+            endArray()
+            name("mark").value(sheet.mark)
+            endObject()
+        }
+        name("toast")
+        beginArray()
+        for (t in toast) value(t)
+        endArray()
+        name("toastTrack").value(m?.toastTrack == true)
+        name("home")
+        if (home == null) {
+            nullValue()
+        } else {
+            beginObject()
+            name("front").value(home.front)
+            name("items")
+            beginArray()
+            for (r in home.items) {
+                beginObject()
+                name("id").value(r.id)
+                name("focused").value(r.focused)
+                name("lit").value(r.lit)
+                endObject()
+            }
+            endArray()
+            endObject()
+        }
+        name("own")
+        beginArray()
+        for (n in h.own()) {
+            beginObject()
+            name("id").value(n.id)
+            name("text").value(n.text)
+            name("value").value(n.value)
+            name("state")
+            beginObject()
+            for ((k, v) in n.state) name(k).value(v)
+            endObject()
+            name("rect")
+            n.rect?.let { rect(it) } ?: nullValue()
+            endObject()
+        }
+        endArray()
+    }
+}
+
+internal fun arbiterOf(b: Bound): Arbiter? = b.host.arbiter?.takeIf { it.rootOnScreen != null }

@@ -1,0 +1,110 @@
+package net.seilent.funekit.drive
+
+import android.os.SystemClock
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+private const val RING = 4096
+private const val EVENT_CHARS = 64
+private const val ON = "on"
+private const val OFF = "off"
+private const val READ = "read"
+
+private class Ev(val t: Long, val e: String, val s: String)
+
+private data class TraceLook(
+    val turn: String?,
+    val overlay: String?,
+    val returned: Long,
+    val away: Boolean,
+    val shown: Boolean,
+    val player: String?,
+    val track: Boolean,
+)
+
+internal object Trace {
+    private val ring = ArrayDeque<Ev>()
+    private var dropped = 0
+    private var job: Job? = null
+
+    fun add(e: String, s: String, t: Long) {
+        if (job == null) return
+        if (ring.size == RING) {
+            ring.removeFirst()
+            dropped++
+        }
+        ring.addLast(Ev(t, e, s))
+    }
+
+    fun call(c: Call, words: String): String {
+        val t = words.split(' ').filter { it.isNotEmpty() }
+        when (t.getOrNull(0)) {
+            ON -> start()
+            OFF -> {
+                job?.cancel()
+                job = null
+            }
+            READ -> return readPage(c, pageOf(t.getOrNull(1).orEmpty()))
+            else -> throw Refusal("$UNKNOWN trace")
+        }
+        return json { epoch(c) }
+    }
+
+    private fun look(b: Bound?): TraceLook? {
+        val h = b?.host ?: return null
+        val s = h.stack
+        val i = h.idle
+        val m = h.music?.let { read(it) }
+        return TraceLook(s?.turn?.kind?.name, s?.overlay?.kind?.name, i?.returned ?: Long.MIN_VALUE, i?.away ?: true, i?.shown == true, m?.player, m?.npHasTrack == true)
+    }
+
+    private fun start() {
+        job?.cancel()
+        ring.clear()
+        dropped = 0
+        job = (Drive.main ?: throw Refusal(NO_HOST)).launch {
+            var was: TraceLook? = null
+            var last: Long? = null
+            snapshotFlow { look(Drive.bound) }.collect { now ->
+                val t = SystemClock.uptimeMillis()
+                val p = was
+                if (now != null) {
+                    if (p == null || p.turn != now.turn) add("turn", now.turn ?: NONE, t)
+                    if (p == null || p.overlay != now.overlay) add("overlay", now.overlay ?: NONE, t)
+                    if (p == null || p.returned != now.returned) add("returned", now.returned.toString(), t)
+                    if (p == null || p.away != now.away) add(AWAY, now.away.toString(), t)
+                    if (p == null || p.shown != now.shown) add("shown", now.shown.toString(), t)
+                    if (p == null || p.player != now.player || p.track != now.track) add("player", "${now.player ?: NONE} ${now.track}", t)
+                } else if (p != null) {
+                    add(NO_HOST, "", t)
+                }
+                val l = Drive.bound?.host?.idle?.last
+                if (l != null && l != last) add("last", l.toString(), t)
+                last = l
+                was = now
+            }
+        }
+    }
+
+    private fun readPage(c: Call, page: Int): String {
+        val all = paged(ring.toList()) { EVENT_CHARS + it.e.length + it.s.length }
+        val evs = all.getOrNull(page) ?: throw Refusal("$UNKNOWN page $page")
+        return json {
+            epoch(c)
+            name("page").value(page)
+            name("pages").value(all.size)
+            name("dropped").value(dropped)
+            name("events")
+            beginArray()
+            for (e in evs) {
+                beginObject()
+                name("t").value(e.t)
+                name("e").value(e.e)
+                name("s").value(e.s)
+                endObject()
+            }
+            endArray()
+        }
+    }
+}

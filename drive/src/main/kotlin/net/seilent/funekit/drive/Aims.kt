@@ -1,0 +1,304 @@
+package net.seilent.funekit.drive
+
+import android.os.SystemClock
+import android.view.Display
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.touch.Arbiter
+import net.seilent.funekit.kit.touch.Gesture
+import net.seilent.funekit.kit.touch.Target
+import net.seilent.funekit.px
+import net.seilent.funekit.screens.music.nowplaying.NP_ID
+import kotlin.math.abs
+
+internal const val AFTER = "after="
+internal const val AT = "at="
+internal const val NOT_SHOWN = "not-shown"
+internal const val SYSTEM_GESTURE = "system-gesture"
+internal const val IME = "ime"
+private const val NOT_REST = "not-rest"
+private const val NOT_HIT = "not-hit"
+private const val COVERED = "covered-by"
+private const val NO_FREE = "no-free"
+private const val NOT_DISPLAY_0 = "not-display-0"
+private const val EXCLUDED = "excluded"
+private const val NO_FOCUS = "no-focus"
+private const val TAP = "tap"
+private const val LONG = "long"
+private const val PRESS = "press"
+private const val SWIPE = "swipe"
+private const val FLING = "fling"
+private const val SHOW = "show"
+private const val DIR_UP = "up"
+private const val DIR_DOWN = "down"
+private const val DIR_LEFT = "left"
+private const val DIR_RIGHT = "right"
+private const val DOWN = "down"
+private const val MOVE = "move"
+private const val UP = "up"
+private const val CANCEL = "cancel"
+private const val TAP_MS = 80L
+private const val LONG_PAD_MS = 100L
+private const val SAMPLE_MS = 4L
+private const val SWIPE_MS = 400L
+private const val SWIPE_TIMES = 3f
+private const val FLING_MS = 100L
+private const val HOLD_MS = 100L
+private const val SHOW_SPAN = 0.4f
+private const val MS_PER_S = 1000f
+private const val STEP_U = 8f
+private const val HALF = 2f
+private const val INSIDE = 1f
+
+private val FORMS = setOf(TAP, LONG, PRESS, SWIPE, FLING, SHOW)
+
+private class Pt(val ms: Long, val action: String, val x: Float, val y: Float)
+
+private class Plan(val p: Offset, val expect: String, val by: Offset = Offset.Zero)
+
+internal object Aims {
+    private var seq = 0
+
+    suspend fun aim(c: Call, b: Bound, words: String): String {
+        val t = words.split(' ').filter { it.isNotEmpty() }
+        val where = t.getOrNull(0) ?: throw Refusal("$UNKNOWN aim")
+        val form = t.getOrNull(1) ?: throw Refusal("$UNKNOWN form")
+        var after: Int? = null
+        var at: Long? = null
+        val args = ArrayList<String>()
+        for (w in t.drop(2)) {
+            when {
+                w.startsWith(AFTER) -> after = w.removePrefix(AFTER).toIntOrNull() ?: throw Refusal("$UNKNOWN $w")
+                w.startsWith(AT) -> at = w.removePrefix(AT).toLongOrNull() ?: throw Refusal("$UNKNOWN $w")
+                else -> args += w
+            }
+        }
+        if (form !in FORMS) throw Refusal("$UNKNOWN $form")
+        val edge = where.startsWith(EDGE)
+        val free = where == FREE || where.startsWith("$FREE:")
+        if (form == SHOW && (edge || free)) throw Refusal("$UNKNOWN $form")
+        if (away(b)) throw Refusal(AWAY)
+        val root = b.window.root ?: throw Refusal(NOT_SHOWN)
+        if (!root.hasWindowFocus()) throw Refusal(NO_FOCUS)
+        val display = root.display?.displayId
+        if (display != Display.DEFAULT_DISPLAY) throw Refusal(NOT_DISPLAY_0)
+        val still = Still(b, after)
+        var calm = still.step()
+        repeat(2) {
+            tick()
+            calm = still.step()
+        }
+        if (!calm) throw Refusal(NOT_REST)
+        val rest = SystemClock.uptimeMillis()
+        val f = Frame(root)
+        val ns = nodes(b)
+        val a = arbiterOf(b)
+        val off = a?.rootOnScreen ?: Offset.Zero
+        val plan = when {
+            free -> free(a, f, off, ns, where.substringAfter(':', "").ifEmpty { null })
+            edge -> edge(a, f, off, where.removePrefix(EDGE))
+            form == SHOW -> show(b, a, f, off, ns, where)
+            else -> target(a, f, off, ns, where)
+        }
+        fun ppu(): Float = a?.scale?.touchPpu ?: throw Refusal(NOT_SHOWN)
+        val pts = when (form) {
+            TAP -> press(plan.p, TAP_MS)
+            LONG -> press(plan.p, Tok.input_keyHoldMs.toLong() + LONG_PAD_MS)
+            PRESS -> press(plan.p, args.getOrNull(0)?.toLongOrNull()?.takeIf { it > 0 } ?: throw Refusal("$UNKNOWN $PRESS"))
+            SWIPE -> {
+                val dir = args.getOrNull(0) ?: inward(where)
+                val u = args.getOrNull(1)?.let { it.toFloatOrNull() ?: throw Refusal("$UNKNOWN $it") } ?: (Tok.gesture_swipe * SWIPE_TIMES)
+                val ms = args.getOrNull(2)?.let { it.toLongOrNull()?.takeIf { v -> v > 0 } ?: throw Refusal("$UNKNOWN $it") } ?: SWIPE_MS
+                drag(plan.p, inside(f, plan.p, vec(dir, px(u, ppu()).toFloat())), ms, 0L)
+            }
+            FLING -> {
+                val dir = args.getOrNull(0) ?: inward(where)
+                val v = args.getOrNull(1)?.toFloatOrNull()?.takeIf { it > 0f } ?: throw Refusal("$UNKNOWN $FLING")
+                drag(plan.p, inside(f, plan.p, vec(dir, px(v * FLING_MS / MS_PER_S, ppu()).toFloat())), FLING_MS, 0L)
+            }
+            else -> drag(plan.p, plan.by, SWIPE_MS, HOLD_MS)
+        }
+        seq += 1
+        val n = seq
+        Watch.arm(n, plan.p - off, plan.expect)
+        Trace.add("aim", "$n $where $form ${plan.expect}", rest)
+        return json {
+            name("seq").value(n)
+            name("display").value(display)
+            name("at")
+            at?.let { value(it) } ?: nullValue()
+            name("points")
+            beginArray()
+            for (p in pts) {
+                beginArray()
+                value(p.ms)
+                value(p.action)
+                value(p.x.toDouble())
+                value(p.y.toDouble())
+                endArray()
+            }
+            endArray()
+            name("expect")
+            beginObject()
+            name("down").value(plan.expect)
+            name("end").value(if (edge) CANCEL else UP)
+            endObject()
+            name("rest").value(rest)
+            epoch(c)
+        }
+    }
+
+    private fun target(a: Arbiter?, f: Frame, off: Offset, ns: List<Node>, where: String): Plan {
+        val same = ns.filter { it.id == where }
+        val n = same.firstOrNull { it.hit } ?: same.firstOrNull() ?: throw Refusal(NOT_SHOWN)
+        val r = n.rect.intersect(f.bounds)
+        if (r.isEmpty) throw Refusal(NOT_SHOWN)
+        val p = r.center
+        f.check(p)
+        val rp = p - off
+        if (n.kind == OWN) {
+            a?.resolve(rp)?.let { throw Refusal("$NOT_HIT $where $COVERED ${hitId(it)}") }
+            return Plan(p, "hit $where")
+        }
+        a ?: throw Refusal(NOT_SHOWN)
+        val h = a.resolve(rp)
+        val list = if (h == null) a.listName(rp) else null
+        val ok = when (n.kind) {
+            Target.LIST -> if (h == null) list == where else ns.any { it.kind == Target.ROW && it.id == h.target && n.rect.contains(it.rect.center) }
+            Target.PART -> h != null && hitId(h) == where
+            else -> h != null && h.target == where
+        }
+        if (!ok) throw Refusal("$NOT_HIT $where $COVERED ${h?.let(::hitId) ?: list ?: NONE}")
+        return Plan(p, hitWord(h, list))
+    }
+
+    private fun grid(r: Rect, step: Float): List<Offset> {
+        val out = ArrayList<Offset>()
+        var y = r.top + step / HALF
+        while (y < r.bottom) {
+            var x = r.left + step / HALF
+            while (x < r.right) {
+                out += Offset(x, y)
+                x += step
+            }
+            y += step
+        }
+        return out
+    }
+
+    private fun free(a: Arbiter?, f: Frame, off: Offset, ns: List<Node>, list: String?): Plan {
+        a ?: throw Refusal(NO_FREE)
+        val step = px(STEP_U, a.scale.touchPpu).coerceAtLeast(1).toFloat()
+        val c = list?.let { l -> ns.firstOrNull { it.kind == Target.LIST && it.id == l }?.rect?.center ?: throw Refusal(NOT_SHOWN) } ?: f.bounds.center
+        val w = f.bounds.width.toInt()
+        val np = ns.filter { it.id.startsWith("$NP_ID/") }.map { it.rect }
+        val floor = f.bounds.height - px(Tok.gesture_bottom, a.scale.touchPpu)
+        for (p in grid(f.bounds, step).sortedBy { (it - c).getDistanceSquared() }) {
+            if (!f.aimable(p) || np.any { it.contains(p) }) continue
+            val rp = p - off
+            if (a.edgeAt(rp.x, w) != Gesture.Edge.None || rp.y >= floor) continue
+            if (a.resolve(rp) != null) continue
+            val l = a.listName(rp)
+            if (list != null && l != list) continue
+            return Plan(p, hitWord(null, l))
+        }
+        throw Refusal(NO_FREE)
+    }
+
+    private fun edge(a: Arbiter?, f: Frame, off: Offset, side: String): Plan {
+        val zone = when (side) {
+            Frame.LEFT -> f.gestures.left
+            Frame.RIGHT -> f.gestures.right
+            else -> throw Refusal("$UNKNOWN $EDGE$side")
+        }
+        if (zone <= 0) throw Refusal(EXCLUDED)
+        val x = if (side == Frame.LEFT) f.bounds.left + zone / HALF else f.bounds.right - zone / HALF
+        val step = (a?.let { px(STEP_U, it.scale.touchPpu) } ?: zone).coerceAtLeast(1).toFloat()
+        val mid = f.bounds.center.y
+        var y = f.bounds.top + step / HALF
+        val ys = ArrayList<Float>()
+        while (y < f.bounds.bottom) {
+            ys += y
+            y += step
+        }
+        for (yy in ys.sortedBy { abs(it - mid) }) {
+            val p = Offset(x, yy)
+            if (f.excluded(p) || f.mandatory(p) || f.inIme(p) || f.inBars(p)) continue
+            val rp = p - off
+            val h = a?.resolve(rp)
+            return Plan(p, hitWord(h, if (h == null) a?.listName(rp) else null))
+        }
+        throw Refusal(EXCLUDED)
+    }
+
+    private fun show(b: Bound, a: Arbiter?, f: Frame, off: Offset, ns: List<Node>, where: String): Plan {
+        a ?: throw Refusal(NOT_SHOWN)
+        val lists = ns.filter { it.kind == Target.LIST && !it.modal }
+        val n = ns.firstOrNull { it.id == where && it.kind != Target.LIST }
+        val list: Node
+        val up: Boolean
+        if (n != null) {
+            val c = n.rect.center
+            list = lists.filter { it.rect.contains(c) }.maxByOrNull { it.layer } ?: throw Refusal(NOT_SHOWN)
+            up = c.y > list.rect.center.y
+        } else {
+            val order = b.host.music?.let(::read)?.rows?.map { it.id }.orEmpty()
+            val i = order.indexOf(where)
+            if (i < 0) throw Refusal(NOT_SHOWN)
+            val seen = ns.filter { it.kind == Target.ROW }.mapNotNull { r -> order.indexOf(r.id).takeIf { it >= 0 }?.let { it to r } }
+            val mid = seen.firstOrNull()?.second?.rect?.center ?: throw Refusal(NOT_SHOWN)
+            list = lists.filter { it.rect.contains(mid) }.maxByOrNull { it.layer } ?: throw Refusal(NOT_SHOWN)
+            up = i > seen.minOf { it.first }
+        }
+        val box = list.rect.intersect(f.bounds)
+        val start = ns.filter { it.kind == Target.ROW && it.hit && box.contains(it.rect.center) && f.aimable(it.rect.center) }
+            .minByOrNull { abs(it.rect.center.y - box.center.y) }?.rect?.center ?: throw Refusal(NOT_SHOWN)
+        val d = box.height * SHOW_SPAN
+        val endY = (start.y + if (up) -d else d).coerceIn(box.top + INSIDE, box.bottom - INSIDE)
+        f.check(start)
+        val rp = start - off
+        val h = a.resolve(rp)
+        return Plan(start, hitWord(h, if (h == null) a.listName(rp) else null), Offset(0f, endY - start.y))
+    }
+
+    private fun inward(where: String): String = when (where.removePrefix(EDGE)) {
+        Frame.LEFT -> DIR_RIGHT
+        Frame.RIGHT -> DIR_LEFT
+        else -> throw Refusal("$UNKNOWN direction")
+    }
+
+    private fun vec(dir: String, d: Float): Offset = when (dir) {
+        DIR_UP -> Offset(0f, -d)
+        DIR_DOWN -> Offset(0f, d)
+        DIR_LEFT -> Offset(-d, 0f)
+        DIR_RIGHT -> Offset(d, 0f)
+        else -> throw Refusal("$UNKNOWN $dir")
+    }
+
+    private fun inside(f: Frame, p: Offset, by: Offset): Offset {
+        val e = Offset((p.x + by.x).coerceIn(f.bounds.left + INSIDE, f.bounds.right - INSIDE), (p.y + by.y).coerceIn(f.bounds.top + INSIDE, f.bounds.bottom - INSIDE))
+        return e - p
+    }
+
+    private fun press(p: Offset, ms: Long): List<Pt> = listOf(Pt(0L, DOWN, p.x, p.y), Pt(ms, UP, p.x, p.y))
+
+    private fun drag(p: Offset, by: Offset, ms: Long, hold: Long): List<Pt> {
+        val out = ArrayList<Pt>()
+        out += Pt(0L, DOWN, p.x, p.y)
+        var t = SAMPLE_MS
+        while (t < ms) {
+            val k = t.toFloat() / ms
+            out += Pt(t, MOVE, p.x + by.x * k, p.y + by.y * k)
+            t += SAMPLE_MS
+        }
+        val e = p + by
+        var h = ms
+        while (h < ms + hold) {
+            out += Pt(h, MOVE, e.x, e.y)
+            h += SAMPLE_MS
+        }
+        out += Pt(ms + hold, UP, e.x, e.y)
+        return out
+    }
+}

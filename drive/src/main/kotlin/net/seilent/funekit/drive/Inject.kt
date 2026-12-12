@@ -1,0 +1,524 @@
+package net.seilent.funekit.drive
+
+import android.annotation.SuppressLint
+import android.annotation.TargetApi
+import android.content.AttributionSource
+import android.hardware.input.InputManager
+import android.os.Binder
+import android.os.Build
+import android.os.Bundle
+import android.os.DeadObjectException
+import android.os.IBinder
+import android.os.Process
+import android.os.SystemClock
+import android.util.JsonReader
+import android.util.JsonToken
+import android.view.InputDevice
+import android.view.InputEvent
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
+import android.view.MotionEvent
+import java.io.BufferedReader
+import java.io.File
+import java.io.IOException
+import java.io.InputStreamReader
+import java.io.StringReader
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Method
+import java.util.concurrent.LinkedBlockingQueue
+import kotlin.system.exitProcess
+
+private const val ASYNC = 0
+private const val USER_SYSTEM = 0
+private const val TOUCH_DEVICE = 0
+private const val SYSTEM_UID = 1000
+private const val KEY_MS = 50L
+private const val AT_LEAD_MS = 200L
+private const val RESOLVE_MS = 2000L
+private const val SHOW_MAX = 8
+private const val SHOW_REST_MS = 10_000L
+private const val SHELL_PACKAGE = "com.android.shell"
+private const val SYSTEM_PACKAGE = "android"
+private const val DRIVE = ".drive"
+private const val REPLY_KEY = "r"
+private const val QUIT = "quit"
+private const val DOWN = "down"
+private const val MOVE = "move"
+private const val UP = "up"
+private const val CANCEL = "cancel"
+private const val MET = "met"
+private const val SHOWN = "shown"
+private const val MAX = "max"
+private const val NOT_REST = "not-rest"
+
+private val KEYS = mapOf(
+    "DPAD_UP" to KeyEvent.KEYCODE_DPAD_UP,
+    "DPAD_DOWN" to KeyEvent.KEYCODE_DPAD_DOWN,
+    "DPAD_LEFT" to KeyEvent.KEYCODE_DPAD_LEFT,
+    "DPAD_RIGHT" to KeyEvent.KEYCODE_DPAD_RIGHT,
+    "DPAD_CENTER" to KeyEvent.KEYCODE_DPAD_CENTER,
+    "ENTER" to KeyEvent.KEYCODE_ENTER,
+    "TAB" to KeyEvent.KEYCODE_TAB,
+    "ESCAPE" to KeyEvent.KEYCODE_ESCAPE,
+    "BACK" to KeyEvent.KEYCODE_BACK,
+    "HOME" to KeyEvent.KEYCODE_HOME,
+)
+
+private val PACKAGE = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
+
+private class Open(val downAt: Long, var x: Float, var y: Float, val display: Int)
+
+private class Sent(val t: Long, val a: String, val x: Float, val y: Float)
+
+@SuppressLint("PrivateApi", "DiscouragedPrivateApi", "SoonBlockedPrivateApi", "BlockedPrivateApi")
+object Inject {
+    private val lock = Any()
+    private val missing = ArrayList<String>()
+    private val token = Binder()
+    private var open: Open? = null
+    private var closed = false
+    private var provider: Any? = null
+    private var callMethod: Method? = null
+
+    private var pkg: String? = null
+    private var authority: String? = null
+
+    private val input: Any? = find("InputManager.getInstance") {
+        val c = try {
+            Class.forName("android.hardware.input.InputManagerGlobal")
+        } catch (e: ClassNotFoundException) {
+            InputManager::class.java
+        }
+        c.getMethod("getInstance").invoke(null)
+    }
+    private val inject: Method? = find("injectInputEvent") {
+        input?.javaClass?.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType)
+    }
+    private val setDisplay: Method? = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+        null
+    } else {
+        find("InputEvent.setDisplayId") { InputEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType) }
+    }
+    private val manager: Any? = find("IActivityManager") {
+        val b = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "activity") as IBinder?
+        Class.forName("android.app.IActivityManager\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null, b)
+    }
+    private val getProvider: Method? = find("getContentProviderExternal") {
+        manager?.javaClass?.let { c ->
+            try {
+                c.getMethod("getContentProviderExternal", String::class.java, Int::class.javaPrimitiveType, IBinder::class.java, String::class.java)
+            } catch (e: NoSuchMethodException) {
+                c.getMethod("getContentProviderExternal", String::class.java, Int::class.javaPrimitiveType, IBinder::class.java)
+            }
+        }
+    }
+    private val removeProvider: Method? = find("removeContentProviderExternal") {
+        manager?.javaClass?.let { c ->
+            try {
+                c.getMethod("removeContentProviderExternalAsUser", String::class.java, IBinder::class.java, Int::class.javaPrimitiveType)
+            } catch (e: NoSuchMethodException) {
+                c.getMethod("removeContentProviderExternal", String::class.java, IBinder::class.java)
+            }
+        }
+    }
+
+    @JvmStatic
+    fun main(args: Array<String>) {
+        val out = System.out
+        System.setOut(System.err)
+        pkg = (args.firstOrNull() ?: packageOf(System.getenv("CLASSPATH") ?: System.getProperty("java.class.path")))?.takeIf { PACKAGE.matches(it) }
+        authority = pkg?.let { it + DRIVE }
+        Runtime.getRuntime().addShutdownHook(Thread { close() })
+        val lines = LinkedBlockingQueue<String>()
+        Thread {
+            val r = BufferedReader(InputStreamReader(System.`in`, Charsets.UTF_8))
+            while (true) {
+                val line = try {
+                    r.readLine()?.trim()
+                } catch (e: IOException) {
+                    null
+                }
+                if (line == null || line == QUIT) break
+                if (line.isNotEmpty()) lines.put(line)
+            }
+            close()
+            lines.put(QUIT)
+        }.start()
+        while (true) {
+            val line = lines.take()
+            if (line == QUIT) break
+            val reply = try {
+                request(line)
+            } catch (e: Throwable) {
+                json { name("err").value(text(e)) }
+            }
+            out.print(reply)
+            out.print('\n')
+            out.flush()
+        }
+        close()
+        exitProcess(0)
+    }
+
+    private fun packageOf(path: String?): String? = path?.split(':')?.firstOrNull()?.let { File(it).parentFile?.name }?.substringBefore('-')
+
+    private fun <T> find(what: String, f: () -> T?): T? = try {
+        f() ?: null.also { missing += what }
+    } catch (e: Throwable) {
+        missing += "$what: ${text(e)}"
+        null
+    }
+
+    private fun text(e: Throwable): String {
+        val x = (e as? InvocationTargetException)?.targetException ?: e
+        return "${x.javaClass.name}: ${x.message}"
+    }
+
+    private fun <T> unwrap(f: () -> T): T = try {
+        f()
+    } catch (e: InvocationTargetException) {
+        throw e.targetException
+    }
+
+    private fun request(line: String): String {
+        val verb = line.substringBefore(' ')
+        val rest = line.substringAfter(' ', "").trim()
+        return when (verb) {
+            "probe" -> probe()
+            "call" -> {
+                val m = rest.substringBefore(' ')
+                if (m.isEmpty()) json { name("err").value("$UNKNOWN call") } else drive(m, rest.substringAfter(' ', "").trim().ifEmpty { null })
+            }
+            "do" -> gesture(rest)
+            "key" -> key(rest)
+            "show" -> show(rest)
+            else -> json { name("err").value("$UNKNOWN $verb") }
+        }
+    }
+
+    private fun callerPackage(): String? = when (Process.myUid()) {
+        SHELL_UID -> SHELL_PACKAGE
+        SYSTEM_UID -> SYSTEM_PACKAGE
+        else -> null
+    }
+
+    @TargetApi(Build.VERSION_CODES.S)
+    private fun attribution(): AttributionSource = AttributionSource.Builder(Process.myUid()).setPackageName(callerPackage()).build()
+
+    @TargetApi(Build.VERSION_CODES.S)
+    private fun attributionTypes(s: Class<*>, b: Class<*>): Array<Class<*>> = arrayOf(AttributionSource::class.java, s, s, s, b)
+
+    private fun providerOf(holder: Any): Any? = try {
+        holder.javaClass.getField("provider").get(holder)
+    } catch (e: NoSuchFieldException) {
+        holder.javaClass.getDeclaredField("provider").also { it.isAccessible = true }.get(holder)
+    }
+
+    private fun provider(): Any {
+        provider?.let { return it }
+        val a = authority ?: throw IllegalStateException("no package in the class path")
+        val m = getProvider ?: throw IllegalStateException("no getContentProviderExternal")
+        val holder = unwrap { if (m.parameterTypes.size == 4) m.invoke(manager, a, USER_SYSTEM, token, null) else m.invoke(manager, a, USER_SYSTEM, token) }
+            ?: throw IllegalStateException("no provider $a")
+        val p = providerOf(holder) ?: throw IllegalStateException("no provider $a")
+        val s = String::class.java
+        val b = Bundle::class.java
+        val types = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> attributionTypes(s, b)
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> arrayOf(s, s, s, s, s, b)
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> arrayOf(s, s, s, s, b)
+            else -> arrayOf(s, s, s, b)
+        }
+        callMethod = p.javaClass.getMethod("call", *types)
+        provider = p
+        return p
+    }
+
+    private fun drive(method: String, arg: String?): String {
+        val p = provider()
+        val m = callMethod ?: throw IllegalStateException("no IContentProvider.call")
+        val a = authority
+        val r = try {
+            when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> m.invoke(p, attribution(), a, method, arg, null)
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> m.invoke(p, callerPackage(), null, a, method, arg, null)
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> m.invoke(p, callerPackage(), a, method, arg, null)
+                else -> m.invoke(p, callerPackage(), method, arg, null)
+            } as Bundle?
+        } catch (e: InvocationTargetException) {
+            if (e.targetException is DeadObjectException) provider = null
+            throw e.targetException
+        }
+        return r?.getString(REPLY_KEY) ?: json { name("err").value("$UNKNOWN reply") }
+    }
+
+    private fun probe(): String {
+        val fault = try {
+            provider()
+            null
+        } catch (e: Throwable) {
+            text(e)
+        }
+        val ok = inject != null && (setDisplay != null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) && getProvider != null && callMethod != null && fault == null
+        return json {
+            name("ok").value(ok)
+            name("inject").value(inject?.let { "${it.declaringClass.name}.${it.name}" })
+            name("display").value(0)
+            name("setDisplayId").value(setDisplay != null)
+            name("methods")
+            beginArray()
+            for (m in listOfNotNull(getProvider, removeProvider, callMethod)) value(m.toGenericString())
+            endArray()
+            name("package").value(pkg)
+            name("authority").value(authority)
+            name("provider").value(fault ?: "ok")
+            name("sdk").value(Build.VERSION.SDK_INT)
+            name("uid").value(Process.myUid())
+            name("missing")
+            beginArray()
+            for (x in missing) value(x)
+            endArray()
+        }
+    }
+
+    private fun until(t: Long) {
+        while (true) {
+            val d = t - SystemClock.uptimeMillis()
+            if (d <= 0) return
+            if (d > 1) Thread.sleep(d - 1) else Thread.yield()
+        }
+    }
+
+    private fun send(e: InputEvent, display: Int) {
+        try {
+            val i = inject ?: throw IllegalStateException("no injectInputEvent")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val d = setDisplay ?: throw IllegalStateException("no setDisplayId")
+                unwrap { d.invoke(e, display) }
+            }
+            if (unwrap { i.invoke(input, e, ASYNC) } != true) throw IllegalStateException("injectInputEvent refused")
+        } finally {
+            (e as? MotionEvent)?.recycle()
+        }
+    }
+
+    private fun motion(downAt: Long, t: Long, action: Int, x: Float, y: Float): MotionEvent {
+        val p = MotionEvent.PointerProperties()
+        p.id = 0
+        p.toolType = MotionEvent.TOOL_TYPE_FINGER
+        val c = MotionEvent.PointerCoords()
+        c.x = x
+        c.y = y
+        c.pressure = 1f
+        c.size = 1f
+        return MotionEvent.obtain(downAt, t, action, 1, arrayOf(p), arrayOf(c), 0, 0, 1f, 1f, TOUCH_DEVICE, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
+    }
+
+    private fun points(raw: Any?): List<List<Any?>> = (raw as? List<*>).orEmpty().map { (it as? List<*>).orEmpty() }
+
+    private fun stroke(points: List<List<Any?>>, display: Int, at: Long?, sent: MutableList<Sent>) {
+        val t0 = maxOf(SystemClock.uptimeMillis(), at ?: 0L)
+        for (p in points) {
+            val a = p.getOrNull(1) as? String ?: throw IllegalStateException("point action")
+            val action = when (a) {
+                DOWN -> MotionEvent.ACTION_DOWN
+                MOVE -> MotionEvent.ACTION_MOVE
+                UP -> MotionEvent.ACTION_UP
+                else -> throw IllegalStateException("point $a")
+            }
+            val t = t0 + ((p.getOrNull(0) as? Number)?.toLong() ?: throw IllegalStateException("point time"))
+            val x = (p.getOrNull(2) as? Number)?.toFloat() ?: throw IllegalStateException("point x")
+            val y = (p.getOrNull(3) as? Number)?.toFloat() ?: throw IllegalStateException("point y")
+            until(t)
+            synchronized(lock) {
+                if (closed) throw IllegalStateException("closed")
+                send(motion(t0, t, action, x, y), display)
+                open = when (action) {
+                    MotionEvent.ACTION_DOWN -> Open(t0, x, y, display)
+                    MotionEvent.ACTION_UP -> null
+                    else -> open?.also {
+                        it.x = x
+                        it.y = y
+                    }
+                }
+            }
+            sent += Sent(t, a, x, y)
+        }
+    }
+
+    private fun cancelOpen(sent: MutableList<Sent>?) {
+        synchronized(lock) {
+            val o = open ?: return
+            open = null
+            val t = SystemClock.uptimeMillis()
+            try {
+                send(motion(o.downAt, t, MotionEvent.ACTION_CANCEL, o.x, o.y), o.display)
+                sent?.add(Sent(t, CANCEL, o.x, o.y))
+            } catch (e: Exception) {
+                System.err.println(text(e))
+            }
+        }
+    }
+
+    private fun gesture(words: String): String {
+        val at = words.split(' ').firstOrNull { it.startsWith(AT) }?.removePrefix(AT)?.toLongOrNull()
+        if (at != null) until(at - AT_LEAD_MS)
+        val aimRaw = drive("aim", words)
+        val aim = parse(aimRaw)
+        val seq = (aim["seq"] as? Number)?.toInt()
+        if (aim["err"] != null || seq == null) return "{\"aim\":$aimRaw}"
+        val display = (aim["display"] as? Number)?.toInt() ?: 0
+        val rest = (aim["rest"] as? Number)?.toLong() ?: 0L
+        val sent = ArrayList<Sent>()
+        val fault = try {
+            stroke(points(aim["points"]), display, at, sent)
+            null
+        } catch (e: Exception) {
+            text(e)
+        } finally {
+            cancelOpen(sent)
+        }
+        val events = sent.joinToString(",", "[", "]") { s ->
+            json {
+                name("t").value(s.t)
+                name("a").value(s.a)
+                name("x").value(s.x.toDouble())
+                name("y").value(s.y.toDouble())
+            }
+        }
+        val head = "{\"aim\":$aimRaw,\"events\":$events,"
+        if (fault != null) return head + json { name("err").value("inject $fault") }.substring(1)
+        val resolved = try {
+            drive("resolved", "$seq $RESOLVE_MS")
+        } catch (e: Exception) {
+            return head + json { name("err").value("resolve ${text(e)}") }.substring(1)
+        }
+        val gap = sent.firstOrNull { it.a == DOWN }?.let { it.t - rest }
+        return "$head\"gap\":${gap ?: "null"},\"resolved\":$resolved}"
+    }
+
+    private fun sendKey(downAt: Long, t: Long, action: Int, code: Int) {
+        synchronized(lock) {
+            if (closed && action == KeyEvent.ACTION_DOWN) throw IllegalStateException("closed")
+            send(KeyEvent(downAt, t, action, code, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD), 0)
+        }
+    }
+
+    private fun key(k: String): String {
+        val code = KEYS[k] ?: return json { name("err").value("refused $k") }
+        val t = SystemClock.uptimeMillis()
+        sendKey(t, t, KeyEvent.ACTION_DOWN, code)
+        val u = t + KEY_MS
+        try {
+            until(u)
+        } finally {
+            sendKey(t, maxOf(u, SystemClock.uptimeMillis()), KeyEvent.ACTION_UP, code)
+        }
+        return json {
+            name("key").value(k)
+            name("events")
+            beginArray()
+            beginObject()
+            name("t").value(t)
+            name("a").value(DOWN)
+            endObject()
+            beginObject()
+            name("t").value(u)
+            name("a").value(UP)
+            endObject()
+            endArray()
+        }
+    }
+
+    private fun code(e: String): String = e.substringBefore(' ')
+
+    private fun show(words: String): String {
+        val w = words.split(' ').filter { it.isNotEmpty() }
+        val id = w.getOrNull(0) ?: return json { name("err").value("$UNKNOWN show") }
+        val max = w.getOrNull(1)?.toIntOrNull() ?: SHOW_MAX
+        val steps = ArrayList<String>()
+        var drags = 0
+        var end = MAX
+        while (true) {
+            val s = parse(drive("wait", "shown=$id 0"))
+            val se = s["err"] as? String
+            if (se != null) {
+                end = code(se)
+                break
+            }
+            if (s["end"] == MET) {
+                end = SHOWN
+                break
+            }
+            if (drags >= max) break
+            val step = gesture("$id show")
+            steps += step
+            val d = parse(step)
+            val a = d["aim"] as? Map<*, *>
+            val e = (a?.get("err") ?: d["err"]) as? String
+            if (e != null) {
+                end = code(e)
+                break
+            }
+            drags++
+            val seq = (a?.get("seq") as? Number)?.toInt()
+            val r = parse(drive("wait", "rest after=$seq $SHOW_REST_MS"))
+            if (r["end"] != MET) {
+                end = (r["err"] as? String)?.let(::code) ?: NOT_REST
+                break
+            }
+        }
+        val head = json {
+            name("id").value(id)
+            name("drags").value(drags)
+            name("end").value(end)
+        }
+        return head.dropLast(1) + ",\"steps\":" + steps.joinToString(",", "[", "]") + "}"
+    }
+
+    private fun parse(s: String): Map<String, Any?> = try {
+        JsonReader(StringReader(s)).use { r -> (value(r) as? Map<*, *>)?.entries?.associate { it.key.toString() to it.value } }.orEmpty()
+    } catch (e: Exception) {
+        emptyMap()
+    }
+
+    private fun value(r: JsonReader): Any? = when (r.peek()) {
+        JsonToken.BEGIN_OBJECT -> {
+            val m = LinkedHashMap<String, Any?>()
+            r.beginObject()
+            while (r.hasNext()) m[r.nextName()] = value(r)
+            r.endObject()
+            m
+        }
+        JsonToken.BEGIN_ARRAY -> {
+            val l = ArrayList<Any?>()
+            r.beginArray()
+            while (r.hasNext()) l += value(r)
+            r.endArray()
+            l
+        }
+        JsonToken.NUMBER -> r.nextString().toDouble()
+        JsonToken.BOOLEAN -> r.nextBoolean()
+        JsonToken.NULL -> {
+            r.nextNull()
+            null
+        }
+        else -> r.nextString()
+    }
+
+    private fun close() {
+        synchronized(lock) {
+            if (closed) return
+            closed = true
+        }
+        cancelOpen(null)
+        if (provider == null) return
+        provider = null
+        val m = removeProvider ?: return
+        try {
+            if (m.parameterTypes.size == 3) m.invoke(manager, authority, token, USER_SYSTEM) else m.invoke(manager, authority, token)
+        } catch (e: Exception) {
+            System.err.println(text(e))
+        }
+    }
+}

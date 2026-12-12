@@ -1,0 +1,68 @@
+package net.seilent.funekit.drive
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.AndroidUiDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import net.seilent.funekit.kit.Menu
+import net.seilent.funekit.kit.stack.InputOrder
+import net.seilent.funekit.kit.stack.PageStack
+import net.seilent.funekit.kit.touch.Arbiter
+import net.seilent.funekit.screens.host.HomeState
+import net.seilent.funekit.screens.host.IdleClock
+import net.seilent.funekit.screens.host.MusicHost
+
+interface DriveHost {
+    val generation: Long
+    val arbiter: Arbiter?
+    val stack: PageStack<*>?
+    val gate: InputOrder?
+    val music: MusicHost<*>?
+    val home: HomeState?
+    val menu: Menu?
+    val idle: IdleClock?
+    fun screen(top: Any?): String?
+    fun own(): List<DriveNode>
+    fun sheet(): DriveSheet?
+    fun toast(): List<String>
+    fun settings(): Map<String, String>
+}
+
+internal class Bound(val host: DriveHost, val window: DriveWindow) {
+    val generation = host.generation
+}
+
+object Drive {
+    internal var bound: Bound? by mutableStateOf(null)
+        private set
+    internal var aways = 0
+        private set
+
+    @Volatile
+    internal var main: CoroutineScope? = null
+        private set
+
+    fun attach(host: DriveHost, window: DriveWindow): () -> Unit {
+        val b = Bound(host, window)
+        bound = b
+        Watch.hook(host.arbiter)
+        val scope = main ?: CoroutineScope(SupervisorJob() + AndroidUiDispatcher.Main).also { main = it }
+        val leaves = scope.launch {
+            var was: Boolean? = null
+            snapshotFlow { host.idle?.away }.collect { a ->
+                if (a == true && was == false) aways++
+                was = a
+            }
+        }
+        return {
+            leaves.cancel()
+            if (bound === b) bound = null
+            val a = host.arbiter
+            if (bound?.host?.arbiter !== a) Watch.unhook(a)
+        }
+    }
+}
