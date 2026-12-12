@@ -213,6 +213,7 @@ internal fun describeReply(c: Call, b: Bound): String {
         }
         endArray()
         name("npHasTrack").value(m?.npHasTrack == true)
+        name("npLyrics").value(m?.npLyrics)
         name("searchOpen").value(m?.searchOpen == true)
         name("player").value(m?.player)
         name("sheet")

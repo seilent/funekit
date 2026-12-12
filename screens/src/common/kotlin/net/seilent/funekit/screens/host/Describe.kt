@@ -15,6 +15,7 @@ import net.seilent.funekit.screens.music.PageId
 import net.seilent.funekit.screens.music.PageModel
 import net.seilent.funekit.screens.music.hub.HubModel
 import net.seilent.funekit.screens.music.nowplaying.NP_ID
+import net.seilent.funekit.screens.music.nowplaying.NowPlayingModel
 import net.seilent.funekit.screens.music.nowplaying.NpSpot
 import net.seilent.funekit.screens.music.nowplaying.at
 import net.seilent.funekit.screens.music.pivots
@@ -37,6 +38,10 @@ const val SAVER = "saver"
 const val PLAYER_PLAYING = "playing"
 const val PLAYER_PAUSED = "paused"
 const val PLAYER_NONE = "none"
+const val LYRICS_PENDING = "pending"
+const val LYRICS_SYNCED = "synced"
+const val LYRICS_PLAIN = "plain"
+const val LYRICS_NONE = "none"
 
 class RowRead(
     val id: String,
@@ -55,6 +60,7 @@ class MusicRead(
     val rows: List<RowRead>,
     val np: List<Part>,
     val npHasTrack: Boolean,
+    val npLyrics: String,
     val searchOpen: Boolean,
     val player: String,
     val toast: List<String>,
@@ -149,6 +155,7 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
         rows = (pm as? RowsPage<*>)?.let { rowsRead(it, t) }.orEmpty(),
         np = if (page == MusicPage.NowPlaying) npSpots(t) else emptyList(),
         npHasTrack = npHasTrack(np),
+        npLyrics = npLyricsWord(np),
         searchOpen = hubOf(top)?.search?.open == true || browseOf(top)?.query?.open == true,
         player = when {
             st == null || st.track == null -> PLAYER_NONE
@@ -164,6 +171,18 @@ fun HomeState.describe(): HomeRead {
     val t = now()
     val m = menu
     return HomeRead(inks.keys.mapIndexed { i, e -> RowRead(homeItemId(e), null, null, null, null, m.focus.row == i, m.lit.on(i, t), false) }, front)
+}
+
+private fun npLyricsWord(np: NowPlayingModel): String {
+    val shown = np.shown.track ?: return LYRICS_NONE
+    if (!np.lyricsView) return LYRICS_NONE
+    val l = np.lyrics
+    return when {
+        l.pending || l.track != shown -> LYRICS_PENDING
+        l.lines.isNotEmpty() -> LYRICS_SYNCED
+        l.plain.isNotEmpty() -> LYRICS_PLAIN
+        else -> LYRICS_NONE
+    }
 }
 
 private fun pivotWord(m: PageModel?): String? = m?.let { pivotWords(it).getOrNull(it.pivot) }?.takeIf { it.isNotEmpty() }?.let(::idWord)
