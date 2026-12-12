@@ -1,6 +1,6 @@
-# funekit
+# funeKIT
 
-The UI kit funeplayer and funeCOMP share: scale, tokens, touch, motion, page stack, rows, overlays, Quickplay and the
+The UI kit funePLAY and funeCOMP share: scale, tokens, touch, motion, page stack, rows, overlays, Quickplay and the
 now playing layout, in the form funeOS draws them; the player and library seam (`:api`), a made up library for debug
 builds (`:fake`), the music screens (`:screens`) and a control for debug builds that device checks use over adb
 (`:drive`).
@@ -39,3 +39,10 @@ SOFTWARE.
 ```
 
 GPL-3.0-or-later (`LICENSE`).
+
+## Support Me
+
+fune is a hobby project that I work on in my free time. Any support is greatly appreciated! Every donation goes toward
+buying more DAPs for my GAS, I mean more device support.
+
+[Support me on Ko-fi](https://ko-fi.com/seilent)
