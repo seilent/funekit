@@ -3,6 +3,8 @@ package net.seilent.funekit.kit.overlay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import net.seilent.funekit.core.pad2
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.gen.TokBoard
@@ -161,6 +163,8 @@ class VolumeHud(
     private var seekPos = -1L
 
     val holding: Boolean get() = holdDir != 0
+
+    val touchHit: Hit get() = if (owns) hit else Hit.None
 
     private fun bump() {
         revision++
@@ -526,28 +530,41 @@ class VolumeHud(
 
     fun seekTrack(): Long = at.track
 
-    fun hit(x: Float, y: Float, k: Float = 1f, size: Float = 1f): Hit {
+    fun rects(k: Float = 1f, size: Float = 1f): List<Triple<Hit, Rect, Offset>> {
         val r = Tok.vol_hit / HALF * size
         val cx = canvasW / HALF
         val ringY = board.vol_ringY
-        fun inside(gx: Float, gy: Float, half: Float) = x >= gx - half && x < gx + half && y >= gy - half && y < gy + half
-        if (inside(Tok.vol_exitX, board.vol_exitY, Tok.adjustExit / HALF)) return Hit.Exit
-        val parts = listOf(
-            Triple(Hit.Plus, cx to ringY + (board.vol_plusY - ringY) * k, r),
-            Triple(Hit.Minus, cx to ringY + (board.vol_minusY - ringY) * k, r),
-            Triple(Hit.Prev, cx - Tok.vol_skipX * k to ringY, r),
-            Triple(Hit.Ring, cx to ringY, Tok.vol_ring / HALF * size),
-            Triple(Hit.Next, cx + Tok.vol_skipX * k to ringY, r),
+        fun box(part: Hit, gx: Float, gy: Float, half: Float) = Triple(part, Rect(gx - half, gy - half, gx + half, gy + half), Offset(gx, gy))
+        return listOf(
+            box(Hit.Exit, Tok.vol_exitX, board.vol_exitY, Tok.adjustExit / HALF),
+            box(Hit.Plus, cx, ringY + (board.vol_plusY - ringY) * k, r),
+            box(Hit.Minus, cx, ringY + (board.vol_minusY - ringY) * k, r),
+            box(Hit.Prev, cx - Tok.vol_skipX * k, ringY, r),
+            box(Hit.Ring, cx, ringY, Tok.vol_ring / HALF * size),
+            box(Hit.Next, cx + Tok.vol_skipX * k, ringY, r),
         )
+    }
+
+    fun rectsAt(now: Long): List<Triple<Hit, Rect, Offset>> {
+        if (atRest || (fadeAt >= 0 && now >= fadeAt)) return rects()
+        val l = look(now)
+        return rects(l.k, l.size)
+    }
+
+    fun hit(x: Float, y: Float): Hit = hitIn(rects(), x, y)
+
+    fun hitAt(now: Long, x: Float, y: Float): Hit = hitIn(rectsAt(now), x, y)
+
+    private fun hitIn(parts: List<Triple<Hit, Rect, Offset>>, x: Float, y: Float): Hit {
+        val o = Offset(x, y)
         var best = Hit.None
         var nearest = 0f
-        for ((hitOf, at, half) in parts) {
-            if (!inside(at.first, at.second, half)) continue
-            val dx = x - at.first
-            val dy = y - at.second
-            val d = dx * dx + dy * dy
+        for ((part, b, c) in parts) {
+            if (!b.contains(o)) continue
+            if (part == Hit.Exit) return part
+            val d = (o - c).getDistanceSquared()
             if (best == Hit.None || d < nearest) {
-                best = hitOf
+                best = part
                 nearest = d
             }
         }
@@ -562,7 +579,7 @@ class VolumeHud(
 
     fun down(now: Long, x: Float, y: Float): Act {
         if (!visible(now) || closing(now) || (bottomBand && y >= h - Tok.gesture_bottom)) return Act.Pass
-        val lk = look(now)
+        val first = hitAt(now, x, y)
         if (fadeAt >= 0 && now >= fadeAt) revive(now)
         owns = true
         held = true
@@ -570,7 +587,7 @@ class VolumeHud(
         seeking = false
         fadeAt = -1
         drag = Drag.Tap
-        hit = if (atRest) hit(x, y) else hit(x, y, lk.k, lk.size)
+        hit = first
         atRest = true
         press = if (hit == Hit.Exit) Hit.None else hit
         pressUp = -1
