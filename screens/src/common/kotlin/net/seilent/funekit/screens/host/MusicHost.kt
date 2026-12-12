@@ -4089,13 +4089,16 @@ class MusicHost<S : Any> internal constructor(
                     r.waking = true
                     try {
                         d.consume()
-                        if (r.up && !r.hiding) {
+                        val acted = r.up && !r.hiding
+                        if (acted) {
                             if (stack.overlay?.kind == OverKind.Volume) stack.cut()
                             if (r.session) mvEnd(now()) else r.wake(now(), saverNp)
                         }
                         while (true) {
                             val ev = awaitPointerEvent(PointerEventPass.Initial)
+                            val lift = ev.changes.firstOrNull { it.id == d.id && !it.pressed && !it.isConsumed }
                             ev.changes.forEach { it.consume() }
+                            if (acted && lift != null) env.a.lift(lift.uptimeMillis)
                             if (ev.changes.none { it.pressed }) break
                         }
                     } finally {
