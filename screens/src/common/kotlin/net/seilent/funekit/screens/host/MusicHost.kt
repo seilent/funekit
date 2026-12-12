@@ -3614,7 +3614,9 @@ class MusicHost<S : Any> internal constructor(
                             plateTouched()
                             if (!c.pressed) {
                                 ended = true
+                                val owned = hud.owns
                                 volAct(hud.up(now(), x, y))
+                                if (owned) env.a.lift(c.uptimeMillis)
                                 break
                             }
                             val p = volume.percent()

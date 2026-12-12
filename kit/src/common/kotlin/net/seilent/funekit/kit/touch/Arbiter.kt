@@ -330,6 +330,7 @@ class Arbiter(val scale: Scale) {
         var modal = 0
         var seq = 0
         var ends = false
+        var liftAt: Long? = null
     }
 
     internal var live: Live? = null
@@ -350,6 +351,11 @@ class Arbiter(val scale: Scale) {
             it.ends = true
             end(it)
         }
+    }
+
+    fun lift(at: Long) {
+        onMain("Arbiter.lift")
+        live?.liftAt = at
     }
 
     internal fun cancel(layer: Int, seq: Int) {
@@ -854,7 +860,8 @@ fun Modifier.arbiter(a: Arbiter, swipes: Swipes): Modifier {
                     }
                 }
                 panned?.cancel()
-                if (!upped) w?.seen(TouchPhase.Cancel, seen, change.position, t0, change.uptimeMillis)
+                val lift = g.liftAt
+                if (!upped) w?.seen(if (lift != null) TouchPhase.Up else TouchPhase.Cancel, seen, change.position, t0, lift ?: change.uptimeMillis)
             }
         }
     }
