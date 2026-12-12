@@ -100,7 +100,8 @@ internal fun nodes(b: Bound): List<Node> {
         val modal = a.modal
         for (t in a.targets()) out += Node(t.name, t.kind, t.layer, t.rank, t.rect.translate(at), t.hit, t.layer < modal)
         b.host.music?.let { m ->
-            for (p in read(m).np) {
+            val r = read(m)
+            for (p in r.np + r.volume) {
                 val h = a.resolve(p.rect.center)
                 out += Node(p.name, Target.PART, h?.layer ?: 0, h?.rank ?: 0, p.rect.translate(at), h?.let(::hitId) == p.name, false)
             }
@@ -214,6 +215,8 @@ internal fun describeReply(c: Call, b: Bound): String {
         endArray()
         name("npHasTrack").value(m?.npHasTrack == true)
         name("npLyrics").value(m?.npLyrics)
+        name("volumeRest").value(m?.volumeRest == true)
+        name("overlay").value(m?.overlay)
         name("searchOpen").value(m?.searchOpen == true)
         name("player").value(m?.player)
         name("sheet")

@@ -56,7 +56,7 @@ internal object Trace {
         val s = h.stack
         val i = h.idle
         val m = h.music?.let { read(it) }
-        return TraceLook(s?.turn?.kind?.name, s?.overlay?.kind?.name, i?.returned ?: Long.MIN_VALUE, i?.away ?: true, i?.shown == true, m?.player, m?.npHasTrack == true)
+        return TraceLook(s?.turn?.kind?.name, s?.overlay?.kind?.name?.lowercase(), i?.returned ?: Long.MIN_VALUE, i?.away ?: true, i?.shown == true, m?.player, m?.npHasTrack == true)
     }
 
     private fun start() {

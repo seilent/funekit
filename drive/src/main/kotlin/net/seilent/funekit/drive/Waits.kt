@@ -109,6 +109,8 @@ private fun valueOf(b: Bound, l: WaitLook, c: Cond, rest: Boolean): Pair<Boolean
         k == "ime" -> eq(if (l.frame?.imeShown == true) SHOWN else HIDDEN)
         k == "np" -> eq(if (l.music?.page == NP_ID) OPEN else CLOSED)
         k == "player" -> eq(l.music?.player)
+        k == "overlay" -> eq(l.music?.overlay)
+        k == "volumeRest" -> eq((l.music?.volumeRest == true).toString())
         k == SHOWN -> l.frame.let { f -> (f != null && shown(f, l.nodes, v)) to null }
         k == "returned>" -> h.idle?.returned?.takeIf { it != Long.MIN_VALUE }.let { r -> (r != null && v.toLongOrNull()?.let { r > it } == true) to r?.toString() }
         k == "last>" -> h.idle?.last.let { r -> (r != null && v.toLongOrNull()?.let { r > it } == true) to r?.toString() }

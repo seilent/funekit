@@ -6,7 +6,9 @@ import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.Row
 import net.seilent.funekit.kit.pivotId
 import net.seilent.funekit.kit.home.HomeEntry
+import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.np.NP_RINGS
+import net.seilent.funekit.kit.overlay.VolumeHud
 import net.seilent.funekit.kit.touch.Part
 import net.seilent.funekit.kit.touch.idWord
 import net.seilent.funekit.screens.eq.EqId
@@ -42,6 +44,7 @@ const val LYRICS_PENDING = "pending"
 const val LYRICS_SYNCED = "synced"
 const val LYRICS_PLAIN = "plain"
 const val LYRICS_NONE = "none"
+const val OVERLAY_NONE = "none"
 
 class RowRead(
     val id: String,
@@ -61,6 +64,9 @@ class MusicRead(
     val np: List<Part>,
     val npHasTrack: Boolean,
     val npLyrics: String,
+    val volume: List<Part>,
+    val volumeRest: Boolean,
+    val overlay: String,
     val searchOpen: Boolean,
     val player: String,
     val toast: List<String>,
@@ -149,6 +155,8 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
     val t = now()
     val st = src?.player?.state?.value
     val shown = toast.visible(t)
+    val over = if (stackSet) stack.overlay else null
+    val vol = over?.kind == OverKind.Volume
     return MusicRead(
         page = screenId(page),
         pivot = pivotWord(pm),
@@ -156,6 +164,9 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
         np = if (page == MusicPage.NowPlaying) npSpots(t) else emptyList(),
         npHasTrack = npHasTrack(np),
         npLyrics = npLyricsWord(np),
+        volume = if (vol) volSpots(t) else emptyList(),
+        volumeRest = vol && hud.visible(t) && !hud.moving(t),
+        overlay = over?.kind?.name?.lowercase() ?: OVERLAY_NONE,
         searchOpen = hubOf(top)?.search?.open == true || browseOf(top)?.query?.open == true,
         player = when {
             st == null || st.track == null -> PLAYER_NONE
@@ -185,6 +196,8 @@ private fun npLyricsWord(np: NowPlayingModel): String {
     }
 }
 
+internal fun volumePart(h: VolumeHud.Hit): String? = h.takeIf { it != VolumeHud.Hit.None }?.name?.lowercase()
+
 private fun pivotWord(m: PageModel?): String? = m?.let { pivotWords(it).getOrNull(it.pivot) }?.takeIf { it.isNotEmpty() }?.let(::idWord)
 
 private fun <R : Any> rowsRead(m: RowsPage<R>, now: Long): List<RowRead> = m.rows(m.pivot).mapIndexed { i, r ->
@@ -212,6 +225,18 @@ private fun <S : Any> MusicHost<S>.npSpots(now: Long): List<Part> {
             val e = bounds.intersect(Rect(h.x + u.left * p + dx, y0 + u.top * p, h.x + u.right * p + dx, y0 + u.bottom * p))
             if (!e.isEmpty) out += Part("$NP_ID/${spot.id}", e)
         }
+    }
+    return out
+}
+
+private fun <S : Any> MusicHost<S>.volSpots(now: Long): List<Part> {
+    if (!hud.visible(now) || hud.closing(now)) return emptyList()
+    val a = volArea
+    val area = Rect(a.x0.toFloat(), a.y0.toFloat(), a.x1.toFloat(), a.y1.toFloat())
+    val out = ArrayList<Part>()
+    for ((part, r) in volRects(now)) {
+        val e = area.intersect(r)
+        if (!e.isEmpty && volHit(e.center, now) == part) out += Part("$VOLUME/${volumePart(part)}", e)
     }
     return out
 }

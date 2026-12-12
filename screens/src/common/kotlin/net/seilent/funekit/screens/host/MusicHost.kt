@@ -3532,6 +3532,27 @@ class MusicHost<S : Any> internal constructor(
         }
     }
 
+    internal val volArea: Edges
+        get() {
+            val s = env.np
+            val box = env.box
+            val wide = s.widthPx < box.widthPx
+            val x = npX + (if (wide) box.left - s.left else 0)
+            val y1 = if (app.bottomBand) px(s.h - Tok.gesture_bottom, s.ppu) else s.heightPx
+            return Edges(x, 0, x + (if (wide) box.widthPx else s.widthPx), y1)
+        }
+
+    internal fun volRects(t: Long): List<Pair<VolumeHud.Hit, Rect>> {
+        val p = env.np.ppu
+        val x = npX.toFloat()
+        return hud.rectsAt(t).map { (part, u) -> part to Rect(x + u.left * p, u.top * p, x + u.right * p, u.bottom * p) }
+    }
+
+    internal fun volHit(o: Offset, t: Long): VolumeHud.Hit {
+        val p = env.np.ppu
+        return hud.hitAt(t, (o.x - npX) / p, o.y / p)
+    }
+
     @Composable
     fun VolumeHost() {
         if (stack.overlay?.kind != OverKind.Volume) return
@@ -3558,11 +3579,9 @@ class MusicHost<S : Any> internal constructor(
             stack.touch()
         }
         val solo = remember { Tap({}, {}, {}, solo = true) }
-        val box = env.box
-        val sx = box.left - s.left
-        val wide = s.widthPx < box.widthPx
-        val ox = if (wide) sx else 0
-        val bw = if (wide) box.widthPx else s.widthPx
+        val area = volArea
+        val ox = area.x0 - env.npX
+        val bw = area.w
         val dx by rememberUpdatedState(ox)
         Box(
             Modifier.offset { IntOffset(env.npX + ox, 0) }.pxSize(bw, s.heightPx).pointerInput(hud) {
@@ -3609,11 +3628,11 @@ class MusicHost<S : Any> internal constructor(
             },
         ) {
             Box(Modifier.offset { IntOffset(-ox, 0) }) {
-                VolumeLayer(hud, s, scrim = if (wide) Edges(sx, 0, sx + box.widthPx, box.heightPx) else null)
+                VolumeLayer(hud, s, scrim = if (bw > s.widthPx) Edges(ox, 0, ox + bw, env.box.heightPx) else null)
                 val strip = npStatusShown
                 if (strip != null && npStripShown()) NpStrip(strip)
             }
-            if (blocks) Box(Modifier.pxAt(Edges(0, 0, bw, px(s.h - Tok.gesture_bottom, s.ppu))).tapTarget(env.a, solo, OVER + 1, name = { VOLUME }))
+            if (blocks) Box(Modifier.pxAt(Edges(0, 0, bw, px(s.h - Tok.gesture_bottom, s.ppu))).tapTarget(env.a, solo, OVER + 1, name = { VOLUME }, part = { o -> volumePart(if (hud.owns) hud.touchHit else volHit(o, now())) }))
         }
     }
 
